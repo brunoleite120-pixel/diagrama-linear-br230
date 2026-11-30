@@ -80,6 +80,42 @@ ok(h().includes('data-md="ponte-xls"'), 'outra OAE com serviço tem o botão');
 ok(h().includes('data-md="seg-xls"') && h().includes('Baixar Excel da 27ª · todas as OAEs') && h().includes('com serviço nesta medição (2)'), 'botão da medição inteira acima da lista');
 t.click('seg-xls', { n: '27' });
 
+// v240: conservação. Os segmentos são divisão do site: o Excel da medição sai do contrato inteiro, numa aba só, e o segmento
+// não tem Excel próprio. A quantidade é a da medição (porMedicao), não a de um segmento, e entra o que não tem segmento
+var c2 = H.cto('437', 'conserva');
+c2.pontos = [{ id: 's1', nome: 'S01', kmIni: 1, kmFim: 3 }, { id: 's2', nome: 'S02', kmIni: 3, kmFim: 5 }];
+var cat2 = [{ id: 'a', cod: '50821', nome: 'Base solo-brita', un: 'm3', g: 'revprim' }, { id: 'b-1', cod: '121272', nome: 'Limpeza de bueiro', un: 'm3', g: 'revprim' }, { id: 'adm', cod: '900', nome: 'Administração local', un: 'mês' }];
+function sv2(i, por) { return Object.assign({}, cat2[i], { por: por }); }
+var a2 = { tipo: 'conserva', medicoes: [H.med(34, '2026-05', 1000), H.med(35, '2026-06', 3000)], servicos: cat2, alertas: [], cobertura: {},
+  porMedicao: { 35: { a: [10, 2000], 'b-1': [4, 600], adm: [1, 400] } },
+  pontes: { s1: { meses: { 35: 1500 }, grupos: {}, servicos: [sv2(0, { 35: [6, 1200] }), sv2(1, { 35: [2, 300] })] }, s2: { meses: { 35: 1100 }, grupos: {}, servicos: [sv2(0, { 35: [4, 800] }), sv2(1, { 35: [2, 300] })] } } };
+var salvos2 = [];
+var t2 = H.tela([c2], { 437: a2 }, { salvar: function (nome, blob, msg) { salvos2.push({ nome: nome, blob: blob, msg: msg }); return Promise.resolve(); }, toast: function (m) { avisos.push(m); } });
+function h2() { return t2.host.innerHTML; }
+t2.click('abrir', { cid: '437', n: '35' });
+ok(h2().includes('>Baixar Excel da 35ª</button>') && !h2().includes('por segmento'), 'conservação: botão do alto sem "por segmento"');
+ok(h2().includes('A medição do contrato inteiro, numa aba só: código, serviço, unidade e quantidade (3 serviços).'), 'conservação: a dica fala do contrato inteiro');
+t2.click('aba', { v: 'segmentos' });
+ok(h2().includes('md-seg-xls') && !h2().includes('todos os segmentos') && !h2().includes('Uma aba para cada segmento'), 'conservação: na aba Por segmento, o mesmo arquivo do contrato');
+t2.click('ponte', { p: 's1' });
+ok(h2().includes('md-painel') && !h2().includes('data-md="ponte-xls"'), 'conservação: o segmento aberto não tem Baixar Excel');
+ok(t2.area.xlsItem('437', 's1', '35') === null && t2.area.baixarItem('437', 's1', '35') === false, 'conservação: o cartão do segmento não oferece Excel');
+t2.click('seg-xls', { n: '35' });
+
+setTimeout(function () {
+  try {
+    ok(salvos2.length === 1 && salvos2[0].nome === 'CT437_35a_2026-06.xlsx', 'conservação: um arquivo, com o nome do contrato e da medição: ' + salvos2.map(function (s) { return s.nome; }).join(', '));
+    salvos2[0].blob.arrayBuffer().then(function (b) {
+      var txt = Buffer.from(b).toString('utf8'), abasC = (txt.match(/<sheet name="[^"]*"/g) || []).map(function (x) { return x.slice(13, -1); });
+      ok(abasC.join(' | ') === '35ª medição', 'conservação: uma aba só: ' + abasC.join(' | '));
+      ok(txt.includes('CT 437/2026 · Conservação · revestimento primário · 35ª medição · jun/26'), 'conservação: título com o contrato e a medição');
+      ok(txt.includes('<v>10</v>') && !txt.includes('<v>6</v>') && txt.includes('Administração local'), 'conservação: quantidade da medição inteira e serviço sem segmento');
+      ok(txt.indexOf('<v>121272</v>') < txt.indexOf('<v>50821</v>') && txt.indexOf('<v>50821</v>') < txt.indexOf('<v>900</v>'), 'conservação: ordem do código como texto');
+      ok(!/S01|S02|[Ss]egmento/.test(txt), 'conservação: nada de segmento na planilha');
+    }).catch(function (e) { console.error(e); process.exitCode = 1; });
+  } catch (e) { console.error(e); process.exitCode = 1; }
+}, 50);
+
 setTimeout(function () {
   try {
     ok(salvos.length === 3, 'três planilhas entregues (' + salvos.length + ')' + (avisos.length ? ' avisos: ' + avisos.join(' | ') : ''));

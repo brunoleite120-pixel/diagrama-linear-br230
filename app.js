@@ -5107,7 +5107,8 @@
   }
   // v232 (item 2 dos Caminhos): do cartão do item (OAE ou segmento) para a tela Medições e para o Excel dele, sem refazer o
   // caminho. Os dois botões seguem a medição escolhida na régua: com uma escolhida, "Abrir a 27ª em Medições" e o Excel só
-  // dela; em "Todas as medições", abre na última com serviço no item e o Excel traz todas. Só para quem vê as medições
+  // dela; em "Todas as medições", abre na última com serviço no item e o Excel traz todas. Só para quem vê as medições.
+  // v240: o segmento da conservação não tem Excel (xlsItem devolve null): a divisão em segmentos é do site, não da medição
   function medAtalhosHtml(c, p, com, sel) {
     if (!temMedicoes() || !parte(c, 'med') || ehSup(c) || !medObj() || !medicoes.irItem) return '';
     var alvo = sel || com[com.length - 1].n, x = medicoes.xlsItem ? medicoes.xlsItem(c.id, p.id, sel || '') : null;

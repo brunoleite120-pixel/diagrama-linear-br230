@@ -726,9 +726,14 @@
     }
     // v233 (item 5 dos Caminhos): o Excel da medição inteira no alto dela, sem depender da aba "Por OAE" nem dos dados do
     // SIAC. O rótulo diz como a planilha é dividida ("por OAE", "por segmento", "por ponto"). A conta é a mesma do botão da aba
+    // v240: na conservação os segmentos são uma divisão do site, não da medição: o Excel sai do contrato inteiro, numa aba só
     function xlsTopoHtml(c, d, m) {
       if (!op.salvar || soSiac(d)) return '';
       var pts = d.an.pontes || {}, oae = c.tipo === 'oae', cons = c.tipo === 'conserva';
+      if (cons) {
+        var nc = xlsCtoN(d, m);
+        return nc ? '<div class="md-med-acoes">' + botao('seg-xls', 'Baixar Excel da ' + esc(m.n + 'ª'), ' data-n="' + esc(m.n) + '" title="' + esc(xlsCtoDica(nc)) + '"', 'small') + '</div>' : '';
+      }
       var n = Object.keys(pts).filter(function (pid) {
         var x = pts[pid] || {};
         return valor(x.meses && x.meses[m.n]) !== 0 && (x.servicos || []).some(function (sv) { return temQv(sv, m.n); });
@@ -910,8 +915,11 @@
         }).join('') + '</div><div class="md-regua-eixo"><span>' + kmP + kt(ka, 1) + (cons ? ' · início do contrato' : '') + '</span><span>' + kmP + kt(kb, 1) + (cons ? ' · fim' : '') + '</span></div></div>';
       }
       // v222: a medição aberta inteira num Excel, uma aba por OAE/segmento/ponto (no formato da planilha de uma medição)
-      var nXls = op.salvar ? com.filter(function (pid) { return ((an[pid] || {}).servicos || []).some(function (sv) { return temQv(sv, m.n); }); }).length : 0;
-      if (nXls) h += '<div class="md-seg-xls">' + botao('seg-xls', 'Baixar Excel da ' + esc(m.n + 'ª') + ' · ' + (oae ? 'todas as OAEs' : cons ? 'todos os segmentos' : 'todos os pontos'), ' data-n="' + esc(m.n) + '"', 'small') +
+      var nXls = op.salvar && !cons ? com.filter(function (pid) { return ((an[pid] || {}).servicos || []).some(function (sv) { return temQv(sv, m.n); }); }).length : 0;
+      // v240: na conservação, o mesmo arquivo do alto da medição (o contrato inteiro), sem aba por segmento
+      var nCto = op.salvar && cons ? xlsCtoN(d, m) : 0;
+      if (nCto) h += '<div class="md-seg-xls">' + botao('seg-xls', 'Baixar Excel da ' + esc(m.n + 'ª'), ' data-n="' + esc(m.n) + '"', 'small') + '<small>' + esc(xlsCtoDica(nCto)) + '</small></div>';
+      if (nXls) h +='<div class="md-seg-xls">' + botao('seg-xls', 'Baixar Excel da ' + esc(m.n + 'ª') + ' · ' + (oae ? 'todas as OAEs' : cons ? 'todos os segmentos' : 'todos os pontos'), ' data-n="' + esc(m.n) + '"', 'small') +
         '<small>' + esc('Uma aba para ' + (oae ? 'cada OAE' : cons ? 'cada segmento' : 'cada ponto') + ' com serviço nesta medição (' + nXls + '), com código, serviço, unidade e quantidade, e um resumo na frente.') + '</small></div>';
       h += '<div class="md-segs md-segmentos' + (segAberto ? ' aberto' : '') + '">';
       lista.forEach(function (pid) {
@@ -955,7 +963,7 @@
           if (desc.length > 8) h += botao('ponte-todas', segTodas ? 'Mostrar só as 8 últimas ▴' : 'Ver as ' + desc.length + ' medições ▾', '', 'small ghost md-accent');
           pe += '<div class="md-hist-acum"><span>Acumulado</span><span>' + esc(dinheiro(acum)) + '</span></div>';
         }
-        var xs = lin.length && op.salvar ? xlsConta(c, d, pid, m) : null;
+        var xs = lin.length && op.salvar && !cons ? xlsConta(c, d, pid, m) : null;   // v240: segmento da conservação não tem Excel próprio
         pe += '<div class="md-painel-acoes">' + (p && op.diagramaPonto ? botao('ponte-diag', 'Abrir ' + (oae ? 'OAE' : cons ? 'segmento' : 'ponto') + ' no contrato', ' data-p="' + esc(pid) + '"', 'small primary') : '') +
           (p && op.fotos && op.fotos(c) ? botao('ponte-fotos', 'Fotos ' + (oae ? 'da OAE' : cons ? 'do segmento' : 'do ponto'), ' data-p="' + esc(pid) + '"', 'small') : '') +
           botao('ponte-serv', 'Serviços nesta medição', ' data-p="' + esc(pid) + '" aria-pressed="' + segServ + '"', 'small') +
@@ -1153,9 +1161,25 @@
       linhasR.forEach(function (l) { l.forEach(function (x) { if (x && x.aba) { var lk = P.link(x.aba.nome); x.f = lk.f; x.v = lk.v; delete x.aba; } }); });
       return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : ''), c.tipo === 'oae' ? 'OAEs' : c.tipo === 'conserva' ? 'segmentos' : 'pontos'].join('_') + '.xlsx', abas: todasAbas };
     }
+    // v240 (pedido de 30/11/2026): conservação. Os segmentos são uma divisão feita no site; a medição é do contrato. O Excel
+    // da medição traz a lista completa dela (a mesma de "Grupos e serviços", com o que a memória não localiza em segmento),
+    // numa aba só: Código | Serviço | Unidade | Quantidade, na ordem do código. Vale para todo contrato do tipo 'conserva'
+    // (437, 438, 558, 310, 419, 264, 665, 731 e 709). Pontos críticos e OAEs seguem com uma aba por ponto ou OAE
+    function xlsCtoRows(d, m) { return linhas(d, m.n).rows.filter(function (r) { return !r.semPonte && (valor(r.q) || valor(r.v)); }); }
+    function xlsCtoN(d, m) { return xlsCtoRows(d, m).length; }
+    function xlsCtoDica(n) { return 'A medição do contrato inteiro, numa aba só: código, serviço, unidade e quantidade (' + n + (n === 1 ? ' serviço' : ' serviços') + ').'; }
+    function xlsContrato(P, c, d, m) {
+      var E = P.E, rows = xlsCtoRows(d, m).map(function (r) { return { i: servInfo(c, r.s), q: numero(r.q) }; });
+      if (!rows.length) return null;
+      rows.sort(function (a, b) { return cmpTxt(a.i.cod || '￿', b.i.cod || '￿') || cmpTxt(a.i.nome, b.i.nome); });
+      var linhasX = [[{ v: [nome(c), tipo(c), m.n + 'ª medição', mesTxt(idx(m.ref))].join(' · '), e: E.sTitulo }], [], ['Código', 'Serviço', 'Unidade', 'Quantidade'].map(function (t) { return { v: t, e: E.sCab }; })];
+      rows.forEach(function (r) { linhasX.push([{ v: codXls(r.i.cod), e: E.sCentro }, { v: r.i.nome, e: E.sTxt }, { v: r.i.un, e: E.sCentro }, { v: r.q, e: E.sQtd }]); });
+      var ref = String(m.ref || '').slice(0, 7), num = /(\d+)/.exec(nome(c));
+      return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : '')].join('_') + '.xlsx', abas: [{ nome: m.n + 'ª medição', cols: [10, 62, 10, 14], linhas: linhasX, mesclar: ['A1:D1'] }] };
+    }
     function baixarXls(c, d, pid, m, todas) {
       return comPlanilha().then(function (P) {
-        var x = todas === 'med' ? xlsMedTodas(P, c, d, m) : todas ? xlsTodas(P, c, d, pid) : xlsMed(P, c, d, pid, m);
+        var x = todas === 'med' ? (c.tipo === 'conserva' ? xlsContrato(P, c, d, m) : xlsMedTodas(P, c, d, m)) : todas ? xlsTodas(P, c, d, pid) : xlsMed(P, c, d, pid, m);
         if (!x) { op.toast('Sem serviços localizados para a planilha.'); return; }
         return op.salvar(x.nome, P.xlsx(x.abas), 'Planilha pronta: ' + x.nome);
       }).catch(function (e) { op.toast('Não foi possível montar a planilha: ' + ((e && e.message) || e), 6000); });
@@ -1455,14 +1479,14 @@
       // a planilha teria (n vazio: todas as medições do item; com n: só aquela) e baixarItem monta e salva a planilha
       xlsItem: function (id, pid, n) {
         var c = contrato(id), d = c && dado(c), m = null;
-        if (!d || !d.ms.length || !op.salvar) return null;
+        if (!d || !d.ms.length || !op.salvar || c.tipo === 'conserva') return null;   // v240: sem Excel por segmento na conservação
         if (n != null && n !== '') d.ms.forEach(function (x) { if (String(x.n) === String(n)) m = x; });
         var r = xlsConta(c, d, pid, m || d.ult);
         return { meds: r.meds, todas: r.todas, med: m ? r.med : 0 };
       },
       baixarItem: function (id, pid, n) {
         var c = contrato(id), d = c && dado(c), m = null, uma = n != null && n !== '';
-        if (!d || !d.ms.length) return false;
+        if (!d || !d.ms.length || c.tipo === 'conserva') return false;
         if (uma) d.ms.forEach(function (x) { if (String(x.n) === String(n)) m = x; });
         if (uma && !m) return false;
         baixarXls(c, d, pid, m || d.ult, !uma);
