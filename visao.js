@@ -481,7 +481,9 @@
       h += '<div class="vg-row vg-loc"><div class="vg-lab vg-lab-s">Localidades (SNV)</div><div class="vg-trk">' + loc + '</div></div>';
       h += '<div class="vg-row vg-rod"><div class="vg-lab"><b>' + esc(rod.split('/')[0]) + '</b></div><div class="vg-trk"><span class="vg-asf"></span></div></div>';
       var grade = ticks.map(function (t) { return '<i class="vg-grade" style="left:' + pc(X(t)) + '"></i>'; }).join('');
-      var enc = mob ? 16 : 14;   // símbolos mais perto que isso (px) viram um círculo com a quantidade
+      var enc = mob ? 20 : 14;   // símbolos mais perto que isso (px) viram um círculo com a quantidade
+      // v258 (C4): no celular, barra mais fina que isto (px) não se acerta com o dedo: as coladas viram um círculo, como os pontos
+      var fina = mob ? 12 : 0;
       // um grupo que nem no zoom máximo se separa (itens no mesmo km): o toque passa pelos itens um a um
       function preso(g) { return R <= MIN_KM * 1.001 || (g.b - g.a) / MIN_KM * W < enc; }
       grupoDe = {};
@@ -493,12 +495,18 @@
           var gs = [];
           xs.forEach(function (x, i) {
             var w = P(x.kf) - P(x.km), cx = P((x.km + x.kf) / 2);
-            if (w >= 3) { gs.push({ t: 'barra', xs: [x], a: x.km, b: x.kf, fim: P(x.kf) }); return; }
+            if (w >= 3 && (w >= fina || x.key === fixo)) { gs.push({ t: 'barra', xs: [x], a: x.km, b: x.kf, fim: P(x.kf) }); return; }
+            if (w >= 3) {
+              // barra fina: junta à barra fina (ou ao grupo delas) que encosta; sozinha, continua barra
+              var uf = gs[gs.length - 1];
+              if (uf && uf.fina && cx - uf.fim < enc && cx - uf.ini < 3 * enc) { uf.t = 'grupo'; uf.xs.push(x); uf.b = Math.max(uf.b, x.kf); uf.fim = cx; uf.soma += cx; return; }
+              gs.push({ t: 'barra', xs: [x], a: x.km, b: x.kf, ini: cx, fim: cx, soma: cx, fina: true }); return;
+            }
             // o escolhido fica sozinho (com destaque), a não ser que o grupo dele não se separe mais
             if (x.key === fixo) { gs.push({ t: oae ? 'pino' : 'simb', xs: [x], a: x.km, b: x.kf, ini: cx, fim: cx, soma: cx, fixo: true }); return; }
             var u = gs[gs.length - 1];
             // junta ao anterior se encosta nele, sem deixar o grupo crescer em cadeia (o círculo fica perto dos itens)
-            if (u && u.t !== 'barra' && !u.fixo && cx - u.fim < enc && cx - u.ini < 3 * enc) { u.t = 'grupo'; u.xs.push(x); u.b = Math.max(u.b, x.kf); u.fim = cx; u.soma += cx; return; }
+            if (u && u.t !== 'barra' && !u.fina && !u.fixo && cx - u.fim < enc && cx - u.ini < 3 * enc) { u.t = 'grupo'; u.xs.push(x); u.b = Math.max(u.b, x.kf); u.fim = cx; u.soma += cx; return; }
             gs.push({ t: oae ? 'pino' : 'simb', xs: [x], a: x.km, b: x.kf, ini: cx, fim: cx, soma: cx });
           });
           return gs;
