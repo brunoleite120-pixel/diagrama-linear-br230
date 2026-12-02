@@ -700,7 +700,7 @@
           (semEixo ? '<div class="vg-ct-s">' + semEixo + ' na travessia de Altamira (km próprio), desenhadas junto da raia do 731</div>' : '') +
           botoes230('m2') +
           '<div class="vg-ct-a">' + (f ? '<button type="button" class="btn small" data-vg="ir" data-fid="vd:' + esc(c.id) + '" data-a="' + (f[0] - pad) + '" data-b="' + (f[1] + pad) + '">' + (noMapa ? 'Ver no mapa' : 'Ver no desenho') + '</button>' : '') +
-          ((typeof o.temMapa === 'function' ? o.temMapa() : o.temMapa) ? '<button type="button" class="btn small ghost" data-vg="mapa230" data-cid="' + esc(c.id) + '">Ver no mapa →</button>' : '') + '</div></article>';
+          ((typeof o.temMapa === 'function' ? o.temMapa() : o.temMapa) ? '<button type="button" class="btn small ghost" data-vg="mapa230" data-cid="' + esc(c.id) + '">Abrir no Mapa →</button>' : '') + '</div></article>';   // v241: não repete o "Ver no mapa" do lado (que aproxima aqui); este vai à tela Mapa
       }
       h += '<section class="vg-cards" aria-label="Resumo dos contratos mostrados">' + cs.map(function (c) {
         if (c.oaes230) return card230(c, d.fx[c.id]);
