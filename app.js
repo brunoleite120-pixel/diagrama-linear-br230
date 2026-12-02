@@ -2458,11 +2458,11 @@
     }).join('');
     // no celular a Visão geral fica só com o ícone (aria-label mantém o nome). O botão dos contratos abre uma lista de botões
     // comuns (aria-expanded/aria-controls), sem a semântica de menu (aria-haspopup), que pediria setas e outro anúncio
-    nav.innerHTML = (window.VisaoGeral && $('visaoHost') ? '<button type="button" class="tab tab-visao" data-act="visao" aria-label="Visão geral" aria-current="' + visaoOn + '">' + ICON_VISAO + '<span class="tv-txt">Visão geral</span></button>' : '') +
+    nav.innerHTML = (window.VisaoGeral && $('visaoHost') ? '<button type="button" class="tab tab-visao" data-act="visao" aria-label="Visão geral" aria-current="' + visaoOn + '">' + ICON_VISAO + '<span class="tv-txt">Visão geral</span><span class="tv-cur" aria-hidden="true">Geral</span></button>' : '') +
       (temMedicoes() ? '<button type="button" class="tab tab-medicoes" data-act="medicoes" aria-label="Medições" aria-current="' + medicoesOn + '" aria-pressed="' + medicoesOn + '">' + ICON_MED + '<span class="tm-txt">Medições</span></button>' : '') +
       (window.AMBIENTE && window.AMBIENTE.previa ? '<span class="tab-prev">Prévia</span>' : '') +
       (isPublico() ? '' : '<div class="ctmenu"><button type="button" class="tab ctm-btn" data-act="ct-menu" aria-expanded="false" aria-controls="ctmPop" aria-current="' + !!at + '">' +
-      '<span class="ctm-nome"><span class="ctm-n">' + (at ? '<span class="ctm-longo">' + esc(ctNome(at)) + '</span><span class="ctm-cur">' + esc(ctNumeroCurto(at) || ctCurto(at)) + '</span></span><small>' + esc(abaSub(at)) + '</small>' : 'Contratos</span>') +
+      '<span class="ctm-nome"><span class="ctm-n">' + (at ? '<span class="ctm-longo">' + esc(ctNome(at)) + '</span><span class="ctm-cur">' + esc(ctNumeroCurto(at) || ctCurto(at)) + '<span class="ctm-tp"> · ' + (isOae(at) ? 'OAEs' : isConserva(at) ? (ctGrupo(at) === 'sinal' ? 'Sinal.' : 'Cons.') : 'Pontos') + '</span></span></span><small>' + esc(abaSub(at)) + '</small>' : 'Contratos</span>') +
       (window.AMBIENTE && window.AMBIENTE.previa ? '<span class="ctm-prev">Prévia</span>' : '') + '</span>' + ICON_DESCE + '</button>' +
       '<div class="ctm-pop" id="ctmPop" hidden>' +
       '<div class="ctm-busca"><input id="ctmBusca" type="search" inputmode="search" autocomplete="off" placeholder="' + BUSCA_DICA + '" aria-label="Buscar km, ponto, OAE, contrato ou medição em todos os contratos"></div>' +

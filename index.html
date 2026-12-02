@@ -58,7 +58,8 @@ button{cursor:pointer}
 /* contratos: um botão com o nome do contrato aberto; a lista desce separada por tipo, com "+ Contrato" no fim */
 .ctmenu{position:relative}
 .ctm-btn{display:inline-flex;align-items:center;gap:2px}
-.tm-ic{display:none}
+.tm-ic,.tv-cur,.ctm-tp{display:none}
+@media (max-width:440px){.ctm-tp{display:inline}}
 /* celular: o botão do contrato mostra só o número ("267"), pedido de 22/10/2026; o nome inteiro fica na lista que desce */
 .ctm-cur{display:none}
 /* celular: com a aba Medições, o botão do contrato mostra só o número ("267"); sem ela (fiscal), o nome inteiro cabe */
@@ -1730,12 +1731,17 @@ span.an-chip{cursor:default}
    até sobrar só a setinha (revisão do Carbon, erro 1). Aqui Medições fica só com o ícone, como a Visão geral (o nome segue no
    aria-label); deitado, no tablet e no computador continua escrito. Abaixo de 375 px a marca encolhe um pouco para o número caber */
 @media (max-width:440px){
-  .tabs .tab-medicoes{display:inline-flex;align-items:center;justify-content:center;width:44px;padding:0}
-  .tab-medicoes .tm-txt{display:none}
+  /* v245 (C1): os dois ícones ganham o nome embaixo e ficam sempre no mesmo lugar (na tela inicial o Geral aparece marcado) */
+  .topbar{column-gap:6px}
+  .tabs{gap:3px}
+  .tabs .tab-visao,.tabs .tab-medicoes{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;width:auto;min-width:46px;min-height:52px;padding:0 3px;border-radius:12px}
+  body[data-geral] .tab-visao{display:inline-flex}
+  .tab-visao .tv-cur,.tab-medicoes .tm-txt{display:block;font-size:11px;font-weight:600;line-height:1.1;letter-spacing:0}
   .tab-medicoes .tm-ic{display:block;width:18px;height:18px}
-  .ctm-btn{padding-left:10px;padding-right:8px}
-  .ctm-btn .ctm-seta{margin-left:3px}
-  .brand img.dnit{height:28px}
+  .tabs .ctm-btn{min-height:52px;font-size:12.5px;padding-left:9px;padding-right:5px}
+  .ctm-tp{font-weight:400}
+  .ctm-btn .ctm-seta{margin-left:1px}
+  .brand img.dnit{height:26px}
 }
 @media (max-width:374px){.brand img.dnit{height:24px}}
 </style>
