@@ -3472,7 +3472,11 @@
         '<small>Resumo · Dados do contrato' + (anOf(c) ? ' · Análise das medições' : '') + '</small></span>' + ICON_CHEV + '</button>';
       ed.innerHTML = '<div class="ld-l">' + nota + resBtn + h.slice(iLista).join('') + dicaInstalarHtml() + '</div>' +
         '<div class="ld-r">' + (pAb ? voltarHtml() + pointCard(pAb) : painelHtml(c) + h.slice(0, iLista).join('')) + '</div>';
-    } else ed.innerHTML = nota + (cel ? '<div class="pn-cel">' + painelCelHtml(c) + h.slice(0, iLista).join('') + '</div>' + h.slice(iLista).join('') : h.join('')) + dicaInstalarHtml();
+    } else {
+      // v243 (C5): com o Resumo fechado, as linhas de Dados, Análise e Desempenho ficam guardadas nele (menos se os dados estão abertos ou em edição)
+      var pnH = cel ? painelCelHtml(c) : '', pnDentro = !pnH || ui.pnCel || ui.contractOpen || ctEd;
+      ed.innerHTML = nota + (cel ? '<div class="pn-cel">' + pnH + (pnDentro ? h.slice(0, iLista).join('') : '') + '</div>' + h.slice(iLista).join('') : h.join('')) + dicaInstalarHtml();
+    }
     listaAplica();
     lockEditor();
     var bB = fB && $('ptBusca');
@@ -3679,8 +3683,17 @@
   function painelCelHtml(c) {
     var rs = painelSiac(c), q = painelNums(c, rs);
     if (!q.length) return '';
-    if (ui.pnCel == null) ui.pnCel = lsGet(PN_KEY) !== false;
-    return '<section class="card"><button type="button" class="card-head" data-act="pn-cel" aria-expanded="' + !!ui.pnCel + '"><span>Resumo <span class="sub">· ' + esc(ctNumeroCT(c) || ctNome(c)) + '</span></span>' + ICON_CHEV + '</button>' +
+    // v243 (C5): sem escolha gravada, o Resumo nasce fechado (a lista começa na primeira tela); fechado, a linha diz os números
+    // principais, e Dados do contrato, Análise e Desempenho ficam dentro dele (renderEditor)
+    if (ui.pnCel == null) ui.pnCel = lsGet(PN_KEY) === true;
+    var curto = [];
+    if (!ui.pnCel) q.forEach(function (x) {
+      if (x.r === 'NC abertas') curto.push(x.v === '0' ? 'sem NC aberta' : '<b class="at">' + esc(x.v) + ' NC</b>');
+      else if (x.r === 'Campo' && x.v !== '—') curto.push(esc(x.v) + ' no campo');
+      else if (x.r === 'Medido (SIAC)' && x.v !== '—') curto.push(esc(x.v) + ' medido');
+    });
+    return '<section class="card"><button type="button" class="card-head" data-act="pn-cel" aria-expanded="' + !!ui.pnCel + '"><span>Resumo <span class="sub">· ' + esc(ctNumeroCT(c) || ctNome(c)) + '</span>' +
+      (curto.length ? '<span class="pn-cel-r">' + curto.join(' · ') + '</span>' : '') + '</span>' + ICON_CHEV + '</button>' +
       (ui.pnCel ? '<div class="pn-cel-c">' + painelNumsHtml(q) + (rs ? '<button type="button" class="btn small" data-act="pn-med">Medições deste contrato ›</button>' : '') + '</div>' : '') + '</section>';
   }
   // os dados do contrato só para ler (item 53); o que vem do SIAC fica à parte, com a data da consulta, e não se edita aqui
@@ -6610,7 +6623,7 @@
     if (act === 'pn-med') { if (medObj() && medicoes.irContrato(c.id, b.dataset.ab || '')) abrirMedicoes(); return; }
     if (act === 'pn-fotos') { abrirGaleria({ cid: c.id }); return; }
     if (act === 'pn-cel') {
-      ui.pnCel = !ui.pnCel; lsPut(PN_KEY, ui.pnCel ? null : false);
+      ui.pnCel = !ui.pnCel; lsPut(PN_KEY, ui.pnCel);   // v243: aberto também fica gravado (o padrão passou a ser fechado)
       renderEditor();
       var bpc = document.querySelector('[data-act="pn-cel"]'); if (bpc) try { bpc.focus({ preventScroll: true }); } catch (e) { /* sem foco */ }
       return;
