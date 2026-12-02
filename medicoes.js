@@ -215,7 +215,11 @@
     }
     function cartao(c) {
       var d = dado(c), attrs = ' data-cid="' + esc(c.id) + '"';
-      var h = '<article class="card md-card md-card-desktop"><div class="md-top"><div><h2>' + esc(nome(c)) + '</h2><small>' + esc(tipo(c)) + '</small><small>' + esc(faixa(c)) + '</small></div>';
+      // v266 (P12): com medições, o cartão inteiro abre as medições; o nome é o link (teclado e leitor de tela)
+      var abre = !!(d && d.ms.length);
+      var h = '<article class="card md-card md-card-desktop' + (abre ? ' md-card-abre" data-md="abrir"' + attrs : '"') + '><div class="md-top"><div><h2>' +
+        (abre ? '<button type="button" class="md-ct-link" data-md="abrir"' + attrs + ' title="Abrir as medições de ' + esc(nome(c)) + '">' + esc(nome(c)) + ' <span aria-hidden="true">›</span></button>' : esc(nome(c))) +
+        '</h2><small>' + esc(tipo(c)) + '</small><small>' + esc(faixa(c)) + '</small></div>';
       if (d && d.ult) h += '<div class="md-direita"><span class="md-label">Última medição</span><b>' + esc(d.ult.n + 'ª · ' + mesTxt(d.ultima)) + '</b><span>' + esc(dinheiro(d.ult.total)) + '</span></div>';
       h += '</div>';
       if (!d || !d.ms.length) h += d && !d.ms.length && op.estado(c) === 'ok' ? vazio('Ainda sem medições carregadas.') : estadoHtml(c);
@@ -259,9 +263,21 @@
         return va - vb || nome(a).localeCompare(nome(b));
       });
       var obras = list.filter(function (c) { return !ehSup(c); }), sups = list.filter(ehSup);
+      // v267 (C18): a faixa do celular. O mês é a competência mais recente carregada; conta quem já tem a medição dele e quem
+      // ainda vai ter (a mesma regra do "Por mês": 'falta' = o contrato segue em execução e a medição não saiu no SIAC)
+      var rec = null, kM = 0, eM = 0;
+      cs.forEach(function (c) { var d = dado(c); if (d && d.comps && d.comps.length) rec = rec == null ? d.comps[d.comps.length - 1] : Math.max(rec, d.comps[d.comps.length - 1]); });
+      if (rec != null) cs.forEach(function (c) {
+        var d = dado(c);
+        if (!d || !d.ms.length) return;
+        if (d.porMes[rec]) { kM++; eM++; } else if (estadoMes(d, rec) === 'falta') eM++;
+      });
+      if (rec != null) h += '<div class="md-faixa-cel" role="group" aria-label="Resumo dos contratos">' +
+        (nemp ? '<button type="button" class="md-fc' + (napg ? ' at' : '') + '" data-md="modo" data-v="sit" aria-label="' + esc('A pagar no SIAC: ' + (napg ? moeda(apg) + ', ' + nMed(napg) : 'nada') + '. Abrir a Situação') + '"><span class="md-label">A pagar no SIAC</span><strong>' + (napg ? moeda(apg) : 'Nada') + '</strong><small>' + (napg ? nMed(napg) : 'tudo pago') + ' ›</small></button>' : '') +
+        '<button type="button" class="md-fc" data-md="modo" data-v="mes" aria-label="' + esc('Medidos em ' + mesTxt(rec) + ': ' + kM + ' de ' + eM + ' contratos. Abrir Por mês') + '"><span class="md-label">Medidos em ' + esc(mesTxt(rec)) + '</span><strong>' + kM + ' de ' + eM + '</strong><small>' + (eM === 1 ? 'contrato' : 'contratos') + ' ›</small></button></div>';
       h += '<section class="md-cards" aria-label="Contratos">' + obras.filter(function (c) { return !semMedicoes(c); }).map(cartao).join('') + '</section>' + semMedicoesHtml(obras, true);
       if (sups.length) h += '<h2 class="md-sec">Supervisão</h2><section class="md-cards" aria-label="Supervisão">' + sups.filter(function (c) { return !semMedicoes(c); }).map(cartao).join('') + '</section>' + semMedicoesHtml(sups, true);
-      return h + '<p class="md-legenda"><i class="md-swatch medido"></i>Medido (acumulado PI ÷ base do contrato) <i class="md-swatch proj"></i>Projeção até o fim da execução. Ritmo: média das últimas 6 competências registradas; zeradas contam, lacunas não contam.</p>';
+      return h + '<p class="md-legenda"><i class="md-swatch medido"></i>Medido (acumulado PI ÷ base do contrato) <i class="md-swatch proj"></i>Projeção até o fim da execução. Ritmo: média das últimas 6 competências registradas; zeradas contam, lacunas não contam. <span class="md-leg-at"><i class="md-swatch atencao"></i>Âmbar: pede atenção</span></p>';
     }
 
     // a lista completa de serviços por medição: a própria análise (porMedicao) ou, na análise por ponte (424), a do Resumo da

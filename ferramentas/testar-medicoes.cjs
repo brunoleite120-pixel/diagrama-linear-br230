@@ -239,7 +239,7 @@ function oaes() {
   ok(h().includes('>Mostrar as 1 sem valor nesta medição</button>') && h().includes('Toque numa OAE para ver o km e as medições.'), '424 lista de OAEs');
   t.click('ponte', { p: 'p1' }); ok(h().includes('<small>OAE · P01</small>') && h().includes('>Fotos da OAE</button>'), '424 painel da OAE');
   t.click('med', { n: '1' }); ok(h().includes('Esta medição não tem valores localizados nas OAEs.'), '424 medição sem valor nas OAEs');
-  t.click('voltar'); ok(h().includes('<h2>CT 424/2026</h2><small>OAEs</small>'), '424 cartão diz OAEs');
+  t.click('voltar'); ok(/<h2><button type="button" class="md-ct-link" data-md="abrir"[^>]*>CT 424\/2026 <span aria-hidden="true">›<\/span><\/button><\/h2><small>OAEs<\/small>/.test(h()), '424 cartão diz OAEs');   // v266: o nome do contrato é o link que abre as medições
   t.click('modo', { v: 'mes' }); ok(h().includes('>CT 424<small>OAEs</small>') && h().includes('<small>OAEs · 2ª medição</small>'), '424 matriz e mês dizem OAEs');
   ok(!vistos.some(function (x) { return /ponte/i.test(texto(x)) || /(?:aria-label|title)="[^"]*ponte/i.test(x); }), '424 nenhum texto diz ponte');
 }
