@@ -3606,20 +3606,31 @@
     var sit = function (x) { return '<span class="nc-chip ' + (x.co ? 'co">Em correção' : 'ab">Aberta') + '</span>'; };
     var desde = function (x) { var d = listaNcDesde(x); return d ? esc(d) : '<span class="sem">sem data</span>' + (x.mud ? '<small>última mudança em ' + esc(fmtIsoDate(x.mud)) + '</small>' : ''); };
     var ir = function (x) { return '<button type="button" class="btn small ghost lnc-ir" data-lnc="ir" data-cid="' + esc(x.c.id) + '" data-pid="' + esc(x.p.id) + '">Abrir no contrato ›</button>'; };
+    // v271 (D3): as colunas "Marcas" e "Aberta desde" só aparecem quando alguma linha tem o que mostrar
+    var temMarcas = l.some(function (x) { return x.sv.pri || x.sv.ci; }), temData = l.some(function (x) { return listaNcDesde(x) || x.mud; });
     if (!l.length) h += '<div class="lnc-scroll"><div class="lnc-vazio">Nenhuma não conformidade aberta ou em correção.</div></div>';
-    else if (cel) h += '<div class="lnc-scroll"><ul class="lnc-lista">' + l.map(function (x) {
-      var o = listaNcOque(x);
-      return '<li class="lnc-it"><div class="lnc-it-h"><b>' + esc(x.p.nome || x.p.codigo || '?') + '</b><span>' + esc(listaNcKm(x)) + ' · ' + esc(ctNome(x.c)) + '</span></div>' +
-        '<div class="lnc-it-s">' + sit(x) + '<span>' + esc(x.s.short) + '</span>' + marcas(x) + '</div>' + (o ? '<small>' + esc(o) + '</small>' : '') +
-        '<small>Aberta desde: ' + desde(x).replace('<small>', ' · ').replace('</small>', '') + '</small>' + ir(x) + '</li>';
-    }).join('') + '</ul></div>';
-    else h += '<div class="lnc-scroll" tabindex="0" role="region" aria-label="Lista de não conformidades, tabela com rolagem"><table class="lnc-tab"><thead><tr><th scope="col">Contrato</th><th scope="col">Local</th><th scope="col">km</th><th scope="col">Serviço</th><th scope="col">Situação</th><th scope="col">Marcas</th><th scope="col">Aberta desde</th><th scope="col"><span class="sr-only">Abrir</span></th></tr></thead><tbody>' +
+    else if (cel) {
+      // v271 (C14): agrupada por contrato; o cartão não repete o contrato nem "sem data" e é inteiro o botão que abre o item
+      var ctsL = [];
+      l.forEach(function (x) { if (ctsL.indexOf(x.c) < 0) ctsL.push(x.c); });
+      h += '<div class="lnc-scroll">' + ctsL.map(function (c) {
+        var xs = l.filter(function (x) { return x.c === c; });
+        return (ctsL.length > 1 || !lnc.cid ? '<h3 class="lnc-g">' + esc(ctNome(c)) + ' <small>(' + xs.length + ')</small></h3>' : '') + '<ul class="lnc-lista">' + xs.map(function (x) {
+          var o = listaNcOque(x), d = listaNcDesde(x), quando = d ? 'Aberta desde ' + d : x.mud ? 'Última mudança em ' + fmtIsoDate(x.mud) : '';
+          return '<li class="lnc-it"><button type="button" class="lnc-it-b" data-lnc="ir" data-cid="' + esc(x.c.id) + '" data-pid="' + esc(x.p.id) + '" aria-label="' + esc('Abrir no contrato: ' + (x.p.nome || x.p.codigo || '?') + ', ' + listaNcKm(x) + ', ' + x.s.short + ', ' + (x.co ? 'em correção' : 'aberta')) + '">' +
+            '<span class="lnc-it-c"><span class="lnc-it-h"><b>' + esc(x.p.nome || x.p.codigo || '?') + '</b><span>' + esc(listaNcKm(x)) + '</span></span>' +
+            '<span class="lnc-it-s">' + sit(x) + '<span>' + esc(x.s.short) + '</span>' + marcas(x) + '</span>' + (o ? '<small>' + esc(o) + '</small>' : '') + (quando ? '<small>' + esc(quando) + '</small>' : '') + '</span>' +
+            '<span class="lnc-seta" aria-hidden="true">›</span></button></li>';
+        }).join('') + '</ul>';
+      }).join('') + '</div>';
+    }
+    else h += '<div class="lnc-scroll" tabindex="0" role="region" aria-label="Lista de não conformidades, tabela com rolagem"><table class="lnc-tab"><thead><tr><th scope="col">Contrato</th><th scope="col">Local</th><th scope="col">km</th><th scope="col">Serviço</th><th scope="col">Situação</th>' + (temMarcas ? '<th scope="col">Marcas</th>' : '') + (temData ? '<th scope="col">Aberta desde</th>' : '') + '<th scope="col"><span class="sr-only">Abrir</span></th></tr></thead><tbody>' +
       l.map(function (x) {
         var o = listaNcOque(x);
         return '<tr><td>' + esc(ctNome(x.c)) + '</td><td><b>' + esc(x.p.nome || x.p.codigo || '?') + '</b></td><td class="km">' + esc(listaNcKm(x)) + '</td><td>' + esc(x.s.short) + (o ? '<small>' + esc(o) + '</small>' : '') + '</td><td>' + sit(x) + '</td>' +
-          '<td><div class="lnc-marcas">' + marcas(x) + '</div></td><td class="dt">' + desde(x) + '</td><td>' + ir(x) + '</td></tr>';
+          (temMarcas ? '<td><div class="lnc-marcas">' + marcas(x) + '</div></td>' : '') + (temData ? '<td class="dt">' + desde(x) + '</td>' : '') + '<td class="lnc-td-ir">' + ir(x) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
-    h += '<p class="lnc-nota">Medição é o serviço feito; não conformidade é o que falta corrigir. A data de abertura passou a ser guardada em 24/11/2026: as NC anteriores aparecem sem data.</p>';
+    h += '<p class="lnc-nota">Medição é o serviço feito; não conformidade é o que falta corrigir. As NC abertas antes de 24/11/2026 não têm data de abertura.</p>';
     return { h: h + '<div class="modal-foot"><button type="button" class="btn" data-close>Fechar</button></div>', l: l };
   }
   function listaNcAbre(y) {
