@@ -3932,15 +3932,17 @@
             rb + pend + (mx ? '<div class="svc-marcas">' + mx + '</div>' : '') + '</div>';
           return;
         }
+        var ncFotoAntes = !!(mmCel && mmCel.matches) && !mdOn();
         h += '<div class="svc oae nc-on">' + cab + '<div class="nc-card' + (cur === 'EX' ? ' co' : '') + '">' +
           '<div class="nc-l1"><span class="nc-chip ' + (nova ? 'ra">Rascunho' : cur === 'EX' ? 'co">Em correção' : 'ab">Aberta') + '</span>' + (sv.ci ? '<span class="nc-chip in">Correção informada</span>' : '') +
             '<span class="nc-tipo">' + esc(nova ? 'só neste aparelho' : cur === 'EX' ? 'em execução pela contratada' : 'aguarda a correção') + '</span></div>' +
           (nova ? '' : '<div class="nc-desde">' + esc(ncDesdeTxt(sv.desde)) + '</div>') +
+          (ncFotoAntes ? ncFotosHtml(id, s, sv) : '') +   // v251 (C7): no celular a foto vem antes da quantidade e do "onde"
           (s.un ? '<span class="nc-qt" aria-hidden="true">Quantidade estimada</span><div class="pct-in"><input type="number" min="0"' + (s.un === '%' ? ' max="100"' : '') + ' step="any" inputmode="decimal" data-svcpct="' + s.key + '" data-id="' + id + '" value="' + (sv.q != null ? esc(sv.q) : '') + '"' +
             ' placeholder="~" aria-label="' + esc(s.short + ': estimativa, ' + s.q.replace(/ com (dano|defeito)$/, ' na NC')) + '"><span>' + esc(s.un) + '</span></div>' : '') +
           (temItens ? itensHtml(id, s, sv, pv) + (itensMais ? itensMais(s, sv) : '') : '') +
           '<input class="svc-nota" type="text" maxlength="140" data-svcpct="' + s.key + '" data-nota="1" data-id="' + id + '" value="' + esc(sv.n || '') + '" placeholder="' + (temItens ? 'Outro item ou local' : 'O que é e onde') + '" aria-label="' + esc((temItens ? 'Outro item ou local: ' : 'Onde ou o quê: ') + s.short) + '">' +
-          ncFotosHtml(id, s, sv) +
+          (ncFotoAntes ? '' : ncFotosHtml(id, s, sv)) +
           '<div class="svc-marcas">' + Object.keys(OAE_MARCAS).map(function (m) {
               var pm = pv && comQtd(pv.st) && !!pv[m] !== !!sv[m] ? ' pend' : '';
               return '<button type="button" class="marca ' + m + pm + '" data-act="set-marca" data-id="' + id + '" data-svc="' + s.key + '" data-m="' + m + '" aria-pressed="' + !!sv[m] + '" title="' + esc(OAE_MARCAS[m].title + (pm ? ' (aguardando aprovação)' : '')) + '">' +
@@ -5692,7 +5694,7 @@
   }
   function ncUsarGaleria(c, p, s) {
     var nome = p.nome || p.codigo || '', ponto = isOae(c) ? 'Esta OAE' : isConserva(c) ? 'Este segmento' : 'Este ponto', nc = { cid: c.id, pid: p.id, svc: s.key };
-    var f = modal('<h2 id="modalTitle">Usar foto da galeria do app</h2><p class="nc-gal-rot">' + esc('Foto da NC · ' + s.short + (nome ? ' · ' + nome : '')) + '</p>' +
+    var f = modal('<h2 id="modalTitle">Escolher na Galeria do site</h2><p class="nc-gal-rot">' + esc('Foto da NC · ' + s.short + (nome ? ' · ' + nome : '')) + '</p>' +
       '<div class="nc-gal-c" aria-live="polite"><p>Carregando as fotos…</p></div>' +
       '<div class="modal-foot"><button type="button" class="btn" data-close>Cancelar</button><button type="submit" class="btn primary" disabled>Usar foto</button></div>', function (form) {
         var ids = [].map.call(form.querySelectorAll('.nc-gal-i[aria-pressed="true"]'), function (b) { return b.dataset.foto; });
@@ -5804,12 +5806,15 @@
     return '<span class="nc-ft" data-foto="' + esc(fid) + '"><button type="button" class="nc-ft-v" data-act="nc-fotos-ver" aria-label="Ver as fotos da NC"><img alt=""></button>' +
       (tira ? '<button type="button" class="nc-ft-x" data-act="nc-foto-tirar" data-id="' + esc(tira.id) + '" data-svc="' + esc(tira.svc) + '" data-foto="' + esc(fid) + '" aria-label="Tirar esta foto da NC" title="Tirar esta foto da NC">×</button>' : '') + '</span>';
   }
+  // v251 (C7): os ícones da barra de baixo (Foto e Galeria) no lugar do emoji
+  var ICON_NC_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  var ICON_NC_GAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
   function ncFotosHtml(id, s, sv) {
     var fts = Array.isArray(sv.fotos) ? sv.fotos : [], pode = podeFotos(active()) && !readOnly();
     if (!fts.length && !pode) return '';
     return '<div class="nc-fotos" data-nome="' + esc('NC · ' + s.short) + '">' + fts.map(function (fid) { return ncFtHtml(fid, pode ? { id: id, svc: s.key } : null); }).join('') +
-      (pode ? '<button type="button" class="nc-foto-add" data-act="nc-foto" data-id="' + id + '" data-svc="' + s.key + '">📷 Foto da NC</button>' +
-        (galeriaOn() ? '<button type="button" class="nc-foto-add" data-act="nc-foto-gal" data-id="' + id + '" data-svc="' + s.key + '">Usar foto da galeria do app</button>' : '') : '') + '</div>';
+      (pode ? '<button type="button" class="nc-foto-add" data-act="nc-foto" data-id="' + id + '" data-svc="' + s.key + '" aria-label="Tirar foto da NC">' + ICON_NC_CAM + 'Tirar foto</button>' +
+        (galeriaOn() ? '<button type="button" class="nc-foto-add" data-act="nc-foto-gal" data-id="' + id + '" data-svc="' + s.key + '">' + ICON_NC_GAL + 'Escolher na Galeria do site</button>' : '') : '') + '</div>';
   }
   var ncMini = {}, ncMiniPedindo = {}, ncMiniT = null;
   function ncMinis() {
