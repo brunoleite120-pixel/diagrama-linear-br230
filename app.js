@@ -2396,7 +2396,7 @@
   var toastTimer = null;
   // O aviso não cobre botões (v167): sobe para cima da barra de Desfazer sem prazo e, na galeria, da folha "Contrato e ponto",
   // do título e dos botões da foto aberta e da barra das fotos selecionadas. Sem nada disso na tela, fica no rodapé (CSS)
-  var TOAST_ACIMA = ['.gl-mv-box', '.gl-ver .gl-ver-info', '.gl-bar', '.ft-camfoot', '.ft-foot'];   // v206: também o rodapé da câmera e da Foto
+  var TOAST_ACIMA = ['.gl-mv-box', '.gl-ver .gl-ver-info', '.gl-bar', '.ft-camfoot', '.ft-foot', '.pt-faixa'];   // v206: também o rodapé da câmera e da Foto
   function toastAcima() {
     var ub = undoFica && $('undoBar');
     if (ub && ub.getClientRects().length) return ub;
@@ -3825,6 +3825,23 @@
         bt.setAttribute('aria-label', (bt.dataset.d === '1' ? 'Próximo' : 'Anterior') + (al ? ': ' + (al.nome || al.codigo || '') : ''));
       });
     });
+    ptFaixa(vis);
+  }
+  // v250 (C6): celular em pé, um item aberto: a faixa presa acima da barra de baixo anda para o anterior e o próximo sem a
+  // pessoa subir até o alto do cartão. Segue a mesma lista das setas do cartão (com filtro, só os do filtro)
+  function ptFaixa(vis) {
+    var ed = $('editor'), fx = $('ptFaixa');
+    var ab = mmCel && mmCel.matches && !mdOn() ? vis.filter(function (p) { return ui.open[p.id]; }) : [];
+    if (ab.length !== 1 || vis.length < 2) { if (fx) fx.hidden = true; ed.classList.remove('com-ptfaixa'); return; }
+    if (!fx) { fx = document.createElement('div'); fx.id = 'ptFaixa'; fx.className = 'pt-faixa'; fx.setAttribute('role', 'group'); fx.setAttribute('aria-label', 'Andar entre os itens'); }
+    if (fx.parentNode !== ed) ed.appendChild(fx);
+    var p = ab[0], i = vis.indexOf(p), nm = function (x) { return x.nome || x.codigo || '?'; };
+    var bt = function (al, d) {
+      return '<button type="button" class="btn small" data-act="pt-nav" data-id="' + esc(p.id) + '" data-d="' + d + '" data-alvo="' + (al ? esc(al.id) : '') + '"' + (al ? '' : ' disabled') +
+        ' aria-label="' + (d > 0 ? 'Próximo' : 'Anterior') + (al ? ': ' + esc(nm(al)) : '') + '">' + (d < 0 ? ICON_VOLTA : '') + '<span>' + (al ? esc(nm(al)) : d > 0 ? 'Fim' : 'Início') + '</span>' + (d > 0 ? ICON_PROX : '') + '</button>';
+    };
+    fx.innerHTML = bt(vis[i - 1], -1) + '<span class="pt-faixa-n"><b>' + esc(nm(p)) + '</b> · ' + (i + 1) + ' de ' + vis.length + '</span>' + bt(vis[i + 1], 1);
+    fx.hidden = false; ed.classList.add('com-ptfaixa');
   }
   function listaMuda() { ui.lista.fix = null; listaAplica(); }
   // abrir um item vindo de fora da lista (mapa, desenho, análise, rascunho): se o filtro o esconde, o filtro sai
