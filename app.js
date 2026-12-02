@@ -3632,19 +3632,23 @@
       }
     } else {
       var t = totals(c);
-      q.push({ r: 'Campo', v: t.avg != null ? fmtPct(t.avg) : '—', s: 'de avanço · ' + pts.length + (pts.length === 1 ? ' ponto' : ' pontos') + (c.dataVistoria ? ' · vistoria em ' + fmtDate(c.dataVistoria) : '') });
+      q.push({ r: 'Campo', c: 'serviços feitos', bar: t.avg, v: t.avg != null ? fmtPct(t.avg) : '—', s: 'de avanço · ' + pts.length + (pts.length === 1 ? ' ponto' : ' pontos') + (c.dataVistoria ? ' · vistoria em ' + fmtDate(c.dataVistoria) : '') });
     }
     if (rs) {
-      q.push({ r: 'Medido (SIAC)', v: rs.pct || '—', s: rs.pi ? rs.medido + ' de ' + rs.pi + ' · ' + rs.n + (rs.n === 1 ? ' medição' : ' medições') : 'falta o PI no SIAC' });
+      q.push({ r: 'Medido (SIAC)', c: 'valor medido', bar: rs.pct ? parseFloat(String(rs.pct).replace(/\./g, '').replace(',', '.')) : null, v: rs.pct || '—', s: rs.pi ? rs.medido + ' de ' + rs.pi + ' · ' + rs.n + (rs.n === 1 ? ' medição' : ' medições') : 'falta o PI no SIAC' });
       q.push({ r: 'Prazo de execução', v: rs.dias == null ? '—' : rs.dias < 0 ? 'vencido' : rs.dias + (rs.dias === 1 ? ' dia' : ' dias'),
-        s: rs.exe ? 'até ' + rs.exe + (rs.vig && rs.vig !== rs.exe ? ' · vigência até ' + rs.vig : '') : 'sem data no cadastro', tom: rs.tomPrazo === 'ok' ? '' : rs.tomPrazo });
+        s: rs.exe ? 'até ' + rs.exe + (rs.vig && rs.vig !== rs.exe ? ' · vigência até ' + rs.vig : '') : 'sem data no cadastro', tom: rs.tomPrazo === 'ok' ? '' : rs.tomPrazo,
+        regra: rs.dias != null && rs.dias >= 0 && rs.tomPrazo === 'dg' ? 'atenção: menos de 45 dias' : rs.dias != null && rs.dias >= 0 && rs.tomPrazo === 'at' ? 'atenção: menos de 120 dias' : '' });
       q.push({ r: 'Saldo de empenho', v: rs.emp || '—', s: rs.empEm ? 'no SIAC em ' + rs.empEm : '', tom: '' });   // v244: sem o "não cobre a próxima medição" (não explicava o critério)
     }
     return q;
   }
   function painelNumsHtml(q) {
     return q.length ? '<div class="pn-kpis" data-n="' + q.length + '">' + q.map(function (x) {
-      return '<div class="pn-kpi' + (x.tom ? ' ' + x.tom : '') + '"><span>' + esc(x.r) + '</span><strong>' + esc(x.v) + '</strong><small>' + esc(x.s) + '</small></div>';
+      // v254 (D7): o complemento diz o que o número mede; a barra mostra a porcentagem; a regra explica o destaque do prazo
+      var bar = typeof x.bar === 'number' && isFinite(x.bar) ? '<i class="pn-bar" aria-hidden="true"><i style="width:' + Math.max(0, Math.min(100, x.bar)).toFixed(1) + '%"></i></i>' : '';
+      return '<div class="pn-kpi' + (x.tom ? ' ' + x.tom : '') + '"><span>' + esc(x.r) + (x.c ? ' <em>· ' + esc(x.c) + '</em>' : '') + '</span><strong>' + esc(x.v) + '</strong>' + bar + '<small>' + esc(x.s) + '</small>' +
+        (x.regra ? '<small class="pn-regra">' + esc(x.regra) + '</small>' : '') + '</div>';
     }).join('') + '</div>' : '';
   }
   // os itens que pedem atenção (item 52): pontos com serviço parado ou, no serviço contínuo, OAEs e segmentos com NC. O toque abre o item
