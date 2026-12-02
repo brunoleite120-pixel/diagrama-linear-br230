@@ -8589,7 +8589,7 @@
         // tenta de novo sozinho, esperando cada vez mais (10 s, 20 s, 40 s... até 5 min)
         banco.falhas++;
         banco.espera = Date.now() + Math.min(300000, 10000 * Math.pow(2, banco.falhas - 1));
-        if (banco.falhas === 1 || banco.falhas % 5 === 0) toast('O banco não respondeu direito (' + ((err && err.message) || 'erro') + '). As alterações continuam guardadas neste aparelho e sobem sozinhas quando ele voltar.', 7000);
+        if (banco.falhas === 1 || banco.falhas % 5 === 0) toast('O banco não respondeu. As alterações ficam guardadas neste aparelho e sobem sozinhas.', 7000);   // v248 (C16): texto curto, cabe em duas linhas no celular
         keepSync();
         scheduleFlush(banco.espera - Date.now());
         return;
@@ -10224,6 +10224,11 @@
     } else {
       $('btnFull').hidden = true;
     }
+    // v248 (C16): no celular, a faixa de estado (problema) abre o menu, que mostra o estado e o "Enviar agora"
+    $('saveState').addEventListener('click', function (e) {
+      if (e.target.closest('[data-rasc-ir]') || !this.classList.contains('warn') || !window.matchMedia('(max-width: 700px)').matches) return;
+      e.stopPropagation(); $('btnMenu').click();
+    });
     $('btnMenu').addEventListener('click', function () {
       var pop = $('menuPop'), rec = pop.querySelector('[data-act="recusadas"]'), nr = recusadas().length;
       if (rec) { rec.hidden = !nr; rec.textContent = 'Alterações guardadas (' + nr + ')'; }

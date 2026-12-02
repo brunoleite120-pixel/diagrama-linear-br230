@@ -1363,6 +1363,19 @@ body.ro .marca{cursor:default}
 
 .toast{position:fixed;left:50%;bottom:calc(24px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;box-shadow:var(--shadow);font-size:13px;max-width:min(560px,calc(100vw - 32px));z-index:4000;opacity:0;pointer-events:none;transition:opacity .2s}
 .toast.show{opacity:1}
+/* v248 (C16): no celular o aviso ocupa a largura (uma ou duas linhas) e ganha um ícone; a linha de estado vira faixa de 44 px */
+@media (max-width:700px){
+  .toast{left:16px;right:16px;transform:none;max-width:none;display:flex;align-items:flex-start;gap:10px;padding:11px 14px;line-height:1.35;text-align:left}
+  .toast::before{content:"";flex:none;width:18px;height:18px;margin-top:1px;background:#FFFFFF;
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5v.5'/%3E%3C/svg%3E") center/contain no-repeat;
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M12 11v6M12 7.5v.5'/%3E%3C/svg%3E") center/contain no-repeat}
+  .save-state.warn{position:relative;box-sizing:border-box;min-height:44px;margin:0 calc(-12px - env(safe-area-inset-right,0px)) -8px calc(-12px - env(safe-area-inset-left,0px));
+    padding:13px 34px 13px calc(42px + env(safe-area-inset-left,0px));background:#FDECEA;border-top:1px solid #F0B4AC;font-size:12.5px;font-weight:600;line-height:1.3;cursor:pointer}
+  .save-state.warn::before{content:"";position:absolute;left:calc(14px + env(safe-area-inset-left,0px));top:50%;width:18px;height:18px;margin-top:-9px;background:var(--danger);
+    -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 2.5 20h19z'/%3E%3Cpath d='M12 10v5M12 17.5v.3'/%3E%3C/svg%3E") center/contain no-repeat;
+    mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4 2.5 20h19z'/%3E%3Cpath d='M12 10v5M12 17.5v.3'/%3E%3C/svg%3E") center/contain no-repeat}
+  .save-state.warn::after{content:"›";position:absolute;right:14px;top:50%;transform:translateY(-52%);font-size:20px;font-weight:400}
+}
 .share-ready{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom,0px));z-index:4001;display:flex;align-items:center;gap:8px;flex-wrap:wrap;max-width:560px;margin:0 auto;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:var(--shadow);font-size:13px}
 .share-ready span{flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
 /* a Foto, a Galeria, as janelas e as listas do menu e dos contratos cobrem a tela: o Desfazer fica escondido, sem fechar, e volta ao sair (o Salvar da foto fica embaixo dele) */
