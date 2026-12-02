@@ -782,6 +782,7 @@
         if (!segue) { MG.janela(st.k0, st.k1); st.mpK = [st.k0, st.k1]; }
         MG.show();
       }
+      balao();
       if (!sel) avisa('');   // cartão fechado (×, Esc, ponto que sumiu): o "Cartão aberto." não fica para trás
       if (topo0) { var cd1 = host.querySelector('.vg-card'); if (cd1) cd1.scrollTop = topo0; }
       if (rol0) { var pl1 = host.querySelector('.vg-pnl-l'); if (pl1) pl1.scrollTop = rol0; }
@@ -972,6 +973,24 @@
       }
       var fx = host.querySelector('.vg-faixa');
       if (fx) fx.textContent = faixaTxt(f[0], f[1], true);
+    }
+    // v269 (P3): fora do celular, nas Raias, o cartão é um balão logo abaixo do item escolhido, com a ponta nele.
+    // O desenho não perde largura: nada muda de lugar ao abrir. Sem o item à vista, o balão fica no canto de cima, à direita
+    function balao() {
+      var cd = host.querySelector('.vg-card'), meio = host.querySelector('.vg-meio');
+      if (!cd || !meio) return;
+      cd.classList.remove('seta');
+      ['--bx', '--by', '--sx'].forEach(function (p) { cd.style.removeProperty(p); });
+      if (cel() || host.querySelector('.vg-com-mapa')) return;
+      var k = cd.dataset.key, mk = host.querySelector('.vg-mk.sel');
+      if (!mk && grupoDe[k]) mk = host.querySelector('[data-fid="' + cssEsc(grupoDe[k]) + '"]');
+      var rm = meio.getBoundingClientRect(), w = Math.min(400, rm.width - 16);
+      if (!mk || !mk.getClientRects().length) { cd.style.setProperty('--bx', Math.round(rm.width - w - 16) + 'px'); cd.style.setProperty('--by', '64px'); return; }
+      var r = mk.getBoundingClientRect(), cx = r.left + r.width / 2 - rm.left, esq = Math.max(8, Math.min(rm.width - w - 8, cx - 48));
+      cd.style.setProperty('--bx', Math.round(esq) + 'px');
+      cd.style.setProperty('--by', Math.round(r.bottom - rm.top + 14) + 'px');
+      cd.style.setProperty('--sx', Math.round(Math.max(18, Math.min(w - 18, cx - esq))) + 'px');
+      cd.classList.add('seta');
     }
     function cssEsc(s) { return window.CSS && CSS.escape ? CSS.escape(s) : String(s).replace(/["\\]/g, '\\$&'); }
     // leitor de tela: o aviso fica fora do host, que é trocado a cada desenho (index.html #vgAviso); '' limpa
