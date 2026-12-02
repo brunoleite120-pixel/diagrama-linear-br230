@@ -3682,7 +3682,7 @@
     var esq = painelAtencaoHtml(c), dir = '';
     if (rs) dir += '<section class="card pn-card" aria-label="Última medição"><h3>Última medição</h3><span><b>' + esc(rs.ult) + '</b> · ' + esc(rs.ultValor) + '</span>' +
       '<span class="s">' + esc([rs.ultPag, rs.semMeses ? 'sem medição nova há ' + rs.semMeses + (rs.semMeses === 1 ? ' mês' : ' meses') : ''].filter(Boolean).join(' · ')) + '</span>' +
-      '<button type="button" class="btn small" data-act="pn-med">Abrir em Medições ›</button></section>';
+      '<button type="button" class="btn small" data-act="pn-med">Ver as medições do contrato ›</button></section>';
     if (galeriaOn() && ctsFoto().indexOf(c) >= 0) dir += '<section class="card pn-card" aria-label="Fotos"><h3>Fotos</h3><span class="s">As fotos deste contrato, por dia e por ' + (isOae(c) ? 'OAE' : isConserva(c) ? 'km' : 'ponto') + '.</span>' +
       '<button type="button" class="btn small" data-act="pn-fotos">Abrir a galeria deste contrato ›</button></section>';
     if (esq || dir) h += '<div class="pn-meio' + (esq && dir ? '' : ' so') + '">' + (esq ? '<div>' + esq + '</div>' : '') + (dir ? '<div>' + dir + '</div>' : '') + '</div>';
@@ -3703,7 +3703,7 @@
     });
     return '<section class="card"><button type="button" class="card-head" data-act="pn-cel" aria-expanded="' + !!ui.pnCel + '"><span>Resumo <span class="sub">· ' + esc(ctNumeroCT(c) || ctNome(c)) + '</span>' +
       (curto.length ? '<span class="pn-cel-r">' + curto.join(' · ') + '</span>' : '') + '</span>' + ICON_CHEV + '</button>' +
-      (ui.pnCel ? '<div class="pn-cel-c">' + painelNumsHtml(q) + (rs ? '<button type="button" class="btn small" data-act="pn-med">Medições deste contrato ›</button>' : '') + '</div>' : '') + '</section>';
+      (ui.pnCel ? '<div class="pn-cel-c">' + painelNumsHtml(q) + (rs ? '<button type="button" class="btn small" data-act="pn-med">Ver as medições do contrato ›</button>' : '') + '</div>' : '') + '</section>';
   }
   // os dados do contrato só para ler (item 53); o que vem do SIAC fica à parte, com a data da consulta, e não se edita aqui
   function dadosLeituraHtml(c, botao) {
@@ -3874,7 +3874,7 @@
     }).join('');
     var km = (p.kmIni != null ? fmtKm(p.kmIni) : '?') + ' – ' + (p.kmFim != null ? fmtKm(p.kmFim) : '?'), kc = pcContrTxt(c, p.kmIni, p.kmFim);
     var np = banco.on ? propsDo(active().id, p.id).length : 0;
-    return '<span class="pt-name">' + esc(p.nome || '?') + (np ? '<span class="pt-prop" title="Alteração aguardando aprovação" aria-label="aguardando aprovação"></span>' : '') + '</span><span class="pt-km">KM ' + km + (kc ? ' · contr. ' + esc(kc) : '') + '</span><span class="pt-dots">' + dots + '</span><span class="pt-pct">' + fmtPct(pointPct(p)) + '</span>' + ICON_CHEV + resumoPonto(p, c, np);
+    return '<span class="pt-name">' + esc(p.nome || '?') + (np ? '<span class="pt-prop" title="Alteração aguardando aprovação" aria-label="aguardando aprovação"></span>' : '') + '</span><span class="pt-km">km ' + km + (kc ? ' · contrato ' + esc(kc) : '') + '</span><span class="pt-dots">' + dots + '</span><span class="pt-pct">' + fmtPct(pointPct(p)) + '</span>' + ICON_CHEV + resumoPonto(p, c, np);
   }
   // linha escrita do cartão fechado, com o nome curto dos serviços (o nome nos quadrados só está no title, que não aparece no toque).
   // Ponto: Parado primeiro, depois Ativo; "Tudo concluído" só com serviço feito e nada Ativo ou Parado (N/A não conta; todos N/A, nada)
@@ -4018,7 +4018,7 @@
       h += '<div class="field"><label for="' + tid + '">Observações gerais</label><textarea id="' + tid + '" data-p="obs" data-id="' + id + '" rows="4">' + esc(p.obs) + '</textarea></div>';
       h += '</div></div>';
       h += antesDepoisHtml(ownerOf(p), p);
-      h += '<div class="pt-foot"><span class="pt-foot-l">' + (galeriaOn() ? '<button type="button" class="btn small" data-act="fotos-ponto" data-id="' + id + '">Fotos deste ponto</button>' : '') +
+      h += '<div class="pt-foot"><span class="pt-foot-l">' + (galeriaOn() && !fotosEqPode() ? '<button type="button" class="btn small" data-act="fotos-ponto" data-id="' + id + '">Fotos deste ponto</button>' : '') +
         (relPontoPode() ? '<button type="button" class="btn small" data-act="rel-ponto" data-id="' + id + '">Relatório deste ponto (PDF)</button>' : '') +
         '<button type="button" class="btn small" data-act="dup-point" data-id="' + id + '">Duplicar ponto</button></span><button type="button" class="btn small danger" data-act="del-point" data-id="' + id + '">Excluir ponto</button></div>';
       h += '</div>';
@@ -4415,7 +4415,7 @@
     if (!E) {
       h += '<div class="an-sec"><h4>Por etapa</h4>' + (an.etapas || []).map(function (e) {
         var x = cob[e.etapa], acima = x.est.filter(function (y) { return y.pct > 100; }).length;
-        return '<button type="button" class="an-etrow" data-act="an-etapa" data-v="' + e.etapa + '"><span><b>' + e.etapa + 'ª etapa</b> · ' + esc(e.de + ' a ' + e.ate) + ' · ' + e.ns.length + ' medições · ' + fmtBRL(x.v) + ' nas OAEs</span>' +
+        return '<button type="button" class="an-etrow" data-act="an-etapa" data-v="' + e.etapa + '"><span><b>' + e.etapa + 'ª etapa</b> · ' + esc(mesCt(e.de) + ' a ' + mesCt(e.ate)) + ' · ' + e.ns.length + ' medições · ' + fmtBRL(x.v) + ' nas OAEs</span>' +
           '<small>' + x.atend + ' de ' + x.total + ' OAEs atendidas' + (x.falta.length ? ' · <span class="an-over">' + x.falta.length + ' sem serviço</span>' : '') +
           ' · ' + (x.rep.length ? '<span class="an-over">' + x.rep.length + (x.rep.length === 1 ? ' atendida' : ' atendidas') + ' mais de uma vez</span>' : 'nenhuma atendida mais de uma vez') +
           (x.est.length ? ' · ' + acima + (acima === 1 ? ' acima' : ' acima') + ' do estimado no Anexo VI' : '') + '</small></button>';
@@ -4471,8 +4471,8 @@
     var r = an.resumo || {}, sobre = an.sobre || {}, E = etapaDe(an), ei = etapaInfo(an, E), cob = coberturaEtapas(c, an), nAl = 0, pAl = 0;
     c.pontos.forEach(function (p) { var k = alertasEm(an.pontes ? an.pontes[p.id] : null, E).length; nAl += k; if (k) pAl++; });
     var kp = [
-      E ? ['Medido na ' + E + 'ª etapa', fmtBRL(ei.total || cob[E].v), ei.ns.length + ' medições · ' + ei.de + ' a ' + ei.ate + ' · ' + fmtBRL(cob[E].v) + ' nas OAEs']
-        : ['Medido a preços iniciais', fmtBRL(r.total), r.n + ' medições · ' + r.de + ' a ' + r.ate],
+      E ? ['Medido na ' + E + 'ª etapa', fmtBRL(ei.total || cob[E].v), ei.ns.length + ' medições · ' + mesCt(ei.de) + ' a ' + mesCt(ei.ate) + ' · ' + fmtBRL(cob[E].v) + ' nas OAEs']
+        : ['Medido a preços iniciais', fmtBRL(r.total), r.n + ' medições · ' + mesCt(r.de) + ' a ' + mesCt(r.ate)],
       ['Alertas para conferência', String(nAl), (pAl ? 'em ' + pAl + (pAl === 1 ? ' OAE · ' : ' OAEs · ') : '') + 'OAE atendida mais de uma vez na mesma etapa, ou juntas refeitas em menos de 1 ano']
     ];
     if (E) kp.push(['OAEs atendidas', cob[E].atend + ' de ' + cob[E].total, cob[E].falta.length ? cob[E].falta.length + ' sem serviço nesta etapa' : 'todas tiveram serviço nesta etapa']);
@@ -4480,8 +4480,8 @@
       (sobre.em ? 'atualizada em ' + esc(fmtIsoDate(sobre.em)) : '') + (isEng() ? ' · visível só para engenheiros, auxiliares de engenharia e o Administrador' : '') + '</span></div>';
     var ets = an.etapas || [];
     h += '<div class="an-jan"><span id="anEtTit">Mostrar</span><div class="seg an-etapas" role="group" aria-labelledby="anEtTit" style="grid-template-columns:repeat(' + (ets.length + 1) + ',minmax(0,1fr))">' +
-      '<button type="button" data-act="an-etapa" data-v="0" aria-pressed="' + !E + '">Todas<small>' + esc((r.de || '') + ' a ' + (r.ate || '')) + '</small></button>' +
-      ets.map(function (e) { return '<button type="button" data-act="an-etapa" data-v="' + e.etapa + '" aria-pressed="' + (E === e.etapa) + '">' + e.etapa + 'ª etapa<small>' + esc(e.de + ' a ' + e.ate) + '</small></button>'; }).join('') + '</div></div>';
+      '<button type="button" data-act="an-etapa" data-v="0" aria-pressed="' + !E + '">Todas<small>' + esc(mesCt(r.de) + ' a ' + mesCt(r.ate)) + '</small></button>' +
+      ets.map(function (e) { return '<button type="button" data-act="an-etapa" data-v="' + e.etapa + '" aria-pressed="' + (E === e.etapa) + '">' + e.etapa + 'ª etapa<small>' + esc(mesCt(e.de) + ' a ' + mesCt(e.ate)) + '</small></button>'; }).join('') + '</div></div>';
     h += '<div class="an-kpis">' + kp.map(function (k) {
       return '<div class="an-kpi"><span>' + esc(k[0]) + '</span><b>' + esc(k[1]) + '</b><small>' + esc(k[2]) + '</small></div>';
     }).join('') + '</div>';
@@ -4512,20 +4512,20 @@
     var tot = E ? ei.total : r.total, loc = locDe(ns);
     var avs = (an.alertas || []).filter(function (x) { return !E || et[x.n] === E; }).sort(function (x, y) { return x.n - y.n; });
     var kp = [
-      E ? ['Medido na ' + E + 'ª etapa', fmtBRL(tot), ei.ns.length + ' medições · ' + ei.de + ' a ' + ei.ate] : ['Medido a preços iniciais', fmtBRL(r.total), r.n + ' medições · ' + r.de + ' a ' + r.ate],
+      E ? ['Medido na ' + E + 'ª etapa', fmtBRL(tot), ei.ns.length + ' medições · ' + mesCt(ei.de) + ' a ' + mesCt(ei.ate)] : ['Medido a preços iniciais', fmtBRL(r.total), r.n + ' medições · ' + mesCt(r.de) + ' a ' + mesCt(r.ate)],
       ['Com local nos segmentos', tot ? pctTxt(loc / tot * 100) : '–', fmtBRL(loc) + ' pela memória de cálculo; o resto é transporte, administração e serviço sem km'],
       ['Avisos da leitura', String(avs.length), 'memória de cálculo que não fecha com a medição, ou MP diferente do despacho']
     ];
     var h = '<section class="card an-card"><div class="an-head"><b>Análise das medições</b><span class="sub">' + (sobre.em ? 'atualizada em ' + esc(fmtIsoDate(sobre.em)) : '') + '</span></div>';
     h += '<div class="an-jan"><span id="anEtTit">Mostrar</span><div class="seg an-etapas" role="group" aria-labelledby="anEtTit" style="grid-template-columns:repeat(' + (ets.length + 1) + ',minmax(0,1fr))">' +
-      '<button type="button" data-act="an-etapa" data-v="0" aria-pressed="' + !E + '">Todas<small>' + esc((r.de || '') + ' a ' + (r.ate || '')) + '</small></button>' +
-      ets.map(function (e) { return '<button type="button" data-act="an-etapa" data-v="' + e.etapa + '" aria-pressed="' + (E === e.etapa) + '">' + e.etapa + 'ª etapa<small>' + esc(e.de + ' a ' + e.ate) + '</small></button>'; }).join('') + '</div></div>';
+      '<button type="button" data-act="an-etapa" data-v="0" aria-pressed="' + !E + '">Todas<small>' + esc(mesCt(r.de) + ' a ' + mesCt(r.ate)) + '</small></button>' +
+      ets.map(function (e) { return '<button type="button" data-act="an-etapa" data-v="' + e.etapa + '" aria-pressed="' + (E === e.etapa) + '">' + e.etapa + 'ª etapa<small>' + esc(mesCt(e.de) + ' a ' + mesCt(e.ate)) + '</small></button>'; }).join('') + '</div></div>';
     h += '<div class="an-kpis">' + kp.map(function (k) { return '<div class="an-kpi"><span>' + esc(k[0]) + '</span><b>' + esc(k[1]) + '</b><small>' + esc(k[2]) + '</small></div>'; }).join('') + '</div>';
     h += medListaHtml(c, an, E);
     if (!E) {
       h += '<div class="an-sec"><h4>Por etapa</h4>' + ets.map(function (e) {
         var l = locDe(e.ns);
-        return '<button type="button" class="an-etrow" data-act="an-etapa" data-v="' + e.etapa + '"><span><b>' + e.etapa + 'ª etapa</b> · ' + esc(e.de + ' a ' + e.ate) + ' · ' + e.ns.length + ' medições · ' + fmtBRL(e.total) + '</span>' +
+        return '<button type="button" class="an-etrow" data-act="an-etapa" data-v="' + e.etapa + '"><span><b>' + e.etapa + 'ª etapa</b> · ' + esc(mesCt(e.de) + ' a ' + mesCt(e.ate)) + ' · ' + e.ns.length + ' medições · ' + fmtBRL(e.total) + '</span>' +
           '<small>' + fmtBRL(l) + ' nos segmentos (' + (e.total ? pctTxt(l / e.total * 100) : '–') + ')</small></button>';
       }).join('') + '</div>';
     }
@@ -4566,7 +4566,7 @@
     var an = anOf(c), a = an && an.pontes ? an.pontes[p.id] : null;
     var np = banco.on ? propsDo(c.id, p.id).length : 0;
     var badge = (n.pri ? '<b class="pt-pri" title="' + n.pri + (n.pri === 1 ? ' grupo com prioridade' : ' grupos com prioridade') + '">!</b>' : '') +
-      (function () { var k = alertasEm(a, etapaDe(an)).length; return k ? '<b class="pt-al" title="' + k + (k === 1 ? ' alerta' : ' alertas') + ' na análise das medições">' + k + '</b>' : ''; })();
+      (function () { var k = alertasEm(a, etapaDe(an)).length; return k ? '<b class="pt-al" title="' + k + (k === 1 ? ' alerta' : ' alertas') + ' na análise das medições">' + k + (k === 1 ? ' alerta' : ' alertas') + '</b>' : ''; })();
     return '<span class="pt-name">' + esc(p.nome || '?') + (np ? '<span class="pt-prop" title="Alteração aguardando aprovação" aria-label="aguardando aprovação"></span>' : '') + '</span>' +
       '<span class="pt-km">' + badge + esc(p.codigo || '') + (p.kmIni != null || p.kmLocal != null ? (p.codigo ? ' · ' : '') + 'km ' + kmPtTxt(p) : '') + (a ? ultTagHtml(c, an, a) : '') + '</span><span class="pt-dots">' + dots + '</span><span class="pt-pct nec-' + nc + '" title="' + esc(oaeNecTxt(n, c)) + '">' + nt + '</span>' + ICON_CHEV + resumoNc(p, c, np);
   }
@@ -4604,7 +4604,7 @@
       // O que pede conferência fica no "Para conferir" do alto; os alertas, na aba Medições
       h += servHtml(p, servicesOf(c), function (s) {
         if (!a) return '';
-        var gi = a.grupos ? a.grupos[s.key] : null, u = gi && gi.ult, mm = u ? mesMed(an, u) : '';
+        var gi = a.grupos ? a.grupos[s.key] : null, u = gi && gi.ult, mm = u ? mesCt(mesMed(an, u)) : '';
         return u ? ' <span class="svc-ult" title="Última medição com este serviço nesta OAE">medido ' + esc(u + 'ª' + (mm ? ' · ' + mm : '')) + '</span>'
           : ' <span class="svc-ult nunca" title="Nenhuma medição com este serviço nesta OAE">Sem medição</span>';
       }, function (s, cur) {
@@ -4621,7 +4621,7 @@
       var tid = 'obs-' + id;
       h += '<div class="field"><label for="' + tid + '">Observações gerais</label><textarea id="' + tid + '" data-p="obs" data-id="' + id + '" rows="4">' + esc(p.obs) + '</textarea></div>';
       h += antesDepoisHtml(c, p);
-      h += '<div class="pt-foot"><span class="pt-foot-l">' + (galeriaOn() ? '<button type="button" class="btn small" data-act="fotos-ponto" data-id="' + id + '">Fotos desta OAE</button>' : '') +
+      h += '<div class="pt-foot"><span class="pt-foot-l">' + (galeriaOn() && !fotosEqPode() ? '<button type="button" class="btn small" data-act="fotos-ponto" data-id="' + id + '">Fotos desta OAE</button>' : '') +
         (relPontoPode() ? '<button type="button" class="btn small" data-act="rel-ponto" data-id="' + id + '">Relatório desta OAE (PDF)</button>' : '') +
         '</span><button type="button" class="btn small danger" data-act="del-point" data-id="' + id + '">Excluir OAE</button></div>';
       h += '</div>';
@@ -4689,7 +4689,7 @@
       h += '<div class="section-title">Não conformidades por serviço' + (vis ? '<span class="sub-vis">atualizado ' + esc(fmtWhen(vis.em)) + (vis.por ? ' · ' + esc(vis.por) : '') + '</span>' : '') + '</div>';
       // com a análise: a última medição de cada grupo neste segmento (verde) ou "Sem medição"
       h += servHtml(p, servicesOf(c), a ? function (s) {
-        var gi = a.grupos ? a.grupos[s.key] : null, u = gi && gi.ult, mm = u ? mesMed(an, u) : '';
+        var gi = a.grupos ? a.grupos[s.key] : null, u = gi && gi.ult, mm = u ? mesCt(mesMed(an, u)) : '';
         return u ? ' <span class="svc-ult" title="Última medição com este serviço neste segmento">medido ' + esc(u + 'ª' + (mm ? ' · ' + mm : '')) + '</span>'
           : ' <span class="svc-ult nunca" title="Nenhuma medição com este serviço neste segmento">Sem medição</span>';
       } : null, null, trafHtml(p));
@@ -4776,7 +4776,7 @@
   // (campo "por" da análise: {"22": [quantidade, valor]}); sem esse campo, mostra os serviços dela com o total de cada um.
   function abcHtml(an, a, med) {
     var mesDe = {}, k = String(med || ''), base = (a.servicos || []).filter(function (s) { return s.v > 0; });
-    (an.medicoes || []).forEach(function (m) { mesDe[m.n] = m.mes; });
+    (an.medicoes || []).forEach(function (m) { mesDe[m.n] = mesCt(m.mes); });
     var temPor = base.some(function (s) { return s.por; }), sv = base, E = med ? 0 : etapaDe(an), ei = E ? etapaInfo(an, E) : null, Ev = etapaDe(an);
     if (med) {
       sv = base.filter(function (s) { return temPor ? !!(s.por && s.por[k]) : medsNums(s.meds).indexOf(med) >= 0; }).map(function (s) {
@@ -4792,7 +4792,7 @@
         '</span><button type="button" class="btn small" data-act="abc-todas">' + (Ev ? 'A ' + Ev + 'ª etapa inteira' : 'Todas as medições · ' + fmtBRL(a.tot)) + '</button></div>';
       if (!sv.length) return h + '<div class="an-note">Nenhum serviço medido ' + nPt(an) + ' na ' + esc(medTxt(an, med)) + '.</div>';
     } else if (E) {
-      h += '<div class="section-title">Serviços · Curva ABC · ' + E + 'ª etapa (' + esc(ei.de + ' a ' + ei.ate) + ')</div>';
+      h += '<div class="section-title">Serviços · Curva ABC · ' + E + 'ª etapa (' + esc(mesCt(ei.de) + ' a ' + mesCt(ei.ate)) + ')</div>';
       h += '<div class="abc-filtro"><span>' + esc(temPor ? 'Só o que foi medido ' + nPt(an) + ' na ' + E + 'ª etapa' + (comEst ? ', com o estimado do Anexo VI.' : '.') : 'Serviços medidos na ' + E + 'ª etapa, com o total de cada um ' + nPt(an) + '.') +
         '</span><button type="button" class="btn small" data-act="an-etapa" data-v="0">Todas as medições · ' + fmtBRL(a.tot) + '</button></div>';
       if (!sv.length) return h + '<div class="an-note">Nenhum serviço medido ' + nPt(an) + ' na ' + E + 'ª etapa.</div>';
@@ -4862,6 +4862,8 @@
   function medsNums(t) { var ns = []; String(t || '').replace(/(\d+)ª/g, function (_, d) { ns.push(Number(d)); }); return ns; }
   // medição citada sempre com o mês e o ano: "25ª (mar/26)" (os meses vêm da análise)
   function mesMed(an, n) { var m = null; ((an && an.medicoes) || []).forEach(function (x) { if (x.n === Number(n)) m = x; }); return m && m.mes ? m.mes : ''; }
+  // v255 (D8): o mês da análise ("2026-10") escrito como no resto do site ("out/26")
+  function mesCt(s) { var m = /^(\d{4})-(\d{2})$/.exec(String(s || '')); return m ? MES_C[Number(m[2]) - 1] + '/' + m[1].slice(-2) : String(s || ''); }
   // a análise da conservação é por segmento; a das pontes, por ponte
   function nPt(an) { return an && an.tipo === 'conserva' ? 'neste segmento' : 'nesta OAE'; }
   function dPt(an) { return an && an.tipo === 'conserva' ? 'deste segmento' : 'desta OAE'; }
@@ -4895,7 +4897,7 @@
     if (!u) return '';
     var tip = !u.m ? 'Nenhuma medição com serviço ' + nPt(an) + '' : 'Última medição com serviço ' + nPt(an) + ': ' + medTxt(an, u.m.n) +
       (u.idade ? ', ' + u.idade + (u.idade === 1 ? ' mês' : ' meses') + ' antes da ' + medTxt(an, u.fim.n) + ', a última do contrato' : ', a última do contrato');
-    return ' <span class="pt-ult u-' + u.cls + '" title="' + esc(tip) + '">' + esc(u.m ? 'Última ' + u.m.n + 'ª · ' + u.m.mes : 'Sem medição') + '</span>';
+    return ' <span class="pt-ult u-' + u.cls + '" title="' + esc(tip) + '">' + esc(u.m ? 'Última ' + u.m.n + 'ª · ' + mesCt(u.m.mes) : 'Sem medição') + '</span>';
   }
   // aba com que o item abre: a última tocada neste contrato; sem toque, Medições com a lista filtrada por uma medição (o gráfico já
   // vem nela; só OAE tem esse filtro) e Não conformidades sem ela. Vindo da tela inicial, Não conformidades (abrirDaVisao). O item aberto guarda a sua: tocar em outro item não vira esta sem aviso
@@ -4941,7 +4943,7 @@
     var h = '<div class="an-sec an-medsel"><h4><label for="' + sid + '">' + (cons ? 'Segmentos' : '<span class="sigla">OAEs</span>') + ' por medição</label></h4>' +
       '<select id="' + sid + '" data-anmed="1"><option value="">' + (cons ? 'Todos os segmentos' : 'Todas as OAEs') + ', por km</option>' + ms.map(function (m) {
         var k = medidas(m.n).length;
-        return '<option value="' + m.n + '"' + (g === m.n ? ' selected' : '') + '>' + esc(m.n + 'ª · ' + m.mes + ' · ' + k + (k === 1 ? w1 : wN)) + '</option>';
+        return '<option value="' + m.n + '"' + (g === m.n ? ' selected' : '') + '>' + esc(m.n + 'ª · ' + mesCt(m.mes) + ' · ' + k + (k === 1 ? w1 : wN)) + '</option>';
       }).join('') + '</select>';
     if (g) {
       var cur = medidas(g), ant = null;
@@ -5059,14 +5061,14 @@
     }
     if (E) {
       var i = a.et && a.et[E], ei = etapaInfo(an, E);
-      if (!i || !i.ns.length) h += '<div class="an-line"><span class="an-over">Sem serviço ' + nPt(an) + ' na ' + E + 'ª etapa</span> (' + esc(ei.de + ' a ' + ei.ate) + ').</div>';
-      else if (an.tipo === 'conserva') h += '<div class="an-line">' + i.ns.length + ' de ' + ei.ns.length + ' medições da ' + E + 'ª etapa com serviço ' + nPt(an) + ' (' + esc(ei.de + ' a ' + ei.ate) + ')</div>';
+      if (!i || !i.ns.length) h += '<div class="an-line"><span class="an-over">Sem serviço ' + nPt(an) + ' na ' + E + 'ª etapa</span> (' + esc(mesCt(ei.de) + ' a ' + mesCt(ei.ate)) + ').</div>';
+      else if (an.tipo === 'conserva') h += '<div class="an-line">' + i.ns.length + ' de ' + ei.ns.length + ' medições da ' + E + 'ª etapa com serviço ' + nPt(an) + ' (' + esc(mesCt(ei.de) + ' a ' + mesCt(ei.ate)) + ')</div>';
       else h += '<div class="an-line">' + (i.passagens.length > 1 ? '<span class="an-over">' + i.passagens.length + ' passagens</span>' : '1 passagem') + ': ' + esc(i.trechos.join(' · ')) +
         (i.passagens.length > 1 ? (i.gap != null ? ' · voltou em ' + i.gap + (i.gap === 1 ? ' mês' : ' meses') : '') + ' · <b>' + fmtBRL(i.rep) + '</b> depois da 1ª passagem' : '') + '</div>';
       return h + estL;
     }
     var ult = ms.filter(function (x) { return Number(a.meses[String(x.n)]) > 0; }).slice(-3).reverse();
-    if (ult.length) h += '<div class="an-line">Últimas com serviço: ' + ult.map(function (x) { return x.n + 'ª (' + esc(x.mes) + ') ' + fmtBRL(Number(a.meses[String(x.n)])); }).join(' · ') + '</div>';
+    if (ult.length) h += '<div class="an-line">Últimas com serviço: ' + ult.map(function (x) { return x.n + 'ª (' + esc(mesCt(x.mes)) + ') ' + fmtBRL(Number(a.meses[String(x.n)])); }).join(' · ') + '</div>';
     return h + estL;
   }
   // ---------------- ponte em duas abas (Vistoria | Medições), só para quem vê a análise
@@ -5103,12 +5105,12 @@
     // cada barra é um botão: no celular não há "passar o mouse"; tocar escolhe a medição, tocar de novo volta ao total
     h += '<div class="an-graf"><div class="an-bars" role="group" aria-label="Valor medido ' + nPt(an) + ' em cada medição">' + ms.map(function (m, i) {
       var v = Number(a.meses[String(m.n)]) || 0, alt = v ? Math.max(4, Math.round(v / max * 100)) : 0, it = a.itens && a.itens[String(m.n)];
-      var tip = m.n + 'ª medição (' + m.mes + ')' + (m.etapa ? ' · ' + m.etapa + 'ª etapa' : '') + (v ? ' · ' + fmtBRL(v) + (mx[m.n] ? ' · medição com alerta' : '') + (it ? ' · ' + it : '') : ' · sem serviço ' + nPt(an) + '');
+      var tip = m.n + 'ª medição (' + mesCt(m.mes) + ')' + (m.etapa ? ' · ' + m.etapa + 'ª etapa' : '') + (v ? ' · ' + fmtBRL(v) + (mx[m.n] ? ' · medição com alerta' : '') + (it ? ' · ' + it : '') : ' · sem serviço ' + nPt(an) + '');
       return '<button type="button" class="an-bar' + (i === corte ? ' corte' : '') + (v ? '' : ' zero') + (m.n === sel ? ' sel' : '') + (E && m.etapa !== E ? ' fora' : '') + '" data-act="med-bar" data-n="' + esc(m.n) + '" title="' + esc(tip) + '" aria-label="' + esc(tip) + '" aria-pressed="' + (m.n === sel) + '">' +
         '<i class="' + (v ? (mx[m.n] ? 'al' : 'on') : '') + '" style="height:' + alt + '%"></i></button>';
     }).join('') + '</div>';
     if (ms.length) {
-      h += '<div class="an-axis"><span>' + esc(ms[0].mes) + '</span>' + (corte > 0 ? '<span>' + (ms[corte].etapa) + 'ª etapa a partir de ' + esc(ms[corte].mes) + '</span>' : '') + '<span>' + esc(ms[ms.length - 1].mes) + '</span></div>';
+      h += '<div class="an-axis"><span>' + esc(mesCt(ms[0].mes)) + '</span>' + (corte > 0 ? '<span>' + (ms[corte].etapa) + 'ª etapa a partir de ' + esc(mesCt(ms[corte].mes)) + '</span>' : '') + '<span>' + esc(mesCt(ms[ms.length - 1].mes)) + '</span></div>';
       h += '<div class="an-leg"><span><i class="on"></i>com serviço</span><span><i class="al"></i>medição com alerta</span></div>';
     }
     h += '</div>';
@@ -5187,7 +5189,7 @@
       }).filter(Boolean);
       return { g: g, it: it, v: it.reduce(function (t, x) { return t + x.v; }, 0) };
     });
-    if ((med || E) && !grupos.some(function (x) { return x.it.length; })) return '<div class="an-note">Nenhum serviço medido ' + nPt(an) + ' na ' + esc(med ? medTxt(an, med) : E + 'ª etapa (' + ei.de + ' a ' + ei.ate + ')') + '.</div>';
+    if ((med || E) && !grupos.some(function (x) { return x.it.length; })) return '<div class="an-note">Nenhum serviço medido ' + nPt(an) + ' na ' + esc(med ? medTxt(an, med) : E + 'ª etapa (' + mesCt(ei.de) + ' a ' + mesCt(ei.ate) + ')') + '.</div>';
     // abre sozinho o grupo de maior valor no recorte; o que a pessoa abriu ou fechou fica como ela deixou
     var maior = null;
     grupos.forEach(function (x) { if (x.v > 0 && (!maior || x.v > maior.v)) maior = x; });
@@ -6501,6 +6503,14 @@
     if (isFiscal() && EDIT_ACTS.indexOf(act) >= 0 && act !== 'set-st' && act !== 'set-marca' && act !== 'set-item' && act !== 'set-desemp') { toast('Fiscal de campo só altera o status dos serviços.'); return; }
     if (act === 'prop-ok' || act === 'prop-no') { decidirPropostas([Number(b.dataset.prop)], act === 'prop-ok'); return; }
     if (act === 'fotos-ponto') { abrirGaleria({ cid: c.id, pid: b.dataset.id }); return; }
+    if (act === 'foto-ponto') {   // v256 (D9): "Tirar a primeira foto" do quadro de fotos do cartão
+      if (readOnly()) { toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
+      abreFoto(b.dataset.id); return;
+    }
+    if (act === 'foto-ponto') {   // v256 (D9): "Tirar a primeira foto" do quadro de fotos do cartão
+      if (readOnly()) { toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
+      abreFoto(b.dataset.id); return;
+    }
     // v237 (item 10 dos Caminhos): as fotos do segmento da conservação, pelo trecho de km dele
     if (act === 'fotos-seg') {
       var pSeg = findPoint(b.dataset.id);
@@ -9920,9 +9930,11 @@
       ' <button type="button" class="btn small" data-act="ad-denovo">Tentar de novo</button></p>';
     if (!fotosEq.arr) return '<p class="pt-ad-m">Carregando as fotos…</p>';
     var fs = fotosDoPonto(c, p);
-    if (!fs.length) return '<p class="pt-ad-m">' + (oae ? 'Esta OAE' : 'Este ponto') + ' ainda não tem foto enviada.</p>';
+    // v256 (D9): sem foto, o quadro oferece a câmera (antes o rodapé levava a uma galeria vazia)
+    if (!fs.length) return '<p class="pt-ad-m">' + (oae ? 'Esta OAE' : 'Este ponto') + ' ainda não tem foto enviada.</p>' +
+      (podeFotos(c) && !readOnly() ? '<button type="button" class="btn small pt-ad-t" data-act="foto-ponto" data-id="' + esc(p.id) + '">' + ICON_NC_CAM + 'Tirar a primeira foto</button>' : '');
     return '<div class="pt-ad-g">' + (fs.length === 1 ? adQuadro(fs[0], 'Única foto') : adQuadro(fs[0], 'Primeira foto') + adQuadro(fs[fs.length - 1], 'Foto mais recente')) + '</div>' +
-      '<button type="button" class="pt-ad-v" data-act="fotos-ponto" data-id="' + esc(p.id) + '">' + (fs.length === 1 ? 'Ver na galeria' : 'Ver as ' + fs.length + ' na galeria') + ' ›</button>';
+      '<button type="button" class="pt-ad-v" data-act="fotos-ponto" data-id="' + esc(p.id) + '">' + (fs.length === 1 ? 'Ver a foto' : 'Ver as ' + fs.length + ' fotos') + ' ›</button>';
   }
   // refaz só o quadro das fotos dos cartões abertos (o resto do cartão, o foco e o que a pessoa digita ficam como estão)
   function adAtualiza() {
