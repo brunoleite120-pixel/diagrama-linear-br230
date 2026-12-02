@@ -385,6 +385,8 @@
     '.gl-toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(96px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;align-items:center;gap:14px;max-width:calc(100% - 32px);box-sizing:border-box;padding:6px 8px 6px 14px;border-radius:10px;background:#17201C;color:#fff;font-size:14px;box-shadow:0 6px 20px rgba(0,0,0,.3)}',
     '.gl-toast button{border:0;background:none;min-height:40px;padding:0 8px;color:#9FC2FF;font-size:14px;font-weight:700}',
     '.gl-nav{min-width:40px;justify-content:center}',
+    // v262 (C13): no celular e no toque, as setas da foto aberta com 44 px (só as setas, a pedido)
+    '@media (pointer:coarse),(max-width:700px){.gl-ver-top .gl-nav{min-width:44px;min-height:44px;font-size:20px;line-height:1}}',
     '.gl-ver-info .gl-warn{color:#FEC84B}',
     '.gl-mv{position:absolute;inset:0;z-index:3;display:flex;align-items:flex-end;justify-content:center;background:rgba(14,19,17,.5)}',
     '.gl-mv-box{width:100%;max-width:560px;max-height:92%;overflow:auto;display:grid;gap:12px;padding:16px 16px calc(16px + env(safe-area-inset-bottom,0px));background:var(--panel,#fff);color:var(--ink,#17201C);border-radius:14px 14px 0 0;box-shadow:0 -8px 30px rgba(0,0,0,.25)}',
