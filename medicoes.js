@@ -801,24 +801,41 @@
       return h + gruposHtml(d, m);
     }
     // v202: a parte Pagamentos do contrato aberto: totais, gráfico por medição, empenho (quando lido do SIAC) e a tabela
+    // v268 (D11): a medição lida no gráfico (a tocada; sem toque, a que está a pagar ou a última)
+    var grafSel = null;
+    function grafMed(d) {
+      var m = null;
+      d.ms.forEach(function (x) { if (grafSel != null && String(x.n) === String(grafSel)) m = x; });
+      if (!m) d.ms.forEach(function (x) { if (pagSit(d, x) === 'apagar') m = x; });
+      return m || d.ms[d.ms.length - 1];
+    }
+    function grafLinha(d) {
+      var m = grafMed(d), st = pagSit(d, m), pg = st && st !== 'zerada' ? (st === 'apagar' ? 'a pagar' : pagTxt(d, m)) : st === 'zerada' ? 'zerada' : '';
+      return '<span class="md-g-lt"><b>' + esc(m.n + 'ª · ' + mesTxt(idx(m.ref))) + '</b><span>' + moeda(totalMed(d, m)) + (reajMed(d, m) != null ? ' <small>com reajuste</small>' : ' <small>PI</small>') + '</span>' +
+        (pg ? '<span class="' + (st === 'apagar' ? 'md-g-lap' : 'md-g-lpg') + '">' + esc(pg) + '</span>' : '') + '</span>' +
+        botao('abrir', 'Abrir ›', ' data-cid="' + esc(cid) + '" data-n="' + esc(m.n) + '" aria-label="' + esc('Abrir a ' + m.n + 'ª medição') + '"', 'small md-g-abrir');
+    }
     function graficoHtml(d) {
       var cel = celular(), W = cel ? 340 : 760, H = cel ? 170 : 230, L = 40, B = 22, T = 8, ms = d.ms, n = ms.length;
       var mx = 0; ms.forEach(function (m) { mx = Math.max(mx, valor(m.total) + Math.max(0, reajMed(d, m) || 0), totalMed(d, m)); });
       if (!n || !(mx > 0)) return '';
       var bruto = mx / 4, pot = Math.pow(10, Math.floor(Math.log(bruto) / Math.LN10)), passo = [1, 2, 2.5, 5, 10].map(function (k) { return k * pot; }).filter(function (k) { return k >= bruto; })[0], topo = passo * 4;
+      var selG = grafMed(d);
       var g = '', bw = (W - L - 4) / n, y0 = H - B, alt = H - B - T, cada = Math.max(1, Math.ceil(n / (cel ? 5 : 9)));
       for (var k = 1; k <= 4; k++) { var y = (T + alt * (1 - k / 4)).toFixed(1); g += '<line x1="' + L + '" y1="' + y + '" x2="' + W + '" y2="' + y + '" class="md-g-grade"/><text x="' + (L - 5) + '" y="' + (Number(y) + 4) + '" text-anchor="end" class="md-g-txt">' + esc(fmtN(Math.round(passo * k / 1000))) + '</text>'; }
       ms.forEach(function (m, i) {
         var x = L + i * bw + bw * 0.16, w = Math.max(1, bw * 0.68), pi = Math.max(0, valor(m.total)), rj = Math.max(0, reajMed(d, m) || 0), hp = alt * pi / topo, hr = alt * rj / topo, st = pagSit(d, m);
         var tip = m.n + 'ª · ' + mesTxt(idx(m.ref)) + ': PI ' + dinheiro(m.total) + (reajMed(d, m) != null ? ' + reajuste ' + dinheiro(reajMed(d, m)) + ' = ' + dinheiro(totalMed(d, m)) : '') + (st ? ' · ' + pagTxt(d, m) : '');
-        g += '<g><title>' + esc(tip) + '</title>' + (st === 'apagar' ? '<rect x="' + x.toFixed(1) + '" y="' + (y0 - hp - hr).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(1, hp + hr).toFixed(1) + '" class="md-g-apagar"/>' :
+        g += '<g class="md-g-col' + (m === selG ? ' sel' : '') + '" data-md="graf" data-n="' + esc(m.n) + '" role="button" tabindex="0" aria-label="' + esc(tip) + '"><title>' + esc(tip) + '</title>' +
+          '<rect x="' + (L + i * bw).toFixed(1) + '" y="' + T + '" width="' + bw.toFixed(1) + '" height="' + alt.toFixed(1) + '" class="md-g-alvo"/>' + (st === 'apagar' ? '<rect x="' + x.toFixed(1) + '" y="' + (y0 - hp - hr).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(1, hp + hr).toFixed(1) + '" class="md-g-apagar"/>' :
           '<rect x="' + x.toFixed(1) + '" y="' + (y0 - hp).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.max(0, hp).toFixed(1) + '" class="md-g-pi"/>' + (hr >= 0.5 ? '<rect x="' + x.toFixed(1) + '" y="' + (y0 - hp - hr).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hr.toFixed(1) + '" class="md-g-rj"/>' : '')) + '</g>';
         if ((n - 1 - i) % cada === 0) g += '<text x="' + (i === n - 1 ? x + w : x + w / 2).toFixed(1) + '" y="' + (H - 6) + '" text-anchor="' + (i === n - 1 ? 'end' : 'middle') + '" class="md-g-txt">' + esc(mesTxt(idx(m.ref))) + '</text>';
       });
       g += '<line x1="' + L + '" y1="' + y0 + '" x2="' + W + '" y2="' + y0 + '" class="md-g-eixo"/>';
       var p = pags(d);
       return '<section class="card md-grafico"><div class="md-pg-tit"><h3>Por medição, em R$ mil</h3><span class="md-g-leg"><span><i class="md-g-pi"></i>PI</span>' + (p.nReaj ? '<span><i class="md-g-rj"></i>reajuste</span>' : '') + (p.abertas.length ? '<span><i class="md-g-apagar"></i>a pagar</span>' : '') + '</span></div>' +
-        '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc('Valor de cada uma das ' + n + ' medições, em mil reais' + (p.nReaj ? ', PI e reajuste' : '') + (p.abertas.length ? '; a medição a pagar aparece tracejada' : '')) + '">' + g + '</svg></section>';
+        '<div class="md-g-ler" aria-live="polite">' + grafLinha(d) + '</div>' +
+        '<svg class="md-g-svg" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc('Valor de cada uma das ' + n + ' medições, em mil reais' + (p.nReaj ? ', PI e reajuste' : '') + (p.abertas.length ? '; a medição a pagar aparece tracejada' : '')) + '">' + g + '</svg></section>';
     }
     function empenhoHtml(d, emp) {
       var p = pags(d), md = media6(d), saldo = numero(emp.saldo), sobra = saldo == null ? null : saldo - p.aPagar, prox = d.ultima != null ? mesTxt(d.ultima + 1) : 'a próxima', aviso = '', tom = '';
@@ -1375,6 +1392,14 @@
       var b = ev.target.closest('[data-md]'); if (!b || !host.contains(b) || !op.ativa()) return;
       var act = b.dataset.md, daFolha = false;
       segRola = false;
+      if (act === 'graf') {
+        var dg = dado(contrato(cid)), sec = b.closest('.md-grafico');
+        if (!dg || !sec) return;
+        grafSel = b.dataset.n;
+        Array.prototype.forEach.call(sec.querySelectorAll('.md-g-col'), function (x) { x.classList.toggle('sel', x === b); });
+        sec.querySelector('.md-g-ler').innerHTML = grafLinha(dg);
+        return;
+      }
       if (act === 'folha') { abreFolha(); return; }
       if (act === 'folha-x') { fechaFolha(); return; }
       if (act === 'diagrama') { var c = contrato(b.dataset.cid); if (c) op.diagrama(c); return; }

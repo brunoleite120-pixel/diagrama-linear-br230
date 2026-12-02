@@ -2187,6 +2187,20 @@ i.md-g-rj{background:#8FB0DA}
 i.md-g-apagar{background:var(--atencao-bg);border:1.5px dashed var(--atencao)}
 rect.md-g-pi{fill:var(--accent)}
 rect.md-g-rj{fill:#8FB0DA}
+/* v268 (D11): leitura da medição tocada no gráfico; a barra escolhida fica forte e as outras, claras */
+.md-g-ler{display:flex;align-items:center;gap:8px 12px;min-height:44px;padding:4px 6px 4px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg,#F1F3F1)}
+.md-g-lt{flex:1 1 auto;min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 10px;font-size:13.5px;font-variant-numeric:tabular-nums}
+.md-g-lt>span{display:inline-flex;align-items:baseline;gap:5px;white-space:nowrap}
+.md-g-lt small{color:var(--ink-3)}
+.md-g-lap{color:var(--atencao);font-weight:650}
+.md-g-lpg{color:var(--ink-2)}
+.md-g-abrir.btn{flex:none;min-height:36px;color:var(--accent);font-weight:650}
+.md-g-col{cursor:pointer;outline:none}
+.md-g-alvo{fill:transparent}
+.md-g-svg .md-g-col:not(.sel) rect:not(.md-g-alvo){opacity:.45}
+.md-g-col.sel .md-g-alvo{fill:rgba(29,79,145,.08)}
+.md-g-col:hover .md-g-alvo,.md-g-col:focus-visible .md-g-alvo{fill:rgba(29,79,145,.14)}
+@media(max-width:700px){.md-g-abrir.btn{min-height:44px}}
 rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;stroke-dasharray:4 3}
 .md-g-grade{stroke:var(--line-2);stroke-width:1}
 .md-g-eixo{stroke:var(--line);stroke-width:1}
