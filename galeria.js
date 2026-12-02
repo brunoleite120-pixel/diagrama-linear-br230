@@ -132,6 +132,12 @@
     // v217 (item 83): Menores · Médias · Maiores no computador
     '@media (min-width:561px){.gl.gl-tam-p .gl-grid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:4px}.gl.gl-tam-p .gl-cap span{display:none}.gl.gl-tam-p .gl-cap{padding:10px 5px 3px}',
     '  .gl.gl-tam-g .gl-grid{grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:8px}.gl.gl-tam-g .gl-cap{font-size:12px;padding:18px 8px 6px}.gl.gl-tam-g .gl-cap b{font-size:13px}}',
+    // v264 (P10): seletor com o rótulo dentro da moldura; "Tamanho:" antes dos três botões; no computador a aba marcada não repete a contagem
+    '.gl-sl{flex:none;display:inline-flex;align-items:center;min-height:32px;border:1px solid var(--line-campo,#7A8580);border-radius:6px;background:var(--panel,#fff);font-size:12.5px;color:var(--ink-3,#5C6661)}',
+    '.gl-sl>span{padding:0 0 0 9px;white-space:nowrap}',
+    '.gl-fil .gl-sl select{min-height:30px;padding:4px 6px 4px 4px;border:0;border-radius:6px;background:transparent;font-weight:600;color:var(--ink,#17201C)}',
+    '.gl-tam-r{display:flex;align-items:center;padding:0 8px 0 10px;font-size:12.5px;color:var(--ink-3,#5C6661);border-right:1px solid var(--line,#D5DAD6)}',
+    '@media (min-width:561px){.gl-tab[aria-selected="true"] small:not(.at){display:none}}',
     '.gl-tam{flex:none;display:inline-flex;align-items:stretch;border:1px solid var(--line,#D5DAD6);border-radius:8px;overflow:hidden;background:var(--panel,#fff)}',
     '.gl-tam button{min-height:32px;padding:0 10px;border:0;border-left:1px solid var(--line,#D5DAD6);background:transparent;color:var(--ink-2,#3B4540);font:inherit;font-size:12.5px;white-space:nowrap;cursor:pointer}',
     '.gl-tam button:first-child{border-left:0}',
@@ -1623,13 +1629,22 @@
     // "Contratos (13) ▾", que abre a lista com busca. Na aba Relatório não há "Todos": o relatório é de um contrato só
     function contratosHtml() {
       if (!itens.length && !filtro.cid) return '';
-      var c = contagem(), at = ctAppId(), ids = Object.keys(c.n), vistos = {};
+      var c = contagem(), at = ctAppId(), ids = Object.keys(c.n), vistos = {}, pcC = !celular();
       function chip(v, k) {
         vistos[v] = 1;
-        return '<button type="button" class="gl-ct' + (v === SEM ? ' sem' : '') + '" data-ct="' + esc(v) + '" aria-pressed="' + (filtro.cid === v) + '">' +
-          esc(v ? numCt(v) : 'Todos') + '<small> · ' + k + '</small></button>';
+        return '<button type="button" class="gl-ct' + (v === SEM ? ' sem' : '') + '" data-ct="' + esc(v) + '" aria-pressed="' + (filtro.cid === v) + '"' + (pcC ? ' title="' + plural(k, 'foto', 'fotos') + '"' : '') + '>' +
+          esc(v ? numCt(v) : 'Todos') + (pcC ? '' : '<small> · ' + k + '</small>') + '</button>';
       }
       var h = aba === 'relatorio' ? '' : chip('', itens.length);
+      // v264 (P10): no computador, com até 6 contratos, cada um tem a sua ficha, na ordem do número
+      if (pcC && ids.length + (c.sem ? 1 : 0) <= 6) {
+        var todosC = ids.slice();
+        if (at && todosC.indexOf(at) < 0 && aba !== 'relatorio') todosC.push(at);
+        if (filtro.cid && filtro.cid !== SEM && todosC.indexOf(filtro.cid) < 0) todosC.push(filtro.cid);
+        todosC.sort(function (a, b) { return String(numCt(a)).localeCompare(String(numCt(b)), 'pt-BR', { numeric: true }); }).forEach(function (id) { h += chip(id, c.n[id] || 0); });
+        if (c.sem || filtro.cid === SEM) h += chip(SEM, c.sem);
+        return h;
+      }
       if (at && (c.n[at] || filtro.cid === at || aba !== 'relatorio')) h += chip(at, c.n[at] || 0);
       if (filtro.cid && !vistos[filtro.cid]) h += chip(filtro.cid, filtro.cid === SEM ? c.sem : c.n[filtro.cid] || 0);
       var resto = ids.filter(function (id) { return !vistos[id]; }).length + (c.sem && !vistos[SEM] ? 1 : 0);
@@ -1701,7 +1716,7 @@
         if (aba === 'local' && fLocal) h += selo('fl', { semcar: 'Sem carimbo', aparelho: 'Só aqui', fila: 'Na fila', enviada: 'Enviadas' }[fLocal] || fLocal);
         if (filtro.autor) h += selo('autor', filtro.autor);
         // v215: "Sem ponto" ligado já aparece na ficha do resumo (nas abas da equipe)
-        if (filtro.pid && !(filtro.pid === SEM && fichasHtml())) { var ip = itens.filter(function (x) { return x.pid === filtro.pid; })[0]; h += selo('pid', filtro.pid === SEM ? 'Sem ponto' : (ip && ip.pnome) || 'Ponto'); }
+        if (filtro.pid && !(filtro.pid === SEM && fichasHtml())) { var ip = itens.filter(function (x) { return x.pid === filtro.pid; })[0]; h += selo('pid', filtro.pid === SEM ? (oaeF() ? 'Sem OAE' : 'Sem ponto') : (ip && ip.pnome) || 'Ponto'); }
       }
       if (filtro.km) h += '<button type="button" class="gl-chip" data-g="km-tirar" aria-pressed="true" aria-label="Tirar o filtro do km">' + esc((filtro.km[2] ? filtro.km[2] + ' · ' : '') + 'km ' + String(filtro.km[0]).replace('.', ',') + ' a ' + String(filtro.km[1]).replace('.', ',')) + ' ✕</button>';
       return h;
@@ -1720,12 +1735,15 @@
     function tamAplica() { if (!root) return; var t = tamAtual(); root.classList.toggle('gl-tam-p', t === 'p'); root.classList.toggle('gl-tam-g', t === 'g'); }
     function tamHtml() {
       var t = tamAtual();
-      return '<span class="gl-tam" role="group" aria-label="Tamanho das miniaturas">' + [['p', 'Menores'], ['m', 'Médias'], ['g', 'Maiores']].map(function (x) {
+      return '<span class="gl-tam" role="group" aria-label="Tamanho das miniaturas"><span class="gl-tam-r" aria-hidden="true">Tamanho:</span>' + [['p', 'Menores'], ['m', 'Médias'], ['g', 'Maiores']].map(function (x) {
         return '<button type="button" data-g="tam" data-v="' + x[0] + '" aria-pressed="' + (t === x[0]) + '">' + x[1] + '</button>';
       }).join('') + '</span>';
     }
     function filtrosHtml(folha) {
       var rot = function (t, x) { return folha ? '<div class="gl-fo-l"><span>' + t + '</span>' + x + '</div>' : x; };
+      // v264 (P10): no computador cada seletor diz o que é ("OAE: Todas", "Agrupar: Por OAE")
+      var pcL = !folha && !celular(), oF = oaeF();
+      var rotS = function (t, x) { return pcL ? '<label class="gl-sl"><span>' + t + ':</span>' + x + '</label>' : rot(t, x); };
       if (aba === 'drive') return !folha ? driveFil() : emCartoes() || celular() ? '' : rot('Período', perHtml());
       if (celular() && !folha) return selosHtml();
       var ps = {}, as = {}, ms = {}, semPonto = 0;
@@ -1759,16 +1777,17 @@
       var cNc = ncChip();
       if (cNc) h += rot('Não conformidade', folha ? '<div class="gl-chips">' + cNc + '</div>' : cNc);
       if ((Object.keys(ps).length || filtro.pid || semPonto) && !ehCons(filtro.cid)) {
-        h += rot('Ponto', '<select data-f="pid" aria-label="Ponto">' + opcoes(filtro.pid, 'Todos os pontos', ordem(ps).concat(semPonto || filtro.pid === SEM ? [[SEM, 'Sem ponto (' + semPonto + ')']] : [])) + '</select>');
+        h += rotS(oF ? 'OAE' : 'Ponto', '<select data-f="pid" aria-label="' + (oF ? 'OAE' : 'Ponto') + '">' + opcoes(filtro.pid, pcL ? (oF ? 'Todas' : 'Todos') : oF ? 'Todas as OAEs' : 'Todos os pontos',
+          ordem(ps).concat(semPonto || filtro.pid === SEM ? [[SEM, (oF ? 'Sem OAE (' : 'Sem ponto (') + semPonto + ')']] : [])) + '</select>');
       }
-      if (aba !== 'local' && aba !== 'minhas' && (Object.keys(as).length > 1 || filtro.autor)) h += rot('Pessoa', '<select data-f="autor" aria-label="Pessoa">' + opcoes(filtro.autor, 'Todas as pessoas', ordem(as)) + '</select>');
+      if (aba !== 'local' && aba !== 'minhas' && (Object.keys(as).length > 1 || filtro.autor)) h += rotS('Pessoa', '<select data-f="autor" aria-label="Pessoa">' + opcoes(filtro.autor, pcL ? 'Todas' : 'Todas as pessoas', ordem(as)) + '</select>');
       var iv = intervaloPer(per);
       if (itens.length && (nv() >= 2 || multiCt)) {
         var g = modo();
-        h += rot('Agrupar', '<select data-f="agrupar" aria-label="Agrupar">' + Object.keys(AGRUPAR).filter(function (k) {
+        h += rotS('Agrupar', '<select data-f="agrupar" aria-label="Agrupar">' + Object.keys(AGRUPAR).filter(function (k) {
           return k === 'contrato' ? multiCt : k === 'pessoa' ? nv() >= 2 : true;
         }).map(function (k) {
-          return '<option value="' + k + '"' + (k === g ? ' selected' : '') + '>' + AGRUPAR[k] + '</option>';
+          return '<option value="' + k + '"' + (k === g ? ' selected' : '') + '>' + (k === 'ponto' && oF ? 'Por OAE' : AGRUPAR[k]) + '</option>';
         }).join('') + '</select>');
       }
       return h + (folha && celular() ? '' : rot('Período', perHtml())) + (itens.length && !folha && !celular() ? tamHtml() : '');
@@ -1778,9 +1797,9 @@
       var h = '', iv = intervaloPer(per);
       var atual = per.modo === 'semana' ? (per.off ? '' : 'semana0') : per.modo, fichas = [['semana0', 'Esta semana'], ['sem2', '2 semanas'], ['mes', 'Mês'], ['mes3', '3 meses']];
       var outro = !fichas.some(function (f2) { return f2[0] === atual; });
-      if (largo() && aba !== 'drive') h += '<select data-f="per" aria-label="Período">' + fichas.concat([['tudo', 'Todas as datas']]).map(function (f2) {
+      if (largo() && aba !== 'drive') h += '<label class="gl-sl"><span>Datas:</span><select data-f="per" aria-label="Período">' + fichas.concat([['tudo', 'Todas']]).map(function (f2) {
         return '<option value="' + f2[0] + '"' + (atual === f2[0] ? ' selected' : '') + '>' + f2[1] + '</option>';
-      }).join('') + (outro && atual !== 'tudo' ? '<option value="=" selected>' + esc(rotuloPer(per)) + '</option>' : '') + '<option value="outro">Escolher datas…</option></select>';
+      }).join('') + (outro && atual !== 'tudo' ? '<option value="=" selected>' + esc(rotuloPer(per)) + '</option>' : '') + '<option value="outro">Escolher datas…</option></select></label>';
       else h += '<div class="gl-chips gl-pers" role="group" aria-label="Período">' + fichas.map(function (f2) {
         return '<button type="button" class="gl-chip" data-g="per-chip" data-k="' + f2[0] + '" aria-pressed="' + (atual === f2[0]) + '">' + f2[1] + '</button>';
       }).join('') + '<button type="button" class="gl-chip gl-per" data-g="per" aria-haspopup="dialog" aria-pressed="' + outro + '" aria-label="Período: ' + esc(outro ? rotuloPer(per) : 'escolher') + '">' +
@@ -1888,7 +1907,8 @@
       if (aba === 'deletadas') return '<span class="gl-b erro">Apagada</span>';
       if (semCar(it)) return '<span class="gl-b sc">Sem carimbo</span>';
       if (ncIds[it.id]) return '<span class="gl-b nc" title="Foto de não conformidade">NC</span>';   // v214 (item 82)
-      if (it.origem === 'banco' && !it.pid && !ehCons(it.cid)) return '<span class="gl-b sp">Sem ponto</span>';
+      // v264 (D10): sem o selo quando a lista ou o grupo inteiro já é "Sem OAE" / "Sem ponto"
+      if (it.origem === 'banco' && !it.pid && !ehCons(it.cid)) return filtro.pid === SEM || modo() === 'ponto' ? '' : '<span class="gl-b sp">' + (oaeDe(it.cid) ? 'Sem OAE' : 'Sem ponto') + '</span>';
       return '';
     }
     function legendaHtml() {
@@ -1901,13 +1921,14 @@
     // legenda em duas linhas: "P14 · km 756,30" em destaque; embaixo o dia (a hora, quando o grupo já é o dia) e quem tirou.
     // Em "Todos" os contratos, o nº do contrato na frente da 2ª linha ("314 · 16/10 · Bruno")
     function tile(it, i) {
-      var m = miniDe(it), l1 = [it.pnome, kmCurto(it.km)].filter(Boolean).join(' · ') || (ehCons(it.cid) ? 'Sem km' : 'Sem ponto');
+      var oaeI = oaeDe(it.cid), semT = oaeI ? 'Sem OAE' : 'Sem ponto';
+      var m = miniDe(it), l1 = oaeI && it.pnome ? it.pnome : [it.pnome, kmCurto(it.km)].filter(Boolean).join(' · ') || (ehCons(it.cid) ? 'Sem km' : semT);
       var d = data(it.em), quando = !d ? '' : modo() === 'mes' && porDia() ? pad(d.getHours()) + ':' + pad(d.getMinutes()) : pad(d.getDate()) + '/' + pad(d.getMonth() + 1);
       var quem = (aba === 'todas' || aba === 'relatorio' || aba === 'deletadas' || aba === 'drive') && modo() !== 'pessoa' && it.autor ? it.autor.split(' ')[0] : '';
       var nCt = !filtro.cid && modo() !== 'contrato' && modo() !== 'ponto' ? ((/(\d+)\s*$/.exec(curto(it.cid)) || [])[1] || curto(it.cid)) : '';   // v214: dentro do grupo do contrato, sem o nº
-      var l2 = [nCt, quando, quem].filter(Boolean).join(' · ');
+      var l2 = [nCt, oaeI && it.pnome ? kmCurto(it.km) : '', quando, quem].filter(Boolean).join(' · ');
       var cap = l1 + (l2 ? ' · ' + l2 : '');
-      var rotulo = [it.pid || ehCons(it.cid) ? '' : 'Sem ponto', it.pnome, kmTxt(it.km), quem ? it.autor : '', hora(it.em)].filter(Boolean).join(', ');
+      var rotulo = [it.pid || ehCons(it.cid) ? '' : semT, it.pnome, kmTxt(it.km), quem ? it.autor : '', hora(it.em)].filter(Boolean).join(', ');
       return '<button type="button" class="gl-t" data-i="' + i + '" data-id="' + esc(it.id) + '"' + (m ? '' : ' data-falta') +
         (selecionando ? ' aria-pressed="' + !!sel[it.id] + '"' : '') + ' aria-label="' + esc(rotulo) + '">' +
         (m ? '<img alt="" src="' + esc(m) + '">' : '<img alt="">') + badge(it) + estado(it) +
@@ -1973,7 +1994,7 @@
       // v215 (item 77): "730 fotos · 1 a 24 de nov." e as fichas que filtram; o MB fica na janela Baixar e a frase da aba (e a do ★) no "?"
       var ivI = intervaloPer(per), cel = celular(), fx = fichasHtml();
       var relB = aba === 'relatorio' && o.relatorioPdf && itens.length && !selecionando ? '<button type="button" class="btn small primary" data-g="rel-pdf">Gerar o relatório em PDF</button>' : '';
-      var res = '<span class="gl-res-t"><b>' + plural(lista.length, 'foto', 'fotos') + '</b>' + (ivI ? ' · ' + esc(faixaTxt(ivI[0], ivI[1])) : '') + '</span>';
+      var res = '<span class="gl-res-t"><b>' + plural(lista.length, 'foto', 'fotos') + '</b>' + (!cel && lista.length < itens.length ? ' de ' + itens.length.toLocaleString('pt-BR') : '') + (ivI ? ' · ' + esc(faixaTxt(ivI[0], ivI[1])) : '') + '</span>';
       var ajB = ajuda ? '<div class="gl-aj-box" role="note" id="glAjuda">' + ajudaTxt() + '</div>' : '';
       if (cel) return res + (fx ? '' : selBtn()) + (fx ? '<div class="gl-fxs">' + fx + '</div>' : '') + ajB + (relB ? '<span class="gl-acts-r">' + relB + '</span>' : '');
       return res + (fx ? '<span class="gl-res-sep" aria-hidden="true"></span><span class="gl-fxs">' + fx + '</span>' : '') + '<span class="gl-acts-r">' + trazerHtml() + relB + selBtn() + '</span>' + ajB;
@@ -1996,7 +2017,7 @@
       }
       if (aba !== 'deletadas') {
         var nSp = base.filter(function (x) { return !x.pid && x.cid && !ehCons(x.cid); }).length;
-        if (nSp || p0 === SEM) h += '<button type="button" class="gl-fx at" data-g="fx-sp" aria-pressed="' + (p0 === SEM) + '"' + (aba === 'relatorio' ? ' title="As fotos sem ponto não entram no PDF"' : '') + '>' + (aba === 'relatorio' ? 'Sem ponto, fora do PDF' : 'Sem ponto') + ' <b>' + nSp.toLocaleString('pt-BR') + '</b></button>';
+        if (nSp || p0 === SEM) h += '<button type="button" class="gl-fx at" data-g="fx-sp" aria-pressed="' + (p0 === SEM) + '"' + (aba === 'relatorio' ? ' title="As fotos sem ponto não entram no PDF"' : '') + '>' + (oaeF() ? 'Sem OAE' : 'Sem ponto') + (aba === 'relatorio' ? ', fora do PDF' : '') + ' <b>' + nSp.toLocaleString('pt-BR') + '</b></button>';
         var nRel = aba === 'todas' && nv() >= 2 ? base.filter(function (x) { return x.relatorio && (p0 !== SEM || (!x.pid && !ehCons(x.cid))); }).length : 0;
         if (nRel || (r0 && aba === 'todas')) h += '<button type="button" class="gl-fx est" data-g="fx-rel" aria-pressed="' + !!r0 + '">★ No relatório <b>' + nRel.toLocaleString('pt-BR') + '</b></button>';
       }
@@ -2039,7 +2060,7 @@
         (fichasHtml() ? '' : '<button type="button" class="btn small gl-bx" data-g="baixar-tudo" aria-label="Baixar ' + (lista.length === 1 ? 'a foto' : 'as ' + lista.length + ' fotos') + '">' + IC_BAIXA.replace('aria-hidden', 'width="15" height="15" aria-hidden') + 'Baixar</button>') + '</span>';
       return selecionando ? ''   // v214 (item 84): o "Todas (N)" fica só na barra da seleção
         : '<button type="button" class="btn small" data-g="selecionar">Selecionar</button>' +
-          '<button type="button" class="btn small" data-g="baixar-tudo">Baixar ' + (lista.length === 1 ? 'a foto' : 'as ' + lista.length) + '</button>';
+          '<button type="button" class="btn small" data-g="baixar-tudo" title="Baixar ' + (lista.length === 1 ? 'a foto' : 'as ' + lista.length + ' fotos') + '">Baixar ' + (lista.length === 1 ? 'a foto' : 'todas') + '</button>';
     }
     function corpoHtml() {
       if (aba !== 'drive') return corpoAba();
@@ -2104,7 +2125,7 @@
       var a = kms.length ? Math.min.apply(null, kms) : 0, b = kms.length ? Math.max.apply(null, kms) : 0;
       var kmR = kms.length && gr.pid !== SEM && gr.pid !== '*' ? 'km ' + nf(a, 2) + (b - a >= 0.005 ? ' – ' + nf(b, 2) : '') : '';
       var ult = xs.reduce(function (m, x) { return !m || String(x.em || '') > String(m.em || '') ? x : m; }, null), du = ult && data(ult.em);
-      var sub = [kmR, plural(xs.length, 'foto', 'fotos'), du ? 'última ' + pad(du.getDate()) + '/' + pad(du.getMonth() + 1) : ''].filter(Boolean).join(' · ');
+      var sub = [kmR, !celular() && xs.length === lista.length ? '' : plural(xs.length, 'foto', 'fotos'), du ? 'última ' + pad(du.getDate()) + '/' + pad(du.getMonth() + 1) : ''].filter(Boolean).join(' · ');
       var bt = selecionando ? '<button type="button" data-g="sel-grupo" data-idx="' + gr.idx.join(',') + '">' + rotG + '</button>'
         : gr.pid !== SEM && gr.pid !== '*' && gr.ct !== SEM && filtro.pid !== gr.pid ? '<button type="button" data-g="so-ponto" data-c="' + esc(gr.ct) + '" data-p="' + esc(gr.pid) + '" aria-label="Ver só ' + esc(gr.nome) + '">' + (gr.oae ? 'Só esta OAE ›' : 'Só este ponto ›') + '</button>' : '';
       var h = '<h3 class="gl-g gl-gp' + (s1 ? ' gl-g1' : '') + '">' + esc(gr.nome) + ' <small>' + esc(sub) + '</small>' + bt + (s1 || '') + '</h3>';
@@ -2131,10 +2152,10 @@
     function avisoLigar(n, cid) {
       // v261 (C12): no celular o aviso cabe numa linha; a explicação está na janela que o botão abre
       if (celular()) return '<div class="gl-lg-av um"><span><b>' + plural(n, 'foto', 'fotos') + '</b> perto de ' + (cid && ehOae(contratos().find(function (x) { return x.id === cid; })) ? 'uma OAE' : 'um ponto') + '</span>' +
-        '<button type="button" class="btn small primary" data-g="lg-abrir" data-c="' + esc(cid || '') + '">Ligar ao ponto ›</button></div>';
+        '<button type="button" class="btn small primary" data-g="lg-abrir" data-c="' + esc(cid || '') + '">' + (oaeDe(cid) ? 'Ligar à OAE ›' : 'Ligar ao ponto ›') + '</button></div>';
       return '<div class="gl-lg-av"><span><b>' + (n === 1 ? '1 destas fotos' : n.toLocaleString('pt-BR') + ' destas fotos') + '</b> ' + (n === 1 ? 'está' : 'estão') + ' a até ' + raioTxt(cid) +
-        '. O app pode ligar cada uma ao ' + (cid && ehOae(contratos().find(function (x) { return x.id === cid; })) ? 'OAE' : 'ponto') + ' mais perto; você confere antes de gravar.</span>' +
-        '<button type="button" class="btn small primary" data-g="lg-abrir" data-c="' + esc(cid || '') + '">Ligar ao ponto pelo km</button></div>';
+        '. O app pode ligar cada uma ' + (oaeDe(cid) ? 'à OAE' : 'ao ponto') + ' mais perto; você confere antes de gravar.</span>' +
+        '<button type="button" class="btn small primary" data-g="lg-abrir" data-c="' + esc(cid || '') + '">' + (oaeDe(cid) ? 'Ligar à OAE pelo km' : 'Ligar ao ponto pelo km') + '</button></div>';
     }
     function abrirLigar(cid) {
       var base = lista.filter(function (x) { return !x.pid && (!cid || x.cid === cid); }), cands = ligaveis(base), m = {}, gs = [];
@@ -2170,7 +2191,7 @@
       });
       var el = q('.gl-lg');
       if (!el) { el = document.createElement('div'); el.className = 'gl-lg'; root.appendChild(el); }
-      el.innerHTML = '<div class="gl-lg-box" role="dialog" aria-modal="true" aria-labelledby="glLgT"><div class="gl-lg-top"><h3 id="glLgT">Ligar ao ponto pelo km' + (um ? ' · ' + esc(curto(um.id)) : '') + '</h3>' +
+      el.innerHTML = '<div class="gl-lg-box" role="dialog" aria-modal="true" aria-labelledby="glLgT"><div class="gl-lg-top"><h3 id="glLgT">' + (um && ehOae(um) ? 'Ligar à OAE pelo km' : 'Ligar ao ponto pelo km') + (um ? ' · ' + esc(curto(um.id)) : '') + '</h3>' +
         '<button type="button" class="btn small" data-g="lg-fechar" aria-label="Fechar"' + (lg.salvando ? ' disabled' : '') + '>✕</button></div>' +
         '<p>Para cada foto sem ponto, o app achou o ponto mais perto do km dela. Entram só as que ficam a até 50 m do ponto (150 m de uma OAE), a mesma regra da tela Foto. Desmarque o que não quiser.</p>' +
         '<ul class="gl-lg-l">' + h + '</ul>' +
@@ -3267,6 +3288,9 @@
     }
     function nf(v, d) { return Number(v).toFixed(d).replace('.', ','); }
     function ehOae(c) { return !!c && c.tipo === 'oae'; }
+    // v264 (D10): o contrato da foto (ou o do filtro) é de OAEs: a tela fala em OAE, e não em ponto
+    function oaeDe(cid) { return !!cid && cid !== SEM && ehOae(contratos().find(function (x) { return x.id === cid; })); }
+    function oaeF() { return oaeDe(filtro.cid); }
     // pontosDe, dist, maisPerto e trecho: no começo do arquivo (servem também para ligar os arquivos do Drive aos contratos)
     function rotuloPonto(c, p) {
       var km = p.kmIni == null ? '' : 'km ' + nf(p.kmIni, 2) + (p.kmFim != null && p.kmFim !== p.kmIni && !ehOae(c) ? ' a ' + nf(p.kmFim, 2) : '');
