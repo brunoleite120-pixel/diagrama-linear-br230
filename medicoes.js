@@ -658,7 +658,7 @@
       return ch ? '<span class="md-sit-chips">' + ch + '</span>' : '';
     }
     function contratoHtml(c) {
-      var d = dado(c), h = '<div class="md-caminho">' + botao('voltar', '← Medições') + '<span class="md-caminho-ct">' + esc(nome(c)) + '<span class="md-caminho-info">' + esc(' · ' + tipo(c) + ' · ' + faixa(c)) + '</span></span>' + (ehSup(c) ? '' : botao('diagrama', esc(rotAbrirCt(c)), ' data-cid="' + esc(c.id) + '"', 'ghost md-diagrama')) + '</div>';
+      var d = dado(c), h = '<div class="md-caminho">' + botao('voltar', '← Medições') + '<span class="md-caminho-ct">' + esc(nome(c)) + '<span class="md-caminho-info">' + esc(' · ' + tipo(c) + ' · ' + faixa(c)) + '</span></span>' + (ehSup(c) ? '' : botao('diagrama', esc(rotAbrirCt(c)) + ' ›', ' data-cid="' + esc(c.id) + '"', 'md-diagrama')) + '</div>';
       if (!d || !d.ms.length) return h + '<section class="card md-card"><h1>' + esc(nome(c)) + '</h1>' + (d && !d.ms.length && op.estado(c) === 'ok' ? vazio('Ainda sem medições carregadas.') : estadoHtml(c)) + '</section>';
       var m = null;
       d.ms.forEach(function (x) { if (String(x.n) === String(med)) m = x; });
@@ -1454,6 +1454,9 @@
       resumo: function (c) { try { return resumoCt(c); } catch (e) { return null; } },
       // v223: o contrato aberto em Medições ('' na lista de contratos), para o menu Dados e a galeria não usarem o do editor, que está escondido
       aberto: function () { return cid && contrato(cid) ? cid : ''; },
+      // v246: a parte aberta do contrato ('med', 'pag' ou 'ct') e se o contrato tem medições carregadas (o botão do cabeçalho troca de contrato sem sair de Medições)
+      parte: function () { return secao; },
+      tem: function (id) { var c = contrato(id); return !!c && !semMedicoes(c) && !!dado(c); },
       irContrato: function (id, ab) {
         if (!contrato(id)) return false;
         if (id !== cid) { pagTodas = false; pagAbertas = false; }

@@ -2445,6 +2445,10 @@
   var ICON_DESCE = '<svg class="ctm-seta" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
   function renderTabs() {
     var nav = $('tabs'), at = !visaoOn && !medicoesOn ? active() : null;
+    // v246 (C2/P15): em Medições com um contrato aberto, o botão diz esse contrato (antes voltava a "Contratos") e a lista o marca
+    var mdCid = medicoesOn && medicoes && medicoes.aberto ? medicoes.aberto() : '', atMd = null;
+    if (mdCid) state.contracts.forEach(function (c) { if (c.id === mdCid) atMd = c; });
+    var atEd = at; at = at || atMd;
     // v239: a lista é refeita a cada desenho; quem estava digitando no campo dela continua com ela aberta e com o cursor
     var aeB = document.activeElement, bEra = !!aeB && aeB.id === 'ctmBusca' && !!$('ctmPop') && !$('ctmPop').hidden, bSel = bEra ? [aeB.selectionStart, aeB.selectionEnd] : null;
     var lista = GRUPOS_MENU.map(function (g) {
@@ -2466,13 +2470,14 @@
       (window.AMBIENTE && window.AMBIENTE.previa ? '<span class="ctm-prev">Prévia</span>' : '') + '</span>' + ICON_DESCE + '</button>' +
       '<div class="ctm-pop" id="ctmPop" hidden>' +
       '<div class="ctm-busca"><input id="ctmBusca" type="search" inputmode="search" autocomplete="off" placeholder="' + BUSCA_DICA + '" aria-label="Buscar km, ponto, OAE, contrato ou medição em todos os contratos"></div>' +
-      '<div class="bg-res" id="ctmRes"></div><div class="ctm-lista">' + lista + '</div>' +
+      '<div class="bg-res" id="ctmRes"></div>' + (atMd ? '<p class="ctm-dica">Escolher outro contrato abre as medições dele.</p>' : '') + '<div class="ctm-lista">' + lista + '</div>' +
       '<div class="ctm-add"><hr><button type="button" class="ctm-i add" data-act="new-contract">+ Contrato</button></div></div></div>' +
       '<button type="button" class="tab tab-busca" data-busca="1" aria-label="Buscar em todos os contratos" title="Buscar km, ponto, OAE, contrato ou medição" aria-expanded="' + buscaAberta() + '" aria-controls="buscaPop">' + ICON_LUPA + '</button>');
     nav.classList.toggle('com-med', !!nav.querySelector('.tab-medicoes'));
     if (bEra) { ctMenu(true, true); var bNovo = $('ctmBusca'); if (bNovo) { bNovo.focus({ preventScroll: true }); try { bNovo.setSelectionRange(bSel[0], bSel[1]); } catch (e) { /* segue */ } } }
     var cc = $('ctCurto');
     if (cc) cc.innerHTML = esc(at ? ctCurto(at) : 'Contratos') + ICON_DESCE;
+    at = atEd;
     var atl = $('atalhos');
     if (atl) {
       atl.hidden = true;   // as páginas valem em qualquer largura: os atalhos que rolavam até cada parte saíram
@@ -6170,6 +6175,7 @@
     if (!medicoesOn) return;
     var hs = history.state || {};
     if (daLista) mdListaY = window.scrollY || 0;
+    setTimeout(function () { if (medicoesOn) renderTabs(); }, 0);   // v246: o botão do contrato acompanha o que Medições abriu
     try {
       if (daLista && hs.md) history.pushState({ md: 1, cid: id, sub: 1, casa: !!hs.casa, n: (hs.n || 0) + 1 }, '', mdUrl());
       else history.replaceState(Object.assign({}, hs, { md: 1, cid: id }), '', mdUrl());
@@ -6180,6 +6186,7 @@
     var hs = history.state || {};
     if (hs.md && hs.sub) { try { history.back(); return true; } catch (e) { /* segue sem histórico */ } }
     try { history.replaceState(Object.assign({}, hs, { md: 1, cid: '', sub: 0 }), '', mdUrl()); } catch (e2) { /* segue sem histórico */ }
+    setTimeout(function () { if (medicoesOn) renderTabs(); }, 0);   // v246: de volta à lista, o botão volta a "Contratos"
     return false;
   }
   // o Voltar (ou o Avançar) caiu numa entrada de Medições: mostra Medições na lista ou no contrato dela
@@ -6427,6 +6434,15 @@
     if (tab) {
       if (analise.estado[tab.dataset.tab] === 'erro') delete analise.estado[tab.dataset.tab];
       var veioDaVisao = visaoOn, veioDeMd = medicoesOn, daLista = !!tab.closest('#ctmPop');
+      // v246 (C2/P15): com um contrato aberto em Medições, escolher outro na lista abre as medições dele, na mesma parte
+      // (Medições, Pagamentos ou Contrato). Sem medições carregadas, segue como antes: abre o contrato
+      if (veioDeMd && daLista && medObj() && medicoes.aberto() && medicoes.tem && medicoes.tem(tab.dataset.tab)) {
+        var mdDe = medicoes.aberto();
+        if (tab.dataset.tab !== mdDe && medicoes.irContrato(tab.dataset.tab, medicoes.parte())) mdAbriu(tab.dataset.tab, false);
+        ctMenu(false); renderAll(); window.scrollTo(0, 0);
+        var nbM = document.querySelector('[data-act="ct-menu"]'); if (nbM) nbM.focus({ preventScroll: true });
+        return;
+      }
       mdGuardaSaida();
       setVisao(false);
       state.activeId = tab.dataset.tab;
