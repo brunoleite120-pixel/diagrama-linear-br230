@@ -7130,7 +7130,7 @@
     confirmar({
       titulo: 'Excluir o ' + it + ' ' + (p.nome || '') + '?',
       html: '<p>KM ' + esc(km) + ' · ' + esc(loteOf(cid)) + '.</p><p>' + (banco.on
-        ? 'O ' + it + ' sai do diagrama de todos. Fica 30 dias na lixeira (menu Dados › Lixeira e cópias), de onde um engenheiro ou o Administrador pode restaurar.'
+        ? 'O ' + it + ' sai do diagrama de todos. Fica 30 dias na lixeira (Menu › Lixeira e cópias), de onde um engenheiro ou o Administrador pode restaurar.'
         : 'Neste aparelho não há lixeira: só dá para recuperar por um backup.') + '</p>',
       botao: 'Excluir ' + it, perigo: true
     }).then(function (r) {
@@ -7172,7 +7172,7 @@
     confirmar({
       titulo: 'Arquivar o contrato ' + nome + '?',
       html: '<p>O contrato <b>' + esc(ctCompleto(c)) + '</b> sai de todas as telas, para todos: lista, Visão geral, Medições, mapa, foto e galeria.</p>' +
-        '<p>Nada é apagado: os <b>' + c.pontos.length + ' ' + itensTxt(c) + '</b>, as fotos e as medições ficam guardados no banco. Você restaura quando quiser em Dados › Contratos arquivados.</p>' +
+        '<p>Nada é apagado: os <b>' + c.pontos.length + ' ' + itensTxt(c) + '</b>, as fotos e as medições ficam guardados no banco. Você restaura quando quiser em Menu › Contratos arquivados.</p>' +
         (nRs ? '<p>' + (nRs === 1 ? 'Sua NC em rascunho neste contrato fica guardada neste aparelho e só volta' : 'Suas ' + nRs + ' NC em rascunho neste contrato ficam guardadas neste aparelho e só voltam') + ' se ele for restaurado. Para salvar ou descartar, faça isso antes de arquivar.</p>' : ''),
       digitar: nome, botao: 'Arquivar contrato', perigo: true
     }).then(function (r) {
@@ -7189,7 +7189,7 @@
       ui.open = {};
       renderAll();
       afterEdit('del-contract', active());
-      toast('Contrato ' + nome + ' arquivado. Para trazer de volta: Dados › Contratos arquivados.', 6000);
+      toast('Contrato ' + nome + ' arquivado. Para trazer de volta: Menu › Contratos arquivados.', 6000);
     });
   }
   function excluirContrato(c) {
@@ -7197,7 +7197,7 @@
     confirmar({
       titulo: 'Excluir o contrato ' + nome + ' inteiro?',
       html: '<p>Sai o contrato <b>' + esc(ctCompleto(c)) + '</b> com os <b>' + c.pontos.length + ' ' + itensTxt(c) + '</b>, para todos.</p><p>' +
-        (banco.on ? 'Fica 30 dias na lixeira (menu Dados › Lixeira e cópias) e o banco guarda uma cópia antes de excluir.' : 'Neste aparelho só dá para recuperar por um backup.') + '</p>',
+        (banco.on ? 'Fica 30 dias na lixeira (Menu › Lixeira e cópias) e o banco guarda uma cópia antes de excluir.' : 'Neste aparelho só dá para recuperar por um backup.') + '</p>',
       digitar: nome, botao: 'Excluir contrato', perigo: true
     }).then(function (r) {
       if (!r || !contractById(cid) || state.contracts.length < 2) return;
@@ -7428,7 +7428,7 @@
       confirmar({
         titulo: 'Trocar os dados pelos do backup?',
         html: '<p>Arquivo <b>' + esc(file.name) + '</b>: ' + s.contracts.length + ' contrato(s) e ' + np + ' pontos.</p><p>' + (banco.on
-          ? 'Todos passam a ver os dados do backup. Antes da troca o banco guarda uma cópia de como está agora (menu Dados › Lixeira e cópias).'
+          ? 'Todos passam a ver os dados do backup. Antes da troca o banco guarda uma cópia de como está agora (Menu › Lixeira e cópias).'
           : 'Os dados atuais deste aparelho serão substituídos.') + '</p>' + (nRs ? '<p>' + (nRs === 1 ? 'A NC em rascunho deste aparelho é descartada.' : 'As ' + nRs + ' NC em rascunho deste aparelho são descartadas.') + '</p>' : ''),
         digitar: banco.on ? 'SUBSTITUIR' : null, botao: 'Trocar pelos do backup', perigo: true
       }).then(function (r) {
@@ -7833,7 +7833,7 @@
   function keepSync() {
     if (aba.ro) return true;   // outra aba edita: esta não grava a fila por cima da dela
     var ok = lsPut(SYNC_KEY, { versao: banco.versao, pend: banco.pend, cfg: banco.cfg, meta: banco.meta, conf: banco.conf, propostas: banco.propostas, acesso: banco.acesso, arquivados: banco.arquivados, sup: banco.sup, fotosEquipe: banco.fotosEquipe });
-    if (!ok && !banco.semEspaco && banco.pend.length) toast('Este aparelho está sem espaço: ' + banco.pend.length + (banco.pend.length === 1 ? ' alteração está' : ' alterações estão') + ' só na memória. Deixe o app aberto com internet ou salve um backup (menu Dados).', 9000);
+    if (!ok && !banco.semEspaco && banco.pend.length) toast('Este aparelho está sem espaço: ' + banco.pend.length + (banco.pend.length === 1 ? ' alteração está' : ' alterações estão') + ' só na memória. Deixe o app aberto com internet ou salve um backup (no Menu).', 9000);
     banco.semEspaco = !ok;
     return ok;
   }
@@ -8476,7 +8476,7 @@
     });
   }
   // o item do rascunho saiu da lista lida do banco (excluído, contrato arquivado ou não liberado): o que foi digitado fica em
-  // Dados › Alterações guardadas. banco.base ainda é a lista de antes da leitura: é de lá que vem o nome. Devolve o texto do aviso
+  // Menu › Alterações guardadas. banco.base ainda é a lista de antes da leitura: é de lá que vem o nome. Devolve o texto do aviso
   function rascGuardaSaiu(ch, d) {
     var x = ch.split('|'), bc = banco.base && banco.base.contracts.find(function (q) { return q.id === x[0]; }), bp = bc && bc.pontos.find(function (q) { return q.id === x[1]; });
     var nome = (bp && bp.nome) || 'Item', grupo = fieldName('serv.' + x[2], x[0]), campos = {}, a = autorAgora();
@@ -8505,7 +8505,7 @@
       r.p.serv[r.svc] = clone(m[ch].v);
     });
     if (mudou) rascGravar(m);
-    if (saiu.length) toast('O item saiu da sua lista (excluído ou contrato arquivado), e a NC em rascunho foi para Dados › Alterações guardadas. ' + saiu[0] + (saiu.length > 1 ? ' e mais ' + (saiu.length - 1) : ''), 12000);
+    if (saiu.length) toast('O item saiu da sua lista (excluído ou contrato arquivado), e a NC em rascunho foi para Menu › Alterações guardadas. ' + saiu[0] + (saiu.length > 1 ? ' e mais ' + (saiu.length - 1) : ''), 12000);
     else if (alterou) toast('Outra pessoa alterou uma NC que está em rascunho aqui. Confira antes de ' + (isFiscal() ? 'enviar' : 'salvar') + '.', 7000);
   }
   function rascTela() {
@@ -8600,7 +8600,7 @@
       var op = ops[0];
       if (!guardarRecusada(op, err)) {   // sem espaço no aparelho para guardar: não apaga; avisa e para de tentar
         banco.espera = Date.now() + 300000;
-        toast('O banco recusou uma alteração e não há espaço neste aparelho para guardá-la à parte. Ela continua na fila: salve um backup (menu Dados).', 9000);
+        toast('O banco recusou uma alteração e não há espaço neste aparelho para guardá-la à parte. Ela continua na fila: salve um backup (no Menu).', 9000);
         syncStatus();
         return;
       }
@@ -8609,7 +8609,7 @@
       keepSync();
       momSync();
       toast((code === 'so_status' ? 'Fiscal de campo só altera o status dos serviços.' : code === 'so_admin_arquiva' ? 'Só o Administrador arquiva contratos.' : 'O banco recusou uma alteração (' + ((err && err.message) || 'erro') + ').') +
-        ' A alteração "' + opsResumo([op]) + '" ficou guardada em Dados › Alterações guardadas; as outras seguem para o banco.', 9000);
+        ' A alteração "' + opsResumo([op]) + '" ficou guardada em Menu › Alterações guardadas; as outras seguem para o banco.', 9000);
       refresh();
       if (banco.pend.length) scheduleFlush(300);
     });
@@ -8622,8 +8622,8 @@
     if (!s || s >= 500 || s === 408 || s === 429) return false;
     return pg === 'P0001' || /^2[23]/.test(pg);                    // erro das nossas funções, dado inválido ou regra do banco
   }
-  // ---- alterações recusadas: ficam neste aparelho até alguém baixar, mandar de novo ou apagar (menu Dados)
-  // Alterações guardadas neste aparelho (Dados › Alterações guardadas), cada uma com quem fez:
+  // ---- alterações recusadas: ficam neste aparelho até alguém baixar, mandar de novo ou apagar (no Menu)
+  // Alterações guardadas neste aparelho (Menu › Alterações guardadas), cada uma com quem fez:
   //   tipo 'recusada': o banco recusou de vez (dado ou permissão);
   //   tipo 'sessao': a sessão terminou (saiu, o acesso mudou, entrou outra pessoa) antes de ela subir. Volta sozinha para a
   //   fila quando a mesma pessoa entrar de novo; nunca sobe com o código de outra pessoa (o Administrador reenvia em nome dela,
@@ -8653,7 +8653,7 @@
       ultimaGuarda = ops.length + (ops.length === 1 ? ' alteração que não tinha subido ficou guardada' : ' alterações que não tinham subido ficaram guardadas') + ' com o nome de ' + (a.por || 'quem saiu') + '. ' +
         (ops.length === 1 ? 'Sobe' : 'Sobem') + ' quando você entrar de novo neste aparelho.';
       toast(ops.length + (ops.length === 1 ? ' alteração que não tinha subido ficou guardada' : ' alterações que não tinham subido ficaram guardadas') + ' com o nome de ' + (a.por || 'quem saiu') +
-        ' (Dados › Alterações guardadas). ' + (ops.length === 1 ? 'Sobe' : 'Sobem') + ' quando ' + (a.por || 'a pessoa') + ' entrar de novo neste aparelho.', 9000);
+        ' (Menu › Alterações guardadas). ' + (ops.length === 1 ? 'Sobe' : 'Sobem') + ' quando ' + (a.por || 'a pessoa') + ' entrar de novo neste aparelho.', 9000);
       return;
     }
     guardadasMem = (guardadasMem || []).concat(novas);
@@ -8941,7 +8941,7 @@
     menuGrupos();
   }
   // contratos arquivados (decisão D-2): saem de todas as telas, mas os dados ficam no banco; só o Administrador os recebe e
-  // restaura (Dados › Contratos arquivados). Aqui fica só o resumo de cada um
+  // restaura (Menu › Contratos arquivados). Aqui fica só o resumo de cada um
   function separarArquivados(s) {
     var arq = [], ids = {};
     s.contracts = s.contracts.filter(function (c) {
@@ -9277,7 +9277,7 @@
         busyBtn(f, false);
         lsPut(NAME_KEY, n);
         entrou(r);
-        toast('Conta criada. Agora cadastre as pessoas em Dados › Usuários e acessos.', 6000);
+        toast('Conta criada. Agora cadastre as pessoas em Menu › Usuários e acessos.', 6000);
       }, function (err) { busyBtn(f, false); modalErr(f, errText(err)); });
     });
   }
@@ -9659,7 +9659,7 @@
       var sl = m.querySelector('.menu-selo');
       if (!sl) { sl = document.createElement('span'); sl.className = 'menu-selo'; sl.setAttribute('aria-hidden', 'true'); m.appendChild(sl); }
       sl.hidden = !k; sl.textContent = k ? String(k) : '';
-      m.setAttribute('aria-label', 'Dados' + (k ? (isFiscal() ? ' · ' + k + (k === 1 ? ' mudança sua aguardando' : ' mudanças suas aguardando') + ' aprovação' : ' · ' + k + (k === 1 ? ' mudança de fiscal' : ' mudanças de fiscais') + ' para aprovar') : ''));
+      m.setAttribute('aria-label', 'Menu' + (k ? (isFiscal() ? ' · ' + k + (k === 1 ? ' mudança sua aguardando' : ' mudanças suas aguardando') + ' aprovação' : ' · ' + k + (k === 1 ? ' mudança de fiscal' : ' mudanças de fiscais') + ' para aprovar') : ''));
     }
   }
   function openAprov() {

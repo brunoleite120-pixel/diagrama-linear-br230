@@ -136,6 +136,10 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .menu-pop{z-index:40}   /* v207: por cima da barra das páginas, como a lista dos contratos (.ctm-pop) */
 .menu-pop button{border:0;background:none;text-align:left;padding:9px 10px;border-radius:5px;font-size:13px}
 .menu-pop button:hover{background:var(--ground)}
+/* v249 (P2): frase de apoio dos PDFs, só no computador (o menu do celular fica como está) */
+.menu-pop button small{display:block;margin-top:1px;font-size:12px;font-weight:400;color:var(--ink-3)}
+@media (min-width:1101px){.menu-pop{min-width:290px}}
+@media (max-width:1100px){.menu-pop button small{display:none}}
 .menu-pop hr{border:0;border-top:1px solid var(--line-2);margin:4px 0}
 .menu-grupo{display:flex;flex-direction:column}
 .menu-grupo[hidden]{display:none}
@@ -2333,22 +2337,22 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
       <span class="btn-txt">Exportar PDF</span>
     </button>
     <div class="menu">
-      <button class="btn" id="btnMenu" type="button" aria-expanded="false" aria-controls="menuPop" aria-label="Dados">
+      <button class="btn" id="btnMenu" type="button" aria-expanded="false" aria-controls="menuPop" aria-label="Menu">
         <svg class="ic-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
-        <span class="btn-txt">Dados</span>
+        <span class="btn-txt">Menu</span>
         <svg class="ic-desce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
       </button>
       <div class="menu-pop" id="menuPop" hidden>
         <div class="menu-grupo" role="group" aria-labelledby="menuGTrabalho">
           <div class="menu-g" id="menuGTrabalho">Trabalho</div>
           <button type="button" data-act="aprovar" hidden>Aprovar mudanças dos fiscais</button>
-          <button type="button" data-act="relfoto" hidden>Relatório fotográfico (PDF)</button>
+          <button type="button" data-act="relfoto" hidden>Relatório fotográfico (PDF)<small>as fotos de cada ponto, com legenda</small></button>
           <!-- v229 (item 14 dos Caminhos): também no computador, onde o botão do PDF só existe na página Diagrama -->
-          <button type="button" data-act="pdf" id="menuPdf">Exportar PDF (A3)</button>
-          <button type="button" data-act="print">Imprimir ou salvar PDF pelo navegador</button>
+          <button type="button" data-act="pdf" id="menuPdf">Exportar PDF (A3)<small>o diagrama do contrato, em folha A3</small></button>
+          <button type="button" data-act="print">Imprimir ou salvar PDF pelo navegador<small>a tela como está agora</small></button>
         </div>
         <div class="menu-grupo" role="group" aria-labelledby="menuGDados">
-          <div class="menu-g" id="menuGDados">Dados</div>
+          <div class="menu-g" id="menuGDados">Backup e arquivos</div>
           <button type="button" data-act="cargamed" hidden>Carregar medições (arquivo)…</button>
           <button type="button" data-act="mpversoes" hidden>Medições carregadas (versões)…</button>
           <button type="button" data-act="backup">Salvar backup (.json)</button>
