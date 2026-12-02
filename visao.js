@@ -765,6 +765,11 @@
       if (noMapa) {
         var slot = host.querySelector('.vg-mapa-slot');
         if (slot) slot.parentNode.replaceChild(MG.el, slot);
+        // v256 (C9): no celular o mapa termina logo acima da barra de baixo (a altura fixa deixava o pé dele atrás da barra)
+        if (cel()) {
+          var pnM = document.getElementById('pgNav'), navM = pnM && pnM.getClientRects().length ? pnM.getBoundingClientRect().height : 0;
+          MG.el.style.height = Math.max(300, Math.round(window.innerHeight - (MG.el.getBoundingClientRect().top + (window.scrollY || 0)) - navM - 12)) + 'px';
+        } else MG.el.style.height = '';
         MG.geral(dm);
         if (!segue) { MG.janela(st.k0, st.k1); st.mpK = [st.k0, st.k1]; }
         MG.show();

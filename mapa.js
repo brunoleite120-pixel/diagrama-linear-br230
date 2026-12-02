@@ -326,6 +326,9 @@
     '.mp-fc-bt .mp-fc-pri{background:var(--mp-accent);border-color:var(--mp-accent);color:var(--mp-accent-ink)}',
     /* mapa de todos os contratos (v174, opts.geral): sem título, busca, Trecho, KML e pontos do contrato (a visão geral tem os seus) */
     '.mp-geral .mp-title,.mp-geral .mp-find,.mp-geral [data-mp="fit"],.mp-geral [data-mp="kml"],.mp-geral .mp-chips,.mp-geral .mp-camadas{display:none!important}',
+    /* v256 (C9): no celular, os botões do mapa de todos com o nome ao lado do ícone, todos da mesma largura */
+    '.mp-btn .t2{display:none}',
+    '@media (max-width:560px){.mp-geral:not(.mp-navon) .mp-tools{align-items:stretch}.mp-geral:not(.mp-navon) .mp-tools .mp-btn{width:100%;min-width:132px;min-height:44px;padding:5px 12px;justify-content:flex-start;gap:8px}.mp-geral:not(.mp-navon) .mp-tools .mp-btn .t{display:inline}.mp-geral .mp-btn .t .t2{display:none}}',
     '.mp-gct span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;padding:1px 8px;border-radius:999px;background:var(--mp-panel);border:1.5px solid var(--c);color:var(--mp-ink);font-size:11.5px;font-weight:700;line-height:18px;box-shadow:0 1px 3px rgba(0,0,0,.22)}',
     '.mp-ggr b{position:absolute;display:flex;align-items:center;justify-content:center;width:26px;height:26px;transform:translate(-50%,-50%);box-sizing:border-box;border-radius:50%;background:var(--mp-panel);border:2.5px solid var(--c);color:var(--mp-ink);font-size:11.5px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}',
     '.mp-gsm i{position:absolute;display:block;width:12px;height:12px;transform:translate(-50%,-50%) rotate(45deg);box-sizing:border-box;background:var(--c);border:2px solid #FFFFFF;border-radius:2px;box-shadow:0 1px 3px rgba(0,0,0,.45);cursor:pointer}',
@@ -475,12 +478,12 @@
             '<button class="mp-btn mp-navtool" type="button" data-mp="nav-voz" aria-pressed="true" title="Voz" aria-label="Voz">' + ICON.voz + '</button>' +
             '<button class="mp-btn mp-navtool" type="button" data-mp="nav-ver" title="Visão geral da rota" aria-label="Visão geral da rota">' + ICON.fit + '</button>' +
             '<button class="mp-btn" type="button" data-mp="fit" title="Ver o trecho inteiro">' + ICON.fit + '<span class="t">Trecho</span></button>' +
-            '<button class="mp-btn" type="button" data-mp="gps" aria-pressed="false" title="Posição ao vivo">' + ICON.gps + '<span class="t">Ao vivo</span></button>' +
+            '<button class="mp-btn" type="button" data-mp="gps" aria-pressed="false" title="Minha posição, ao vivo">' + ICON.gps + '<span class="t">Minha posição</span></button>' +
             (opts.onPhoto ? '<button class="mp-btn" type="button" data-mp="foto" title="Foto com carimbo">' + ICON.cam + '<span class="t">Foto</span></button>' : '') +
             '<button class="mp-btn" type="button" data-mp="kml" title="Baixar KML">' + ICON.kml + '<span class="t">KML</span></button>' +
             (opts.tiles ? '<div class="mp-layers"><button class="mp-btn" type="button" data-mp="bases" aria-expanded="false" aria-haspopup="true" title="Fundo do mapa">' + ICON.layers + '<span class="t mp-base-nome"></span></button>' +
               '<div class="mp-bases" role="group" aria-label="Fundo do mapa" hidden></div></div>' : '') +
-            '<button class="mp-btn" type="button" data-mp="fotos" aria-pressed="false" title="Fotos da equipe no mapa" hidden>' + ICON.fotos + '<span class="t">Fotos</span></button>' +
+            '<button class="mp-btn" type="button" data-mp="fotos" aria-pressed="false" title="Fotos da equipe no mapa" hidden>' + ICON.fotos + '<span class="t">Fotos<span class="t2"> no mapa</span></span></button>' +
             '<button class="mp-btn mp-mais" type="button" data-mp="mais" aria-expanded="false" aria-label="Mais ferramentas do mapa">' + ICON.mais + '</button>' +
           '</div>' +
         '</div>' +
@@ -546,7 +549,7 @@
         return '<button class="mp-btn" type="button" data-base="' + k + '" aria-pressed="' + (k === key) + '">' + BASES[k].name + '</button>';
       }).join('');
       var nb = q('.mp-base-nome');
-      if (nb) nb.textContent = BASES[key].name;
+      if (nb) nb.textContent = G ? 'Fundo' : BASES[key].name;   // v256: no mapa de todos o botão diz o que é (o nome do fundo escolhido fica na dica)
       var bb = q('[data-mp="bases"]');
       if (bb) bb.title = 'Fundo do mapa: ' + BASES[key].name;
       lsSet(BASE_KEY, key);
@@ -1645,8 +1648,8 @@
     }
     function onFixError(e) {
       var nat = window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform();
-      live.err = e && e.code === 1 ? (nat ? 'A localização foi bloqueada. Libere nos Ajustes do aparelho, nas permissões do app VIA-230, e toque em Ao vivo de novo.'
-        : 'A localização foi bloqueada. Libere a localização para este site nas permissões do navegador e toque em Ao vivo de novo.')
+      live.err = e && e.code === 1 ? (nat ? 'A localização foi bloqueada. Libere nos Ajustes do aparelho, nas permissões do app VIA-230, e toque em Minha posição de novo.'
+        : 'A localização foi bloqueada. Libere a localização para este site nas permissões do navegador e toque em Minha posição de novo.')
         : e && e.code === 3 ? 'O GPS ainda não respondeu. Fique em local aberto; a busca continua.'
         : 'Sem sinal de localização no momento.';
       if (e && e.code === 1) { if (live.watch != null) navigator.geolocation.clearWatch(live.watch); live.watch = null; if (!nav) desligaBussola(); setGpsBtn(); }
