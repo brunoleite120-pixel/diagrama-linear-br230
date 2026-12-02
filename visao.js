@@ -260,7 +260,7 @@
           var inf = o.info(p, md);
           // no modo NC, o que não tem NC fica apagado
           xs.push({ c: c, p: p, oae: oae, km: km, kf: kf, key: c.id + ':' + p.id, st: inf.status, cor: inf.color, inf: inf, fk: pre + inf.status, on: ok,
-            nc: inf.nc || null, apag: md === 'nc' && pre !== 'c:' && !inf.nc && !c.oaes230 });
+            nc: inf.nc || null, apag: md === 'nc' && !inf.nc && !c.oaes230 });   // v272 (D2): vale também para os pontos críticos
         });
         fx[c.id] = faixaDe(c, xs);
         por[c.id] = xs;
@@ -554,9 +554,15 @@
         // "OAEs 230": no celular "OAEs" e "BR-230"; no computador, o que está mostrando (só as não atendidas ou todas)
         var lb = c.oaes230 ? (mob ? 'OAEs' : 'OAEs 230') : mob ? N.numeroCurto(c) || N.nome(c) : N.nome(c);
         if (c.oaes230) rotT = mob ? 'BR-230' : todas230(d, c) ? 'todas da BR-230' : 'não atendidas';
-        h += '<div class="vg-row vg-lane"><div class="vg-lab" title="' + esc(c.oaes230 ? 'OAEs da BR-230 ' + (todas230(d, c) ? '(todas)' : 'não atendidas pelo Proarte') : N.completo(c)) + '"><b>' + (corC ? '<i class="vg-cor" style="--c:' + corC + '" aria-hidden="true"></i>' : '') + esc(lb) + '</b><small>' +
+        // v272 (D2): no modo NC, a raia em que nada tem NC fica pálida e diz por quê (a nota fica ao lado da faixa do contrato)
+        var semNc = modo() === 'nc' && xs.length > 0 && xs.every(function (y) { return y.apag; }), notaNc = '';
+        if (semNc && f && b > a) {
+          var xa = X(a), xb = X(b);
+          notaNc = xa > 22 ? '<span class="vg-semnc" style="right:' + pc(100 - xa) + '">sem NC neste contrato</span>' : xb < 78 ? '<span class="vg-semnc" style="left:' + pc(xb) + '">sem NC neste contrato</span>' : '';
+        }
+        h += '<div class="vg-row vg-lane' + (semNc ? ' sem-nc' : '') + '"><div class="vg-lab" title="' + esc(c.oaes230 ? 'OAEs da BR-230 ' + (todas230(d, c) ? '(todas)' : 'não atendidas pelo Proarte') : N.completo(c)) + '"><b>' + (corC ? '<i class="vg-cor" style="--c:' + corC + '" aria-hidden="true"></i>' : '') + esc(lb) + '</b><small>' +
           esc(rotT) + (c.kmLocal ? ' · km próprio' : '') + (mob ? '' : ' · ' + xs.length + ' na tela') + '</small></div>' +
-          '<div class="vg-trk">' + grade + banda + rot + mk + '</div></div>';
+          '<div class="vg-trk">' + grade + banda + rot + mk + notaNc + '</div></div>';
       });
       h += '<div class="vg-row vg-eixo"><div class="vg-lab"></div><div class="vg-trk">' + ticks.map(function (t) {
         var x = P(t), tr = x > W - 30 ? 'translateX(-100%)' : x < 30 ? 'none' : 'translateX(-50%)';

@@ -413,6 +413,10 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 @media (pointer:coarse){.vg-m230 button{min-height:40px}}
 .vg-mk.apag{opacity:.22}
 .vg-mk.apag.sel{opacity:.7}
+/* v272 (D2): raia sem NC no modo "Pintar por Não conformidades" */
+.vg-lane.sem-nc .vg-banda{opacity:.45}
+.vg-lane.sem-nc .vg-rot:not(.sel){opacity:.45}
+.vg-semnc{position:absolute;top:26px;height:16px;display:flex;align-items:center;padding:0 8px;font-size:11.5px;line-height:1;color:var(--ink-3);white-space:nowrap;pointer-events:none}
 .vg-ct-nc{display:flex;align-items:center;gap:8px;min-height:32px;padding:0;border:0;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--accent);text-align:left;cursor:pointer}
 .vg-ct-nc span:last-child{text-decoration:underline}
 .vg-zoom{display:flex;gap:6px}
