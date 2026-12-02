@@ -3981,7 +3981,8 @@
       var id = esc(p.id), len = pointLen(p);
       h += '<div class="pt-body">' + ptNavHtml(p) + (banco.on ? lastLine(metaKey(active().id, p.id)) : '');
       h += '<div class="section-title">Serviços</div>';
-      h += servHtml(p, servicesOf(ownerOf(p)));
+      // v252 (P6): as duas colunas do computador largo (index.html); no celular e na janela estreita, pt-cols não faz nada
+      h += '<div class="pt-cols"><div class="pt-col">' + servHtml(p, servicesOf(ownerOf(p))) + '</div><div class="pt-col">';
 
       h += '<details class="pt-dados" data-id="' + id + '"' + (ui.dadosAb[p.id] ? ' open' : '') + '><summary>Dados do ponto <span>· nome, km, volumes</span></summary><div class="grid">';
       h += field('Nome do ponto', 'data-p="nome" data-id="' + id + '" type="text"', p.nome);
@@ -4011,6 +4012,7 @@
 
       var tid = 'obs-' + id;
       h += '<div class="field"><label for="' + tid + '">Observações gerais</label><textarea id="' + tid + '" data-p="obs" data-id="' + id + '" rows="4">' + esc(p.obs) + '</textarea></div>';
+      h += '</div></div>';
       h += antesDepoisHtml(ownerOf(p), p);
       h += '<div class="pt-foot"><span class="pt-foot-l">' + (galeriaOn() ? '<button type="button" class="btn small" data-act="fotos-ponto" data-id="' + id + '">Fotos deste ponto</button>' : '') +
         (relPontoPode() ? '<button type="button" class="btn small" data-act="rel-ponto" data-id="' + id + '">Relatório deste ponto (PDF)</button>' : '') +

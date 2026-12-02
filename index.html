@@ -1150,6 +1150,13 @@ article.pt{scroll-margin-bottom:calc(var(--pgnav-h,0px) + 12px)}
 }
 .pt-body{padding:2px 12px 14px;display:flex;flex-direction:column;gap:12px;border-top:1px solid var(--line-2)}
 .pt-body .grid{margin-top:10px}
+/* v252 (P6): cartão do ponto em duas colunas no computador largo */
+.pt-cols,.pt-col{display:contents}
+@media (min-width:1280px){
+  .ld-r .pt-cols{display:grid;grid-template-columns:minmax(0,484px) minmax(0,1fr);gap:12px 36px;align-items:start}
+  .ld-r .pt-col{display:flex;flex-direction:column;gap:12px;min-width:0}
+  .ld-r .pt-col .pt-dados .grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 
 .svc{display:grid;grid-template-columns:108px minmax(0,1fr) 64px;gap:8px;align-items:center}
 .svc-name{font-size:12.5px;font-weight:600}
