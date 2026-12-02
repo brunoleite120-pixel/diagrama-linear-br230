@@ -689,7 +689,10 @@
         var r = o.siac ? o.siac(c) : null;
         if (!r || (!r.pct && !r.exe)) return '';
         var t = [r.pct ? '<b>' + esc(r.pct) + '</b> medido' : '', r.exe ? 'execução até <b>' + esc(r.exe) + '</b>' : ''].filter(Boolean).join(' · ');
-        return '<div class="vg-ct-siac"><span>SIAC: ' + t + '</span>' + (r.conferir && r.conferir.length ? '<span>' + r.conferir.map(function (x) { return '<span class="md-chip-ct ' + esc(x.tom) + '">' + esc(x.t) + '</span>'; }).join('') + '</span>' : '') + '</div>';
+        return '<div class="vg-ct-siac"><span>SIAC: ' + t + '</span>' + (r.conferir && r.conferir.length ? '<span>' + r.conferir.map(function (x) {
+          return x.x && mob ? '<button type="button" class="md-chip-ct vg-sc ' + esc(x.tom) + '" data-vg="sc-aj" data-x="' + esc(x.x) + '" aria-expanded="false">' + esc(x.t) + '<i aria-hidden="true">?</i></button>'
+            : '<span class="md-chip-ct ' + esc(x.tom) + '"' + (x.x ? ' title="' + esc(x.x) + '"' : '') + '>' + esc(x.t) + '</span>';
+        }).join('') + '</span>' : '') + '</div>';
       }
       // modo Medições: quantos segmentos ou pontes têm NC; o toque passa para o modo Não conformidades
       function ncLinha(c, tp, xs) {
@@ -731,12 +734,13 @@
         var segs = sits.filter(function (s) { return n[s[0]]; }).map(function (s) { return '<i style="flex:' + n[s[0]] + ' 1 0;background:' + s[1] + '"></i>'; }).join('');
         var txt = sits.filter(function (s) { return n[s[0]]; }).map(function (s) { return n[s[0]] + ' ' + (n[s[0]] === 1 ? s[2] : s[3]); }).join(' · ');
         var pad = f ? Math.max((f[1] - f[0]) * 0.03, 0.5) : 0, nome = N.nome(c) || 'Contrato', formal = N.formal(c);
-        return '<article class="vg-box vg-ct ' + tp + '"' + (corCt(c) ? ' style="--vg-t:' + corCt(c) + '"' : '') + '><div class="vg-ct-h"><h3>' + esc(nome) + '</h3>' + (formal && formal !== nome ? '<span>' + esc(formal) + '</span>' : '') + '</div>' +
+        return '<article class="vg-box vg-ct ' + tp + (mob ? ' vg-ct-abre" data-vg="ct" data-cid="' + esc(c.id) + '"' : '"') + (corCt(c) ? ' style="--vg-t:' + corCt(c) + '"' : '') + '><div class="vg-ct-h"><h3>' +
+          (mob ? '<button type="button" class="vg-ct-tit" data-vg="ct" data-cid="' + esc(c.id) + '" aria-label="Abrir o contrato ' + esc(nome) + '">' + esc(nome) + ' <span aria-hidden="true">›</span></button>' : esc(nome)) + '</h3>' + (formal && formal !== nome ? '<span>' + esc(formal) + '</span>' : '') + '</div>' +
           (f ? '<div class="vg-ct-t">' + kmFaixaTxt(c, f) + (c.origem || c.destino ? ' · ' + esc(c.origem || '?') + ' → ' + esc(c.destino || '?') : '') + '</div>' : '') +
           '<div class="vg-ct-n"><b>' + tot + (oae ? (tot === 1 ? ' OAE' : ' OAEs') : tp === 'conserva' ? (tot === 1 ? ' segmento' : ' segmentos') : (tot === 1 ? ' ponto' : ' pontos')) + '</b><span>' + nf(ext, 2) + (oae ? ' km de OAEs' : ' km de atuação') + '</span></div>' +
           '<div class="vg-seg" aria-hidden="true">' + segs + '</div><div class="vg-ct-s">' + (txt || 'sem itens com km') + '</div>' + medLinha(c, tp) + ncLinha(c, tp, xs) + siacLinha(c) +
           '<div class="vg-ct-a">' + (f ? '<button type="button" class="btn small" data-vg="ir" data-fid="vd:' + esc(c.id) + '" data-a="' + (f[0] - pad) + '" data-b="' + (f[1] + pad) + '">' + (noMapa ? 'Ver no mapa' : 'Ver no desenho') + '</button>' : '') +
-          '<button type="button" class="btn small ghost" data-vg="ct" data-cid="' + esc(c.id) + '">Abrir contrato →</button></div></article>';
+          (mob ? '' : '<button type="button" class="btn small ghost" data-vg="ct" data-cid="' + esc(c.id) + '">Abrir contrato →</button>') + '</div></article>';
       }).join('') + '</section>';
       var nFora = nT - cs.length;
       if (d.ativo && nFora > 0) h += '<div class="vg-fora"><span>' + nFora + (nFora === 1 ? ' contrato fora do filtro' : ' contratos fora do filtro') + '</span>' +
@@ -1268,6 +1272,39 @@
       else if (a === 'esq') ir(st.k0 - R * 0.4, st.k1 - R * 0.4);
       else if (a === 'dir') ir(st.k0 + R * 0.4, st.k1 + R * 0.4);
       else if (a === 'chip') { st.off[b.dataset.fk] = !st.off[b.dataset.fk]; render(); }
+      else if (a === 'sc-aj') {
+        var cx = b.closest('.vg-ct-siac'), nota = cx && cx.querySelector('.vg-sc-x'), era = b.getAttribute('aria-expanded') === 'true';
+        if (!cx) return;
+        Array.prototype.forEach.call(cx.querySelectorAll('.vg-sc'), function (y) { y.setAttribute('aria-expanded', 'false'); });
+        if (nota) nota.parentNode.removeChild(nota);
+        if (!era) {
+          b.setAttribute('aria-expanded', 'true');
+          nota = document.createElement('p'); nota.className = 'vg-sc-x'; nota.setAttribute('role', 'note'); nota.textContent = b.dataset.x || '';
+          cx.appendChild(nota);
+        }
+      }
+      else if (a === 'sc-aj') {
+        var cx = b.closest('.vg-ct-siac'), nota = cx && cx.querySelector('.vg-sc-x'), era = b.getAttribute('aria-expanded') === 'true';
+        if (!cx) return;
+        Array.prototype.forEach.call(cx.querySelectorAll('.vg-sc'), function (y) { y.setAttribute('aria-expanded', 'false'); });
+        if (nota) nota.parentNode.removeChild(nota);
+        if (!era) {
+          b.setAttribute('aria-expanded', 'true');
+          nota = document.createElement('p'); nota.className = 'vg-sc-x'; nota.setAttribute('role', 'note'); nota.textContent = b.dataset.x || '';
+          cx.appendChild(nota);
+        }
+      }
+      else if (a === 'sc-aj') {
+        var cx = b.closest('.vg-ct-siac'), nota = cx && cx.querySelector('.vg-sc-x'), era = b.getAttribute('aria-expanded') === 'true';
+        if (!cx) return;
+        Array.prototype.forEach.call(cx.querySelectorAll('.vg-sc'), function (y) { y.setAttribute('aria-expanded', 'false'); });
+        if (nota) nota.parentNode.removeChild(nota);
+        if (!era) {
+          b.setAttribute('aria-expanded', 'true');
+          nota = document.createElement('p'); nota.className = 'vg-sc-x'; nota.setAttribute('role', 'note'); nota.textContent = b.dataset.x || '';
+          cx.appendChild(nota);
+        }
+      }
       // Medições | Não conformidades; do cartão de um contrato, o desenho sobe para a tela
       else if (a === 'modo') { st.modo = b.dataset.m === 'nc' ? 'nc' : 'med'; try { sessionStorage.setItem(MODO_KEY, st.modo); } catch (e) { /* vale só nesta visita */ } render(); if (baixo) verDesenho(); }
       // "Tudo": limpa a escolha e fecha a caixa; sem escolha (só com zoom), enquadra tudo. "Contratos" abre ou fecha a

@@ -497,6 +497,18 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .vg-leg .vg-lgr{width:18px;height:18px;box-sizing:border-box;border-radius:50%;border:2.5px solid #D93025;background:#FFFFFF}
 .vg-leg .vg-lft{display:inline-flex;align-items:center;gap:2px;height:20px;padding:0 6px 0 5px;border-radius:10px;background:#1D4F91;color:#FFFFFF;font-size:11px;font-weight:700;font-style:normal}
 .vg-card{flex:1 1 300px;max-width:400px;min-width:0;display:grid;gap:12px;box-shadow:var(--shadow)}
+/* v273 (D4): cartão do contrato no celular: título com "›", o cartão inteiro abre o contrato, "?" nas etiquetas */
+.vg-ct-abre{cursor:pointer}
+.vg-ct-tit{padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left;cursor:pointer}
+.vg-ct-h .vg-ct-tit span{font-size:inherit;color:var(--accent)}
+.vg-sc{position:relative;display:inline-flex;align-items:center;gap:5px;font:inherit;font-size:inherit;cursor:pointer}
+.vg-sc::after{content:"";position:absolute;inset:-10px -2px}
+.vg-sc i{display:inline-flex;align-items:center;justify-content:center;width:15px;height:15px;border:1.5px solid currentColor;border-radius:50%;font-style:normal;font-size:10.5px;font-weight:700;line-height:1}
+.vg-sc[aria-expanded="true"] i{background:currentColor}
+.vg-sc[aria-expanded="true"] i::before{content:"?";color:#fff}
+.vg-sc[aria-expanded="true"] i{font-size:0}
+.vg-sc[aria-expanded="true"] i::before{font-size:10.5px}
+.vg-sc-x{flex:1 1 100%;margin:2px 0 0;padding:8px 10px;border-radius:8px;background:var(--atencao-bg);color:var(--atencao-ink);font-size:13px;line-height:1.4}
 /* v269 (P3): fora do celular, nas Raias, o cartão do item é um balão por cima do desenho, preso ao item */
 @media (min-width:701px){
   .vg:not(.vg-com-mapa) .vg-meio{position:relative}

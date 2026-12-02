@@ -596,12 +596,14 @@
         emp: e ? compacto(e.saldo) : '', cobre: e ? e.cobre : null, empEm: e && s.empenho.consulta ? dataTxt(String(s.empenho.consulta).slice(0, 10)) : '',
         conferir: (function () {
           var ch = [], ng = g ? dias(g.vencimento) : null, ms = mesesSem(d);
-          if (ne != null && ne < 0) ch.push({ t: 'execução vencida', tom: 'dg' });
-          else if (ne != null && ne <= 120) ch.push({ t: 'execução em ' + ne + (ne === 1 ? ' dia' : ' dias'), tom: ne <= 45 ? 'dg' : 'at' });
-          if (ng != null && ng <= 90) ch.push({ t: ng < 0 ? 'garantia vencida' : 'garantia em ' + ng + (ng === 1 ? ' dia' : ' dias'), tom: ng <= 30 ? 'dg' : 'at' });
-          pags(d).abertas.forEach(function (x) { ch.push({ t: x.n + 'ª a pagar', tom: 'at' }); });
-          if (ms >= 4) ch.push({ t: ms + ' meses sem medição', tom: 'at' });
-          if (foraSiac(c).length) ch.push({ t: 'fora do SIAC', tom: 'az' });
+          // v273 (D4): x é a frase que explica a etiqueta (o "?" do celular; no computador, ao parar o mouse)
+          if (ne != null && ne < 0) ch.push({ t: 'execução vencida', tom: 'dg', x: 'O prazo de execução do contrato terminou em ' + dataTxt(p.exe) + ' (data do SIAC).' });
+          else if (ne != null && ne <= 120) ch.push({ t: 'execução em ' + ne + (ne === 1 ? ' dia' : ' dias'), tom: ne <= 45 ? 'dg' : 'at', x: 'O prazo de execução do contrato termina em ' + dataTxt(p.exe) + ' (data do SIAC). O aviso aparece quando faltam 120 dias ou menos.' });
+          if (ng != null && ng <= 90) ch.push({ t: ng < 0 ? 'garantia vencida' : 'garantia em ' + ng + (ng === 1 ? ' dia' : ' dias'), tom: ng <= 30 ? 'dg' : 'at', x: (ng < 0 ? 'A garantia do contrato venceu em ' : 'A garantia do contrato vence em ') + dataTxt(g.vencimento) + ' (SIAC). O aviso aparece quando faltam 90 dias ou menos.' });
+          pags(d).abertas.forEach(function (x) { ch.push({ t: x.n + 'ª a pagar', tom: 'at', x: 'A ' + x.n + 'ª medição já tem a autorização de pagamento (AES) emitida no SIAC e ainda espera o pagamento.' }); });
+          if (ms >= 4) ch.push({ t: ms + ' meses sem medição', tom: 'at', x: 'A última medição que saiu no SIAC é de ' + mesTxt(d.ultima) + ': são ' + ms + ' meses sem medição nova.' });
+          var fs = foraSiac(c);
+          if (fs.length) ch.push({ t: 'fora do SIAC', tom: 'az', x: 'Previsto e ainda não lançado no SIAC: ' + fs.map(function (y) { return y.t; }).filter(Boolean).join(', ') + '. Os detalhes estão em Medições, no contrato.' });
           return ch;
         })(),
         siac: s ? { consulta: s.consulta ? dataTxt(s.consulta) : '', pi: numero(f.pi_vigente) != null ? dinheiro(numero(f.pi_vigente)) : '', exe: diaIso(f.termino_execucao) ? dataTxt(f.termino_execucao) : '',
