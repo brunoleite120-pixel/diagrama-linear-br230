@@ -426,7 +426,7 @@
         '<button type="button" data-vg="modo" data-m="med" data-fid="md:med" aria-pressed="' + (md === 'med') + '">Medido</button>' +
         '<button type="button" data-vg="modo" data-m="nc" data-fid="md:nc" aria-pressed="' + (md === 'nc') + '" aria-label="Não conformidades, ' + nBt + '"><span class="vg-ncl">Não conformidades</span><span class="vg-ncc">NC</span> <b>' + nBt + '</b></button></div>' : '';
       // v211: a lista com todas as NC (abertas e em correção) dos contratos, no modo Não conformidades
-      if (md === 'nc' && nBt > 0 && o.onListaNc) bMod += '<button type="button" class="btn small vg-lnc" data-vg="lista-nc">Lista das NC</button>';
+      if (md === 'nc' && nBt > 0 && o.onListaNc && !(ncFx && ncFx.n)) bMod += '<button type="button" class="btn small vg-lnc" data-vg="lista-nc">Lista das NC</button>';
       var nRasc = o.rascunhos ? o.rascunhos() : 0;
       h += '<div class="vg-meio"><section class="vg-box vg-diag" tabindex="-1" aria-label="Diagrama em escala"><div class="vg-bar">' + (nT > 1 ? caixaContratos(d) : '') + bMod +
         (nRasc ? '<button type="button" class="vg-rasc" data-vg="rasc">' + nRasc + (nRasc === 1 ? ' rascunho' : ' rascunhos') + ' neste aparelho</button>' : '') +
@@ -566,7 +566,7 @@
       h += '</div>';
       }
       // legenda dos contratos mostrados: trecho e losango só com pontos críticos ou conservação; "OAE" só com OAEs
-      h += (noMapa ? legMapa() : '<div class="vg-legbar">' + (mob ? tira : bLeg) +
+      h += (noMapa ? legMapa() : '<div class="vg-legbar">' + (mob ? tira : '<!--vgchips-->' + bLeg) +
         (md === 'nc' && nNC ? '<span class="vg-leg-n">' + nNC + (nNC === 1 ? ' local' : ' locais') + ' · ' + nGr + ' NC</span>' : '') + '</div><div class="vg-legs" id="vgLegs"' + (st.leg ? '' : ' hidden') + '><div class="vg-leg">' + (tem.pc || tem.conserva ? '<span><i style="width:18px;height:10px;border-radius:2px;background:#2B5797"></i>Trecho no tamanho real</span>' +
         '<span><i style="width:9px;height:9px;transform:rotate(45deg);border-radius:1px;background:#3B4540"></i>Ponto curto demais para esta escala</span>' : '') +
         (tem.oae ?'<span><i style="width:11px;height:11px;border-radius:50%;background:#7A8580"></i>OAE</span>' : '') +
@@ -745,9 +745,14 @@
           return '<button type="button" class="vg-chip' + (oae ? ' oae' : '') + '" data-vg="chip" data-fk="' + esc(fk) + '" aria-pressed="' + on + '"><i style="background:' + s[1] + '"></i>' + esc(s[0]) + ' <b>' + (conta[fk] || 0) + '</b></button>';
         }).join('');
       }
-      h += '<section class="vg-box vg-filtros" aria-label="Busca e filtros"><div class="vg-busca"><label class="vg-cap" for="vgBusca">Buscar</label>' +
+      // v270 (P4): no computador, nas Raias, os filtros de situação ficam logo abaixo do desenho (são também a legenda das cores)
+      var chTopo = !mob && !noMapa, capG = function (g) { return esc(g[1]).replace(/\bOAEs\b/g, '<span class="sigla">OAEs</span>'); };
+      h = h.replace('<!--vgchips-->', chTopo ? '<div class="vg-chips-l" role="group" aria-label="Filtros por situação">' + SIT_GR.filter(function (g) { return tem[g[0]]; }).map(function (g) {
+        return '<span class="vg-chg"><span class="vg-cap">' + ({ pc: 'Pontos críticos', conserva: 'Conservação', sinal: 'Sinalização', oae: '<span class="sigla">OAEs</span>' }[g[0]] || capG(g)) + '</span>' + chips(sitsDe(g[0]), PRE[g[0]], g[0] === 'oae') + '</span>';
+      }).join('') + '</div>' : '');
+      h += '<section class="vg-box vg-filtros" aria-label="' + (chTopo ? 'Busca' : 'Busca e filtros') + '"><div class="vg-busca"><label class="vg-cap" for="vgBusca">' + (mob ? 'Buscar' : 'Ir para o km') + '</label>' +
         '<input id="vgBusca" type="search" autocomplete="off" placeholder="km (ex.: 794,5), ponto, OAE ou contrato" value="' + esc(st.q) + '"><div class="vg-res" id="vgRes">' + resultados() + '</div></div>' +
-        SIT_GR.filter(function (g) { return tem[g[0]]; }).map(function (g) {
+        (chTopo ? [] : SIT_GR).filter(function (g) { return tem[g[0]]; }).map(function (g) {
           return '<div class="vg-chips"><span class="vg-cap">' + esc(g[1]).replace(/\bOAEs\b/g, '<span class="sigla">OAEs</span>') + '</span><div>' + chips(sitsDe(g[0]), PRE[g[0]], g[0] === 'oae') + '</div></div>';
         }).join('') + '</section>';
 
