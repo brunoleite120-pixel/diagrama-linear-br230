@@ -1098,6 +1098,11 @@ article.pt{scroll-margin-bottom:calc(var(--pgnav-h,0px) + 12px)}
 .lista-chip[aria-pressed="true"] b{color:#fff}
 @media (pointer:coarse),(max-width:700px){.lista-chip{min-height:44px}}
 @media (max-width:700px){.lista-chips{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.lista-chips::-webkit-scrollbar{display:none}}
+/* v253 (D6): filtros da lista em colunas iguais (cabem inteiros no celular e não quebram no computador): número em cima, nome embaixo */
+.lista-chips.col{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px;overflow:visible}
+.lista-chips.col[hidden]{display:none}
+.lista-chips.col .lista-chip{flex-direction:column-reverse;justify-content:center;gap:1px;min-width:0;min-height:52px;padding:4px 4px;border-radius:12px;font-size:12.5px;line-height:1.15;white-space:normal;text-align:center}
+.lista-chips.col .lista-chip b{font-size:17px;font-weight:700;line-height:1.1;color:inherit}
 /* v208 (item 57): Anterior e Próximo no item aberto */
 .pt-nav{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:10px}
 .pt-nav .btn{gap:4px;min-width:44px;justify-content:center}

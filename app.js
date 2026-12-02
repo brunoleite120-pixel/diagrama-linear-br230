@@ -3753,7 +3753,7 @@
     var ph = 'Buscar ' + it + ' ou km', fs = listaFiltros(c);
     return '<div class="lista-fil"><label class="cts-busca"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>' +
       '<input id="ptBusca" data-lbusca="1" type="search" inputmode="search" autocomplete="off" placeholder="' + ph + '" aria-label="' + ph + '" value="' + esc(ui.lista.q) + '"></label>' +
-      (fs.length ? '<div class="lista-chips" id="ptFil" role="group" aria-label="Filtrar por situação" hidden>' + [['', 'Todos']].concat(fs).map(function (x) {
+      (fs.length ? '<div class="lista-chips col" id="ptFil" role="group" aria-label="Filtrar por situação" hidden>' + [['', 'Todos']].concat(fs).map(function (x) {
         return '<button type="button" class="lista-chip" data-act="lista-f" data-f="' + x[0] + '" aria-pressed="false">' + x[1] + '<b></b></button>';
       }).join('') + '</div>' : '') + '</div><div class="hint lista-nada" id="ptNada" role="status" hidden></div>';
   }
