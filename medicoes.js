@@ -576,14 +576,13 @@
         pct: d.pi > 0 ? pctCurto(d.total / d.pi * 100) : '', medido: compacto(d.total), pi: d.pi > 0 ? compacto(d.pi) : '', n: d.ms.length,
         ult: d.ult.n + 'ª · ' + mesTxt(d.ultima), ultValor: dinheiro(totalMed(d, d.ult)), ultPag: pagTxt(d, d.ult) || '', semMeses: mesesSem(d),
         exe: p.exe ? dataTxt(p.exe) : '', vig: p.vig ? dataTxt(p.vig) : '', dias: ne, tomPrazo: tomDias(ne, 45, 120),
-        emp: e ? compacto(e.saldo) : '', cobre: e ? e.cobre : null,
+        emp: e ? compacto(e.saldo) : '', cobre: e ? e.cobre : null, empEm: e && s.empenho.consulta ? dataTxt(String(s.empenho.consulta).slice(0, 10)) : '',
         conferir: (function () {
           var ch = [], ng = g ? dias(g.vencimento) : null, ms = mesesSem(d);
           if (ne != null && ne < 0) ch.push({ t: 'execução vencida', tom: 'dg' });
           else if (ne != null && ne <= 120) ch.push({ t: 'execução em ' + ne + (ne === 1 ? ' dia' : ' dias'), tom: ne <= 45 ? 'dg' : 'at' });
           if (ng != null && ng <= 90) ch.push({ t: ng < 0 ? 'garantia vencida' : 'garantia em ' + ng + (ng === 1 ? ' dia' : ' dias'), tom: ng <= 30 ? 'dg' : 'at' });
           pags(d).abertas.forEach(function (x) { ch.push({ t: x.n + 'ª a pagar', tom: 'at' }); });
-          if (e && e.cobre === false) ch.push({ t: 'empenho não cobre', tom: 'at' });
           if (ms >= 4) ch.push({ t: ms + ' meses sem medição', tom: 'at' });
           if (foraSiac(c).length) ch.push({ t: 'fora do SIAC', tom: 'az' });
           return ch;
@@ -607,7 +606,7 @@
         sitTd(d.pi > 0 ? esc(pctCurto(d.total / d.pi * 100)) : '—', d.pi > 0 ? 'de ' + compacto(d.pi) : 'falta o PI') +
         sitTd(esc(d.ult.n + 'ª · ' + mesTxt(d.ultima)), ms ? 'há ' + ms + (ms === 1 ? ' mês' : ' meses') : 'em dia', ms >= 4 ? 'at' : '') +
         '<td>' + pagUlt(d) + '</td>' +
-        sitTd(e ? esc(dinheiro(e.saldo)) : '—', e ? (e.cobre === false ? 'não cobre a próxima' : e.cobre ? 'cobre a próxima' : '') : '', e && e.cobre === false ? 'at' : '') +
+        sitTd(e ? esc(dinheiro(e.saldo)) : '—', '', '') +
         sitTd(p.exe ? esc(dataTxt(p.exe)) : '—', diasTxt(ne), tomDias(ne, 45, 120)) +
         sitTd(p.vig ? esc(dataTxt(p.vig)) : '—', diasTxt(nv), tomDias(nv, 45, 120)) +
         sitTd(g && g.vencimento ? esc(dataTxt(g.vencimento)) : '—', diasTxt(ng), tomDias(ng, 30, 90)) + '</tr>';
@@ -618,7 +617,6 @@
       else if (ne != null && ne <= 120) ch += chipTom('execução em ' + ne + ' dias', ne <= 45 ? 'dg' : 'at');
       if (ng != null && ng <= 90) ch += chipTom(ng < 0 ? 'garantia vencida' : 'garantia em ' + ng + ' dias', ng <= 30 ? 'dg' : 'at');
       pags(d).abertas.forEach(function (m) { ch += chipTom(m.n + 'ª a pagar', 'at', IC_REL); });
-      if (e && e.cobre === false) ch += chipTom('empenho não cobre', 'at');
       if (ms >= 4) ch += chipTom(ms + ' meses sem medição', 'at');
       if (foraSiac(c).length) ch += chipTom('fora do SIAC', 'az');
       if (!ch) ch = chipTom('em dia', 'ok', IC_OK);
@@ -647,7 +645,7 @@
       if (!d.an.siac) return '';
       var p = prazosCt(c, d), ne = dias(p.exe), e = empMed(d), st = pagSit(d, d.ult), fs = foraSiac(c), tn = tomDias(ne, 45, 120);
       return '<div><dt>Pagamento da última</dt><dd' + (st === 'apagar' ? ' class="md-dd-at"' : '') + '>' + esc(pagTxt(d, d.ult) || '—') + '</dd></div>' +
-        '<div><dt>Saldo de empenho</dt><dd' + (e && e.cobre === false ? ' class="md-dd-at" title="' + esc('Depois do que está a pagar, não cobre a próxima medição (média das 6 últimas: ' + dinheiro(e.media) + ')') + '"' : '') + '>' + (e ? moeda(e.saldo) + (e.cobre === false ? ' · não cobre' : '') : '—') + '</dd></div>' +
+        '<div><dt>Saldo de empenho</dt><dd>' + (e ? moeda(e.saldo) : '—') + '</dd></div>' +
         '<div><dt>Fim da execução</dt><dd' + (tn && tn !== 'ok' ? ' class="md-dd-' + tn + '"' : '') + '>' + esc(p.exe ? dataTxt(p.exe) + ' · ' + diasTxt(ne) : '—') + '</dd></div>' +
         '<div><dt>No ritmo atual</dt><dd title="' + esc(projTxt(d)) + '">' + esc(projTxt(d, true)) + '</dd></div>' +
         (fs.length ? '<div class="md-dl-todo"><dt>Fora do SIAC</dt><dd class="md-dd-az">' + esc(fs.map(function (x) { return x.t; }).join('; ')) + '</dd></div>' : '');
@@ -657,7 +655,6 @@
       var p = prazosCt(c, d), ne = dias(p.exe), e = empMed(d), ch = '';
       pags(d).abertas.forEach(function (m) { ch += chipTom(m.n + 'ª a pagar', 'at', IC_REL); });
       if (ne != null && ne < 0) ch += chipTom('execução vencida', 'dg'); else if (ne != null && ne <= 120) ch += chipTom('execução em ' + ne + ' dias', ne <= 45 ? 'dg' : 'at');
-      if (e && e.cobre === false) ch += chipTom('empenho não cobre', 'at');
       return ch ? '<span class="md-sit-chips">' + ch + '</span>' : '';
     }
     function contratoHtml(c) {

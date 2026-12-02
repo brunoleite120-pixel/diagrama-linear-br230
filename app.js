@@ -3633,7 +3633,7 @@
       q.push({ r: 'Medido (SIAC)', v: rs.pct || '—', s: rs.pi ? rs.medido + ' de ' + rs.pi + ' · ' + rs.n + (rs.n === 1 ? ' medição' : ' medições') : 'falta o PI no SIAC' });
       q.push({ r: 'Prazo de execução', v: rs.dias == null ? '—' : rs.dias < 0 ? 'vencido' : rs.dias + (rs.dias === 1 ? ' dia' : ' dias'),
         s: rs.exe ? 'até ' + rs.exe + (rs.vig && rs.vig !== rs.exe ? ' · vigência até ' + rs.vig : '') : 'sem data no cadastro', tom: rs.tomPrazo === 'ok' ? '' : rs.tomPrazo });
-      q.push({ r: 'Saldo de empenho', v: rs.emp || '—', s: rs.cobre === false ? 'não cobre a próxima medição' : rs.cobre ? 'cobre a próxima medição' : '', tom: rs.cobre === false ? 'at' : '' });
+      q.push({ r: 'Saldo de empenho', v: rs.emp || '—', s: rs.empEm ? 'no SIAC em ' + rs.empEm : '', tom: '' });   // v244: sem o "não cobre a próxima medição" (não explicava o critério)
     }
     return q;
   }
