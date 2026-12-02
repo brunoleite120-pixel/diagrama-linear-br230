@@ -404,8 +404,8 @@
           ncFx.ci ? ncFxP(ncFx.ci, 'com correção informada', 'com correção informada') : ''].filter(Boolean).join(' · ');
         var ncFxD = ncFx.desde ? (ncFx.n === 1 ? 'aberta desde ' : 'a mais antiga desde ') + ncFx.desde + (ncFx.dias ? ' (' + (ncFx.dias === 1 ? '1 dia' : ncFx.dias + ' dias') + ')' : '')
           : ncFx.antesDe ? (ncFx.n === 1 ? 'aberta antes de ' : 'a mais antiga antes de ') + ncFx.antesDe : '';
-        h += '<button type="button" class="vg-conf vg-nc' + (ncFx.pri ? ' dg' : '') + '" data-vg="lista-nc"><b>Não conformidades · ' + ncFx.n + '</b><span>' + esc(ncFxT + (ncFxD ? ' · ' + ncFxD : '')) +
-          '</span><span class="vg-conf-ir">Ver a lista ›</span></button>';
+        h += '<button type="button" class="vg-conf vg-nc' + (ncFx.pri ? ' dg' : '') + '" data-vg="lista-nc"><b>' + ncFx.n + (ncFx.n === 1 ? ' não conformidade' : ' não conformidades') + '</b><span class="vg-nc-t">· ' + esc(ncFxT) + '</span>' +
+          (ncFxD ? '<span class="vg-nc-d">· ' + esc(ncFxD) + '</span>' : '') + '<span class="vg-conf-ir">Ver<span class="vg-nc-l"> a lista</span> ›</span></button>';   // v242 (C3): uma linha no celular
       }
 
       // desenho, antes dos cartões e da busca: marcar um contrato só muda o que está embaixo da barra
@@ -437,6 +437,14 @@
         (semFaixa(d) ? '<p class="vg-nokm">' + esc(eLista(cs.map(function (c) { return N.nome(c); }))) + (cs.length === 1 ? ' ainda não tem km' : ' ainda não têm km') +
           ': o desenho mostra o trecho de todos os contratos.</p>' : '');
       // no mapa: o lugar do mapa (o render() põe o mapa ali depois do innerHTML)
+      // v242 (C3): no celular a legenda curta fica sempre à vista embaixo das raias (antes só existia recolhida, atrás da barra
+      // de baixo); o botão da legenda completa sobe para a linha da escala
+      var bLeg = '<button type="button" class="btn small" data-vg="leg" aria-expanded="' + !!st.leg + '" aria-controls="vgLegs">Legenda' +
+        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>';
+      var legT = function (cor, t) { return '<span><i style="--c:' + cor + '"></i>' + t + '</span>'; };
+      var tira = !mob ? '' : '<div class="vg-legt">' + (md === 'nc' ? legT('#F2A93B', 'NC aberta') + legT('#2B5797', 'Em correção')
+        : md === 'med' && (tem.conserva || tem.oae) ? legT('#1E9E55', 'Medido') + legT('#7A8580', 'Sem medição') : '') +
+        '<span><i class="vg-legt-g" aria-hidden="true">5</i>= vários juntos</span></div>';
       if (noMapa) h += '<div class="vg-mapa-slot"></div>';
       else {
       // a rodovia inteira, com a parte que está na tela
@@ -546,12 +554,11 @@
         var x = P(t), tr = x > W - 30 ? 'translateX(-100%)' : x < 30 ? 'none' : 'translateX(-50%)';
         return '<i style="left:' + pc(X(t)) + '"></i><span style="left:' + pc(X(t)) + ';transform:' + tr + '">km ' + nf(t, 0) + '</span>';
       }).join('') + '</div></div>';
-      h += '<div class="vg-row vg-esc"><div class="vg-lab vg-lab-s">Escala</div><div class="vg-trk"><i style="width:' + pc(step / R * 100) + '"></i><span>' + nf(step, 0) + ' km</span></div></div>';
+      h += '<div class="vg-row vg-esc' + (mob ? ' com-leg' : '') + '"><div class="vg-lab vg-lab-s">Escala</div><div class="vg-trk"><i style="width:' + pc(step / R * 100) + '"></i><span>' + nf(step, 0) + ' km</span>' + (mob ? bLeg : '') + '</div></div>';
       h += '</div>';
       }
       // legenda dos contratos mostrados: trecho e losango só com pontos críticos ou conservação; "OAE" só com OAEs
-      h += (noMapa ? legMapa() : '<div class="vg-legbar"><button type="button" class="btn small" data-vg="leg" aria-expanded="' + !!st.leg + '" aria-controls="vgLegs">Legenda' +
-        '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
+      h += (noMapa ? legMapa() : '<div class="vg-legbar">' + (mob ? tira : bLeg) +
         (md === 'nc' && nNC ? '<span class="vg-leg-n">' + nNC + (nNC === 1 ? ' local' : ' locais') + ' · ' + nGr + ' NC</span>' : '') + '</div><div class="vg-legs" id="vgLegs"' + (st.leg ? '' : ' hidden') + '><div class="vg-leg">' + (tem.pc || tem.conserva ? '<span><i style="width:18px;height:10px;border-radius:2px;background:#2B5797"></i>Trecho no tamanho real</span>' +
         '<span><i style="width:9px;height:9px;transform:rotate(45deg);border-radius:1px;background:#3B4540"></i>Ponto curto demais para esta escala</span>' : '') +
         (tem.oae ?'<span><i style="width:11px;height:11px;border-radius:50%;background:#7A8580"></i>OAE</span>' : '') +

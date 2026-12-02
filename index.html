@@ -349,6 +349,22 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .vg-conf b{font-weight:700}
 .vg-conf span{color:var(--ink-2)}
 .vg-conf .vg-conf-ir{margin-left:auto;color:var(--accent);font-weight:650}
+/* v242 (C3): tira de legenda do celular e a faixa de NC numa linha */
+.vg-legt{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:12px;color:var(--ink-2)}
+.vg-legt span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.vg-legt i{display:inline-block;flex:none;width:14px;height:10px;border-radius:2px;background:var(--c)}
+.vg-legt i.vg-legt-g{display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:50%;border:2px solid var(--ink);background:#FFFFFF;box-sizing:border-box;font-size:10.5px;font-weight:700;font-style:normal;color:var(--ink)}
+.vg-esc.com-leg{height:auto;min-height:44px}
+.vg-esc.com-leg .vg-trk .btn{margin-left:auto;min-height:44px;gap:6px}
+.vg-esc.com-leg .btn svg{width:14px;height:14px;flex:none;transition:transform .15s}
+.vg-esc.com-leg .btn[aria-expanded="true"] svg{transform:rotate(180deg)}
+@media (max-width:700px){
+  .vg-head p{display:none}
+  .vg-conf.vg-nc{flex-wrap:nowrap;gap:6px;padding:8px 12px;min-height:48px;font-size:13px}
+  .vg-conf.vg-nc b,.vg-conf.vg-nc .vg-conf-ir{flex:none}
+  .vg-nc-t{min-width:0}
+  .vg-nc-d,.vg-nc-l{display:none}
+}
 .vg-rasc{min-height:34px;padding:4px 10px;border:1px dashed var(--rasc-borda);border-radius:6px;background:var(--rasc-bg);color:var(--atencao-ink);font:inherit;font-size:13px;font-weight:600}
 .vg-modo b{display:inline-block;min-width:18px;margin-left:4px;padding:0 5px;border-radius:9px;background:var(--danificado);color:var(--danificado-ink);font-size:12px;line-height:17px;text-align:center}
 /* faixa "OAEs 230": só as não atendidas pelo Proarte ou todas (na caixa "Contratos" e no cartão da faixa) */
