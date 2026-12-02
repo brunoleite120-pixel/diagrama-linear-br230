@@ -425,6 +425,15 @@
     '.ft-start p{margin:0;color:var(--ft-ink-2);line-height:1.5}',
     '.ft-big{display:flex;align-items:center;justify-content:center;gap:10px;min-height:56px;border-radius:10px;border:1px solid var(--ft-accent);background:var(--ft-accent);color:var(--ft-accent-ink);font-family:inherit;font-size:16px;font-weight:650;cursor:pointer}',
     '.ft-big.alt{background:var(--ft-panel);color:var(--ft-accent)}',
+    // v263 (P9): tela inicial no computador
+    '.ft-cols,.ft-col{display:flex;flex-direction:column;gap:12px;min-width:0}',
+    '.ft-solta{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;min-height:200px;padding:24px 16px;border:2px dashed var(--ft-line);border-radius:12px;background:var(--ft-panel);color:var(--ft-ink);text-align:center;cursor:pointer}',
+    '.ft-solta svg{width:38px;height:38px;color:var(--ft-accent)}.ft-solta b{font-size:17px;font-weight:650}.ft-solta .ft-ou{font-size:12px;color:var(--ft-ink-3)}.ft-solta .ft-sub{color:var(--ft-ink-2);margin-top:6px}',
+    '.ft-solta .ft-esc{display:inline-flex;align-items:center;min-height:46px;padding:0 22px;border-radius:8px;background:var(--ft-accent);color:var(--ft-accent-ink);font-size:14.5px;font-weight:650}',
+    '.ft-solta:hover,.ft-solta.on{border-color:var(--ft-accent)}.ft-solta.on{background:var(--ft-soft,#E7EEF7)}.ft-solta:focus-within{outline:2px solid var(--ft-accent);outline-offset:2px}',
+    '@media (min-width:900px){.ft-start.pc{max-width:1000px}.ft-start.pc .ft-cols{display:grid;grid-template-columns:minmax(0,1.45fr) minmax(0,1fr);align-items:start;gap:20px}',
+    '  .ft-start.pc .ft-solta{min-height:min(450px,52vh)}',
+    '  .ft-start.pc:has(.ft-onde[hidden]){max-width:600px}.ft-start.pc .ft-cols:has(>.ft-onde[hidden]){grid-template-columns:minmax(0,1fr)}}',
     '.ft-big svg{width:22px;height:22px;flex:none}',
     '.ft-big.ft-dl{justify-content:flex-start;min-height:72px;padding:10px 14px;text-align:left}',
     '.ft-bt{display:flex;flex-direction:column;gap:2px;min-width:0}',
@@ -874,20 +883,25 @@
         ? '<button type="button" class="' + clTirar + '" data-ft="cam-open">' + CAM + '<span class="ft-bt"><span class="ft-bn">Tirar foto</span><span class="ft-sub"></span></span></button>'
         : '<label class="' + clTirar + '">' + CAM + '<span class="ft-bt"><span class="ft-bn">Tirar foto</span><span class="ft-sub">' + (opts.gps ? 'uma por vez · o km sai do GPS ou do local gravado' : 'uma por vez · deixe a câmera salvando o local') + '</span></span><input class="ft-file" type="file" id="ftCam" accept="image/*" capture="environment"></label>';
       var btImportar = '<label class="' + clImportar + '">' + ARQ + '<span class="ft-bt"><span class="ft-bn">Importar fotos</span><span class="ft-sub">uma ou várias · o km sai do local gravado</span></span><input class="ft-file" type="file" id="ftArq" multiple></label>';
+      var pcTela = !telaCel();
+      var btSolta = '<label class="ft-solta">' + ARQ + '<b>Solte as fotos aqui</b><span class="ft-ou">ou</span><span class="ft-esc">Escolher os arquivos</span>' +
+        '<span class="ft-sub">uma ou várias · o km sai do local gravado</span><input class="ft-file" type="file" id="ftArq" multiple></label>';
       root.innerHTML =
         '<div class="ft-head"><h2 id="ftTitle">Foto com carimbo</h2><span class="ft-ct"></span><button type="button" class="ft-x" data-ft="close" aria-label="Fechar">×</button><p class="ft-ncb" id="ftNcb" hidden></p></div>' +
         '<div class="ft-body">' +
-          '<div class="ft-start">' +
+          '<div class="ft-start' + (pcTela ? ' pc' : '') + '">' +
             '<h3>Tirar ou importar fotos</h3>' +
             '<div class="ft-gps"></div>' +
             // v260 (C11): no celular os dois botões vêm antes da lista "Em qual OAE?": a primeira tela já deixa fotografar
-            (noCel ? btTirar + btImportar + '<div class="ft-onde" hidden></div>' : telaCel() ? btImportar + btTirar + '<div class="ft-onde" hidden></div>' : '<div class="ft-onde" hidden></div>' + btImportar + btTirar) +
+            // v263 (P9): no computador, a área de soltar as fotos e a câmera à esquerda, o cartão do local à direita
+            (pcTela ? '<div class="ft-cols"><div class="ft-col">' + btSolta + btTirar : noCel ? btTirar + btImportar + '<div class="ft-onde" hidden></div>' : btImportar + btTirar + '<div class="ft-onde" hidden></div>') +
             '<p class="ft-msg ft-warn" hidden></p>' +
             '<p class="ft-note" hidden></p>' +
             '<details class="ft-outras"><summary>Outras formas</summary><div class="ft-outras-c">' +
               (camSupported() ? '<label class="ft-big alt">' + CAM + camAparelho() + '<input class="ft-file" type="file" id="ftCam" accept="image/*" capture="environment"></label>' : '') +
               '<label class="ft-big alt">' + GAL + 'Escolher da galeria<input class="ft-file" type="file" id="ftGal" accept="image/*"></label>' +
             '</div></details>' +
+            (pcTela ? '</div><div class="ft-onde" hidden></div></div>' : '') +
           '</div>' +
           '<div class="ft-work" hidden>' +
             '<div class="ft-prev"><canvas aria-label="Prévia da foto com carimbo"></canvas></div>' +
@@ -996,6 +1010,21 @@
       root.addEventListener('click', onClick);
       root.addEventListener('input', onInput);
       root.addEventListener('change', onChange);
+      // v263 (P9): soltar fotos na área da tela inicial
+      var soltaEl = q('.ft-solta');
+      if (soltaEl) {
+        var temArq = function (e) { var t = e.dataTransfer && e.dataTransfer.types; return !!t && Array.prototype.indexOf.call(t, 'Files') >= 0; };
+        var ini = q('.ft-start');
+        ini.addEventListener('dragover', function (e) { if (!temArq(e)) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; soltaEl.classList.add('on'); });
+        ini.addEventListener('dragleave', function (e) { if (!ini.contains(e.relatedTarget)) soltaEl.classList.remove('on'); });
+        ini.addEventListener('drop', function (e) {
+          if (!temArq(e)) return;
+          e.preventDefault(); soltaEl.classList.remove('on');
+          var fs = Array.prototype.filter.call(e.dataTransfer.files || [], function (f) { return /^image\//.test(f.type) || /\.(jpe?g|png|heic|heif|webp)$/i.test(f.name); });
+          if (!fs.length) { notify('Solte arquivos de foto (JPG, PNG ou HEIC).'); return; }
+          origin = 'arquivos'; onFiles(fs, origin);
+        });
+      }
       root.addEventListener('keydown', function (e) {
         // a prévia de cada foto do lote abre pelo teclado (Enter ou espaço)
         if ((e.key === 'Enter' || e.key === ' ') && e.target && e.target.dataset && e.target.dataset.ft === 'lv-abre') { e.preventDefault(); abreLoteVer(+e.target.dataset.lv); return; }
@@ -1290,7 +1319,9 @@
       if (!b) return;
       // v213: com o ponto ou o km já escolhido (sem GPS), o botão diz para onde a foto vai
       var pe = sem && onde.meu && opts.initialPoint ? ondePonto(opts.initialPoint) : null, ke = sem && onde.meu && !pe && opts.initialKm != null ? opts.initialKm : null;
-      b.querySelector('.ft-bn').textContent = pe ? 'Tirar foto · ' + (pe.nome || 'ponto escolhido') : ke != null ? 'Tirar foto no km ' + nf(ke, 2) : sem ? 'Tirar foto e informar o km' : 'Tirar foto';
+      var pcN = !telaCel();   // v263 (P9): no computador a câmera é o caminho secundário e diz o que é
+      b.querySelector('.ft-bn').textContent = pe ? (pcN ? 'Usar a câmera · ' : 'Tirar foto · ') + (pe.nome || 'ponto escolhido') : ke != null ? (pcN ? 'Usar a câmera no km ' : 'Tirar foto no km ') + nf(ke, 2)
+        : pcN ? 'Usar a câmera do computador' : sem ? 'Tirar foto e informar o km' : 'Tirar foto';
       b.querySelector('.ft-sub').textContent = pe ? 'várias seguidas · km ' + (oaeCt(activeContract()) ? 'da OAE' : 'do ponto') + ' e contrato no carimbo'
         : sem && ke == null ? 'várias seguidas · ponto e contrato no carimbo' : 'várias seguidas · km, ponto e contrato no carimbo';
     }
@@ -1370,9 +1401,11 @@
       renderOnde();
       renderTirar();
       if (!opts.gps) { el.hidden = true; return; }
-      el.hidden = false;
       clearTimeout(gpsVelhaT);
       var f = camFix(), h;
+      // v263 (P9): no computador as fotos vêm de arquivo; o aviso de localização bloqueada sai (o local está no cartão ao lado)
+      el.hidden = !f && gpsBloq && !telaCel();
+      if (el.hidden) { gpsHtml = ''; el.innerHTML = ''; return; }
       if (!f) {
         h = lastFixErr || (semGps() ? 'Sem sinal de GPS no momento.' : 'Procurando o GPS… permita a localização quando o navegador perguntar.');
         // v260 (C11): no celular o aviso do bloqueio cabe numa linha; o passo a passo está em "Como liberar"
