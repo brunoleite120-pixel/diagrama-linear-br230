@@ -100,6 +100,19 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .actions{display:flex;align-items:center;gap:8px;margin-left:auto}
 .save-state{font-size:12px;color:var(--ink-3);min-width:110px;text-align:right}
 .save-state.warn{color:var(--danger)}
+/* v247 (P1): estado curto no cabeçalho do computador e a faixa do problema no pé dele */
+.save-curto{display:none}
+@media (min-width:1101px){
+  .save-curto{display:inline-flex;align-items:center;gap:6px;max-width:300px;font-size:12px;color:var(--ink-3);white-space:nowrap}
+  .save-curto span{overflow:hidden;text-overflow:ellipsis}
+  .save-curto i{flex:none;width:8px;height:8px;border-radius:50%;background:#1E9E55}
+  .save-curto.at i{background:var(--atencao)}
+  .save-curto.dg{color:var(--danger);font-weight:650}
+  .save-curto.dg i{background:var(--danger)}
+  .save-state{display:none}
+  .save-state.warn{display:block;position:absolute;left:0;right:0;bottom:0;height:28px;padding:0 20px;min-width:0;box-sizing:border-box;background:#FDECEA;border-top:1px solid #F0B4AC;font-size:12.5px;line-height:27px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar.com-faixa{padding-bottom:38px}
+}
 /* NC em rascunho: a linha de estado leva até o item (a área de toque cresce sem aumentar a linha) */
 .ss-rasc{display:inline-block;margin:-8px -4px;padding:8px 4px;border:0;background:none;font:inherit;color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 
@@ -2299,6 +2312,7 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
     <button type="button" data-ir="pontos" aria-pressed="true">Pontos</button><button type="button" data-ir="diagrama" aria-pressed="false">Diagrama</button><button type="button" data-ir="mapa" aria-pressed="false">Mapa</button>
   </div>
   <div class="actions">
+    <span class="save-curto" id="saveCurto" aria-hidden="true"></span>
     <span class="save-state" id="saveState" aria-live="polite"></span>
     <button class="btn" id="btnLogin" type="button" hidden>Entrar para editar</button>
     <button class="btn primary" id="btnPdf" type="button" aria-label="Exportar PDF">

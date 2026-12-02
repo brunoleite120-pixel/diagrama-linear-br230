@@ -8881,6 +8881,17 @@
     if (!nRasc) el.textContent = t;
     else if (el.textContent !== t || !el.querySelector('button')) el.innerHTML = esc(tAntes) + ' · <button type="button" class="ss-rasc" data-rasc-ir>' + esc(tRasc) + '</button>' + esc(t.slice(nAte));
     el.classList.toggle('warn', warn);
+    // v247 (P1): no computador, o cabeçalho mostra só um ponto e poucas palavras; com problema, o texto inteiro desce para a
+    // faixa do pé do cabeçalho (o próprio #saveState, pelo CSS) e os botões não mudam de lugar
+    var sc = $('saveCurto');
+    if (sc) {
+      var cur = !warn ? t : aba.ro ? 'Só consulta' : n && banco.semEspaco ? 'Sem espaço no aparelho' : banco.online === false ? 'Sem sinal' : n ? n + ' aguardando'
+        : nRasc ? nRasc + ' NC em rascunho' : dq && dq.n ? dq.n + (dq.n === 1 ? ' foto a enviar' : ' fotos a enviar') : 'Atenção';
+      var tomC = warn ? 'dg' : n || banco.busy || (dq && dq.n) ? 'at' : banco.at ? 'ok' : 'at';
+      if (sc.dataset.t !== tomC + cur) { sc.dataset.t = tomC + cur; sc.className = 'save-curto ' + tomC; sc.innerHTML = '<i></i><span>' + esc(cur) + '</span>'; sc.title = t; }
+      var tbF = document.querySelector('.topbar');
+      if (tbF && tbF.classList.contains('com-faixa') !== warn) { tbF.classList.toggle('com-faixa', warn); syncTopbar(); }
+    }
     var me = $('menuEstado');
     if (me) { me.textContent = t; me.hidden = false; me.classList.toggle('warn', warn || n > 0 || !!(dq && dq.n)); }
     momSync();
