@@ -889,6 +889,15 @@ html.mp-cheio .vg-card{position:fixed;z-index:2100;right:16px;bottom:16px;left:a
   body[data-pg="diagrama"] .pages{grid-area:pages;overflow:auto;padding:12px 24px 32px}
   body[data-pg="diagrama"] .folhas-nav[hidden] ~ .preview-bar,body[data-pg="diagrama"] .folhas-nav[hidden] ~ .pages{grid-column:1/-1}
   body[data-pg="diagrama"] .sheet{width:100%;max-width:calc((100vh - var(--topbar-h,61px) - 96px) * 1.414);max-width:calc((100dvh - var(--topbar-h,61px) - 96px) * 1.414);margin:0 auto;flex:none}
+  /* v259 (P8): a folha na largura da janela ou no tamanho escolhido (o padrão continua a altura) */
+  body[data-pg="diagrama"] .pages.fz-largura .sheet{max-width:none}
+  body[data-pg="diagrama"] .pages.fz-livre .sheet{width:var(--fz-w,100%);max-width:none}
+  .fz:not([hidden]){display:inline-flex;align-items:center;gap:8px}
+  .fz-z{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
+  .fz-z button{border:0;background:none;width:32px;min-height:32px;font-size:15px;font-weight:600;color:var(--ink-2);cursor:pointer}
+  .fz-z button:hover{background:var(--line-2,rgba(0,0,0,.05))}
+  .fz-z button:disabled{opacity:.4;cursor:default}
+  .fz-z output{min-width:46px;padding:0 4px;text-align:center;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);border-left:1px solid var(--line);border-right:1px solid var(--line);line-height:32px}
   .fn-t{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
   .fn-b{display:flex;flex-direction:column;gap:4px;padding:0;border:0;background:none;font-size:12px;font-weight:600;color:var(--ink-2);text-align:left}
   .fn-mini{display:block;background:#fff;border:1px solid var(--line);border-radius:3px;overflow:hidden}
@@ -2441,6 +2450,10 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
         <div class="view-sw" id="viewSw" role="group" aria-label="Visualização"><button type="button" id="viewDiagrama" data-view="diagrama" aria-pressed="true">Diagrama</button><button type="button" id="viewMapa" data-view="mapa" aria-pressed="false">Mapa</button></div>
         <div class="view-sw" id="folhaSw" role="group" aria-label="O que aparece na folha" hidden><button type="button" data-folha="vistoria" aria-pressed="false">Não conformidades</button><button type="button" data-folha="analise" aria-pressed="true">Com análise</button></div>
         <label class="pages-ctl" for="selPages">Páginas <select id="selPages" disabled><option>Automático</option></select></label>
+        <div class="fz" id="fzCtl" hidden>
+          <div class="view-sw" role="group" aria-label="Ajustar a folha"><button type="button" data-fz="altura" aria-pressed="true" title="A folha inteira cabe na altura da janela">Altura</button><button type="button" data-fz="largura" aria-pressed="false" title="A folha ocupa a largura toda">Largura</button></div>
+          <div class="fz-z" role="group" aria-label="Tamanho da folha"><button type="button" data-fz="menos" aria-label="Diminuir a folha" title="Diminuir a folha">−</button><output id="fzPct" aria-live="polite">100%</output><button type="button" data-fz="mais" aria-label="Aumentar a folha" title="Aumentar a folha">+</button></div>
+        </div>
         <button class="btn small" id="btnFoto" type="button" title="Foto com logo e legenda (km, coordenadas, ponto)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
           Foto

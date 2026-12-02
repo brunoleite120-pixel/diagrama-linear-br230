@@ -2737,6 +2737,7 @@
     if (!nav) return;
     var on = pgAtivo() && pg === 'diagrama' && view !== 'mapa' && !!(mmPc && mmPc.matches);
     nav.hidden = !on;
+    fzSync();
     if (!on) return;
     var sh = $('pages').querySelectorAll('.sheet');
     nav.innerHTML = '<div class="fn-t">Folhas</div>' + Array.prototype.map.call(sh, function (x, i) {
@@ -2753,6 +2754,41 @@
       minis[i].appendChild(cl);
     });
     marcaFolha();
+  }
+  // v259 (P8): tamanho da folha no Diagrama do computador: 'altura' (cabe inteira, o padrão), 'largura' ou um percentual da altura
+  var FZ_KEY = 'diagrama-linear.folha-tamanho', fz = (function () { var v = lsGet(FZ_KEY); return v && (v.modo === 'largura' || v.modo === 'livre') ? { modo: v.modo, z: Number(v.z) || 100 } : { modo: 'altura', z: 100 }; })();
+  function fzBase() {   // largura da folha no modo Altura (a mesma conta do CSS) e a largura livre da área
+    var pgs = $('pages'), tb = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--topbar-h')) || 61;
+    var livre = Math.max(200, pgs.clientWidth - 48);
+    return { livre: livre, alt: Math.max(200, Math.min(livre, (window.innerHeight - tb - 96) * 1.414)) };
+  }
+  function fzSync() {
+    var ctl = $('fzCtl'), pgs = $('pages');
+    if (!ctl || !pgs) return;
+    var on = pgAtivo() && pg === 'diagrama' && view !== 'mapa' && !!(mmPc && mmPc.matches);
+    ctl.hidden = !on;
+    pgs.classList.toggle('fz-largura', on && fz.modo === 'largura');
+    pgs.classList.toggle('fz-livre', on && fz.modo === 'livre');
+    if (!on) { pgs.style.removeProperty('--fz-w'); return; }
+    var b = fzBase(), w = fz.modo === 'largura' ? b.livre : fz.modo === 'livre' ? b.alt * fz.z / 100 : b.alt;
+    if (fz.modo === 'livre') pgs.style.setProperty('--fz-w', Math.round(w) + 'px'); else pgs.style.removeProperty('--fz-w');
+    var pct = Math.round(w / b.alt * 100);
+    $('fzPct').textContent = pct + '%';
+    ctl.querySelectorAll('[data-fz="altura"],[data-fz="largura"]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.fz === fz.modo)); });
+    ctl.querySelector('[data-fz="menos"]').disabled = pct <= 50;
+    ctl.querySelector('[data-fz="mais"]').disabled = pct >= 300;
+  }
+  function fzClique(q) {
+    if (q === 'altura' || q === 'largura') fz = { modo: q, z: 100 };
+    else {
+      var b = fzBase(), at = Math.round((fz.modo === 'largura' ? b.livre : fz.modo === 'livre' ? b.alt * fz.z / 100 : b.alt) / b.alt * 100);
+      // de 10 em 10, a partir do tamanho que está na tela
+      var z = q === 'mais' ? Math.floor(at / 10) * 10 + 10 : Math.ceil(at / 10) * 10 - 10;
+      z = Math.max(50, Math.min(300, z));
+      fz = z === 100 ? { modo: 'altura', z: 100 } : { modo: 'livre', z: z };
+    }
+    lsPut(FZ_KEY, fz);
+    fzSync(); marcaFolha();
   }
   function marcaFolha() {
     var nav = $('folhasNav'), pgs = $('pages');
@@ -10165,6 +10201,8 @@
     $('pages').addEventListener('click', onPreviewClick);
     $('btnPdf').addEventListener('click', exportPdf);
     $('btnWide').addEventListener('click', function () { toggleWide(); });
+    $('fzCtl').addEventListener('click', function (e) { var b = e.target.closest('[data-fz]'); if (b && !b.disabled) fzClique(b.dataset.fz); });
+    window.addEventListener('resize', function () { if (!$('fzCtl').hidden) fzSync(); });
     $('selPages').addEventListener('change', onPagesChange);
     $('viewDiagrama').addEventListener('click', function () { setView('diagrama'); });
     folhaVistoria = lsGet(FOLHA_KEY) === 'vistoria';
