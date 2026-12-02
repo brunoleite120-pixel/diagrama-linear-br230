@@ -328,6 +328,20 @@
     '.mp-geral .mp-title,.mp-geral .mp-find,.mp-geral [data-mp="fit"],.mp-geral [data-mp="kml"],.mp-geral .mp-chips,.mp-geral .mp-camadas{display:none!important}',
     /* v256 (C9): no celular, os botões do mapa de todos com o nome ao lado do ícone, todos da mesma largura */
     '.mp-btn .t2{display:none}',
+    // v257 (P5): caixa "Contratos" dentro do mapa de todos (computador e tablet); no celular vale a tira de legenda da tela
+    '.mp-gcx{display:none}',
+    '@media (min-width:561px){.mp-geral .mp-btn .t2{display:inline}' +
+      '.mp-geral .mp-gcx:not([hidden]){display:flex;flex-direction:column;gap:2px;width:max-content;max-width:100%;padding:4px 6px 6px;background:var(--mp-panel);border:1px solid var(--mp-line);border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.18)}' +
+      '.mp-gcx-h{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:26px;padding:0 6px;border:0;border-radius:6px;background:transparent;font:inherit;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mp-ink-3);cursor:pointer}' +
+      '.mp-gcx-h:hover,.mp-gcx-h:focus-visible{background:var(--mp-line)}.mp-gcx-h svg{width:14px;height:14px;flex:none;transition:transform .15s}.mp-gcx-h[aria-expanded="true"] svg{transform:rotate(180deg)}' +
+      '.mp-gcx-l{display:grid;grid-template-columns:auto;gap:0 8px;max-height:min(330px,46vh);overflow:auto}.mp-gcx.duas .mp-gcx-l{grid-template-columns:auto auto}' +
+      '.mp-gcx .mp-gleg{justify-content:flex-start;gap:8px;min-height:26px;font-size:12px;white-space:nowrap}' +
+      '.mp-gcx i{flex:none;width:16px;height:4px;border-radius:2px;background:var(--c);box-shadow:0 0 0 1px #FFFFFF}.mp-gcx i.ts{height:2px;box-shadow:none;background:repeating-linear-gradient(90deg,var(--c) 0 3px,transparent 3px 6px)}' +
+      '.mp-gcx i.pt{width:10px;height:10px;margin:0 3px;box-sizing:border-box;border-radius:50%;border:2px solid #FFFFFF;box-shadow:0 0 0 1px rgba(0,0,0,.3)}' +
+      // com a caixa à vista, a legenda de baixo (tela cheia) não repete os contratos; a escala fica à esquerda, embaixo, e a legenda sobe
+      '.mp-geral .mp-legend .mp-gleg,.mp-geral .mp-legend.so-ct{display:none}.mp-geral .mp-legend .mp-gleg-s{margin-left:0}' +
+      '.mp-geral .mp-bottom{bottom:46px}}',
+    '@media (prefers-reduced-motion:reduce){.mp-gcx-h svg{transition:none}}',
     '@media (max-width:560px){.mp-geral:not(.mp-navon) .mp-tools{align-items:stretch}.mp-geral:not(.mp-navon) .mp-tools .mp-btn{width:100%;min-width:132px;min-height:44px;padding:5px 12px;justify-content:flex-start;gap:8px}.mp-geral:not(.mp-navon) .mp-tools .mp-btn .t{display:inline}.mp-geral .mp-btn .t .t2{display:none}}',
     '.mp-gct span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;padding:1px 8px;border-radius:999px;background:var(--mp-panel);border:1.5px solid var(--c);color:var(--mp-ink);font-size:11.5px;font-weight:700;line-height:18px;box-shadow:0 1px 3px rgba(0,0,0,.22)}',
     '.mp-ggr b{position:absolute;display:flex;align-items:center;justify-content:center;width:26px;height:26px;transform:translate(-50%,-50%);box-sizing:border-box;border-radius:50%;background:var(--mp-panel);border:2.5px solid var(--c);color:var(--mp-ink);font-size:11.5px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}',
@@ -471,6 +485,8 @@
               '<select class="mp-ff-p" aria-label="Período das fotos"><option value="0">Tudo</option><option value="15">15 dias</option><option value="7">7 dias</option></select>' +
               // v189: o botão mostra o nome curto ("Cons. 438"), igual à legenda; a lista, ao abrir, o nome completo
               '<span class="mp-ff-cw"><span class="mp-ff-cl" aria-hidden="true">Todos</span><select class="mp-ff-ct" aria-label="Contrato das fotos"></select></span></div>' +
+            // v257 (P5): no mapa de todos, no computador, a cor de cada contrato fica à vista dentro do mapa (a legenda de baixo continua)
+            '<div class="mp-gcx" hidden></div>' +
           '</div>' +
           '<div class="mp-tools">' +
             '<button class="mp-btn" type="button" data-mp="full" title="Tela cheia">' + ICON.full + '<span class="t">Tela cheia</span></button>' +
@@ -519,7 +535,8 @@
     map.attributionControl.setPrefix(false);
     map.attributionControl.addAttribution('Eixo e km: SNV/DNIT ' + esc(snv.versao));
     Lf.control.zoom({ position: 'bottomright', zoomInTitle: 'Aproximar', zoomOutTitle: 'Afastar' }).addTo(map);
-    Lf.control.scale({ imperial: false, position: 'bottomright', updateWhenIdle: true }).addTo(map);
+    // v257 (P5): no mapa de todos, fora do celular, a escala vai para a esquerda, longe do zoom
+    Lf.control.scale({ imperial: false, position: G && window.matchMedia && window.matchMedia('(min-width:561px)').matches ? 'bottomleft' : 'bottomright', updateWhenIdle: true }).addTo(map);
     if (map._controlContainer) root.appendChild(map._controlContainer);
     map.createPane('mpRoad').style.zIndex = 410;
     map.createPane('mpRota').style.zIndex = 415;
@@ -1342,6 +1359,7 @@
       map.fitBounds(Lf.latLngBounds(r.slice(a, b)), { animate: !reduced(), paddingTopLeft: [16, 64], paddingBottomRight: [16, 40], maxZoom: 16 });
     }
     // legenda: os contratos, cada um com a sua cor (tocar enquadra o trecho), e a situação dos pontos que aparecem de perto
+    var GCX_KEY = 'diagrama-linear.mapa-contratos';
     function gLegenda() {
       var el = q('.mp-legend'), tr = '';
       gd.cts.forEach(function (k) {
@@ -1351,7 +1369,19 @@
       var st2 = (gd.leg || []).map(function (s) { return '<span style="--c:' + s.cor + '"><i class="pt"></i>' + esc(s.txt) + '</span>'; }).join('');
       el.innerHTML = tr + (st2 ? '<span class="mp-gleg-s">' + (gd.ident ? 'Situação:' : 'De perto:') + '</span>' + st2 : '');
       el.hidden = !el.innerHTML;
+      el.classList.toggle('so-ct', !st2);
       root.classList.toggle('mp-gleg-fora', !!G.legendaFora);
+      var cx = q('.mp-gcx'), ls = gd.cts.filter(function (k) { return k.f; });
+      if (cx) {
+        var ab = lsGet(GCX_KEY) !== '0';
+        cx.hidden = !ls.length;
+        cx.classList.toggle('duas', ls.length > 7);
+        cx.innerHTML = '<button type="button" class="mp-gcx-h" data-mp="gcx" aria-expanded="' + ab + '" title="' + (ab ? 'Recolher' : 'Mostrar') + ' as cores dos contratos">Contratos' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
+          (ab ? '<div class="mp-gcx-l">' + ls.map(function (k) {
+            return '<button type="button" class="mp-gleg" data-mp="gct-enq" data-id="' + esc(k.c.id) + '" style="--c:' + (k.cor || '#3B4540') + '" title="Enquadrar ' + esc(k.nome || k.rot) + '"><i class="' + (k.trilho ? 'tr' + (k.lado === -2 ? ' ts' : '') : 'pt') + '"></i>' + esc(k.nome || k.rot) + '</button>';
+          }).join('') + '</div>' : '');
+      }
     }
     function gRender() {
       ref = eixoRef; ramalAtivo = null; range = trechoEixo(); pts = [];
@@ -2385,6 +2415,7 @@
       if (act === 'nav-voz') { if (nav) { nav.voz = !nav.voz; lsSet(VOZ_KEY, nav.voz ? '1' : '0'); if (!nav.voz) try { window.speechSynthesis.cancel(); } catch (e2) { /* nada */ } navUi(); } return; }
       if (act === 'mais') { var tl = q('.mp-tools'), ab = !tl.classList.contains('abertas'); tl.classList.toggle('abertas', ab); b.setAttribute('aria-expanded', String(ab)); pedeArrumar(); return; }
       if (act === 'fotos' || act.indexOf('fc-') === 0) { fotosAcao(act, b); return; }
+      if (act === 'gcx') { lsSet(GCX_KEY, lsGet(GCX_KEY) !== '0' ? '0' : '1'); gLegenda(); pedeArrumar(); return; }
       if (act === 'gct-abre' || act === 'gct-enq' || act === 'gct-fotos') { gCtAcao(act, b.dataset.id || ''); return; }
       if (act === 'full') { if (isFull) closeFull(); else openFull(); }
       else if (act === 'fit') fit();
