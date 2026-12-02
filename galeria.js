@@ -218,6 +218,12 @@
     '@media (max-width:560px){.gl-res-t{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis}',
     '  .gl-fxs{flex:1 1 100%;display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:8px 0 2px}.gl-fxs::-webkit-scrollbar{display:none}',
     '  .gl-fx{min-height:40px}.gl-aj{width:40px;height:40px}}',
+    // v261 (C12): contagem e fichas numa linha de 44 px; Selecionar à direita do título do primeiro grupo; aviso de ligar numa linha
+    '@media (max-width:560px){.gl-res-t{flex:0 1 auto}.gl-fxs{flex:1 1 170px;min-width:0;padding:0}.gl-fx{min-height:44px;padding:2px 11px}.gl-aj{width:44px;height:44px}',
+    '  .gl-g.gl-g1{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 8px}.gl-g.gl-g1 small{grid-column:1;grid-row:2;order:0}',
+    '  .gl-g.gl-g1 .gl-g-sel{grid-column:2;grid-row:1/3;display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:0;padding:0 12px;border:1px solid var(--line,#D5DAD6);border-radius:8px;background:var(--panel,#fff);color:var(--ink,#17201C);font-size:13.5px;font-weight:600}',
+    '  .gl-g.gl-g1 button:not(.gl-g-sel){grid-column:1/-1;grid-row:3;justify-self:start;margin:0}',
+    '  .gl-lg-av.um{flex-wrap:nowrap;padding:6px 6px 6px 12px}.gl-lg-av.um span{flex:1 1 0}.gl-lg-av.um .btn{flex:none;min-height:44px;white-space:nowrap}}',
     // v215 (item 81): título do grupo "Por ponto"
     '.gl-g small{font-variant-numeric:tabular-nums}',
     '@media (max-width:560px){.gl-g.gl-gp{flex-wrap:wrap;row-gap:0}.gl-g.gl-gp small{order:3;flex:1 1 100%}}',
@@ -521,7 +527,7 @@
     '@media (pointer:coarse),(max-width:700px){.gl-g button[data-ct]{position:relative;z-index:1;margin-top:-14px;margin-bottom:-8px;padding-top:16px;padding-bottom:10px}}',
     '@media (max-width:560px){.gl-tabs{display:grid;grid-template-columns:repeat(var(--n,5),minmax(0,1fr));gap:4px;margin:10px 12px 0;padding:4px;border:1px solid var(--line,#D5DAD6);border-radius:14px;background:var(--panel,#fff)}',
     '  .gl-tabs:empty{display:none}',
-    '  .gl-tab{position:relative;flex-direction:column;justify-content:center;gap:2px;min-width:0;min-height:52px;padding:6px 0 5px;border:0;border-radius:10px;background:none;color:var(--ink-2,#3B4540);font-size:11px;font-weight:600;line-height:1.2}',
+    '  .gl-tab{position:relative;flex-direction:column;justify-content:center;gap:2px;min-width:0;min-height:52px;padding:6px 0 5px;border:0;border-radius:10px;background:none;color:var(--ink-2,#3B4540);font-size:12px;font-weight:600;line-height:1.2}',
     '  .gl-tab svg{width:22px;height:22px}',
     '  .gl-tab .gl-tab-t{display:none}.gl-tab .gl-tab-c{display:block;max-width:100%;overflow:hidden;text-overflow:ellipsis}',
     '  .gl-tab[aria-selected="true"]{font-weight:700}',
@@ -1967,7 +1973,7 @@
       var relB = aba === 'relatorio' && o.relatorioPdf && itens.length && !selecionando ? '<button type="button" class="btn small primary" data-g="rel-pdf">Gerar o relatório em PDF</button>' : '';
       var res = '<span class="gl-res-t"><b>' + plural(lista.length, 'foto', 'fotos') + '</b>' + (ivI ? ' · ' + esc(faixaTxt(ivI[0], ivI[1])) : '') + '</span>';
       var ajB = ajuda ? '<div class="gl-aj-box" role="note" id="glAjuda">' + ajudaTxt() + '</div>' : '';
-      if (cel) return res + selBtn() + (fx ? '<div class="gl-fxs">' + fx + '</div>' : '') + ajB + (relB ? '<span class="gl-acts-r">' + relB + '</span>' : '');
+      if (cel) return res + (fx ? '' : selBtn()) + (fx ? '<div class="gl-fxs">' + fx + '</div>' : '') + ajB + (relB ? '<span class="gl-acts-r">' + relB + '</span>' : '');
       return res + (fx ? '<span class="gl-res-sep" aria-hidden="true"></span><span class="gl-fxs">' + fx + '</span>' : '') + '<span class="gl-acts-r">' + trazerHtml() + relB + selBtn() + '</span>' + ajB;
     }
     // v215 (item 77): as fichas do resumo, cada uma com quantas fotos ela mostra (com os outros filtros e o período)
@@ -1984,7 +1990,7 @@
         filtro.cid = ''; filtro.pid = ''; filtro.rel = false;
         var nTd = itens.filter(function (it) { return semPeriodo(it) && noPeriodo(it, iv); }).length;
         filtro.cid = ctApp; filtro.pid = p0; filtro.rel = r0;
-        h += '<button type="button" class="gl-fx" data-ct="" title="Ver as fotos de todos os contratos">Todos os contratos <b>' + nTd.toLocaleString('pt-BR') + '</b></button>';
+        h += '<button type="button" class="gl-fx" data-ct="" title="Ver as fotos de todos os contratos">Todos <b>' + nTd.toLocaleString('pt-BR') + '</b></button>';
       }
       if (aba !== 'deletadas') {
         var nSp = base.filter(function (x) { return !x.pid && x.cid && !ehCons(x.cid); }).length;
@@ -2078,17 +2084,20 @@
       var rotG = modo() === 'pessoa' ? 'Selecionar as da pessoa' : modo() === 'contrato' ? 'Selecionar as do contrato' : modo() === 'ponto' ? 'Selecionar as do ponto' : porDia() ? 'Selecionar o dia' : 'Selecionar a semana';
       var pre = '';
       if (modo() !== 'ponto' && filtro.pid === SEM && !selecionando && nv() >= 2) { var lc0 = ligaveis(lista); if (lc0.length) pre = avisoLigar(lc0.length, filtro.cid && filtro.cid !== SEM ? filtro.cid : ''); }
-      return pre + grupos().map(function (g) {
-        if (g.pid) return grupoPonto(g, rotG);
+      // v261 (C12): no celular, com as fichas na linha da contagem, o Selecionar fica à direita do título do primeiro grupo
+      var selG = celular() && !selecionando && !!fichasHtml();
+      return pre + grupos().map(function (g, gi) {
+        var s1 = selG && gi === 0 ? '<button type="button" class="gl-g-sel" data-g="selecionar">' + IC_SEL + 'Selecionar</button>' : '';
+        if (g.pid) return grupoPonto(g, rotG, s1);
         var bg = g.idx.reduce(function (a, i) { return a + (lista[i].tamanho || 0); }, 0);
-        return '<h3 class="gl-g">' + esc(g.nome) + ' <small>' + plural(g.idx.length, 'foto', 'fotos') + (bg && !selecionando ? ' · ' + tam(bg) : '') + '</small>' +
+        return '<h3 class="gl-g' + (s1 ? ' gl-g1' : '') + '">' + esc(g.nome) + ' <small>' + plural(g.idx.length, 'foto', 'fotos') + (bg && !selecionando ? ' · ' + tam(bg) : '') + '</small>' +
           (selecionando ? '<button type="button" data-g="sel-grupo" data-idx="' + g.idx.join(',') + '">' + rotG + '</button>' :
-            g.ct ? '<button type="button" data-ct="' + esc(g.ct) + '" aria-label="Ver só ' + esc(g.nome) + '">Só este ›</button>' : '') + '</h3>' +
+            g.ct ? '<button type="button" data-ct="' + esc(g.ct) + '" aria-label="Ver só ' + esc(g.nome) + '">Só este ›</button>' : '') + s1 + '</h3>' +
           '<div class="gl-grid">' + g.idx.map(function (i) { return tile(lista[i], i); }).join('') + '</div>';
       }).join('') + legendaHtml();
     }
     // v215 (item 81): título do grupo por ponto ("P2 · km 734,30 – 734,90 · 38 fotos · última 22/11") e "Só este ponto ›"
-    function grupoPonto(gr, rotG) {
+    function grupoPonto(gr, rotG, s1) {
       var xs = gr.idx.map(function (i) { return lista[i]; }), kms = xs.map(function (x) { return x.km == null || x.km === '' ? NaN : Number(x.km); }).filter(isFinite);
       var a = kms.length ? Math.min.apply(null, kms) : 0, b = kms.length ? Math.max.apply(null, kms) : 0;
       var kmR = kms.length && gr.pid !== SEM && gr.pid !== '*' ? 'km ' + nf(a, 2) + (b - a >= 0.005 ? ' – ' + nf(b, 2) : '') : '';
@@ -2096,7 +2105,7 @@
       var sub = [kmR, plural(xs.length, 'foto', 'fotos'), du ? 'última ' + pad(du.getDate()) + '/' + pad(du.getMonth() + 1) : ''].filter(Boolean).join(' · ');
       var bt = selecionando ? '<button type="button" data-g="sel-grupo" data-idx="' + gr.idx.join(',') + '">' + rotG + '</button>'
         : gr.pid !== SEM && gr.pid !== '*' && gr.ct !== SEM && filtro.pid !== gr.pid ? '<button type="button" data-g="so-ponto" data-c="' + esc(gr.ct) + '" data-p="' + esc(gr.pid) + '" aria-label="Ver só ' + esc(gr.nome) + '">' + (gr.oae ? 'Só esta OAE ›' : 'Só este ponto ›') + '</button>' : '';
-      var h = '<h3 class="gl-g gl-gp">' + esc(gr.nome) + ' <small>' + esc(sub) + '</small>' + bt + '</h3>';
+      var h = '<h3 class="gl-g gl-gp' + (s1 ? ' gl-g1' : '') + '">' + esc(gr.nome) + ' <small>' + esc(sub) + '</small>' + bt + (s1 || '') + '</h3>';
       if (gr.sem && !selecionando && nv() >= 2) { var lc = ligaveis(xs); if (lc.length) h += avisoLigar(lc.length, gr.ct); }
       return h + '<div class="gl-grid">' + gr.idx.map(function (i) { return tile(lista[i], i); }).join('') + '</div>';
     }
@@ -2118,6 +2127,9 @@
     }
     function raioTxt(cid) { var c = cid && contratos().find(function (x) { return x.id === cid; }); return ehOae(c) ? '150 m de uma OAE' : '50 m de um ponto'; }
     function avisoLigar(n, cid) {
+      // v261 (C12): no celular o aviso cabe numa linha; a explicação está na janela que o botão abre
+      if (celular()) return '<div class="gl-lg-av um"><span><b>' + plural(n, 'foto', 'fotos') + '</b> perto de ' + (cid && ehOae(contratos().find(function (x) { return x.id === cid; })) ? 'uma OAE' : 'um ponto') + '</span>' +
+        '<button type="button" class="btn small primary" data-g="lg-abrir" data-c="' + esc(cid || '') + '">Ligar ao ponto ›</button></div>';
       return '<div class="gl-lg-av"><span><b>' + (n === 1 ? '1 destas fotos' : n.toLocaleString('pt-BR') + ' destas fotos') + '</b> ' + (n === 1 ? 'está' : 'estão') + ' a até ' + raioTxt(cid) +
         '. O app pode ligar cada uma ao ' + (cid && ehOae(contratos().find(function (x) { return x.id === cid; })) ? 'OAE' : 'ponto') + ' mais perto; você confere antes de gravar.</span>' +
         '<button type="button" class="btn small primary" data-g="lg-abrir" data-c="' + esc(cid || '') + '">Ligar ao ponto pelo km</button></div>';
