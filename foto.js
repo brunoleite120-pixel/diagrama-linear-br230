@@ -25,6 +25,8 @@
   var DNIT_KEY = 'diagrama-linear.foto-logo-dnit-2';       // '1': a logo do DNIT já foi posta como padrão neste aparelho (de novo em 22/10/2026)
   var OLD_LOGO_KEY = 'diagrama-linear.foto-logo';           // versão 9: uma logo só
   var NUVEM = '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 19a5 5 0 0 1-.7-9.95A6.5 6.5 0 0 1 18.6 9 4.5 4.5 0 0 1 17.5 19z"/></svg>';
+  // celular pelo aparelho ou pela largura da tela (janela estreita no computador)
+  function telaCel() { return celular() || !!(window.matchMedia && window.matchMedia('(max-width:700px)').matches); }
   function celular() { return /iPad|iPhone|iPod|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
   function camAparelho() { return celular() ? 'Câmera do celular' : 'Câmera do aparelho'; }
   var DRIVE_KEY = 'diagrama-linear.foto-drive';             // '0': fotos novas ficam só no aparelho (desmarcadas para o Drive)
@@ -437,6 +439,7 @@
     '.ft-file{position:absolute;width:1px;height:1px;opacity:0;overflow:hidden;pointer-events:none}',
     '.ft-gps{font-size:13px;padding:10px 12px;border-radius:8px;background:var(--ft-panel);border:1px solid var(--ft-line);font-variant-numeric:tabular-nums}',
     '.ft-gps b{font-family:var(--font-mono,ui-monospace,Consolas,monospace)}',
+    '.ft-gps-c{display:flex;align-items:center;gap:8px;min-height:24px}.ft-gps-c svg{width:18px;height:18px;flex:none;color:var(--ft-ink-3,#59615D)}.ft-gps-c>span{flex:1 1 auto;min-width:0}.ft-gps-c .ft-gps-lib{flex:none;margin:-10px 0;display:inline-flex;align-items:center}',
     // v213 (item 67): sem GPS, escolher o ponto do contrato aberto ou informar o km antes de fotografar
     '.ft-onde{border:1px solid var(--ft-line);border-radius:8px;background:var(--ft-panel);overflow:hidden}',
     '.ft-onde h4{margin:0;padding:12px 12px 8px;font-size:15px;font-weight:650}',
@@ -771,6 +774,7 @@
     document.head.appendChild(s);
   }
   var CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
+  var PINO = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg>';
   var ARQ = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
   var GAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>';
   // ícones dos 4 botões de opções
@@ -876,8 +880,8 @@
           '<div class="ft-start">' +
             '<h3>Tirar ou importar fotos</h3>' +
             '<div class="ft-gps"></div>' +
-            '<div class="ft-onde" hidden></div>' +
-            (noCel ? btTirar + btImportar : btImportar + btTirar) +
+            // v260 (C11): no celular os dois botões vêm antes da lista "Em qual OAE?": a primeira tela já deixa fotografar
+            (noCel ? btTirar + btImportar + '<div class="ft-onde" hidden></div>' : telaCel() ? btImportar + btTirar + '<div class="ft-onde" hidden></div>' : '<div class="ft-onde" hidden></div>' + btImportar + btTirar) +
             '<p class="ft-msg ft-warn" hidden></p>' +
             '<p class="ft-note" hidden></p>' +
             '<details class="ft-outras"><summary>Outras formas</summary><div class="ft-outras-c">' +
@@ -1286,7 +1290,7 @@
       if (!b) return;
       // v213: com o ponto ou o km já escolhido (sem GPS), o botão diz para onde a foto vai
       var pe = sem && onde.meu && opts.initialPoint ? ondePonto(opts.initialPoint) : null, ke = sem && onde.meu && !pe && opts.initialKm != null ? opts.initialKm : null;
-      b.querySelector('.ft-bn').textContent = pe ? 'Tirar foto: ' + (pe.nome || 'ponto escolhido') : ke != null ? 'Tirar foto no km ' + nf(ke, 2) : sem ? 'Tirar foto e informar o km' : 'Tirar foto';
+      b.querySelector('.ft-bn').textContent = pe ? 'Tirar foto · ' + (pe.nome || 'ponto escolhido') : ke != null ? 'Tirar foto no km ' + nf(ke, 2) : sem ? 'Tirar foto e informar o km' : 'Tirar foto';
       b.querySelector('.ft-sub').textContent = pe ? 'várias seguidas · km ' + (oaeCt(activeContract()) ? 'da OAE' : 'do ponto') + ' e contrato no carimbo'
         : sem && ke == null ? 'várias seguidas · ponto e contrato no carimbo' : 'várias seguidas · km, ponto e contrato no carimbo';
     }
@@ -1371,7 +1375,9 @@
       var f = camFix(), h;
       if (!f) {
         h = lastFixErr || (semGps() ? 'Sem sinal de GPS no momento.' : 'Procurando o GPS… permita a localização quando o navegador perguntar.');
-        if (gpsBloq) h += '<button type="button" class="ft-gps-lib" data-ft="gps-liberar">Como liberar ›</button>';
+        // v260 (C11): no celular o aviso do bloqueio cabe numa linha; o passo a passo está em "Como liberar"
+        if (gpsBloq && telaCel()) h = '<span class="ft-gps-c">' + PINO + '<span>Localização bloqueada</span><button type="button" class="ft-gps-lib" data-ft="gps-liberar">Como liberar ›</button></span>';
+        else if (gpsBloq) h += '<button type="button" class="ft-gps-lib" data-ft="gps-liberar">Como liberar ›</button>';
       } else {
         // a posição envelhece sem nenhum aviso do GPS: na hora em que passa dos 30 s, a tela muda sozinha
         gpsVelhaT = setTimeout(function () { if (root && !q('.ft-start').hidden) renderGps(); }, f.t + 30050 - Date.now());
