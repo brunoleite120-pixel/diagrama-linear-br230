@@ -127,6 +127,7 @@
     // v202: o que a consulta ao SIAC gravou de cada medição (med_mp.dados.siac): PI, reajuste, total, datas, processo e pagamento
     var IC_OK = '<svg class="md-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
     var IC_REL = '<svg class="md-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
+    var IC_BAIXA = '<svg class="md-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11"/><path d="m7 10 5 5 5-5"/><path d="M5 20h14"/></svg>';
     var IC_COP = '<svg class="md-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/></svg>';
     function sMed(d, n) { var x = d.an.siac && d.an.siac.medicoes; return x && x[n] || null; }
     function totalMed(d, m) { var x = sMed(d, m.n); return x && numero(x.total) != null ? numero(x.total) : valor(m.total); }
@@ -681,8 +682,10 @@
       var kpi4 = ultSm ? kpi('No SIAC', esc(d.ult.n + 'ª · ' + mesTxt(d.ultima)), esc([pagTxt(d, d.ult), d.ultima < hoje() - 3 ? falta(d) : '', q ? 'consulta de ' + q : ''].filter(Boolean).join(' · ')), pagSit(d, d.ult) === 'apagar' || d.ultima < hoje() - 3 ? 'at' : '') :
         kpi('Última carregada', esc(op.medTxt(d.an, d.ult.n)), esc(falta(d)));
       if (!tc) h += '<div class="md-resumo-ctl">' + botao('resumo', (resumoCel ? '▾' : '▸') + ' Resumo do contrato', ' aria-expanded="' + resumoCel + '" aria-controls="mdKpis"') + '</div>';
-      h += '<section class="md-kpis' + (resumoCel || tc ? '' : ' md-kpis-fechado') + (tc ? ' md-kpis-sem-cel' : '') + '" id="mdKpis" aria-label="Resumo do contrato">' + kpi('Medido (acumulado PI)', dinheiro(d.total), esc(baseTxt(d)) + (pg.nReaj ? '' : reajHtml(d))) +
-        kpi('Saldo (PI)', d.pi != null ? dinheiro(d.pi - d.total) : 'falta o PI', esc(projTxt(d))) + kpi3 + kpi4 + '</section>';
+      // v265 (P11): no computador o andamento da medição já diz o que o cartão "No SIAC" dizia
+      var semK4 = !!ultSm && !celular() && !(d.ultima < hoje() - 3);
+      h += '<section class="md-kpis' + (semK4 ? ' md-kpis3' : '') + (resumoCel || tc ? '' : ' md-kpis-fechado') + (tc ? ' md-kpis-sem-cel' : '') + '" id="mdKpis" aria-label="Resumo do contrato">' + kpi('Medido (acumulado PI)', dinheiro(d.total), esc(baseTxt(d)) + (pg.nReaj ? '' : reajHtml(d))) +
+        kpi('Saldo (PI)', d.pi != null ? dinheiro(d.pi - d.total) : 'falta o PI', esc(projTxt(d))) + kpi3 + (semK4 ? '' : kpi4) + '</section>';
       h += '<div class="md-contrato"><section class="card md-lista" aria-label="Medições do contrato"><div class="md-lista-top"><h2>' + nMed(d.ms.length) + '</h2><label><input type="checkbox" id="mdZeradas"' + (zeradas ? ' checked' : '') + '> Esconder as zeradas</label></div><div class="md-etapas">';
       h += etapasHtml(d) + '</div>' + seletorHtml(d, m) + '</section><section class="card md-detalhe" id="mdDetalhe" aria-label="Medição escolhida">' + medicaoHtml(c, d, m) + '</section></div>';
       return h + (folha ? folhaHtml(c, d) : '');
@@ -706,11 +709,13 @@
       else if (pg.situacao) ps.push([pg.situacao, pg.data ? dataTxt(pg.data) : '', 1]);
       if (!ps.length && !sm.processo) return '';
       var chip = st === 'apagar' ? '<span class="md-chip-pg apagar">' + IC_REL + 'a pagar</span>' : st === 'paga' ? '<span class="md-chip-pg paga">' + IC_OK + 'paga</span>' : '';
-      var h = '<section class="md-trilha-box' + (st === 'apagar' ? ' apagar' : '') + '" aria-label="Andamento no SIAC"><div class="md-trilha-top"><b>Andamento no SIAC</b>' + chip + (q ? '<small>consultado em ' + esc(q) + '</small>' : '') + '</div>';
+      var pc1 = !celular();   // v265 (P11): no computador, uma faixa baixa: o processo vai para a linha do título
+      var procH = sm.processo ? '<div class="md-proc"><span>' + (pc1 ? 'Processo (SEI)' : 'Processo de suporte (SEI)') + '</span><b>' + esc(sm.processo) + '</b>' + copiarBtn(sm.processo, 'Copiar o número do processo', celular()) + '</div>' : '';
+      var h = '<section class="md-trilha-box' + (st === 'apagar' ? ' apagar' : '') + (pc1 ? ' pc1' : '') + '" aria-label="Andamento no SIAC"><div class="md-trilha-top"><b>Andamento no SIAC</b>' + chip + (pc1 ? procH : '') + (q ? '<small>consultado em ' + esc(q) + '</small>' : '') + '</div>';
       if (ps.length) h += '<ol class="md-trilha">' + ps.map(function (x) {
         return '<li class="' + (x[2] ? 'feito' : 'falta') + '"><span class="md-trilha-bola" aria-hidden="true">' + (x[2] ? IC_OK : '') + '</span><span class="md-trilha-txt"><b>' + esc(x[0]) + '</b><small>' + esc(x[1]) + '</small></span></li>';
       }).join('') + '</ol>';
-      if (sm.processo) h += '<div class="md-proc"><span>Processo de suporte (SEI)</span><b>' + esc(sm.processo) + '</b>' + copiarBtn(sm.processo, 'Copiar o número do processo', celular()) + '</div>';
+      if (!pc1) h += procH;
       return h + '</section>';
     }
     function resumoMedTxt(c, d, m, sm) {
@@ -724,12 +729,16 @@
     // v233 (item 5 dos Caminhos): o Excel da medição inteira no alto dela, sem depender da aba "Por OAE" nem dos dados do
     // SIAC. O rótulo diz como a planilha é dividida ("por OAE", "por segmento", "por ponto"). A conta é a mesma do botão da aba
     // v240: na conservação os segmentos são uma divisão do site, não da medição: o Excel sai do contrato inteiro, numa aba só
-    function xlsTopoHtml(c, d, m) {
+    function xlsTopoHtml(c, d, m, curto) {
+      var bt = function (nome, dica) {
+        return curto ? botao('seg-xls', IC_BAIXA + '<span>Excel</span>', ' data-n="' + esc(m.n) + '" aria-label="' + esc(nome) + '" title="' + esc(nome + '. ' + dica) + '"', 'md-copiar com-txt md-xls-c')
+          : '<div class="md-med-acoes">' + botao('seg-xls', nome, ' data-n="' + esc(m.n) + '" title="' + esc(dica) + '"', 'small') + '</div>';
+      };
       if (!op.salvar || soSiac(d)) return '';
       var pts = d.an.pontes || {}, oae = c.tipo === 'oae', cons = c.tipo === 'conserva';
       if (cons) {
         var nc = xlsCtoN(d, m);
-        return nc ? '<div class="md-med-acoes">' + botao('seg-xls', 'Baixar Excel da ' + esc(m.n + 'ª'), ' data-n="' + esc(m.n) + '" title="' + esc(xlsCtoDica(nc)) + '"', 'small') + '</div>' : '';
+        return nc ? bt('Baixar Excel da ' + m.n + 'ª', xlsCtoDica(nc)) : '';
       }
       var n = Object.keys(pts).filter(function (pid) {
         var x = pts[pid] || {};
@@ -737,7 +746,7 @@
       }).length;
       if (!n) return '';
       var dica = 'Uma aba para ' + (oae ? 'cada OAE' : cons ? 'cada segmento' : 'cada ponto') + ' com serviço nesta medição (' + n + '), com código, serviço, unidade e quantidade, e um resumo na frente.';
-      return '<div class="md-med-acoes">' + botao('seg-xls', 'Baixar Excel da ' + esc(m.n + 'ª') + ' · ' + (oae ? 'por OAE' : cons ? 'por segmento' : 'por ponto'), ' data-n="' + esc(m.n) + '" title="' + esc(dica) + '"', 'small') + '</div>';
+      return bt('Baixar Excel da ' + m.n + 'ª · ' + (oae ? 'por OAE' : cons ? 'por segmento' : 'por ponto'), dica);
     }
     function medicaoHtml(c, d, m) {
       var sm = d.an.siac && d.an.siac.medicoes && d.an.siac.medicoes[m.n], anterior = d.ms[d.ms.indexOf(m) - 1], v = valor(m.total), als = avisos(d, m.n);
@@ -752,8 +761,8 @@
           (varTxt ? '<small>' + esc(varTxt) + '</small>' : '') + (sit ? '<small>' + esc(sit.charAt(0).toUpperCase() + sit.slice(1)) + '</small>' : '') + '</div><div class="md-soma">' +
           (rj != null && tt != null ? '<div><span class="md-label">Preços iniciais (PI)</span><b>' + esc(dinheiro(v)) + '</b></div><span class="md-op" aria-hidden="true">+</span><div><span class="md-label">Reajuste</span><b>' + esc(dinheiro(rj)) + '</b></div><span class="md-op md-op-ig" aria-hidden="true">=</span><div class="md-soma-tot"><span class="md-label">Total da medição</span><strong class="md-total">' + esc(dinheiro(tt)) + '</strong></div>'
             : '<div class="md-soma-tot"><span class="md-label">Preços iniciais (PI)</span><strong class="md-total">' + esc(dinheiro(v)) + '</strong></div>') +
-          copiarBtn(resumoMedTxt(c, d, m, sm), 'Copiar o resumo da medição') + '</div></div>';
-        h += xlsTopoHtml(c, d, m);
+          copiarBtn(resumoMedTxt(c, d, m, sm), 'Copiar o resumo da medição') + (celular() ? '' : xlsTopoHtml(c, d, m, true)) + '</div></div>';
+        if (celular()) h += xlsTopoHtml(c, d, m);
         h += trilhaHtml(c, d, m, sm);
       } else {
       h = '<div class="md-top"><div><small>' + esc((m.etapa != null ? m.etapa + 'ª etapa · ' : '') + 'Competência ' + (m.mes || mesTxt(idx(m.ref)))) + '</small><h2 id="mdTituloMed" tabindex="-1">' + esc(m.n + 'ª medição' + (m.retificada ? ' · retificada' : '')) + '</h2><small>' + esc('Fonte: ' + (m.fonte || d.an.sobre && d.an.sobre.fonte || 'não informada') + ' · processada no SIAC em ' + (processado ? dataTxt(processado) : 'data não informada')) + '</small>' +

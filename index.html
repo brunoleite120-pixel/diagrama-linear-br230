@@ -2124,6 +2124,20 @@ span.an-chip{cursor:default}
 .md-trilha li.falta .md-trilha-txt b,.md-trilha li.falta .md-trilha-txt small{color:var(--atencao);font-weight:650}
 .md-proc{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px;padding-top:10px;border-top:1px solid var(--line-2)}
 .md-trilha-box.apagar .md-proc{border-top-color:var(--atencao-borda)}
+/* v265 (P11): no computador, o andamento numa faixa baixa (passos lado a lado, processo na linha do título), o Excel ao lado do copiar e três cartões no resumo */
+.md-kpis3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.md-xls-c.btn{color:var(--ink)}
+@media (min-width:1001px){
+  .md-trilha-box.pc1{gap:8px;padding:10px 14px}
+  .md-trilha-box.pc1 .md-trilha-top .md-proc{margin-left:auto;padding:0;border:0;flex-wrap:nowrap}
+  .md-trilha-box.pc1 .md-trilha-top .md-proc .md-copiar.btn{min-height:30px;min-width:30px;padding:0 6px}
+  .md-trilha-box.pc1 .md-trilha-top .md-proc + small{margin-left:8px}
+  .md-trilha-box.pc1 .md-trilha li{flex:1 1 auto;flex-direction:row;align-items:center;gap:8px}
+  .md-trilha-box.pc1 .md-trilha li:last-child{flex:0 1 auto}
+  .md-trilha-box.pc1 .md-trilha li:not(:last-child)::after{position:static;flex:1 1 20px;min-width:20px;margin:0 12px 0 4px}
+  .md-trilha-box.pc1 .md-trilha-bola{flex:none}
+  .md-trilha-box.pc1 .md-trilha-txt{padding-right:0;white-space:nowrap}
+}
 .md-proc>span{color:var(--ink-2)}
 .md-pg-meio{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
 .md-pg-meio.so{grid-template-columns:minmax(0,1fr)}
