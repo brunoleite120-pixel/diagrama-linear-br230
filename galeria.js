@@ -57,9 +57,6 @@
     '.gl-ct[aria-pressed="true"]{background:var(--dnit);border:1.5px solid var(--dnit);color:#fff}',
     '.gl-ct-l{flex:1 0 auto}',
     // v212 (item 69): no computador, o contrato, os filtros e o período ficam numa linha só; as ações raras, em "Mais"
-    '.gl-cts-in{display:flex;gap:6px;flex:none}',
-    '.gl-cts-in .gl-ct{min-height:32px;border-radius:6px;padding:0 10px;font-size:13px}',
-    '.gl-cts-in .gl-ct-l{flex:none}',
     '@media (min-width:1101px){.gl-fil{align-items:center}.gl-fil select{min-height:32px}}',
     '.gl-mais{position:relative}',
     '.gl-mais>summary{list-style:none;cursor:pointer}',
@@ -133,15 +130,7 @@
     '@media (min-width:561px){.gl.gl-tam-p .gl-grid{grid-template-columns:repeat(auto-fill,minmax(82px,1fr));gap:4px}.gl.gl-tam-p .gl-cap span{display:none}.gl.gl-tam-p .gl-cap{padding:10px 5px 3px}',
     '  .gl.gl-tam-g .gl-grid{grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:8px}.gl.gl-tam-g .gl-cap{font-size:12px;padding:18px 8px 6px}.gl.gl-tam-g .gl-cap b{font-size:13px}}',
     // v264 (P10): seletor com o rótulo dentro da moldura; "Tamanho:" antes dos três botões; no computador a aba marcada não repete a contagem
-    '.gl-sl{flex:none;display:inline-flex;align-items:center;min-height:32px;border:1px solid var(--line-campo,#7A8580);border-radius:6px;background:var(--panel,#fff);font-size:12.5px;color:var(--ink-3,#5C6661)}',
-    '.gl-sl>span{padding:0 0 0 9px;white-space:nowrap}',
-    '.gl-fil .gl-sl select{min-height:30px;padding:4px 6px 4px 4px;border:0;border-radius:6px;background:transparent;font-weight:600;color:var(--ink,#17201C)}',
-    '.gl-tam-r{display:flex;align-items:center;padding:0 8px 0 10px;font-size:12.5px;color:var(--ink-3,#5C6661);border-right:1px solid var(--line,#D5DAD6)}',
     '@media (min-width:561px){.gl-tab[aria-selected="true"] small:not(.at){display:none}}',
-    '.gl-tam{flex:none;display:inline-flex;align-items:stretch;border:1px solid var(--line,#D5DAD6);border-radius:8px;overflow:hidden;background:var(--panel,#fff)}',
-    '.gl-tam button{min-height:32px;padding:0 10px;border:0;border-left:1px solid var(--line,#D5DAD6);background:transparent;color:var(--ink-2,#3B4540);font:inherit;font-size:12.5px;white-space:nowrap;cursor:pointer}',
-    '.gl-tam button:first-child{border-left:0}',
-    '.gl-tam button[aria-pressed="true"]{background:var(--dnit);color:#fff;font-weight:650}',
     '.gl-t{position:relative;display:block;padding:0;border:0;border-radius:6px;overflow:hidden;background:var(--line-2,#E6E9E6);aspect-ratio:1/1;max-width:100%}',
     '.gl-t img{display:block;width:100%;height:100%;object-fit:cover}',
     '.gl-t .gl-cap{position:absolute;left:0;right:0;bottom:0;padding:14px 6px 4px;background:linear-gradient(transparent,rgba(0,0,0,.7));color:#fff;font-size:11px;line-height:1.25;text-align:left}',
@@ -1612,11 +1601,6 @@
     }
     function contarPeriodo(p) { var iv = intervaloPer(p); return itens.filter(function (it) { return semPeriodo(it) && noPeriodo(it, iv); }).length; }
     function mudarPer(p) { per = p; perNc = null; salvarPer(per); sel = {}; render(); }
-    function opcoes(sel0, vazio, pares) {
-      return '<option value="">' + esc(vazio) + '</option>' + pares.map(function (p) {
-        return '<option value="' + esc(p[0]) + '"' + (p[0] === sel0 ? ' selected' : '') + '>' + esc(p[1]) + '</option>';
-      }).join('');
-    }
     // o nº do contrato, para as fichas e as miniaturas ("314"); sem número, o nome de tela
     function ctCel(cid) { return cid === SEM ? 'Sem contrato' : (o.rotCt && o.rotCt(cid)) || curto(cid); }
     function numCt(cid) { return cid === SEM ? 'Sem contrato' : (/(\d+)\s*$/.exec(curto(cid)) || [])[1] || curto(cid); }
@@ -1733,17 +1717,42 @@
     // v217 (item 83): tamanho das miniaturas no computador (fica guardado neste aparelho)
     function tamAtual() { var t = lsLer(TAM_KEY); return t === 'p' || t === 'g' ? t : 'm'; }
     function tamAplica() { if (!root) return; var t = tamAtual(); root.classList.toggle('gl-tam-p', t === 'p'); root.classList.toggle('gl-tam-g', t === 'g'); }
-    function tamHtml() {
-      var t = tamAtual();
-      return '<span class="gl-tam" role="group" aria-label="Tamanho das miniaturas"><span class="gl-tam-r" aria-hidden="true">Tamanho:</span>' + [['p', 'Menores'], ['m', 'Médias'], ['g', 'Maiores']].map(function (x) {
-        return '<button type="button" data-g="tam" data-v="' + x[0] + '" aria-pressed="' + (t === x[0]) + '">' + x[1] + '</button>';
-      }).join('') + '</span>';
+    // v285: barra de filtro no padrão novo (.bf do index.html). Uma parte: o rótulo pequeno em cima, o valor embaixo e, invisível
+    // por cima, a caixa de escolha de sempre (os tratadores de data-f continuam os mesmos)
+    function bfParte(t, val, sel) {
+      return '<div class="bf-p"><div class="bf-t"><span class="bf-r">' + t + '</span><span class="bf-v" aria-hidden="true">' + esc(val) + '</span></div><i class="bf-s"></i>' + sel + '</div>';
+    }
+    function bfSel(f, nome, pares, atual) {
+      return '<select class="bf-sel" data-f="' + f + '" aria-label="' + esc(nome) + '">' + pares.map(function (p) {
+        return '<option value="' + esc(p[0]) + '"' + (p[0] === atual ? ' selected' : '') + (p[2] ? ' disabled' : '') + '>' + esc(p[1]) + '</option>';
+      }).join('') + '</select>';
+    }
+    function bfRot(pares, atual) { var p = pares.filter(function (x) { return x[0] === atual; })[0] || pares[0]; return p ? p[3] || p[1] : ''; }
+    var TAMS = [['p', 'Menores'], ['m', 'Médias'], ['g', 'Maiores']];
+    function tamParte() { var t = tamAtual(); return bfParte('Tamanho', bfRot(TAMS, t), bfSel('tam', 'Tamanho das miniaturas', TAMS, t)); }
+    // o contrato na barra (computador): "Todos", cada contrato com foto, o do app e o escolhido; na aba Relatório não há "Todos".
+    // Cada par: [id, texto da lista, desligado, texto na barra]
+    function ctParte() {
+      if (!itens.length && !filtro.cid) return '';
+      var c = contagem(), at = ctAppId(), ids = Object.keys(c.n), rel = aba === 'relatorio';
+      if (at && ids.indexOf(at) < 0 && !rel) ids.push(at);
+      if (filtro.cid && filtro.cid !== SEM && ids.indexOf(filtro.cid) < 0) ids.push(filtro.cid);
+      ids.sort(function (a, b) { return String(numCt(a)).localeCompare(String(numCt(b)), 'pt-BR', { numeric: true }); });
+      var pares = (rel ? (filtro.cid ? [] : [['', 'Escolher…', true, 'Escolher']]) : [['', 'Todos (' + itens.length + ')', false, 'Todos']])
+        .concat(ids.map(function (id) { return [id, ctCel(id) + ' (' + (c.n[id] || 0) + ')', false, ctCel(id)]; }));
+      if (c.sem || filtro.cid === SEM) pares.push([SEM, 'Sem contrato (' + c.sem + ')', false, 'Sem contrato']);
+      return bfParte('Contrato', bfRot(pares, filtro.cid), bfSel('cid', 'Contrato', pares, filtro.cid));
     }
     function filtrosHtml(folha) {
       var rot = function (t, x) { return folha ? '<div class="gl-fo-l"><span>' + t + '</span>' + x + '</div>' : x; };
       // v264 (P10): no computador cada seletor diz o que é ("OAE: Todas", "Agrupar: Por OAE")
       var pcL = !folha && !celular(), oF = oaeF();
-      var rotS = function (t, x) { return pcL ? '<label class="gl-sl"><span>' + t + ':</span>' + x + '</label>' : rot(t, x); };
+      // v285: no computador os seletores entram na barra (bf); no celular e na folha, como antes
+      var bf = '';
+      var rotS = function (t, f, nome, pares, atual) {
+        if (pcL) { bf += bfParte(t, bfRot(pares, atual), bfSel(f, nome, pares, atual)); return ''; }
+        return rot(t, '<select data-f="' + f + '" aria-label="' + esc(nome) + '">' + pares.map(function (p) { return '<option value="' + esc(p[0]) + '"' + (p[0] === atual ? ' selected' : '') + '>' + esc(p[1]) + '</option>'; }).join('') + '</select>');
+      };
       if (aba === 'drive') return !folha ? driveFil() : emCartoes() || celular() ? '' : rot('Período', perHtml());
       if (celular() && !folha) return selosHtml();
       var ps = {}, as = {}, ms = {}, semPonto = 0;
@@ -1760,8 +1769,8 @@
         ps[filtro.pid] = (p0 && p0.nome) || 'Ponto';
       }
       var ordem = function (m) { return Object.keys(m).map(function (k) { return [k, m[k] === 1 ? k : m[k]]; }).sort(function (a, b) { return a[1].localeCompare(b[1], 'pt-BR', { numeric: true }); }); };
-      var h = '', ctsL = largo() && !folha ? contratosHtml() : '';
-      if (ctsL) h += '<span class="gl-cts-in" role="group" aria-label="Contrato">' + ctsL + '</span>';
+      var h = '';
+      if (largo() && !folha) bf += ctParte();
       // No aparelho: Todas · Só aqui · Na fila · No Drive (cada uma com a quantidade; só as que têm foto)
       if (aba === 'local' && itens.length) {
         var cs = { aparelho: 0, fila: 0, enviada: 0, semcar: 0 };
@@ -1777,29 +1786,36 @@
       var cNc = ncChip();
       if (cNc) h += rot('Não conformidade', folha ? '<div class="gl-chips">' + cNc + '</div>' : cNc);
       if ((Object.keys(ps).length || filtro.pid || semPonto) && !ehCons(filtro.cid)) {
-        h += rotS(oF ? 'OAE' : 'Ponto', '<select data-f="pid" aria-label="' + (oF ? 'OAE' : 'Ponto') + '">' + opcoes(filtro.pid, pcL ? (oF ? 'Todas' : 'Todos') : oF ? 'Todas as OAEs' : 'Todos os pontos',
-          ordem(ps).concat(semPonto || filtro.pid === SEM ? [[SEM, (oF ? 'Sem OAE (' : 'Sem ponto (') + semPonto + ')']] : [])) + '</select>');
+        h += rotS(oF ? 'OAE' : 'Ponto', 'pid', oF ? 'OAE' : 'Ponto', [['', pcL ? (oF ? 'Todas' : 'Todos') : oF ? 'Todas as OAEs' : 'Todos os pontos']]
+          .concat(ordem(ps), semPonto || filtro.pid === SEM ? [[SEM, (oF ? 'Sem OAE (' : 'Sem ponto (') + semPonto + ')']] : []), filtro.pid || '');
       }
-      if (aba !== 'local' && aba !== 'minhas' && (Object.keys(as).length > 1 || filtro.autor)) h += rotS('Pessoa', '<select data-f="autor" aria-label="Pessoa">' + opcoes(filtro.autor, pcL ? 'Todas' : 'Todas as pessoas', ordem(as)) + '</select>');
+      if (aba !== 'local' && aba !== 'minhas' && (Object.keys(as).length > 1 || filtro.autor)) h += rotS('Pessoa', 'autor', 'Pessoa', [['', pcL ? 'Todas' : 'Todas as pessoas']].concat(ordem(as)), filtro.autor || '');
       var iv = intervaloPer(per);
       if (itens.length && (nv() >= 2 || multiCt)) {
         var g = modo();
-        h += rotS('Agrupar', '<select data-f="agrupar" aria-label="Agrupar">' + Object.keys(AGRUPAR).filter(function (k) {
+        h += rotS('Agrupar', 'agrupar', 'Agrupar', Object.keys(AGRUPAR).filter(function (k) {
           return k === 'contrato' ? multiCt : k === 'pessoa' ? nv() >= 2 : true;
-        }).map(function (k) {
-          return '<option value="' + k + '"' + (k === g ? ' selected' : '') + '>' + (k === 'ponto' && oF ? 'Por OAE' : AGRUPAR[k]) + '</option>';
-        }).join('') + '</select>');
+        }).map(function (k) { return [k, k === 'ponto' && oF ? 'Por OAE' : AGRUPAR[k]]; }), g);
       }
-      return h + (folha && celular() ? '' : rot('Período', perHtml())) + (itens.length && !folha && !celular() ? tamHtml() : '');
+      // v285: no computador largo, as datas e o tamanho fecham a barra; a barra vem antes das fichas
+      var perNaBarra = pcL && largo();
+      if (perNaBarra) bf += perParte();
+      if (itens.length && pcL) bf += tamParte();
+      return (bf ? '<div class="bf gl-bf" role="group" aria-label="Filtros">' + bf + '</div>' : '') + h + (folha && celular() ? '' : rot('Período', perHtml(perNaBarra)));
+    }
+    // v285: o período como parte da barra (computador): a mesma lista de antes
+    function perParte() {
+      var atual = per.modo === 'semana' ? (per.off ? '' : 'semana0') : per.modo, fichas = [['semana0', 'Esta semana'], ['sem2', '2 semanas'], ['mes', 'Mês'], ['mes3', '3 meses']];
+      var outro = !fichas.some(function (f2) { return f2[0] === atual; });
+      var pares = fichas.concat([['tudo', 'Todas']], outro && atual !== 'tudo' ? [['=', rotuloPer(per)]] : [], [['outro', 'Escolher datas…']]);
+      return bfParte('Datas', bfRot(pares, outro && atual !== 'tudo' ? '=' : atual), bfSel('per', 'Período', pares, outro && atual !== 'tudo' ? '=' : atual));
     }
     // período em fichas; "Escolher…" abre a janela (hoje, semana passada, todas as datas, de… até…) e mostra o escolhido nela
-    function perHtml() {
+    function perHtml(naBarra) {
       var h = '', iv = intervaloPer(per);
       var atual = per.modo === 'semana' ? (per.off ? '' : 'semana0') : per.modo, fichas = [['semana0', 'Esta semana'], ['sem2', '2 semanas'], ['mes', 'Mês'], ['mes3', '3 meses']];
       var outro = !fichas.some(function (f2) { return f2[0] === atual; });
-      if (largo() && aba !== 'drive') h += '<label class="gl-sl"><span>Datas:</span><select data-f="per" aria-label="Período">' + fichas.concat([['tudo', 'Todas']]).map(function (f2) {
-        return '<option value="' + f2[0] + '"' + (atual === f2[0] ? ' selected' : '') + '>' + f2[1] + '</option>';
-      }).join('') + (outro && atual !== 'tudo' ? '<option value="=" selected>' + esc(rotuloPer(per)) + '</option>' : '') + '<option value="outro">Escolher datas…</option></select></label>';
+      if (largo() && aba !== 'drive') h += naBarra ? '' : '<div class="bf gl-bf">' + perParte() + '</div>';   // v285: fora da barra de filtros, um cartão só dela
       else h += '<div class="gl-chips gl-pers" role="group" aria-label="Período">' + fichas.map(function (f2) {
         return '<button type="button" class="gl-chip" data-g="per-chip" data-k="' + f2[0] + '" aria-pressed="' + (atual === f2[0]) + '">' + f2[1] + '</button>';
       }).join('') + '<button type="button" class="gl-chip gl-per" data-g="per" aria-haspopup="dialog" aria-pressed="' + outro + '" aria-label="Período: ' + esc(outro ? rotuloPer(per) : 'escolher') + '">' +
@@ -2582,17 +2598,18 @@
     }
     // o resumo sai do que está escolhido nas abas e filtros (escondidos, mas desenhados)
     function resumoFiltros() {
-      var ps = [], tr = q('.gl-trilha [aria-current]'), ct = q('.gl-ct[aria-pressed="true"]');
+      var ps = [], tr = q('.gl-trilha [aria-current]'), ct = q('.gl-ct[aria-pressed="true"]'), sc = q('.gl-fil select[data-f="cid"]');   // v285: o contrato na barra
       if (tr) ps.push(tr.textContent.trim());
-      else if (ct) { var cv = ct.getAttribute('data-ct'); ps.push(!cv ? 'Todos os contratos' : cv === SEM ? 'Sem contrato' : curto(cv)); }
+      else if (ct || sc) { var cv = ct ? ct.getAttribute('data-ct') : sc.value; ps.push(!cv ? 'Todos os contratos' : cv === SEM ? 'Sem contrato' : curto(cv)); }
       Array.prototype.forEach.call(root.querySelectorAll('.gl-fil select'), function (s) {
-        if (s.getAttribute('data-f') !== 'agrupar' && s.value) ps.push(s.options[s.selectedIndex].textContent.trim());
+        var sf = s.getAttribute('data-f');
+        if (sf !== 'agrupar' && sf !== 'cid' && sf !== 'tam' && s.value) ps.push(s.options[s.selectedIndex].textContent.trim());
       });
       Array.prototype.forEach.call(root.querySelectorAll('.gl-fil .gl-chip[aria-pressed="true"]'), function (c) {
         if (c.getAttribute('data-g') === 'dr-modo') return;
         var s = c.querySelector('span'); ps.push((s ? s.textContent : c.textContent).replace(/\s*·\s*\d+( ✕)?$/, '').trim());
       });
-      if (!tr && !ct && aba !== 'drive') ps.unshift('Todos os contratos');
+      if (!tr && !ct && !sc && aba !== 'drive') ps.unshift('Todos os contratos');
       if (!q('.gl-per[aria-pressed="true"]') && !q('.gl-pers .gl-chip[aria-pressed="true"]')) ps.push(rotuloPer(per));
       return ps.filter(Boolean).join(' · ');
     }
@@ -3858,7 +3875,6 @@
       if (g === 'cts') { abrirCts(); return; }
       if (g === 'cel-fil' || g === 'cel-mais' || g === 'cel-per') { abrirFo(g === 'cel-mais' ? 'mais' : g === 'cel-per' ? 'per' : 'filtros'); return; }
       // v190: o selo de um filtro ligado (pessoa, ponto, situação) tira o filtro
-      if (g === 'tam') { var tv = t.getAttribute('data-v'); lsPor(TAM_KEY, tv === 'm' ? null : tv); tamAplica(); render(); return; }   // v217 (item 83)
       if (g === 'f-tirar') { var fk = t.getAttribute('data-f'); if (fk === 'fl') fLocal = ''; else filtro[fk] = ''; sel = {}; render(); return; }
       if (g === 'fo-fechar') { fecharFo(); return; }
       if (t.closest('.gl-sh.ma') || t.closest('.gl-fo-mais')) {
@@ -4023,6 +4039,7 @@
         else if (pv !== '=') mudarPer(pv === 'semana0' ? { modo: 'semana', off: 0, de: '', ate: '' } : { modo: pv, off: 0, de: '', ate: '' });
         return;
       }
+      if (f === 'tam') { lsPor(TAM_KEY, e.target.value === 'm' ? null : e.target.value); tamAplica(); render(); return; }   // v285: o tamanho na barra
       if (f === 'agrupar') agrupar = e.target.value;
       else { filtro[f] = e.target.value; if (f === 'cid') filtro.pid = ''; }
       render();
