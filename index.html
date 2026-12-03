@@ -2506,7 +2506,7 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
    Onde estou fica em cima, o que estou vendo fica na barra de baixo. A linha sai ao rolar para baixo e volta ao rolar para cima
    (body.topo-fora, app.js aoRolar). O estado do envio é um ponto no menu; com problema, uma faixa logo acima da barra de baixo
    (o próprio #saveState). No mapa do contrato a linha fica solta por cima do mapa. Tablet e computador ficam como estavam ---------- */
-.ctm-cor,.ctm-t1,.menu-pt,.ctm-ini{display:none}
+.ctm-cor,.ctm-t1,.menu-pt{display:none}
 #brandLogo{cursor:pointer}
 @media (max-width:700px){
   .topbar{background:var(--ground);border-bottom-color:var(--line-2);transition:top .18s ease}
@@ -2529,9 +2529,6 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
   .actions:has(.save-curto.ok) .menu-pt,.actions:has(.save-curto.at) .menu-pt,.actions:has(.save-curto.dg) .menu-pt{display:block;position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;border:2px solid var(--panel);background:#1E9E55;pointer-events:none}
   .actions:has(.save-curto.at) .menu-pt{background:var(--atencao)}
   .actions:has(.save-curto.dg) .menu-pt{background:var(--danger)}
-  /* a saída para a tela inicial, na lista que desce do nome do contrato (na tela inicial o Geral já está na barra de baixo) */
-  .ctm-ini{display:flex}
-  body[data-geral] .ctm-ini{display:none}
   /* mapa do contrato: a página não rola; o mapa sobe até o alto e a linha fica solta por cima dele */
   body[data-pg="mapa"] .topbar{position:absolute;left:0;right:0;top:0;background:transparent;border-bottom-color:transparent;pointer-events:none}
   body[data-pg="mapa"] .topbar :is(.ctmenu,.tab-busca,.menu,.pgnav,.save-state){pointer-events:auto}
@@ -2554,6 +2551,35 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
   body:is([data-pg],[data-geral],[data-md]):not(.teclado):has(.save-state.warn){--pgnav-h:calc(124px + env(safe-area-inset-bottom,0px))}
   body:has(.save-state.warn) .pgnav{--pgnav-h:calc(64px + env(safe-area-inset-bottom,0px))}
 }
+/* ---------- v277 (proposta única 4): celular. A folha de contratos (app.js folhaCtAbre): sobe de baixo ao tocar no nome do contrato
+   ou na lupa. Busca de qualquer tela, "Toda a rodovia" e um cartão por contrato com os botões de destino ---------- */
+.fct{position:fixed;inset:0;z-index:2400;display:flex;align-items:flex-end;background:rgba(23,32,28,.46)}
+.fct-f{box-sizing:border-box;width:100%;height:88vh;height:88dvh;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:12px;background:var(--ground);color:var(--ink);
+  border-radius:16px 16px 0 0;padding:8px calc(14px + env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) calc(14px + env(safe-area-inset-left,0px));box-shadow:0 -8px 28px rgba(23,32,28,.22);outline:0}
+.fct-f::before{content:"";flex:none;align-self:center;width:44px;height:4px;border-radius:2px;background:#C9D0CC}
+.fct-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:8px}
+.fct-top h2{margin:0;font-size:20px;font-weight:700;line-height:1.2}
+.fct .cts-busca{flex:none}
+.fct .bg-res{flex:none}
+.fct .bg-res:empty{display:none}
+.fct-corpo{display:flex;flex-direction:column;gap:10px}
+.fct-corpo[hidden]{display:none}
+.fct-cap{margin-top:4px;font-size:11.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
+.fct-rod{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:8px}
+.fct-rod button{min-height:52px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit;text-align:left;color:var(--ink)}
+.fct-rod b{display:block;font-size:14.5px}
+.fct-rod small{display:block;font-size:12px;color:var(--ink-3)}
+.fct-rod button[aria-current="true"]{border-color:var(--dnit);background:var(--dnit-suave)}
+.fct-ct{display:flex;flex-direction:column;gap:8px;padding:12px;border:1px solid var(--line);border-left:5px solid var(--c,#59615D);border-radius:12px;background:var(--panel)}
+.fct-ct[aria-current="true"]{border-top-color:var(--dnit);border-right-color:var(--dnit);border-bottom-color:var(--dnit)}
+.fct-l{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;width:100%;min-height:44px;padding:0;border:0;background:none;font:inherit;color:inherit;text-align:left}
+.fct-l b{display:block;font-size:16px;font-weight:650}
+.fct-l small{display:block;font-size:12.5px;color:var(--ink-3)}
+.fct-d{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.fct-d button{min-height:44px;padding:0 4px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit;font-size:13.5px;font-weight:600;color:var(--dnit)}
+.fct-d button:first-child{background:var(--dnit);border-color:var(--dnit);color:#fff}
+.fct-d button[aria-current="page"]:not(:first-child){border-color:var(--dnit);background:var(--dnit-suave)}
+.fct-add{flex:none;min-height:48px;border:1px dashed var(--line-campo);border-radius:10px;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--accent)}
 </style>
 </head>
 <body>

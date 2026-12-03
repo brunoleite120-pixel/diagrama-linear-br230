@@ -2472,7 +2472,7 @@
       '<div class="ctm-pop" id="ctmPop" hidden>' +
       '<div class="ctm-busca"><input id="ctmBusca" type="search" inputmode="search" autocomplete="off" placeholder="' + BUSCA_DICA + '" aria-label="Buscar km, ponto, OAE, contrato ou medição em todos os contratos"></div>' +
       '<div class="bg-res" id="ctmRes"></div>' + (atMd ? '<p class="ctm-dica">Escolher outro contrato abre as medições dele.</p>' : '') +
-      '<div class="ctm-lista">' + (window.VisaoGeral && $('visaoHost') ? '<button type="button" class="ctm-i ctm-ini" data-act="visao">Visão geral<small>todos os contratos</small></button>' : '') + lista + '</div>' +
+      '<div class="ctm-lista">' + lista + '</div>' +
       '<div class="ctm-add"><hr><button type="button" class="ctm-i add" data-act="new-contract">+ Contrato</button></div></div></div>' +
       '<button type="button" class="tab tab-busca" data-busca="1" aria-label="Buscar em todos os contratos" title="Buscar km, ponto, OAE, contrato ou medição" aria-expanded="' + buscaAberta() + '" aria-controls="buscaPop">' + ICON_LUPA + '</button>');
     nav.classList.toggle('com-med', !!nav.querySelector('.tab-medicoes'));
@@ -2644,16 +2644,18 @@
     var t = e.target;
     if (!t || !t.closest) return;
     if (t.closest('[data-busca]')) {
-      // v276: no celular a lupa abre a lista que desce do nome do contrato, com o campo de busca já em uso
-      if (mmEmPe && mmEmPe.matches && $('ctmBusca')) { closeMenu(); topoFora(false); ctMenu(true, true); $('ctmBusca').focus(); return; }
+      // v277: no celular a lupa abre a folha de contratos, com o campo de busca já em uso
+      if (mmEmPe && mmEmPe.matches && !isPublico()) { folhaCtAbre(true); return; }
       buscaAbre(!buscaAberta()); return;
     }
     var b = t.closest('[data-bg]');
     if (!b) { if (buscaAberta() && !t.closest('#buscaPop')) buscaFecha(); return; }
     var a = b.dataset.bg, x = bgUlt && b.dataset.i != null ? bgUlt.itens[Number(b.dataset.i)] : null, cid = b.dataset.cid, n = b.dataset.n;
     // escolheu um resultado: o campo solta o foco (o teclado do celular desce) e a lista fecha antes de a tela trocar
-    if (document.activeElement && document.activeElement.id === 'ctmBusca') document.activeElement.blur();
+    if (document.activeElement && (document.activeElement.id === 'ctmBusca' || document.activeElement.id === 'fctBusca')) document.activeElement.blur();
     buscaFecha(true); ctMenu(false);
+    if (folhaCt) folhaCtFecha(false, faz); else faz();   // v277
+    function faz() {
     if (a === 'ct') {
       // o mesmo caminho do toque na lista de contratos (histórico, lista do contrato, foco)
       var ci = [].slice.call(document.querySelectorAll('#ctmPop .ctm-i[data-tab]')).filter(function (el) { return el.dataset.tab === cid; })[0];
@@ -2664,6 +2666,7 @@
     else if (a === 'item') { if (x.c.oaes230) abrir230(x.p, false); else abrirDaVisao(x.c, x.p, false); }
     else if (a === 'item-med') { if (temMedicoes() && parte(x.c, 'med') && medObj() && medicoes.irItem && medicoes.irItem(x.c.id, x.p.id, x.medN)) abrirMedicoes(); }
     else if (a === 'item-fotos') fotosDoItem(x.c, x.p);
+    }
   }
   // as fotos de um item (cartão da tela inicial e busca): a não atendida pelo Proarte, o segmento pelo km, o resto pelo ponto
   function fotosDoItem(c, p) {
@@ -3043,6 +3046,13 @@
     if ((!isOae(c) && !isConserva(c)) || !parte(c, 'acomp')) return 0;
     return (c.pontos || []).filter(function (p) { var n = oaeNec(p, c); return n.dn || n.exec; }).length;
   }
+  // a última medição (quem vê as medições) e as NC do contrato, à direita do nome: na página Contratos e na folha de contratos
+  function ctDirHtml(c) {
+    var m = parte(c, 'med') ? medDoContrato(c) : null, k = ncDoContrato(c), dir = '';
+    if (m) dir += '<span' + (m.atraso >= 3 ? ' class="al"' : '') + '>' + esc(m.n + 'ª med.' + (m.txt ? ' · ' + m.txt : '')) + '</span>' + (m.atraso >= 3 ? '<span class="al">há ' + m.atraso + ' meses</span>' : '');
+    if (k) dir += '<span class="nc">' + k + (isOae(c) ? (k === 1 ? ' OAE com NC' : ' OAEs com NC') : (k === 1 ? ' segmento com NC' : ' segmentos com NC')) + '</span>';
+    return dir ? '<span class="cts-r">' + dir + '</span>' : '';
+  }
   function renderContratos() {
     var h = $('contratosHost');
     if (!h) return;
@@ -3078,11 +3088,7 @@
       var xs = mostra.filter(function (c) { return ctGrupo(c) === g[0]; });
       if (!xs.length) return;
       h += '<section class="cts-g"><h3>' + grupoHtml(g[1]) + '</h3><div class="cts-l">' + xs.map(function (c) {
-        var m = parte(c, 'med') ? medDoContrato(c) : null, k = ncDoContrato(c), dir = '';
-        if (m) dir += '<span' + (m.atraso >= 3 ? ' class="al"' : '') + '>' + esc(m.n + 'ª med.' + (m.txt ? ' · ' + m.txt : '')) + '</span>' + (m.atraso >= 3 ? '<span class="al">há ' + m.atraso + ' meses</span>' : '');
-        if (k) dir += '<span class="nc">' + k + (isOae(c) ? (k === 1 ? ' OAE com NC' : ' OAEs com NC') : (k === 1 ? ' segmento com NC' : ' segmentos com NC')) + '</span>';
-        return '<button type="button" class="cts-i" data-cid="' + esc(c.id) + '"><span><b>' + esc(ctNome(c)) + '</b><small>' + esc(ctSub(c)) + '</small></span>' +
-          (dir ? '<span class="cts-r">' + dir + '</span>' : '') + '</button>';
+        return '<button type="button" class="cts-i" data-cid="' + esc(c.id) + '"><span><b>' + esc(ctNome(c)) + '</b><small>' + esc(ctSub(c)) + '</small></span>' + ctDirHtml(c) + '</button>';
       }).join('') + '</div></section>';
     });
     if (!mostra.length) h += '<p class="cts-vazio">Nenhum contrato ' + (km != null ? 'passa no km ' + esc(q) : 'com “' + esc(q) + '”') + '.</p>';
@@ -3197,6 +3203,107 @@
     if (e0.el.parentNode) e0.el.parentNode.removeChild(e0.el);
     if (e0.volta && e0.volta.focus && !depois) try { e0.volta.focus({ preventScroll: true }); } catch (er) { /* navegador antigo */ }
     if (e0.hist && !viaVoltar) { escPula = true; escDepois = depois || null; try { history.back(); } catch (er) { escPula = false; escDepois = null; if (depois) depois(); } return; }
+    if (depois) depois();
+  }
+
+  // ---------------- v277 (proposta única 4): a folha de contratos do celular. O nome do contrato e a lupa da linha de contexto
+  // abrem uma folha que sobe de baixo: a busca de qualquer tela, "Toda a rodovia" (Visão geral e Medições de todos) e um cartão
+  // por contrato com os botões de destino (itens, Medições, Mapa, Galeria). O Voltar do aparelho fecha a folha (o mesmo passo
+  // de histórico da escolha "Foto de qual contrato?": escPula e escDepois). Tablet e computador seguem com a lista que desce
+  var folhaCt = null;
+  function folhaCtHtml() {
+    var cs = ctOrdem(state.contracts), atC = pgAtivo() ? active() : mdCt(), h = '';
+    var pgA = medicoesOn ? 'medicoes' : pgAtivo() ? (pg === 'diagrama' ? 'pontos' : pg) : '';
+    h += '<div class="fct-cap">Toda a rodovia</div><div class="fct-rod">' +
+      (window.VisaoGeral && $('visaoHost') ? '<button type="button" data-f="geral" aria-current="' + (visaoOn && !medicoesOn) + '"><b>Visão geral</b><small>Raias | Mapa</small></button>' : '') +
+      (temMedicoes() ? '<button type="button" data-f="med" aria-current="' + (medicoesOn && !mdAberto()) + '"><b>Medições</b><small>de todos os contratos</small></button>' : '') + '</div>';
+    GRUPOS_MENU.forEach(function (g) {
+      var xs = cs.filter(function (c) { return ctGrupo(c) === g[0]; });
+      if (!xs.length) return;
+      h += '<div class="fct-cap">' + grupoHtml(g[1]) + '</div>' + xs.map(function (c) {
+        var eu = !!atC && atC.id === c.id, it = isConserva(c) ? 'Segmentos' : isOae(c) ? 'OAEs' : 'Pontos';
+        var bt = function (k, t) { return '<button type="button" data-f="ir" data-cid="' + esc(c.id) + '" data-pg="' + k + '"' + (eu && pgA === k ? ' aria-current="page"' : '') + '>' + t + '</button>'; };
+        return '<article class="fct-ct" style="--c:' + ctCor(c) + '"' + (eu ? ' aria-current="true"' : '') + '>' +
+          '<button type="button" class="fct-l" data-f="ir" data-cid="' + esc(c.id) + '" data-pg="pontos"><span><b>' + esc(ctNome(c)) + '</b><small>' + esc(ctSub(c)) + '</small></span>' + ctDirHtml(c) + '</button>' +
+          '<div class="fct-d">' + bt('pontos', it) + (temMedicoes() && parte(c, 'med') && !semContrato(c) ? bt('medicoes', 'Medições') : '') + (temMapa() && podeMapa(c) ? bt('mapa', 'Mapa') : '') + (galeriaOn() ? bt('galeria', 'Galeria') : '') + '</div></article>';
+      }).join('');
+    });
+    if (!cs.length) h += '<p class="cts-vazio">Nenhum contrato liberado para você. Fale com o administrador.</p>';
+    if (!readOnly() && !isFiscal()) h += '<button type="button" class="fct-add" data-f="novo">+ Contrato</button>';
+    return h;
+  }
+  function folhaCtDesenha() {
+    if (!folhaCt) return;
+    var q = bgQ.trim(), i = $('fctBusca'), corpo = $('fctCorpo');
+    if (i && document.activeElement !== i && i.value !== bgQ) i.value = bgQ;
+    $('fctRes').innerHTML = q ? buscaHtml() : '';
+    corpo.hidden = !!q;
+    if (!q) corpo.innerHTML = folhaCtHtml();
+  }
+  // do cartão do contrato para o destino tocado: os itens, as medições, o mapa ou a galeria dele
+  function irCt(c, alvo) {
+    if (alvo === 'medicoes') {
+      if (!temMedicoes() || !medObj() || !medicoes.irPara) return;
+      medicoes.irPara(c.id);
+      abrirMedicoes();
+      return;
+    }
+    if (alvo === 'mapa') { if (temMapa() && podeMapa(c)) abrirDaVisao(c, null, true); return; }
+    if (alvo === 'galeria' && !galeriaOn()) return;
+    if (pgAtivo() && state.activeId === c.id) { irPg(alvo); return; }   // já neste contrato: só troca de página
+    if (alvo === 'galeria' && pg !== 'galeria') glVolta = 'pontos';
+    pg = alvo === 'galeria' ? 'galeria' : 'pontos';
+    try { localStorage.setItem(PG_KEY, pg); } catch (e) { /* sem armazenamento */ }
+    abrirDaVisao(c, null, false);
+    // de um contrato para outro a entrada do histórico é a mesma: ela passa a dizer o contrato e a página de agora
+    try { var hs = history.state || {}; if (!hs.md && !hs.tela || hs.tela === 'contrato') { if (hs.id !== c.id || hs.pg !== pg) history.replaceState(Object.assign({}, hs, { id: c.id, pg: pg }), ''); } } catch (e2) { /* segue sem histórico */ }
+  }
+  function folhaCtAbre(naBusca) {
+    if (folhaCt || isPublico()) return;
+    closeMenu(); ctMenu(false); buscaFecha(); topoFora(false);
+    // a linha da última medição de cada contrato, como na página Contratos
+    if (banco.login) state.contracts.forEach(function (c) { if (!semContrato(c) && parte(c, 'med') && !analise.estado[c.id]) carregarAnalise(c, true); });
+    var el = document.createElement('div');
+    el.className = 'fct';
+    el.innerHTML = '<section class="fct-f" role="dialog" aria-modal="true" aria-labelledby="fctT" tabindex="-1"><div class="fct-top"><h2 id="fctT">Escolher contrato</h2>' +
+      '<button type="button" class="esc-x" data-f="x" aria-label="Fechar">×</button></div>' +
+      '<label class="cts-busca">' + ICON_LUPA + '<input id="fctBusca" type="search" inputmode="search" autocomplete="off" placeholder="' + BUSCA_DICA + '" aria-label="Buscar km, ponto, OAE, contrato ou medição em todos os contratos"></label>' +
+      '<div class="bg-res" id="fctRes" aria-live="polite"></div><div class="fct-corpo" id="fctCorpo"></div></section>';
+    document.body.appendChild(el);
+    folhaCt = { el: el, hist: false };
+    try { history.pushState(Object.assign({}, history.state || {}, { escolha: 1 }), ''); folhaCt.hist = true; } catch (er) { /* segue sem histórico */ }
+    el.addEventListener('click', function (ev) {
+      if (ev.target === el) { folhaCtFecha(); return; }
+      var b = ev.target.closest('[data-f]');
+      if (!b) return;   // um resultado da busca ([data-bg]) segue para buscaClique, que fecha a folha antes de abrir o destino
+      var a = b.dataset.f, c = a === 'ir' ? state.contracts.filter(function (k) { return k.id === b.dataset.cid; })[0] : null, alvo = b.dataset.pg;
+      if (a === 'x') folhaCtFecha();
+      else if (a === 'geral') folhaCtFecha(false, irInicio);
+      else if (a === 'med') folhaCtFecha(false, function () {
+        // de dentro de um contrato de Medições, o mesmo caminho do "← Medições" (o passo da lista no histórico)
+        var v = medicoesOn && mdAberto() ? $('medicoesHost').querySelector('[data-md="voltar"]') : null;
+        if (v) { v.click(); return; }
+        if (medObj() && medicoes.irPara) medicoes.irPara('');
+        abrirMedicoes();
+      });
+      else if (a === 'novo') folhaCtFecha(false, function () { var n = document.querySelector('#ctmPop [data-act="new-contract"]'); if (n) n.click(); });
+      else if (a === 'ir' && c) folhaCtFecha(false, function () { irCt(c, alvo); });
+    });
+    el.addEventListener('input', function (ev) { if (ev.target.id === 'fctBusca') { bgQ = ev.target.value; folhaCtDesenha(); } });
+    el.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); folhaCtFecha(); } });
+    folhaCtDesenha();
+    buscaCarrega();
+    var bt = document.querySelector('[data-act="ct-menu"]');
+    if (bt) bt.setAttribute('aria-expanded', 'true');
+    if (naBusca) $('fctBusca').focus(); else el.querySelector('.fct-f').focus();
+  }
+  function folhaCtFecha(viaVoltar, depois) {
+    if (!folhaCt) { if (depois) depois(); return; }
+    var f0 = folhaCt, bt = document.querySelector('[data-act="ct-menu"]');
+    folhaCt = null;
+    if (f0.el.parentNode) f0.el.parentNode.removeChild(f0.el);
+    if (bt) { bt.setAttribute('aria-expanded', 'false'); if (!depois) try { bt.focus({ preventScroll: true }); } catch (er) { /* navegador antigo */ } }
+    if (f0.hist && !viaVoltar) { escPula = true; escDepois = depois || null; try { history.back(); } catch (er2) { escPula = false; escDepois = null; if (depois) depois(); } return; }
     if (depois) depois();
   }
 
@@ -6604,7 +6711,7 @@
     var b = e.target.closest('[data-act]');
     if (!b) return;
     var act = b.dataset.act, c = active(), p;
-    if (act === 'ct-menu') { ctMenu($('ctmPop') && $('ctmPop').hidden); return; }
+    if (act === 'ct-menu') { if (mmEmPe && mmEmPe.matches) folhaCtAbre(false); else ctMenu($('ctmPop') && $('ctmPop').hidden); return; }   // v277: no celular, a folha de contratos
     if (b.closest && b.closest('#ctmPop')) { ctMenu(false); var bCtm = document.querySelector('[data-act="ct-menu"]'); if (bCtm) bCtm.focus({ preventScroll: true }); }   // o item sumiu com a lista: a janela que abrir daqui volta ao botão dos contratos
     if (act === 'visao') { irInicio(); return; }
     if (act === 'medicoes') { abrirMedicoes(); return; }
@@ -10327,6 +10434,7 @@
       if (mapaG && mapaG.voltar && mapaG.voltar()) return;   // o mesmo cartão no mapa de todos os contratos (v174)
       if (medicoes && medicoes.voltar()) return;   // a folha de escolher a medição no celular
       if ($('modal')) { modalHist = false; if ($('modal').dataset.ocupado) modalPoeHist(); else if (modalCancela) modalCancela(); return; }
+      if (folhaCt) { folhaCtFecha(true); return; }   // v277: a folha de contratos do celular
       if (escolha) { fechaEsc(true); return; }
       var s = e.state || {};
       if (s.glJan && glJanAberta()) return;
