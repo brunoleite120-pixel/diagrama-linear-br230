@@ -251,8 +251,14 @@
       var soma = 0, n = 0, al = 0, ultTipos = {}, apg = 0, napg = 0, emp = 0, nemp = 0;
       cs.forEach(function (c) { var d = dado(c), t = tipoCurto(c); if (d && d.ms.length) { soma += d.total; n++; al += avisos(d).length; var pg0 = pags(d), e0 = empMed(d); apg += pg0.aPagar; napg += pg0.abertas.length; if (e0) { emp += e0.saldo; nemp++; } if (d.ultima != null && (ultTipos[t] == null || d.ultima > ultTipos[t])) ultTipos[t] = d.ultima; } });
       var ult = ['OAEs', 'conservação', 'sinalização', 'pontos críticos', 'supervisão'].filter(function (t) { return ultTipos[t] != null; }).map(function (t) { return mesTxt(ultTipos[t]) + ' ' + t; }).join(' · ');
-      var h = cabecalho(cs) + '<div class="md-filtros"><label class="md-busca">Buscar serviço<input type="search" id="mdBusca" placeholder="Nome ou código: roçada, 50821…" value="' + esc(busca) + '"></label>' +
-        '<label class="md-ordenar">Ordenar<select id="mdOrdem">' + [['km', 'pelo km'], ['saldo', 'menor saldo'], ['antiga', 'medição mais antiga'], ['avisos', 'mais avisos']].map(function (x) { return '<option value="' + x[0] + '"' + (ordem === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label></div>' +
+      // v284: a busca e a ordem num cartão só (padrão novo da barra de filtro, .bf do index.html). A lista da ordem é a caixa de
+      // escolha de sempre, invisível por cima da parte
+      var ORDENS = [['km', 'pelo km'], ['saldo', 'menor saldo'], ['antiga', 'medição mais antiga'], ['avisos', 'mais avisos']];
+      var LUPA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>';
+      var h = cabecalho(cs) + '<div class="md-filtros"><div class="bf cheia"><div class="bf-p fl"><span class="bf-i">' + LUPA + '</span><div class="bf-t fl"><label class="bf-r" for="mdBusca">Buscar serviço</label>' +
+        '<input type="search" class="bf-in" id="mdBusca" placeholder="Nome ou código: roçada, 50821…" value="' + esc(busca) + '"></div></div>' +
+        '<div class="bf-p"><div class="bf-t"><span class="bf-r">Ordenar</span><span class="bf-v" aria-hidden="true">' + esc((ORDENS.filter(function (x) { return x[0] === ordem; })[0] || ORDENS[0])[1]) + '</span></div><i class="bf-s"></i>' +
+        '<select id="mdOrdem" class="bf-sel" aria-label="Ordenar os contratos">' + ORDENS.map(function (x) { return '<option value="' + x[0] + '"' + (ordem === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div></div></div>' +
         '<div id="mdBuscaRes" aria-live="polite">' + buscaHtml(cs) + '</div><div class="md-resumo card"><div><span class="md-label">Medido nos ' + n + ' contratos carregados (PI)</span><strong>' + moeda(soma) + '</strong></div><div><span class="md-label">Última competência</span><strong>' + esc(ult || '—') + '</strong></div>' + (nemp ? '<div><span class="md-label">A pagar no SIAC</span><strong>' + (napg ? moeda(apg) + ' <small>' + nMed(napg) + '</small>' : 'Nada') + '</strong></div><div><span class="md-label">Saldo de empenho (' + nemp + ' contratos)</span><strong>' + moeda(emp) + '</strong></div>' : '<div><span class="md-label">Avisos para conferir</span><strong>' + al + '</strong></div>') + '</div>';
       var list = cs.slice().sort(function (a, b) {
         var da = dado(a), db = dado(b), va, vb;
@@ -648,7 +654,8 @@
       var qs = [];
       com.forEach(function (c) { var q = dado(c).an.siac && dado(c).an.siac.consulta; if (q && qs.indexOf(q) < 0) qs.push(q); });
       var h = cabecalho(cs);
-      h += '<div class="md-sit-ctl"><h2>Contratos</h2><small>' + esc(com.length + ' contratos' + (qs.length ? ' · consulta ao SIAC de ' + qs.sort().map(dataTxt).join(', ') : '')) + '</small><label class="md-ordenar">Ordem<select id="mdOrdSit"><option value="prazo"' + (ordSit === 'prazo' ? ' selected' : '') + '>fim da execução mais perto</option><option value="nome"' + (ordSit === 'nome' ? ' selected' : '') + '>número do contrato</option></select></label></div>';
+      h += '<div class="md-sit-ctl"><h2>Contratos</h2><small>' + esc(com.length + ' contratos' + (qs.length ? ' · consulta ao SIAC de ' + qs.sort().map(dataTxt).join(', ') : '')) + '</small><div class="bf md-ordenar"><div class="bf-p fl"><div class="bf-t"><span class="bf-r">Ordem</span><span class="bf-v" aria-hidden="true">' + (ordSit === 'nome' ? 'número do contrato' : 'fim da execução mais perto') + '</span></div><i class="bf-s"></i>' +
+        '<select id="mdOrdSit" class="bf-sel" aria-label="Ordem dos contratos"><option value="prazo"' + (ordSit === 'prazo' ? ' selected' : '') + '>fim da execução mais perto</option><option value="nome"' + (ordSit === 'nome' ? ' selected' : '') + '>número do contrato</option></select></div></div></div>';   // v284
       if (cel) {
         h += '<ul class="md-sit-lista">' + obras.map(sitCartaoHtml).join('') + '</ul>';
         if (sups.length) h += '<h2 class="md-sec">Supervisão</h2><ul class="md-sit-lista">' + sups.map(sitCartaoHtml).join('') + '</ul>';
