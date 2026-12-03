@@ -5723,12 +5723,12 @@
   function renderPagesCtl(c) {
     var sel = $('selPages'), n = c ? c.pontos.length : 0;
     if (!sel) return;
-    sel.closest('label').hidden = view === 'mapa' || !!(c && isConserva(c));   // como em setView; as folhas da conservação são as de folhasConserva, sem escolha
+    sel.closest('.pages-ctl').hidden = view === 'mapa' || !!(c && isConserva(c));   // como em setView; as folhas da conservação são as de folhasConserva, sem escolha
     var auto = c ? autoPages(c, n) : 1, cur = c && pagesPref[c.id] ? pageCountFor(c, n) : 0;
     var sig = [c ? c.id : '', n, auto, cur].join('|');
     if (sig === pagesCtlSig) return; // não refaz a lista à toa (fecharia o seletor aberto no celular)
     pagesCtlSig = sig;
-    if (!c || n < 2) { sel.innerHTML = '<option value="0">Automático</option>'; sel.disabled = true; return; }
+    if (!c || n < 2) { sel.innerHTML = '<option value="0">Automático</option>'; sel.disabled = true; pagesRot(); return; }
     var h = ['<option value="0"' + (cur ? '' : ' selected') + '>Automático (' + auto + (auto === 1 ? ' página' : ' páginas') + ')</option>'];
     for (var p = minPages(n); p <= n; p++) {
       var per = Math.ceil(n / p);
@@ -5736,11 +5736,18 @@
     }
     sel.innerHTML = h.join('');
     sel.disabled = false;
+    pagesRot();
+  }
+  // v286: o cartão "Páginas" mostra a escolha em poucas palavras ("Automático (2 páginas)", "3 páginas"); a lista traz o resto
+  function pagesRot() {
+    var s = $('selPages'), r = $('selPagesRot'), o = s && s.options[s.selectedIndex];
+    if (r) r.textContent = o ? o.text.split(' · ')[0] : 'Automático';
   }
   function onPagesChange() {
     var c = active();
     if (!c) return;
     setPagesPref(c.id, parseInt($('selPages').value, 10) || 0);
+    pagesRot();
     renderPreview();
   }
 
@@ -6374,7 +6381,7 @@
     $('viewMapa').setAttribute('aria-pressed', String(isMap));
     $('pages').hidden = isMap;
     $('mapHost').hidden = !isMap;
-    $('selPages').closest('label').hidden = isMap;
+    $('selPages').closest('.pages-ctl').hidden = isMap;
     $('folhaSw').classList.toggle('so-diagrama', isMap);
     $('btnWide').textContent = ui.wide ? 'Mostrar editor' : (isMap ? 'Ampliar mapa' : 'Ampliar diagrama');
     // o renderPreview logo abaixo desenha o mapa; aqui só quando ele vai para as Medições ou a visão geral (antes desenhava duas vezes)

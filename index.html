@@ -92,7 +92,7 @@ body.ro .ctm-add,body.fiscal .ctm-add{display:none}
 /* papéis (app.js, aplicaPapel): sem diagrama (fiscal; analista sem o acompanhamento do contrato), sem mapa (analista só com as
    medições: fica só a lista) e sem fotos (analista e quem não entrou). O banco confere de novo: aqui é só a tela */
 body.sem-diagrama #viewDiagrama,body.sem-diagrama #btnPdf,body.sem-diagrama #menuPdf,body.sem-diagrama #pgNav [data-pg="diagrama"],
-body.sem-diagrama [data-act="print"],body.sem-diagrama #selPages,body.sem-diagrama #folhaSw{display:none !important}
+body.sem-diagrama [data-act="print"],body.sem-diagrama .pages-ctl,body.sem-diagrama #folhaSw{display:none !important}
 body.sem-diagrama.sem-mapa .preview,body.sem-mapa #pgNav [data-pg="mapa"],body.sem-mapa #viewMapa{display:none !important}
 body.sem-diagrama.sem-mapa .layout{grid-template-columns:minmax(0,1fr)}
 body.sem-diagrama.sem-mapa .editor{position:static;height:auto;border-right:0}
@@ -623,8 +623,7 @@ button.vg-tr.sel{background:var(--accent-soft)}
 .preview-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px}
 .preview-bar .meta{font-size:13px;color:var(--ink-3)}
 .preview-tools{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.pages-ctl{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
-.pages-ctl select{min-height:32px;max-width:230px;border:1px solid var(--line-campo);border-radius:6px;background:var(--panel);color:var(--ink);padding:2px 6px;font:inherit;font-weight:500}
+.pages-ctl{flex:none}
 .pages{display:flex;flex-direction:column;gap:20px}
 .view-sw{display:inline-flex;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
 .view-sw button{border:0;background:none;min-height:32px;padding:4px 12px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
@@ -719,7 +718,6 @@ button.vg-tr.sel{background:var(--accent-soft)}
   /* Páginas, tela cheia e PDF numa fileira só, embaixo do texto da folha */
   .preview-tools{width:100%}
   .pages-ctl{flex:1 1 150px;min-width:0}
-  .pages-ctl select{flex:1 1 auto;min-width:0;max-width:none}
   #btnFull,#btnPdfPg{width:44px;padding:0;justify-content:center}
   #btnPdfPg{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
   #btnFull svg,#btnPdfPg svg{width:18px;height:18px}
@@ -970,11 +968,6 @@ html.mp-cheio .vg-card{position:fixed;z-index:2100;right:16px;bottom:16px;left:a
   body[data-pg="diagrama"] .pages.fz-largura .sheet{max-width:none}
   body[data-pg="diagrama"] .pages.fz-livre .sheet{width:var(--fz-w,100%);max-width:none}
   .fz:not([hidden]){display:inline-flex;align-items:center;gap:8px}
-  .fz-z{display:inline-flex;align-items:center;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--panel)}
-  .fz-z button{border:0;background:none;width:32px;min-height:32px;font-size:15px;font-weight:600;color:var(--ink-2);cursor:pointer}
-  .fz-z button:hover{background:var(--line-2,rgba(0,0,0,.05))}
-  .fz-z button:disabled{opacity:.4;cursor:default}
-  .fz-z output{min-width:46px;padding:0 4px;text-align:center;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink);border-left:1px solid var(--line);border-right:1px solid var(--line);line-height:32px}
   .fn-t{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
   .fn-b{display:flex;flex-direction:column;gap:4px;padding:0;border:0;background:none;font-size:12px;font-weight:600;color:var(--ink-2);text-align:left}
   .fn-mini{display:block;background:#fff;border:1px solid var(--line);border-radius:3px;overflow:hidden}
@@ -1020,7 +1013,6 @@ html.mp-cheio .vg-card{position:fixed;z-index:2100;right:16px;bottom:16px;left:a
   .topbar .tab,.topbar .btn,.atalhos button,.pt-head{min-height:44px}
   .preview-tools .btn.small,.ro-note .btn{min-height:44px}
   .view-sw button{min-height:44px}
-  .pages-ctl select{min-height:44px}
 }
 /* dica de instalação no iPhone/iPad: no fim da lista, sem cobrir nada (app.js dicaInstalar) */
 .dica-inst{display:flex;align-items:flex-start;gap:10px;padding:10px 4px 10px 12px;border:1px dashed #9AA39E;border-radius:var(--radius);background:var(--panel);font-size:13px;color:var(--ink-2)}
@@ -2722,7 +2714,7 @@ body.nav-med .md-caminho .md-diagrama{display:none}   /* "Abrir contrato 424": o
 .bf-s svg{width:10px;height:10px}
 .bf-q{flex:none;width:9px;height:9px;border-radius:2px}
 .bf-sel{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;opacity:0;cursor:pointer;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
-.bf-p:focus-within{box-shadow:inset 0 0 0 2px var(--accent)}
+.bf-p:has(.bf-sel:focus-visible),.bf-p:has(.bf-in:focus-visible){box-shadow:inset 0 0 0 2px var(--accent)}
 @media (hover:hover){ .bf-p:has(.bf-sel):hover{background:#F6F8FA} }
 /* ---------- v284: barra de filtro em Medições dos contratos (lugares 5 e 6). Peças novas do cartão: a seta só em CSS (<i class="bf-s">),
    o campo de escrever dentro de uma parte (.bf-in) e a caixa de escolha invisível com mais força que as regras de cada tela ---------- */
@@ -2735,6 +2727,16 @@ label.bf-r{cursor:text}
 .bf .bf-in::placeholder{color:var(--ink-3);font-weight:400;opacity:1}
 .bf .bf-in:focus,.bf .bf-in:focus-visible{outline:0}
 @media (pointer:coarse){ .bf .bf-in{height:20px;line-height:20px} }
+/* ---------- v286: barra de filtro no Diagrama (lugar 9): os botões pequenos dentro de uma parte (− e +) e a parte desligada ---------- */
+.bf-bs{display:flex;flex:none;gap:4px;margin-left:auto}
+.bf-b{flex:none;display:flex;align-items:center;justify-content:center;width:30px;height:30px;box-sizing:border-box;margin:0;padding:0;border:1px solid var(--line);border-radius:8px;background:#FFFFFF;
+  color:var(--ink);font:inherit;font-size:15px;line-height:1;font-weight:600;cursor:pointer}
+.bf-b:disabled{opacity:.4;cursor:default}
+.bf-b:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media (hover:hover){ .bf-b:not(:disabled):hover{background:#F6F8FA} }
+.bf-p:has(.bf-sel:disabled) .bf-s{opacity:.35}
+.bf-sel:disabled{cursor:default}
+.fz-pct{font-variant-numeric:tabular-nums;min-width:38px}
 </style>
 </head>
 <body>
@@ -2825,10 +2827,11 @@ label.bf-r{cursor:text}
       <div class="preview-tools">
         <div class="view-sw" id="viewSw" role="group" aria-label="Visualização"><button type="button" id="viewDiagrama" data-view="diagrama" aria-pressed="true">Diagrama</button><button type="button" id="viewMapa" data-view="mapa" aria-pressed="false">Mapa</button></div>
         <div class="view-sw" id="folhaSw" role="group" aria-label="O que aparece na folha" hidden><button type="button" data-folha="vistoria" aria-pressed="false">Não conformidades</button><button type="button" data-folha="analise" aria-pressed="true">Com análise</button></div>
-        <label class="pages-ctl" for="selPages">Páginas <select id="selPages" disabled><option>Automático</option></select></label>
+        <!-- v286: "Páginas" no padrão novo da barra de filtro; a lista é a caixa de escolha de sempre, invisível por cima do cartão -->
+        <div class="bf pages-ctl"><div class="bf-p fl"><div class="bf-t"><span class="bf-r">Páginas</span><span class="bf-v" id="selPagesRot" aria-hidden="true">Automático</span></div><i class="bf-s"></i><select id="selPages" class="bf-sel" aria-label="Páginas do diagrama" disabled><option>Automático</option></select></div></div>
         <div class="fz" id="fzCtl" hidden>
           <div class="view-sw" role="group" aria-label="Ajustar a folha"><button type="button" data-fz="altura" aria-pressed="true" title="A folha inteira cabe na altura da janela">Altura</button><button type="button" data-fz="largura" aria-pressed="false" title="A folha ocupa a largura toda">Largura</button></div>
-          <div class="fz-z" role="group" aria-label="Tamanho da folha"><button type="button" data-fz="menos" aria-label="Diminuir a folha" title="Diminuir a folha">−</button><output id="fzPct" aria-live="polite">100%</output><button type="button" data-fz="mais" aria-label="Aumentar a folha" title="Aumentar a folha">+</button></div>
+          <div class="bf" role="group" aria-label="Tamanho da folha"><div class="bf-p"><div class="bf-t"><span class="bf-r">Tamanho</span><output class="bf-v fz-pct" id="fzPct" aria-live="polite">100%</output></div><span class="bf-bs"><button type="button" class="bf-b" data-fz="menos" aria-label="Diminuir a folha" title="Diminuir a folha">−</button><button type="button" class="bf-b" data-fz="mais" aria-label="Aumentar a folha" title="Aumentar a folha">+</button></span></div></div>
         </div>
         <button class="btn small" id="btnFoto" type="button" title="Foto com logo e legenda (km, coordenadas, ponto)">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
