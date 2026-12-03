@@ -2756,6 +2756,7 @@
     $('pgNav').querySelectorAll('[data-pg]').forEach(function (b) { if (b.dataset.pg === k) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
   function aplicaPg() {
     undoTelaConfere();
+    colLargura();   // v291: a coluna recolhe sozinha no Diagrama e no Mapa, antes de a página medir a tela
     var nav = $('pgNav'), on = pgAtivo(), g = !on && geralAtivo();
     if (!nav) return;
     // v275: dentro de Medições a barra também aparece; com um contrato aberto nela, os botões são os desse contrato
@@ -8160,16 +8161,35 @@
   // de sempre (irInicio, irCt, irPg, abrirMedicoes, folhaCtAbre). colDesenha é chamada por quem muda esses dados (renderTabs,
   // aplicaPg, syncStatus, renderLoginBtn, contaPg...) e só mexe na tela quando o HTML muda. Celular e tablet não usam a coluna
   var colHtml = null, colEst = null, colFolhas = {};
+  // v291: a coluna recolhida (72 px, ícone e nome curto). colFixa é a escolha da pessoa pelo botão do pé (true = recolhida,
+  // false = aberta), guardada neste aparelho; sem escolha (null), a coluna recolhe sozinha no Diagrama e no Mapa do contrato,
+  // que pedem largura, e abaixo de 1500 px. Escolher o mesmo que a regra daria desfaz a escolha (volta a ser sozinha)
+  var COL_KEY = 'diagrama-linear.coluna', colFixa = (function () { var v = lsGet(COL_KEY); return v === true || v === false ? v : null; })(), colN = false;
+  var COL_CURTO = { 'Visão geral': 'Geral', 'Escolher contrato': 'Contratos' };
+  function colAuto() { return window.innerWidth < 1500 || (pgAtivo() && (pg === 'diagrama' || pg === 'mapa')); }
+  // põe a largura da vez (html.col-n ou html.col-l); se mudou, a tela mede de novo (a folha do Diagrama, o mapa, as raias)
+  function colLargura() {
+    if (!pcOn()) return false;
+    var n = colFixa != null ? colFixa : colAuto(), k = document.documentElement.classList, era = k.contains('col-n') ? true : k.contains('col-l') ? false : null;
+    if (era !== n) {
+      k.toggle('col-n', n); k.toggle('col-l', !n);
+      setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
+    }
+    return (colN = n);
+  }
   var COL_IC = {
     menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
-    dir: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 7 5 5-5 5"/></svg>',
+    dir: '<svg class="cn-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 7 5 5-5 5"/></svg>',
+    rec: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 7-5 5 5 5M18 7l-5 5 5 5"/></svg>',
+    abre: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 7 5 5-5 5M6 7l5 5-5 5"/></svg>',
     ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
   };
   // o ícone de cada página é o da barra das páginas (#pgNav): um desenho só para o celular e para o computador
   function colPgIc(p) { var x = document.querySelector('#pgNav [data-pg="' + p + '"] .pg-ic svg'); return x ? x.outerHTML : ''; }
   function colItem(act, ic, nome, on, n, extra, cls) {
-    return '<button type="button" class="cn-i' + (on ? ' on' : '') + '" data-col="' + act + '"' + (extra || '') + (on ? ' aria-current="page"' : '') + '>' + ic +
-      '<span class="cn-t">' + esc(nome) + '</span>' + (n ? '<span class="cn-c' + (cls ? ' ' + cls : '') + '">' + esc(n) + '</span>' : '') + '</button>';
+    var curto = colN && COL_CURTO[nome] || nome, dica = / title="/.test(extra || '') ? '' : ' title="' + esc(nome) + '"';
+    return '<button type="button" class="cn-i' + (on ? ' on' : '') + '" data-col="' + act + '"' + (extra || '') + dica + (curto !== nome ? ' aria-label="' + esc(nome) + '"' : '') + (on ? ' aria-current="page"' : '') + '>' + ic +
+      '<span class="cn-t">' + esc(curto) + '</span>' + (n ? '<span class="cn-c' + (cls ? ' ' + cls : '') + (/\D/.test(n) ? ' txt' : '') + '">' + esc(n) + '</span>' : '') + '</button>';
   }
   // as páginas de um contrato, na ordem da barra: os itens, o Diagrama, o Mapa, a Galeria e as Medições dele (as que a pessoa vê)
   function colPgs(c) {
@@ -8195,6 +8215,7 @@
     }
     var pub = isPublico(), on = pgAtivo(), cM = medicoesOn ? mdCt() : null, cA = on ? active() : cM;
     var cur = on ? pg : medicoesOn ? 'medicoes' : telaG === 'galeria' ? 'galeria' : 'geral', h = '';
+    colLargura();
     if (!pub) h += '<button type="button" class="cn-busca" data-col="busca" title="Buscar km, ponto, OAE, contrato ou medição">' + ICON_LUPA + '<span>Buscar</span><kbd aria-hidden="true">Ctrl K</kbd></button>';
     if (!pub && !$('btnFoto').hidden && podeFotos(on ? cA : null)) h += '<button type="button" class="cn-foto" data-col="foto" title="Foto com logo e legenda (km, coordenadas, ponto)">' + colPgIc('foto') + '<span>Foto</span></button>';
     h += '<div class="cn-rola"><div class="cn-g"><span>Toda a rodovia</span></div>' + colItem('geral', colPgIc('geral'), 'Visão geral', !cA && !medicoesOn && cur === 'geral');
@@ -8205,7 +8226,7 @@
       if (cA) {
         var cor = ctCor(cA), k = ' data-k="' + esc(cA.id) + '"', nf = on ? $('pages').querySelectorAll('.sheet').length : 0;
         if (nf) colFolhas[cA.id] = nf + ' pág.';
-        h += '<button type="button" class="cn-ct" data-col="ct"' + k + ' style="--c:' + cor + '" title="' + esc(ctNome(cA) + (abaSub(cA) ? ' · ' + abaSub(cA) : '')) + '" aria-current="true"><span><b>' + esc(ctNome(cA)) + '</b><small>' + esc(abaSub(cA)) + '</small></span></button>' +
+        h += '<button type="button" class="cn-ct" data-col="ct"' + k + ' style="--c:' + cor + '" title="' + esc(ctNome(cA) + (abaSub(cA) ? ' · ' + abaSub(cA) : '')) + '" aria-current="true"><span><b>' + esc(colN ? ctNumeroCurto(cA) || ctNome(cA) : ctNome(cA)) + '</b><small>' + esc(abaSub(cA)) + '</small></span></button>' +
           '<div class="cn-pgs" style="--c:' + cor + '">' + colPgs(cA).map(function (y) { return colItem('pg', colPgIc(y[0]), y[1], cur === y[0], y[2], k + ' data-pg="' + y[0] + '"'); }).join('') + '</div>';
       } else if (state.contracts.length) h += colItem('cts', colPgIc('contratos'), 'Escolher contrato', false);
       else h += '<div class="cn-nada">Nenhum contrato liberado</div>';
@@ -8217,13 +8238,19 @@
       var abT = ab.querySelector('.aba-txt'), abB = ab.querySelector('button');
       h += '<div class="cn-aviso" role="status">' + (abT ? abT.innerHTML : '') + (abB ? '<button type="button" class="cn-ab" data-col="aba">' + esc(abB.textContent) + '</button>' : '') + '</div>';
     } else if (colEst && colEst.warn && ss) h += '<div class="cn-aviso" role="status">' + ss.innerHTML + '</div>';
+    if (ab || (colEst && colEst.warn && ss)) {   // v291: na coluna recolhida, um "!" que abre a coluna para ler o aviso
+      var avT = ab ? (ab.querySelector('.aba-txt') || ab).textContent : ss.textContent;
+      h += '<button type="button" class="cn-aviso cn-av-n" data-col="larga" title="' + esc(avT) + '" aria-label="' + esc('Aviso: ' + avT) + '">!</button>';
+    }
     if (ap && !ap.hidden) h += colItem('aprov', COL_IC.ok, ap.textContent, false, '', ap.title ? ' title="' + esc(ap.title) + '"' : '');
     if (colEst) h += '<div class="cn-est" title="' + esc(colEst.t) + '"><i class="' + colEst.tom + '"></i><span>' + esc(colEst.cur) + '</span></div>';
     if (banco.on && banco.login) {
       var nm = (banco.login.nome || 'Equipe').trim(), pp = papelNome(banco.login.papel);
       h += '<div class="cn-u" title="' + esc(nm + ' · ' + pp) + '"><span class="cn-av" aria-hidden="true">' + esc(nm.charAt(0).toUpperCase()) + '</span><span><b>' + esc(nm) + '</b><small>' + esc(pp) + '</small></span></div>';
     } else if (banco.on) h += '<button type="button" class="cn-entrar" data-col="entrar">Entrar</button>';
-    h += '<button type="button" class="cn-i" data-col="menu" aria-expanded="' + !$('menuPop').hidden + '" aria-controls="menuPop">' + COL_IC.menu + '<span class="cn-t">Menu</span>' + COL_IC.dir + '</button></div>';
+    h += '<button type="button" class="cn-i" data-col="menu" aria-expanded="' + !$('menuPop').hidden + '" aria-controls="menuPop">' + COL_IC.menu + '<span class="cn-t">Menu</span>' + COL_IC.dir + '</button>' +
+      '<button type="button" class="cn-rec" data-col="rec" title="' + (colN ? 'Mostrar os nomes' : 'Recolher a coluna') + '" aria-label="' + (colN ? 'Mostrar os nomes da coluna' : 'Recolher a coluna') + '" aria-pressed="' + colN + '">' +
+      (colN ? COL_IC.abre : COL_IC.rec) + '<span>Recolher</span></button></div>';
     if (h === colHtml) return;
     // o botão em uso continua com o foco, e a lista fica onde estava rolada
     var ae = document.activeElement, fk = ae && d.contains(ae) && ae.dataset.col ? [ae.dataset.col, ae.dataset.k || '', ae.dataset.pg || ''] : null;
@@ -8269,6 +8296,12 @@
       else irCt(c, p);
     }
     else if (a === 'aprov') openAprov();
+    else if (a === 'rec' || a === 'larga') {   // v291
+      var nv = a === 'larga' ? false : !colN;
+      colFixa = nv === colAuto() ? null : nv;
+      lsPut(COL_KEY, colFixa);
+      colDesenha();
+    }
     else if (a === 'entrar') openLogin();
     else if (a === 'aba') { var ab = $('abaBar'), bb = ab && ab.querySelector('button'); if (bb) bb.click(); }
   }
@@ -10743,6 +10776,7 @@
     if (!window.FotoCarimbo || !window.SNV_BR230) $('btnFoto').hidden = true;
     $('btnPdfPg').addEventListener('click', exportPdf);
     $('colNav').addEventListener('click', colClique);   // v290
+    window.addEventListener('resize', colDesenha);   // v291: abaixo de 1500 px a coluna recolhe sozinha
     $('pgNav').addEventListener('click', function (e) {
       var x = e.target.closest('[data-pg]');
       if (!x) return;

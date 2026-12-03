@@ -2813,6 +2813,41 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .cn-u b{display:block;font-size:13px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cn-u small{display:block;font-size:11.5px;color:var(--cn-tx2)}
 }
+/* ---------- v291: a coluna recolhida (72 px): ícone em cima e nome curto embaixo. Fica assim pelo botão Recolher do pé (a escolha
+   fica guardada), sozinha no Diagrama e no Mapa do contrato e, sem escolha, abaixo de 1500 px de largura (app.js colLargura põe
+   html.col-n ou html.col-l; antes de o app carregar vale a largura da janela) ---------- */
+@media screen and (min-width:1101px) and (max-width:1499px){ :root{--col-w:72px} }
+@media screen and (min-width:1101px){
+  html.col-l{--col-w:232px}
+  html.col-n{--col-w:72px}
+  .cn .cn-rec{flex:none;display:flex;align-items:center;gap:10px;min-height:30px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--cn-tx2);font-size:12.5px}
+  .cn .cn-rec:hover{background:rgba(255,255,255,.08);color:#fff}
+  .cn .cn-aviso.cn-av-n{display:none}
+  html.col-n .cn{padding:12px 6px 8px}
+  html.col-n .cn-marca{justify-content:center;padding:4px 0}
+  html.col-n .cn-marca span{display:none}
+  html.col-n .cn-marca img{height:15px}
+  html.col-n .cn-busca{justify-content:center;padding:0}
+  html.col-n .cn-busca span,html.col-n .cn-busca kbd,html.col-n .cn-foto span,html.col-n .cn-seta,html.col-n .cn-todos,html.col-n .cn-g span{display:none}
+  html.col-n .cn-g{height:1px;margin:8px 0 2px;padding:0;overflow:hidden;background:rgba(255,255,255,.18)}
+  html.col-n .cn-rola{margin:0;padding:0;scrollbar-width:none}
+  html.col-n .cn-rola::-webkit-scrollbar{display:none}
+  html.col-n .cn-i{position:relative;flex-direction:column;justify-content:center;gap:1px;min-height:42px;padding:3px 0}
+  html.col-n .cn-i .cn-t{flex:none;max-width:100%;font-size:10px;font-weight:600;text-align:center}
+  html.col-n .cn-c{position:absolute;top:2px;right:6px;padding:0 5px;font-size:10px}
+  html.col-n .cn-c.txt{display:none}
+  html.col-n .cn .cn-ct{flex-direction:column;justify-content:center;min-height:38px;padding:7px 2px 3px}
+  html.col-n .cn-ct::before{right:0;bottom:auto;width:auto;height:4px}
+  html.col-n .cn-ct b{font-size:12px;text-align:center}
+  html.col-n .cn-ct small{display:none}
+  html.col-n .cn-pgs{margin:4px 0 6px;padding:0;border-left:0}
+  html.col-n .cn-aviso{display:none}
+  html.col-n .cn .cn-aviso.cn-av-n{display:block;min-height:34px;padding:0;color:#8C1D15;font-size:16px;font-weight:700;text-align:center}
+  html.col-n .cn-est{justify-content:center;padding:0}
+  html.col-n .cn-est span,html.col-n .cn-u > span:last-child,html.col-n .cn-rec span{display:none}
+  html.col-n .cn-u,html.col-n .cn .cn-rec{justify-content:center;padding:0}
+  html.col-n .cn .cn-entrar{font-size:11px}
+}
 @media print{ body{padding-left:0 !important} }
 </style>
 </head>
