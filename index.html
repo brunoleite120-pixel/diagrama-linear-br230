@@ -2699,6 +2699,14 @@ body.nav-med .md-caminho .md-diagrama{display:none}   /* "Abrir contrato 424": o
    do botão até a barra de baixo ---------- */
 .menu-pop{overflow-x:hidden}
 .menu-versao{white-space:normal;overflow-wrap:anywhere}
+/* ---------- v282: no computador o aviso da outra aba ("Só consulta" / "Recarregar") fica na faixa de baixo da barra azul,
+   no lugar da faixa de estado, e não mais no meio da barra, por cima das abas. O app.js põe o aviso dentro da barra ---------- */
+@media (min-width:1101px){
+  .topbar .aba-bar{position:absolute;left:0;right:0;top:auto;bottom:0 !important;z-index:1;max-width:none;max-height:none;height:28px;margin:0;padding:0 20px;gap:12px;
+    flex-wrap:nowrap;justify-content:flex-start;overflow:hidden;background:#FDECEA;border:0;border-top:1px solid #F0B4AC;border-radius:0;box-shadow:none;color:var(--danger);font-size:12.5px}
+  .topbar .aba-bar .aba-txt{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .topbar .aba-bar .btn{flex:none;min-height:0;height:22px;padding:0 10px;font-size:12px;line-height:20px}
+}
 </style>
 </head>
 <body>

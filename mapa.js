@@ -317,11 +317,12 @@
     '.mp-fc-top{display:flex;gap:10px;align-items:flex-start}.mp-fc-top>div{flex:1;min-width:0;display:flex;flex-direction:column}',
     '.mp-fc-top b{font-size:15px;line-height:1.25}.mp-fc-top span{font-size:12.5px;color:var(--mp-ink-3)}',
     '.mp-fc-x{flex:none;width:40px;height:40px;border:1px solid var(--mp-line);border-radius:8px;background:var(--mp-panel);color:var(--mp-ink);font-size:20px;line-height:1;cursor:pointer}',
-    '.mp-fc-tira{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}',
+    '.mp-fc-tira{display:flex;align-items:flex-start;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:thin}',
     '.mp-fc-f{flex:none;width:76px;border:0;padding:0;background:none;color:var(--mp-ink-3);font:inherit;font-size:11px;text-align:left;cursor:pointer}',
     '.mp-fc-f img,.mp-fc-mais{display:block;width:76px;height:76px;border-radius:8px;background:#CFD6D1;object-fit:cover}',
     '.mp-fc-f span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums;line-height:1.3}.mp-fc-f img+span{margin-top:2px}',
-    '.mp-fc-mais{display:flex;align-items:center;justify-content:center;background:var(--mp-accent-soft,#E7EEF7);color:var(--mp-accent);font-weight:700;font-size:15px}',
+    '.mp-fc-f .mp-fc-mais{display:flex;align-items:center;justify-content:center;background:var(--mp-accent-soft,#E7EEF7);color:var(--mp-accent);font-weight:700;font-size:15px;line-height:1}',
+    '.mp-fc-f .mp-fc-vt{margin-top:2px;color:var(--mp-accent);font-weight:600;text-align:center}',
     '.mp-fc-bt{display:flex;gap:8px}.mp-fc-bt .mp-btn{flex:1;justify-content:center;min-height:44px;box-shadow:none;font-size:13.5px}',
     '.mp-fc-bt .mp-fc-pri{background:var(--mp-accent);border-color:var(--mp-accent);color:var(--mp-accent-ink)}',
     /* mapa de todos os contratos (v174, opts.geral): sem título, busca, Trecho, KML e pontos do contrato (a visão geral tem os seus) */
@@ -2309,7 +2310,7 @@
         var m = fo.mini(f.id), d = f.t ? new Date(f.t) : null;
         var dia = d ? String(d.getDate()).padStart(2, '0') + '/' + String(d.getMonth() + 1).padStart(2, '0') : '';
         return '<button class="mp-fc-f" type="button" data-mp="' + (fo.verFoto ? 'fc-foto' : 'fc-gal') + '" data-id="' + esc(f.id) + '" aria-label="Abrir a foto' + (dia ? ' de ' + esc(dia) : '') + '"><img alt="" data-id="' + esc(f.id) + '"' + (m ? ' src="' + m + '"' : '') + '><span>' + esc(dia) + '</span>' + (f.km != null ? '<span>km ' + esc(km2(f.km)) + '</span>' : '') + '</button>';
-      }).join('') + (l.length > max ? '<button class="mp-fc-f" type="button" data-mp="fc-gal"><span class="mp-fc-mais">+' + nf(l.length - max, 0) + '</span></button>' : '');
+      }).join('') + (l.length > max ? '<button class="mp-fc-f" type="button" data-mp="fc-gal" aria-label="Ver as ' + nf(l.length, 0) + ' fotos na galeria"><span class="mp-fc-mais">+' + nf(l.length - max, 0) + '</span><span class="mp-fc-vt">ver todas</span></button>' : '');
       var el = q('.mp-fcard');
       el.innerHTML = '<div class="mp-fc-top"><div><b>' + esc(r.tit) + '</b><span>' + esc(r.l1) + '</span><span>' + esc(r.l2) + '</span></div>' +
         '<button class="mp-fc-x" type="button" data-mp="fc-fecha" aria-label="Fechar">×</button></div>' +

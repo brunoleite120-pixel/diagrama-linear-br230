@@ -3821,7 +3821,7 @@
     h.push('</div>');
     // analista e fiscal: sem aviso de papel em cima (pedido de 19/10/2026); só o contrato de conservação vazio avisa o fiscal
     var nota = '';
-    if (readOnly() && !isAnalista()) {
+    if (readOnly() && !isAnalista() && !abaSegura()) {
       nota = '<div class="ro-note"><span>Só consulta: os dados são do banco da equipe. Para editar, entre com o seu código.</span>' +
         '<button type="button" class="btn small primary" data-act="login">Entrar</button></div>';
     } else if (isFiscal() && cons && !pts.length) {
@@ -6868,16 +6868,16 @@
       return;
     }
     if (act === 'login') { openLogin(); return; }
-    if (readOnly() && EDIT_ACTS.indexOf(act) >= 0) { if (isAnalista()) { toast('Analista só consulta.'); return; } toast('Para editar, entre com o seu código.'); openLogin(); return; }
+    if (readOnly() && EDIT_ACTS.indexOf(act) >= 0) { if (isAnalista()) { toast('Analista só consulta.'); return; } if (abaSegura()) { avisaAba(); return; } toast('Para editar, entre com o seu código.'); openLogin(); return; }
     if (isFiscal() && EDIT_ACTS.indexOf(act) >= 0 && act !== 'set-st' && act !== 'set-marca' && act !== 'set-item' && act !== 'set-desemp') { toast('Fiscal de campo só altera o status dos serviços.'); return; }
     if (act === 'prop-ok' || act === 'prop-no') { decidirPropostas([Number(b.dataset.prop)], act === 'prop-ok'); return; }
     if (act === 'fotos-ponto') { abrirGaleria({ cid: c.id, pid: b.dataset.id }); return; }
     if (act === 'foto-ponto') {   // v256 (D9): "Tirar a primeira foto" do quadro de fotos do cartão
-      if (readOnly()) { toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
+      if (readOnly()) { if (abaSegura()) { avisaAba(); return; } toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
       abreFoto(b.dataset.id); return;
     }
     if (act === 'foto-ponto') {   // v256 (D9): "Tirar a primeira foto" do quadro de fotos do cartão
-      if (readOnly()) { toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
+      if (readOnly()) { if (abaSegura()) { avisaAba(); return; } toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
       abreFoto(b.dataset.id); return;
     }
     // v237 (item 10 dos Caminhos): as fotos do segmento da conservação, pelo trecho de km dele
@@ -6894,13 +6894,13 @@
       return;
     }
     if (act === 'nc-foto') {
-      if (readOnly()) { toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
+      if (readOnly()) { if (abaSegura()) { avisaAba(); return; } toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
       var ncp = findPoint(b.dataset.id), ncs = servicesOf(c).find(function (x) { return x.key === b.dataset.svc; });
       if (ncp && ncs) openFotoNc(c, ncp, ncs);
       return;
     }
     if (act === 'nc-foto-gal') {
-      if (readOnly()) { toast('Para usar fotos, entre com o seu código.'); openLogin(); return; }
+      if (readOnly()) { if (abaSegura()) { avisaAba(); return; } toast('Para usar fotos, entre com o seu código.'); openLogin(); return; }
       var ngp = findPoint(b.dataset.id), ngs = servicesOf(c).find(function (x) { return x.key === b.dataset.svc; });
       if (ngp && ngs && podeFotos(c) && galeriaOn() && ngp.serv[ngs.key] && comQtd(oaeSt(ngp.serv[ngs.key]))) ncUsarGaleria(c, ngp, ngs);
       return;
@@ -8222,6 +8222,13 @@
     renderAll();
     syncStatus();
   }
+  // v282: no computador o aviso mora dentro da barra azul (faixa de baixo); nos outros tamanhos, solto no alto, como antes
+  function abaLugar() {
+    var b = $('abaBar'), tb = document.querySelector('.topbar');
+    if (!b) return;
+    var pai = pcOn() && tb ? tb : document.body;
+    if (b.parentNode !== pai) pai.appendChild(b);
+  }
   function abaBarra(tipo) {
     var b = $('abaBar');
     if (!b) {
@@ -8231,6 +8238,7 @@
       b.setAttribute('role', 'status');
       document.body.appendChild(b);
     }
+    abaLugar();
     b.innerHTML = tipo === 'livre'
       ? '<span class="aba-txt">A outra aba foi fechada. Recarregue para editar nesta.</span><button type="button" class="btn primary small">Recarregar</button>'
       : '<span class="aba-txt"><b>Só consulta.</b> O app está aberto em outra aba ou janela, e só uma edita por vez. O que você mudar aqui não é gravado.</span><button type="button" class="btn small">Editar nesta aba</button>';
@@ -8256,6 +8264,9 @@
   }
   // sem código ou analista: só consulta
   function readOnly() { return aba.ro || (banco.on && (!banco.login || isAnalista())); }
+  // v282: só consulta por causa da outra aba, com a pessoa já dentro: pedir o código seria o motivo errado
+  function abaSegura() { return aba.ro && !!banco.login; }
+  function avisaAba() { toast('Só consulta: o app está aberto em outra aba. Para editar aqui, use “Editar nesta aba”.', 5000); }
   // papéis (revisoes/2026-10-19-decisoes-acessos.md): Administrador (criador) e engenheiro (tudo; só o Administrador mexe na
   // conta de outro Administrador), auxiliar de engenharia (edita, aprova, lixeira, medições), analista (só vê, nos contratos e
   // partes liberados) e fiscal de campo (vistoria e fotos, nos contratos liberados, com aprovação). O banco confere tudo de
@@ -10629,6 +10640,7 @@
     $('contratosHost').addEventListener('input', function (e) { if (e.target.id === 'ctsBusca') { ctsBusca = e.target.value; listaContratos(); } });
     [mmCel, mmMd, mmPc, mmLargo].forEach(function (m) {
       if (m && m.addEventListener) m.addEventListener('change', function () {
+        abaLugar();
         if (visaoOn && telaG !== 'geral' && !geralAtivo()) { telaG = 'geral'; renderAll(); }
         aplicaPg();
         if (pgAtivo() && $('editor').classList.contains('ld') !== mdOn()) renderEditor();
