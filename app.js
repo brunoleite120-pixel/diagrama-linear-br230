@@ -2572,11 +2572,33 @@
   function buscaMedN(q) { var m = /^med[a-zçã.]*\s*(\d{1,3})\s*[ªa]?$/i.exec(q) || /^(\d{1,3})\s*ª$/.exec(q); return m ? Number(m[1]) : null; }
   // as medições pintam os resultados ("27ª" ao lado do item) e respondem "tem a 27ª?": pede as que ainda não vieram
   function buscaCarrega() { if (banco.login) state.contracts.forEach(function (c) { if (!semContrato(c) && !analise.estado[c.id]) carregarAnalise(c, true); }); }
+  // v283: o "Ir para km" saiu de cima do mapa. O km escrito na busca ganha a linha "Ver no mapa", uma por contrato que passa
+  // pelo km e tem mapa para a pessoa (o contrato aberto primeiro; até três)
+  function buscaKmCts(km) {
+    var fx = window.FotoCarimbo && window.FotoCarimbo.km && window.FotoCarimbo.km.faixa;
+    if (km == null || !fx || isPublico() || !(window.MapaSNV && window.L && window.SNV_BR230)) return [];
+    var at = !visaoOn && !medicoesOn ? state.activeId : null;
+    return state.contracts.filter(function (c) {
+      if (semContrato(c) || c.kmLocal || !podeMapa(c)) return false;
+      var f = fx(c);
+      return !!f && km >= f[0] && km <= f[1];
+    }).sort(function (a, b) { return (b.id === at) - (a.id === at); }).slice(0, 3);
+  }
+  function buscaIrKm(cid, km) {
+    var c = contractById(cid), n = 0;
+    if (!c || !isFinite(km)) return;
+    if (visaoOn || medicoesOn || state.activeId !== cid) abrirDaVisao(c, null, true);
+    else { setView('mapa'); if (pgAtivo()) irPg('mapa'); }
+    setTimeout(function vai() { if (mapa && mapa.irKm) mapa.irKm(String(km)); else if (n++ < 5) setTimeout(vai, 250); }, 350);
+  }
   function buscaHtml() {
     var q = bgQ.trim(), h = '';
     bgUlt = null;
     if (!q) return '<p class="bg-n">Digite um km, o nome de um ponto ou OAE, um contrato ou uma medição. Procura em todos os contratos.</p>';
     var v = ensureVisao(), r = v && v.buscar ? v.buscar(q, 8) : null, nM = buscaMedN(q);
+    if (r && r.km != null) buscaKmCts(r.km).forEach(function (c) {
+      h += '<button type="button" class="bg-i" data-bg="km" data-cid="' + esc(c.id) + '" data-km="' + r.km + '"><span class="bg-t"><b>km ' + esc(String(r.km).replace('.', ',')) + '</b><small>' + esc(ctNome(c)) + '</small></span><span class="bg-ir">Ver no mapa ›</span></button>';
+    });
     if (nM != null && temMedicoes() && medObj() && medicoes.temMedicao) ctsMedicoes().forEach(function (c) {
       if (!parte(c, 'med') || !medicoes.temMedicao(c.id, nM)) return;
       h += '<button type="button" class="bg-i" data-bg="med" data-cid="' + esc(c.id) + '" data-n="' + nM + '"><span class="bg-t"><b>' + nM + 'ª medição</b><small>' + esc(ctNome(c)) + '</small></span><span class="bg-ir">Medições ›</span></button>';
@@ -2662,7 +2684,8 @@
       if (ci) ci.click();
     } else if (a === 'med') {
       if (temMedicoes() && medObj() && medicoes.irMedicao && medicoes.irMedicao(cid, n)) abrirMedicoes();
-    } else if (!x) return;
+    } else if (a === 'km') buscaIrKm(cid, Number(b.dataset.km));   // v283
+    else if (!x) return;
     else if (a === 'item') { if (x.c.oaes230) abrir230(x.p, false); else abrirDaVisao(x.c, x.p, false); }
     else if (a === 'item-med') { if (temMedicoes() && parte(x.c, 'med') && medObj() && medicoes.irItem && medicoes.irItem(x.c.id, x.p.id, x.medN)) abrirMedicoes(); }
     else if (a === 'item-fotos') fotosDoItem(x.c, x.p);
@@ -6322,6 +6345,7 @@
       },
       // v189: o nome curto para o botão do filtro ("Cons. 438", "PC 315")
       rotCt: function (cid) { var c = contractById(cid); return c ? ctCurto(c) : ''; },
+      corCt: function (cid) { var c = contractById(cid); return c ? ctCor(c) : ''; },   // v283: o quadradinho da cor na barra de fotos
       // v171: o contrato escolhido no filtro das fotos passa a ser o do mapa; false quando a pessoa não tem o mapa dele
       trocaCt: function (cid) {
         var c = state.contracts.filter(function (x) { return x.id === cid; })[0];

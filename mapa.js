@@ -137,15 +137,12 @@
     '.mp-title{background:var(--mp-panel);border:1px solid var(--mp-line);border-radius:8px;padding:6px 10px;box-shadow:0 1px 3px rgba(0,0,0,.12);min-width:0}',
     '.mp-title b{display:block;font-size:13px;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
     '.mp-title span{display:block;font-size:11.5px;color:var(--mp-ink-3);font-variant-numeric:tabular-nums}',
-    '.mp-find{display:flex;gap:4px;align-items:center;background:var(--mp-panel);border:1px solid var(--mp-line);border-radius:8px;padding:4px;box-shadow:0 1px 3px rgba(0,0,0,.12);width:max-content;max-width:100%}',
-    '.mp-find label{font-size:12px;font-weight:600;color:var(--mp-ink-2);padding:0 4px 0 6px;white-space:nowrap}',
-    '.mp-find input{width:96px;min-height:30px;border:1px solid var(--mp-line);border-radius:6px;padding:2px 8px;background:var(--mp-panel);color:var(--mp-ink);font:inherit;font-variant-numeric:tabular-nums}',
     '.mp-tools{display:flex;flex-direction:column;gap:6px;align-items:flex-end}',
     '.mp-btn{display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 10px;border:1px solid var(--mp-line);border-radius:8px;background:var(--mp-panel);color:var(--mp-ink);font:inherit;font-size:12.5px;font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.12);cursor:pointer;white-space:nowrap}',
     '.mp-btn:hover{border-color:var(--mp-ink-3)}',
     '.mp-btn[aria-pressed="true"]{background:var(--mp-accent);border-color:var(--mp-accent);color:var(--mp-accent-ink)}',
     '.mp-btn svg{width:16px;height:16px;flex:none}',
-    '.mp-btn:focus-visible,.mp-chip:focus-visible,.mp-find input:focus-visible{outline:2px solid var(--mp-accent);outline-offset:2px}',
+    '.mp-btn:focus-visible,.mp-chip:focus-visible{outline:2px solid var(--mp-accent);outline-offset:2px}',
     /* fundo do mapa: um botão só; as opções abrem ao lado e fecham ao escolher */
     '.mp-layers{position:relative}',
     '.mp-bases{position:absolute;right:calc(100% + 6px);top:0;display:flex;flex-direction:column;min-width:150px;background:var(--mp-panel);border:1px solid var(--mp-line);border-radius:10px;overflow:hidden;box-shadow:0 4px 14px rgba(0,0,0,.22)}',
@@ -239,10 +236,10 @@
     '.mp-full .mp-top{top:calc(10px + env(safe-area-inset-top,0px));left:calc(10px + env(safe-area-inset-left,0px));right:calc(10px + env(safe-area-inset-right,0px))}',
     '.mp-full .mp-bottom{bottom:calc(22px + env(safe-area-inset-bottom,0px));left:calc(10px + env(safe-area-inset-left,0px));right:calc(10px + env(safe-area-inset-right,0px))}',
     '.mp-full .leaflet-bottom{bottom:env(safe-area-inset-bottom,0px)}',
-    '@media (max-width:560px){.mp-btn .t{display:none}.mp-btn{padding:5px 8px}.mp-title b{font-size:12.5px}.mp-legend{display:none}.mp-find label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}.mp-find input{width:104px}}',
+    '@media (max-width:560px){.mp-btn .t{display:none}.mp-btn{padding:5px 8px}.mp-title b{font-size:12.5px}.mp-legend{display:none}}',
     /* dedo: botões, busca e pontos de baixo com 44 px; o nome do contrato quebra em 2 linhas em vez de cortar. Os pontos de baixo
        descem para a borda e os créditos e a escala sobem para cima deles (sem um cobrir o outro) */
-    '@media (pointer:coarse),(max-width:700px){.mp-bottom{bottom:8px}.mp-full .mp-bottom{bottom:calc(8px + env(safe-area-inset-bottom,0px))}.mp .leaflet-bottom.leaflet-right{margin-bottom:62px}.mp-btn{min-height:44px;min-width:44px;justify-content:center}.mp-find input{min-height:44px;font-size:16px}.mp-chip,.mp-cam{min-height:44px;padding:4px 14px 4px 10px}.mp-title b{white-space:normal}}',
+    '@media (pointer:coarse),(max-width:700px){.mp-bottom{bottom:8px}.mp-full .mp-bottom{bottom:calc(8px + env(safe-area-inset-bottom,0px))}.mp .leaflet-bottom.leaflet-right{margin-bottom:62px}.mp-btn{min-height:44px;min-width:44px;justify-content:center}.mp-chip,.mp-cam{min-height:44px;padding:4px 14px 4px 10px}.mp-title b{white-space:normal}}',
     /* celular deitado: pouca altura. Fica a tela cheia e um botão que mostra as outras ferramentas; o nome do contrato já está na barra do topo */
     '.mp-mais{display:none}',
     '@media (max-height:500px) and (orientation:landscape) and (max-width:1100px){.mp-mais{display:inline-flex}.mp-tools:not(.abertas)>*:not([data-mp="full"]):not(.mp-mais){display:none}.mp-title,.mp-legend{display:none}}',
@@ -303,15 +300,6 @@
     '.mp-phb:focus-visible span,.mp-phb.sel span{outline:3px solid var(--mp-accent);outline-offset:2px}',
     '.mp-ph b{position:absolute;right:-8px;top:-8px;min-width:22px;height:22px;padding:0 6px;border-radius:11px;background:var(--mp-accent);color:var(--mp-accent-ink);font-size:12px;font-weight:700;line-height:1;display:flex;align-items:center;justify-content:center;border:2px solid #FFFFFF;box-sizing:border-box;font-variant-numeric:tabular-nums}',
     '.mp-ph:focus-visible{outline:0}.mp-ph:focus-visible i,.mp-ph.sel i{outline:3px solid var(--mp-accent);outline-offset:2px}',
-    '.mp-ffil{display:flex;flex-wrap:nowrap;align-items:center;gap:6px;background:var(--mp-panel);border:1.5px solid var(--mp-accent);border-radius:8px;padding:5px 6px;box-shadow:0 1px 3px rgba(0,0,0,.12);max-width:100%}',
-    '.mp-ff-n{font-size:12px;font-weight:700;color:var(--mp-accent);padding:0 4px;white-space:nowrap;font-variant-numeric:tabular-nums}',
-    '.mp-ff-p{min-height:32px;border:1px solid var(--mp-line);border-radius:999px;padding:0 6px;background:var(--mp-panel);color:var(--mp-ink);font:inherit;font-size:12.5px;font-weight:600}',
-    '.mp-ff-ct{min-height:32px;min-width:0;max-width:170px;text-overflow:ellipsis;border:1px solid var(--mp-line);border-radius:999px;padding:0 8px;background:var(--mp-panel);color:var(--mp-ink);font:inherit;font-size:12.5px;font-weight:600}',
-    '.mp-ff-cw{position:relative;display:inline-flex;min-width:0}',
-    '.mp-ff-cl{display:flex;align-items:center;gap:5px;min-height:32px;box-sizing:border-box;max-width:170px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;border:1px solid var(--mp-line);border-radius:999px;padding:0 10px;background:var(--mp-panel);color:var(--mp-ink);font-size:12.5px;font-weight:600;pointer-events:none}',
-    '.mp-ff-cl:after{content:"";flex:none;width:6px;height:6px;margin-top:-3px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg)}',
-    '.mp-ff-cw .mp-ff-ct{position:absolute;inset:0;width:100%;max-width:none;opacity:0;cursor:pointer}',
-    '.mp-ff-cw:focus-within .mp-ff-cl{outline:2px solid var(--mp-accent);outline-offset:1px}',
     '.mp-fcard{position:absolute;z-index:1003;left:10px;right:10px;bottom:10px;max-width:420px;background:var(--mp-panel);color:var(--mp-ink);border:1px solid var(--mp-line);border-radius:14px;box-shadow:0 -2px 24px rgba(23,32,28,.22);padding:12px;display:flex;flex-direction:column;gap:10px}',
     '.mp-full .mp-fcard{bottom:calc(10px + env(safe-area-inset-bottom,0px))}',
     '.mp-fc-top{display:flex;gap:10px;align-items:flex-start}.mp-fc-top>div{flex:1;min-width:0;display:flex;flex-direction:column}',
@@ -326,23 +314,14 @@
     '.mp-fc-bt{display:flex;gap:8px}.mp-fc-bt .mp-btn{flex:1;justify-content:center;min-height:44px;box-shadow:none;font-size:13.5px}',
     '.mp-fc-bt .mp-fc-pri{background:var(--mp-accent);border-color:var(--mp-accent);color:var(--mp-accent-ink)}',
     /* mapa de todos os contratos (v174, opts.geral): sem título, busca, Trecho, KML e pontos do contrato (a visão geral tem os seus) */
-    '.mp-geral .mp-title,.mp-geral .mp-find,.mp-geral [data-mp="fit"],.mp-geral [data-mp="kml"],.mp-geral .mp-chips,.mp-geral .mp-camadas{display:none!important}',
+    '.mp-geral .mp-title,.mp-geral [data-mp="fit"],.mp-geral [data-mp="kml"],.mp-geral .mp-chips,.mp-geral .mp-camadas{display:none!important}',
     /* v256 (C9): no celular, os botões do mapa de todos com o nome ao lado do ícone, todos da mesma largura */
     '.mp-btn .t2{display:none}',
-    // v257 (P5): caixa "Contratos" dentro do mapa de todos (computador e tablet); no celular vale a tira de legenda da tela
-    '.mp-gcx{display:none}',
-    '@media (min-width:561px){.mp-geral .mp-btn .t2{display:inline}' +
-      '.mp-geral .mp-gcx:not([hidden]){display:flex;flex-direction:column;gap:2px;width:max-content;max-width:100%;padding:4px 6px 6px;background:var(--mp-panel);border:1px solid var(--mp-line);border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.18)}' +
-      '.mp-gcx-h{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:26px;padding:0 6px;border:0;border-radius:6px;background:transparent;font:inherit;font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--mp-ink-3);cursor:pointer}' +
-      '.mp-gcx-h:hover,.mp-gcx-h:focus-visible{background:var(--mp-line)}.mp-gcx-h svg{width:14px;height:14px;flex:none;transition:transform .15s}.mp-gcx-h[aria-expanded="true"] svg{transform:rotate(180deg)}' +
-      '.mp-gcx-l{display:grid;grid-template-columns:auto;gap:0 8px;max-height:min(330px,46vh);overflow:auto}.mp-gcx.duas .mp-gcx-l{grid-template-columns:auto auto}' +
-      '.mp-gcx .mp-gleg{justify-content:flex-start;gap:8px;min-height:26px;font-size:12px;white-space:nowrap}' +
-      '.mp-gcx i{flex:none;width:16px;height:4px;border-radius:2px;background:var(--c);box-shadow:0 0 0 1px #FFFFFF}.mp-gcx i.ts{height:2px;box-shadow:none;background:repeating-linear-gradient(90deg,var(--c) 0 3px,transparent 3px 6px)}' +
-      '.mp-gcx i.pt{width:10px;height:10px;margin:0 3px;box-sizing:border-box;border-radius:50%;border:2px solid #FFFFFF;box-shadow:0 0 0 1px rgba(0,0,0,.3)}' +
-      // com a caixa à vista, a legenda de baixo (tela cheia) não repete os contratos; a escala fica à esquerda, embaixo, e a legenda sobe
-      '.mp-geral .mp-legend .mp-gleg,.mp-geral .mp-legend.so-ct{display:none}.mp-geral .mp-legend .mp-gleg-s{margin-left:0}' +
-      '.mp-geral .mp-bottom{bottom:46px}}',
-    '@media (prefers-reduced-motion:reduce){.mp-gcx-h svg{transition:none}}',
+    // v283: a caixa "Contratos" de dentro do mapa de todos saiu (padrão novo da barra de filtro); em tela cheia a legenda de baixo mostra os contratos
+    '@media (min-width:561px){.mp-geral .mp-btn .t2{display:inline}.mp-geral .mp-bottom{bottom:46px}}',
+    // v283: filtro de fotos no padrão novo (o cartão .bf é do index.html). No celular, no mapa de todos, a barra fica numa linha só dela
+    '.mp-ffil{box-shadow:0 1px 3px rgba(0,0,0,.18)}.mp-ff-n{font-variant-numeric:tabular-nums}.mp-ff-cl{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis}',
+    '@media (max-width:700px){.mp-geral.com-ff:not(.mp-navon) .mp-top{flex-wrap:wrap}.mp-geral.com-ff:not(.mp-navon) .mp-left{flex:0 0 100%;max-width:none}.mp-geral.com-ff:not(.mp-navon) .mp-tools{margin-left:auto}}',
     '@media (max-width:560px){.mp-geral:not(.mp-navon) .mp-tools{align-items:stretch}.mp-geral:not(.mp-navon) .mp-tools .mp-btn{width:100%;min-width:132px;min-height:44px;padding:5px 12px;justify-content:flex-start;gap:8px}.mp-geral:not(.mp-navon) .mp-tools .mp-btn .t{display:inline}.mp-geral .mp-btn .t .t2{display:none}}',
     '.mp-gct span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;padding:1px 8px;border-radius:999px;background:var(--mp-panel);border:1.5px solid var(--c);color:var(--mp-ink);font-size:11.5px;font-weight:700;line-height:18px;box-shadow:0 1px 3px rgba(0,0,0,.22)}',
     '.mp-ggr b{position:absolute;display:flex;align-items:center;justify-content:center;width:26px;height:26px;transform:translate(-50%,-50%);box-sizing:border-box;border-radius:50%;background:var(--mp-panel);border:2.5px solid var(--c);color:var(--mp-ink);font-size:11.5px;font-weight:700;box-shadow:0 1px 4px rgba(0,0,0,.35);cursor:pointer}',
@@ -389,6 +368,8 @@
     document.head.appendChild(s);
   }
 
+  // v283: a seta pequena das partes da barra de filtro que abrem uma lista
+  var SETA_BF = '<span class="bf-s"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 9 7 7 7-7"/></svg></span>';
   var ICON = {
     full: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 9V4h5"/><path d="M20 9V4h-5"/><path d="M4 15v5h5"/><path d="M20 15v5h-5"/></svg>',
     exit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 4v5H4"/><path d="M15 4v5h5"/><path d="M9 20v-5H4"/><path d="M15 20v-5h5"/></svg>',
@@ -481,13 +462,15 @@
           '<div class="mp-navtop" role="status" aria-live="polite" hidden></div>' +
           '<div class="mp-left">' +
             '<div class="mp-title"><b class="mp-t1"></b><span class="mp-t2"></span></div>' +
-            '<form class="mp-find" novalidate><label for="mpFindKm">Ir para km</label><input id="mpFindKm" inputmode="decimal" autocomplete="off" placeholder="km 812,40"><button class="mp-btn mp-ir" type="submit">' + ICON.busca + 'Ir</button></form>' +
-            '<div class="mp-ffil" role="group" aria-label="Fotos no mapa" hidden><span class="mp-ff-n" aria-live="polite"></span>' +
-              '<select class="mp-ff-p" aria-label="Período das fotos"><option value="0">Tudo</option><option value="15">15 dias</option><option value="7">7 dias</option></select>' +
-              // v189: o botão mostra o nome curto ("Cons. 438"), igual à legenda; a lista, ao abrir, o nome completo
-              '<span class="mp-ff-cw"><span class="mp-ff-cl" aria-hidden="true">Todos</span><select class="mp-ff-ct" aria-label="Contrato das fotos"></select></span></div>' +
-            // v257 (P5): no mapa de todos, no computador, a cor de cada contrato fica à vista dentro do mapa (a legenda de baixo continua)
-            '<div class="mp-gcx" hidden></div>' +
+            // v283: filtro de fotos no padrão novo: um cartão só, com o rótulo pequeno em cima e o valor embaixo. As listas são as
+            // caixas de escolha de sempre, invisíveis por cima de cada parte (.bf-sel); o "Ir para km" foi para a busca do alto
+            '<div class="mp-ffil bf" role="group" aria-label="Fotos no mapa" hidden>' +
+              '<div class="bf-p az"><span class="bf-i">' + ICON.fotos + '</span><div class="bf-t"><span class="bf-r">No mapa</span><span class="bf-v mp-ff-n" aria-live="polite"></span></div></div>' +
+              '<div class="bf-p"><div class="bf-t"><span class="bf-r">Período</span><span class="bf-v mp-ff-pl" aria-hidden="true">Tudo</span></div>' + SETA_BF +
+                '<select class="mp-ff-p bf-sel" aria-label="Período das fotos"><option value="0">Tudo</option><option value="15">15 dias</option><option value="7">7 dias</option></select></div>' +
+              // v189: a barra mostra o nome curto ("Cons. 438"), igual à legenda; a lista, ao abrir, o nome completo
+              '<div class="bf-p"><div class="bf-t"><span class="bf-r">' + (opts.geral ? 'Contratos' : 'Contrato') + '</span><span class="bf-v"><i class="bf-q mp-ff-cq" hidden></i><span class="mp-ff-cl" aria-hidden="true">Todos</span></span></div>' + SETA_BF +
+                '<select class="mp-ff-ct bf-sel" aria-label="Contrato das fotos"></select></div></div>' +
           '</div>' +
           '<div class="mp-tools">' +
             '<button class="mp-btn" type="button" data-mp="full" title="Tela cheia">' + ICON.full + '<span class="t">Tela cheia</span></button>' +
@@ -932,12 +915,16 @@
       ctLayer.clearLayers(); ptsLayer.clearLayers(); lblLayer.clearLayers();
       pts = [];
       ref = refDe(c); ramalAtivo = ref === eixoRef ? null : c.ramal;
-      if (!c) { range = null; drawKm(); q('.mp-t1').textContent = 'Sem contrato'; q('.mp-t2').textContent = ''; q('.mp-chips').innerHTML = ''; return; }
+      if (!c) { range = null; drawKm(); q('.mp-t1').textContent = 'Sem contrato'; q('.mp-t2').textContent = ''; q('.mp-title').hidden = false; q('.mp-chips').innerHTML = ''; return; }
       range = contractRange(c);
       q('.mp-t1').textContent = titulo(c);
       q('.mp-t2').textContent = range
         ? 'km ' + (ramalAtivo ? 'local ' : '') + km2(range[0]) + ' a ' + km2(range[1]) + (ramalAtivo ? ' · ' + ramalAtivo : '') + ' · SNV ' + snv.versao
         : c.kmLocal ? 'km próprio (' + (c.ramal || 'ramal') + '): o mapa ainda não desenha esta travessia' : 'Sem km cadastrado';
+      // v283: o nome do contrato já está na barra de cima do app; o cartão fica só para avisar que o contrato não tem trecho no mapa
+      q('.mp-title').hidden = !!range;
+      var bFit = q('[data-mp="fit"]');
+      if (bFit) bFit.title = 'Ver o trecho inteiro' + (range ? ': ' + q('.mp-t2').textContent : '');
       if (range) {
         var line = ref.slice(range[0], range[1]);
         Lf.polyline(line, { pane: 'mpRoad', className: 'mp-road-case', weight: 8, interactive: false }).addTo(ctLayer);
@@ -1002,8 +989,8 @@
       renderChips();
       renderLegend();
       if (c.id !== lastCid) {
-        // outro contrato: o "Ir para km" e a marca da busca do contrato anterior saem
-        lastCid = c.id; q('#mpFindKm').value = '';
+        // outro contrato: a marca do km procurado no contrato anterior sai
+        lastCid = c.id;
         if (findMarker) { map.removeLayer(findMarker); findMarker = null; }
         fit();
       }
@@ -1360,7 +1347,6 @@
       map.fitBounds(Lf.latLngBounds(r.slice(a, b)), { animate: !reduced(), paddingTopLeft: [16, 64], paddingBottomRight: [16, 40], maxZoom: 16 });
     }
     // legenda: os contratos, cada um com a sua cor (tocar enquadra o trecho), e a situação dos pontos que aparecem de perto
-    var GCX_KEY = 'diagrama-linear.mapa-contratos';
     function gLegenda() {
       var el = q('.mp-legend'), tr = '';
       gd.cts.forEach(function (k) {
@@ -1372,17 +1358,6 @@
       el.hidden = !el.innerHTML;
       el.classList.toggle('so-ct', !st2);
       root.classList.toggle('mp-gleg-fora', !!G.legendaFora);
-      var cx = q('.mp-gcx'), ls = gd.cts.filter(function (k) { return k.f; });
-      if (cx) {
-        var ab = lsGet(GCX_KEY) !== '0';
-        cx.hidden = !ls.length;
-        cx.classList.toggle('duas', ls.length > 7);
-        cx.innerHTML = '<button type="button" class="mp-gcx-h" data-mp="gcx" aria-expanded="' + ab + '" title="' + (ab ? 'Recolher' : 'Mostrar') + ' as cores dos contratos">Contratos' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>' +
-          (ab ? '<div class="mp-gcx-l">' + ls.map(function (k) {
-            return '<button type="button" class="mp-gleg" data-mp="gct-enq" data-id="' + esc(k.c.id) + '" style="--c:' + (k.cor || '#3B4540') + '" title="Enquadrar ' + esc(k.nome || k.rot) + '"><i class="' + (k.trilho ? 'tr' + (k.lado === -2 ? ' ts' : '') : 'pt') + '"></i>' + esc(k.nome || k.rot) + '</button>';
-          }).join('') + '</div>' : '');
-      }
     }
     function gRender() {
       ref = eixoRef; ramalAtivo = null; range = trechoEixo(); pts = [];
@@ -2178,8 +2153,13 @@
       fotosCtRot();
     }
     function fotosCtRot() {
-      var cl = q('.mp-ff-cl');
+      var cl = q('.mp-ff-cl'), cq = q('.mp-ff-cq'), cor = fot.ct && fo.corCt ? fo.corCt(fot.ct) : '';
       if (cl) cl.textContent = fot.ct ? ((fo.rotCt && fo.rotCt(fot.ct)) || (fo.nomeCt && fo.nomeCt(fot.ct)) || fot.ct) : 'Todos';
+      if (cq) { cq.hidden = !cor; cq.style.background = cor || ''; }   // v283: o quadradinho da cor do contrato escolhido
+    }
+    function fotosPerRot() {
+      var sp = q('.mp-ff-p'), pl = q('.mp-ff-pl'), o = sp && sp.options[sp.selectedIndex];
+      if (pl) pl.textContent = o ? o.text : 'Tudo';
     }
     // marcadores por grupo (capa, quantidade e posição): ao arrastar, os grupos que não mudaram ficam como estão
     var fotMks = {};
@@ -2264,6 +2244,7 @@
       var bt = q('[data-mp="fotos"]');
       if (bt) bt.setAttribute('aria-pressed', String(fot.on));
       q('.mp-ffil').hidden = !fot.on;
+      root.classList.toggle('com-ff', fot.on);   // v283: no celular, no mapa de todos, a barra ganha uma linha só dela
       if (!semGuardar) lsSet(FOTOS_KEY, fot.on ? '1' : '0');
       if (!fot.on) { fotosFecha(); fotosLimpa(); pedeArrumar(); return; }
       fotosConta();
@@ -2385,7 +2366,7 @@
       }
     }
     // um contrato escolhido aqui vira o contrato do mapa (trecho, km, pontos e o nome no alto); "Todos" só tira o filtro
-    q('.mp-ff-p').addEventListener('change', function (e) { fot.dias = Number(e.target.value) || 0; fot.z = null; fotosFecha(); fotosAtualiza(); });
+    q('.mp-ff-p').addEventListener('change', function (e) { fot.dias = Number(e.target.value) || 0; fot.z = null; fotosPerRot(); fotosFecha(); fotosAtualiza(); });
     q('.mp-ff-ct').addEventListener('change', function (e) {
       var v = e.target.value;
       fot.ct = v; fot.z = null; fotosFecha(); fotosCtRot();
@@ -2416,7 +2397,6 @@
       if (act === 'nav-voz') { if (nav) { nav.voz = !nav.voz; lsSet(VOZ_KEY, nav.voz ? '1' : '0'); if (!nav.voz) try { window.speechSynthesis.cancel(); } catch (e2) { /* nada */ } navUi(); } return; }
       if (act === 'mais') { var tl = q('.mp-tools'), ab = !tl.classList.contains('abertas'); tl.classList.toggle('abertas', ab); b.setAttribute('aria-expanded', String(ab)); pedeArrumar(); return; }
       if (act === 'fotos' || act.indexOf('fc-') === 0) { fotosAcao(act, b); return; }
-      if (act === 'gcx') { lsSet(GCX_KEY, lsGet(GCX_KEY) !== '0' ? '0' : '1'); gLegenda(); pedeArrumar(); return; }
       if (act === 'gct-abre' || act === 'gct-enq' || act === 'gct-fotos') { gCtAcao(act, b.dataset.id || ''); return; }
       if (act === 'full') { if (isFull) closeFull(); else openFull(); }
       else if (act === 'fit') fit();
@@ -2440,7 +2420,6 @@
       else if (act === 'follow') { live.follow = !live.follow; if (live.follow && live.ll) { if (nav) { navUi(); segue(); } else map.panTo(live.ll, { animate: !reduced() }); } updateLive(); }
     });
     map.on('click', function (e) { basesMenu(false); if (fot.sel) { fotosFecha(); return; } if (gAlvoToque(e)) return; if (gCtSel) { gCtSel = null; gPede(); } });
-    q('.mp-find').addEventListener('submit', function (e) { e.preventDefault(); goKm(q('#mpFindKm').value); });
 
     return {
       render: render,
@@ -2498,6 +2477,8 @@
       isFull: function () { return isFull; },
       exportKml: exportKml,
       buildKml: buildKml,
+      // v283: o km escrito na busca do alto ("Ver no mapa") marca o km e leva o mapa até ele
+      irKm: function (v) { goKm(v); },
       // abre o ponto pelo id (vindo da visão geral)
       foco: function (id) { for (var j = 0; j < pts.length; j++) if (pts[j].p.id === id) { focusPoint(j); return true; } return false; },
       // liga as OAEs a mais (da tela inicial, faixa "OAEs 230") e, com id, abre a escolhida

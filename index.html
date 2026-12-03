@@ -2707,6 +2707,29 @@ body.nav-med .md-caminho .md-diagrama{display:none}   /* "Abrir contrato 424": o
   .topbar .aba-bar .aba-txt{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .topbar .aba-bar .btn{flex:none;min-height:0;height:22px;padding:0 10px;font-size:12px;line-height:20px}
 }
+/* ---------- v283: barra de filtro no padrão novo (aprovado em 03/12/2026): um cartão só, de borda fina e canto de 10 px, com
+   44 px de altura; partes separadas por um fio; em cada parte, o rótulo pequeno em cima e o valor em negrito embaixo; a parte
+   de resumo em azul claro (.az); seta pequena nas partes que abrem uma lista. A lista é a caixa de escolha de sempre, invisível
+   por cima da parte (.bf-sel). Começa nos mapas (mapa.js); as outras telas entram nas versões seguintes ---------- */
+.bf{display:flex;align-items:stretch;box-sizing:border-box;height:44px;width:max-content;max-width:100%;background:#FFFFFF;border:1px solid var(--line);border-radius:10px;
+  box-shadow:0 1px 4px rgba(23,32,28,.16);overflow:hidden;color:var(--ink);text-align:left}
+.bf.cheia{width:100%}
+.bf-p{position:relative;display:flex;align-items:center;gap:8px;min-width:0;box-sizing:border-box;padding:0 11px;white-space:nowrap;border-left:1px solid var(--line)}
+.bf-p:first-child{border-left:0}
+.bf-p.fl{flex:1 1 auto}
+.bf-p.az{background:var(--accent-soft);color:var(--accent)}
+.bf-t{min-width:0;overflow:hidden}
+.bf-r{display:block;font-size:10.5px;line-height:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink-3)}
+.bf-v{display:flex;align-items:center;gap:5px;min-width:0;font-size:13.5px;line-height:17px;font-weight:700;color:var(--ink);overflow:hidden;text-overflow:ellipsis}
+.bf-p.az .bf-r,.bf-p.az .bf-v,.bf-p.az .bf-i{color:var(--accent)}
+.bf-i{display:flex;flex:none;color:var(--ink-3)}
+.bf-i svg{width:17px;height:17px}
+.bf-s{display:flex;flex:none;margin-left:auto;color:var(--ink-3)}
+.bf-s svg{width:10px;height:10px}
+.bf-q{flex:none;width:9px;height:9px;border-radius:2px}
+.bf-sel{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:0;border:0;border-radius:0;background:transparent;opacity:0;cursor:pointer;font:inherit;font-size:16px;-webkit-appearance:none;appearance:none}
+.bf-p:focus-within{box-shadow:inset 0 0 0 2px var(--accent)}
+@media (hover:hover){ .bf-p:has(.bf-sel):hover{background:#F6F8FA} }
 </style>
 </head>
 <body>
