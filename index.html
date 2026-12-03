@@ -2502,6 +2502,58 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
   .md-caminho-info{display:none}
   .md-caminho .btn{flex:none;min-height:44px;white-space:nowrap}
 }
+/* ---------- v276 (proposta única 3): celular. A barra do alto vira a linha de contexto: marca · contrato ▾ · lupa · menu.
+   Onde estou fica em cima, o que estou vendo fica na barra de baixo. A linha sai ao rolar para baixo e volta ao rolar para cima
+   (body.topo-fora, app.js aoRolar). O estado do envio é um ponto no menu; com problema, uma faixa logo acima da barra de baixo
+   (o próprio #saveState). No mapa do contrato a linha fica solta por cima do mapa. Tablet e computador ficam como estavam ---------- */
+.ctm-cor,.ctm-t1,.menu-pt,.ctm-ini{display:none}
+#brandLogo{cursor:pointer}
+@media (max-width:700px){
+  .topbar{background:var(--ground);border-bottom-color:var(--line-2);transition:top .18s ease}
+  body.topo-fora .topbar{top:calc(-1 * var(--topbar-alt,80px))}
+  .brand img.dnit{height:24px}
+  .topbar .tabs{gap:8px}
+  .topbar .tabs .tab-visao,.topbar .tabs .tab-prev{display:none}
+  .topbar .ctmenu,body[data-geral] .topbar .ctmenu{display:block;flex:1 1 auto;min-width:0}
+  .topbar .tabs .ctm-btn{min-height:44px;padding:0 8px 0 10px;gap:8px;border-radius:8px;border-color:var(--line);background:var(--panel);color:var(--ink);font-size:14px;font-weight:650}
+  .topbar .tabs .ctm-btn[aria-expanded="true"]{border-color:var(--dnit);box-shadow:0 0 0 2px var(--dnit-suave)}
+  .ctm-cor{display:block;flex:none;width:10px;height:10px;border-radius:3px}
+  .ctm-btn .ctm-nome{flex:1 1 auto}
+  .ctm-t0{display:none}
+  .ctm-t1{display:inline}
+  .ctm-btn .ctm-seta{width:18px;height:18px;margin-left:0;color:var(--dnit)}
+  .tab[aria-current="true"] .ctm-prev{color:#B54708}
+  .topbar .tabs .tab-busca{display:inline-flex;width:44px;min-height:44px;border-radius:8px;border-color:var(--line)}
+  .tab-busca svg{width:20px;height:20px}
+  #btnMenu{border-radius:8px}
+  .actions:has(.save-curto.ok) .menu-pt,.actions:has(.save-curto.at) .menu-pt,.actions:has(.save-curto.dg) .menu-pt{display:block;position:absolute;right:5px;top:5px;width:9px;height:9px;border-radius:50%;border:2px solid var(--panel);background:#1E9E55;pointer-events:none}
+  .actions:has(.save-curto.at) .menu-pt{background:var(--atencao)}
+  .actions:has(.save-curto.dg) .menu-pt{background:var(--danger)}
+  /* a saída para a tela inicial, na lista que desce do nome do contrato (na tela inicial o Geral já está na barra de baixo) */
+  .ctm-ini{display:flex}
+  body[data-geral] .ctm-ini{display:none}
+  /* mapa do contrato: a página não rola; o mapa sobe até o alto e a linha fica solta por cima dele */
+  body[data-pg="mapa"] .topbar{position:absolute;left:0;right:0;top:0;background:transparent;border-bottom-color:transparent;pointer-events:none}
+  body[data-pg="mapa"] .topbar :is(.ctmenu,.tab-busca,.menu,.pgnav,.save-state){pointer-events:auto}
+  body[data-pg="mapa"] .brand img{display:none}
+  body[data-pg="mapa"] .topbar{grid-template-columns:0 minmax(0,1fr) auto;column-gap:0}
+  body[data-pg="mapa"] .topbar .tabs{margin-right:8px}
+  body[data-pg="mapa"] .topbar :is(.ctm-btn,.tab-busca,#btnMenu){box-shadow:0 2px 8px rgba(23,32,28,.22)}
+  body[data-pg="mapa"] .map-host .mp:not(.mp-full) .mp-top{top:calc(62px + env(safe-area-inset-top,0px))}
+}
+/* a faixa do envio, só onde a barra de baixo está embaixo (celular em pé) */
+@media (max-width:700px) and (orientation:portrait),(max-width:700px) and (min-height:501px){
+  /* 60 px: duas linhas de texto em cima e, embaixo, a folga para o botão da Foto, que sobe 22 px acima da barra e fica por cima da faixa */
+  body:is([data-pg],[data-geral],[data-md]) .save-state.warn{position:fixed;left:0;right:0;bottom:calc(64px + env(safe-area-inset-bottom,0px));z-index:1;display:block;height:60px;min-height:0;margin:0;box-sizing:border-box;
+    padding:4px 52px 0 calc(42px + env(safe-area-inset-left,0px));overflow:hidden;background:#FDECEA;border-top:1px solid #F0B4AC;color:#8C1D15;font-size:13px;line-height:17px;font-weight:600;text-align:left;cursor:pointer}
+  body:is([data-pg],[data-geral],[data-md]) .save-state.warn::before{top:20px}
+  body:is([data-pg],[data-geral],[data-md]) .save-state.warn::after{content:"Ver";top:20px;transform:translateY(-50%);font-size:13px;font-weight:700;text-decoration:underline}
+  body:is([data-pg],[data-geral],[data-md]) .pgnav{z-index:2}
+  body.teclado .save-state.warn{display:none}
+  /* o que encosta na barra de baixo (troca de item, aviso curto, fim da página, altura do mapa) sobe junto com a faixa */
+  body:is([data-pg],[data-geral],[data-md]):not(.teclado):has(.save-state.warn){--pgnav-h:calc(124px + env(safe-area-inset-bottom,0px))}
+  body:has(.save-state.warn) .pgnav{--pgnav-h:calc(64px + env(safe-area-inset-bottom,0px))}
+}
 </style>
 </head>
 <body>
@@ -2531,6 +2583,7 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
         <svg class="ic-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
         <span class="btn-txt">Menu</span>
         <svg class="ic-desce" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        <i class="menu-pt" aria-hidden="true"></i>
       </button>
       <div class="menu-pop" id="menuPop" hidden>
         <div class="menu-grupo" role="group" aria-labelledby="menuGTrabalho">

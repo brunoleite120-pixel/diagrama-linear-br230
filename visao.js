@@ -1504,7 +1504,10 @@
 
     // sel(): o item do cartão aberto ({ c, p }) ou null; a Foto da barra põe o contrato dele em primeiro (app.js escolheCt)
     // modoNc(): a tela inicial está em Não conformidades (também para quem só tem esse modo, como o fiscal): a lista do contrato abre só com as NC
-    return { render: render, forma: forma, sel: function () { var x = st.sel ? achar(st.sel) : null; return x ? { c: x.c, p: x.p } : null; }, modoNc: function () { return modo() === 'nc'; }, buscar: buscar };
+    return { render: render,
+      // v276: a cor do contrato (a mesma da raia e do mapa), para o quadradinho do botão do contrato no cabeçalho do celular
+      cor: function (c) { if (c && !CORES[c.id]) { try { CORES = coresCt(N.ordem(o.contratos())); } catch (e) { /* sem cor */ } } return corCt(c); },
+      forma: forma, sel: function () { var x = st.sel ? achar(st.sel) : null; return x ? { c: x.c, p: x.p } : null; }, modoNc: function () { return modo() === 'nc'; }, buscar: buscar };
   }
 
   VisaoGeral.kmBusca = kmBusca;   // a busca da lista do contrato (app.js) usa as mesmas formas de km

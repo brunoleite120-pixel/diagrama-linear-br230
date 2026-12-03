@@ -2466,11 +2466,13 @@
       (temMedicoes() ? '<button type="button" class="tab tab-medicoes" data-act="medicoes" aria-label="Medições" aria-current="' + medicoesOn + '" aria-pressed="' + medicoesOn + '">' + ICON_MED + '<span class="tm-txt">Medições</span></button>' : '') +
       (window.AMBIENTE && window.AMBIENTE.previa ? '<span class="tab-prev">Prévia</span>' : '') +
       (isPublico() ? '' : '<div class="ctmenu"><button type="button" class="tab ctm-btn" data-act="ct-menu" aria-expanded="false" aria-controls="ctmPop" aria-current="' + !!at + '">' +
-      '<span class="ctm-nome"><span class="ctm-n">' + (at ? '<span class="ctm-longo">' + esc(ctNome(at)) + '</span><span class="ctm-cur">' + esc(ctNumeroCurto(at) || ctCurto(at)) + '<span class="ctm-tp"> · ' + (isOae(at) ? 'OAEs' : isConserva(at) ? (ctGrupo(at) === 'sinal' ? 'Sinal.' : 'Cons.') : 'Pontos') + '</span></span></span><small>' + esc(abaSub(at)) + '</small>' : 'Contratos</span>') +
+      (at ? '<i class="ctm-cor" style="background:' + ctCor(at) + '"></i>' : '') +
+      '<span class="ctm-nome"><span class="ctm-n">' + (at ? '<span class="ctm-longo">' + esc(ctNome(at)) + '</span><span class="ctm-cur">' + esc(ctNumeroCurto(at) || ctCurto(at)) + '<span class="ctm-tp"> · ' + (isOae(at) ? 'OAEs' : isConserva(at) ? (ctGrupo(at) === 'sinal' ? 'Sinal.' : 'Cons.') : 'Pontos') + '</span></span></span><small>' + esc(abaSub(at)) + '</small>' : '<span class="ctm-t0">Contratos</span><span class="ctm-t1">Todos os contratos</span></span>') +
       (window.AMBIENTE && window.AMBIENTE.previa ? '<span class="ctm-prev">Prévia</span>' : '') + '</span>' + ICON_DESCE + '</button>' +
       '<div class="ctm-pop" id="ctmPop" hidden>' +
       '<div class="ctm-busca"><input id="ctmBusca" type="search" inputmode="search" autocomplete="off" placeholder="' + BUSCA_DICA + '" aria-label="Buscar km, ponto, OAE, contrato ou medição em todos os contratos"></div>' +
-      '<div class="bg-res" id="ctmRes"></div>' + (atMd ? '<p class="ctm-dica">Escolher outro contrato abre as medições dele.</p>' : '') + '<div class="ctm-lista">' + lista + '</div>' +
+      '<div class="bg-res" id="ctmRes"></div>' + (atMd ? '<p class="ctm-dica">Escolher outro contrato abre as medições dele.</p>' : '') +
+      '<div class="ctm-lista">' + (window.VisaoGeral && $('visaoHost') ? '<button type="button" class="ctm-i ctm-ini" data-act="visao">Visão geral<small>todos os contratos</small></button>' : '') + lista + '</div>' +
       '<div class="ctm-add"><hr><button type="button" class="ctm-i add" data-act="new-contract">+ Contrato</button></div></div></div>' +
       '<button type="button" class="tab tab-busca" data-busca="1" aria-label="Buscar em todos os contratos" title="Buscar km, ponto, OAE, contrato ou medição" aria-expanded="' + buscaAberta() + '" aria-controls="buscaPop">' + ICON_LUPA + '</button>');
     nav.classList.toggle('com-med', !!nav.querySelector('.tab-medicoes'));
@@ -2487,6 +2489,8 @@
     var np = document.querySelector('#pgNav [data-pg="pontos"] .pg-t'), atN = at || atMd;   // v275: em Medições, o contrato aberto nela
     if (np && atN) np.textContent = isConserva(atN) ? 'Segmentos' : isOae(atN) ? 'OAEs' : 'Pontos';
   }
+  // v276: a cor do contrato (a da raia e do mapa); a OAE e o que não tem cor própria ficam no cinza do Proarte
+  function ctCor(c) { var v = ensureVisao(), k = v && v.cor ? v.cor(c) : null; return /^#[0-9A-Fa-f]{6}$/.test(k || '') ? k : '#59615D'; }
   function ctCurto(c) { var n = ctNumeroCurto(c); return semContrato(c) ? 'S/Proarte' : n ? CT_CURTO[ctGrupo(c)] + ' ' + n : ctNome(c); }
 
   // ---------------- celular e tablet: atalhos Pontos · Diagrama · Mapa (o editor fica em cima da folha) e, no celular em pé,
@@ -2509,14 +2513,18 @@
     syncTopbar();
   }
   function listaAberta() { return ($('ctmPop') && !$('ctmPop').hidden) || !$('menuPop').hidden; }
+  // v276 (proposta única 3): no celular a linha de contexto (marca · contrato · lupa · menu) sai ao rolar para baixo e volta ao
+  // rolar para cima, em qualquer tela. Perto do alto da página, com uma lista aberta ou com o teclado na tela, ela fica
+  function topoFora(on) {
+    var b = document.body.classList;
+    if (b.contains('topo-fora') === !!on) return;
+    b.toggle('topo-fora', !!on);
+    syncTopbar();
+  }
   function aoRolar() {
     var y = window.scrollY || 0, d = y - rolY;
-    if (!mmEmPe || !mmEmPe.matches || visaoOn || medicoesOn || y < 140 || document.body.hasAttribute('data-pg')) { topoMini(false); rolY = y; }
-    else if (Math.abs(d) >= 8) {
-      if (d > 0 && !listaAberta()) topoMini(true);
-      else if (d < 0) topoMini(false);
-      rolY = y;
-    }
+    if (!mmEmPe || !mmEmPe.matches || y < 140 || listaAberta() || document.body.classList.contains('teclado')) { topoFora(false); rolY = y; }
+    else if (Math.abs(d) >= 8) { topoFora(d > 0); rolY = y; }
     marcaAtalho();
   }
   function marcaAtalho(em) {
@@ -2551,7 +2559,7 @@
     pop.hidden = !abrir;
     b.setAttribute('aria-expanded', String(!!abrir));
     if (abrir) buscaNoCtm();
-    if (abrir && !semFoco) { var f = pop.querySelector('.ctm-i[aria-current="true"]') || pop.querySelector('.ctm-i'); if (f) f.focus(); }
+    if (abrir && !semFoco) { var f = pop.querySelector('.ctm-i[aria-current="true"]') || pop.querySelector('.ctm-i[data-tab]') || pop.querySelector('.ctm-i'); if (f) f.focus(); }
   }
   // ---------------- v239 (item 6 dos Caminhos): busca em qualquer tela. No computador e no tablet, a lupa do cabeçalho abre o
   // campo (#buscaPop); no celular, o campo fica no alto da lista de contratos (#ctmBusca), sem botão novo no cabeçalho.
@@ -2635,7 +2643,11 @@
   function buscaClique(e) {
     var t = e.target;
     if (!t || !t.closest) return;
-    if (t.closest('[data-busca]')) { buscaAbre(!buscaAberta()); return; }
+    if (t.closest('[data-busca]')) {
+      // v276: no celular a lupa abre a lista que desce do nome do contrato, com o campo de busca já em uso
+      if (mmEmPe && mmEmPe.matches && $('ctmBusca')) { closeMenu(); topoFora(false); ctMenu(true, true); $('ctmBusca').focus(); return; }
+      buscaAbre(!buscaAberta()); return;
+    }
     var b = t.closest('[data-bg]');
     if (!b) { if (buscaAberta() && !t.closest('#buscaPop')) buscaFecha(); return; }
     var a = b.dataset.bg, x = bgUlt && b.dataset.i != null ? bgUlt.itens[Number(b.dataset.i)] : null, cid = b.dataset.cid, n = b.dataset.n;
@@ -2664,7 +2676,12 @@
   // a barra do topo é fixa: as rolagens até um elemento (ponto, mapa, desenho) param logo abaixo dela
   function syncTopbar() {
     var tb = document.querySelector('.topbar');
-    if (tb) document.documentElement.style.setProperty('--topbar-h', tb.offsetHeight + 'px');
+    if (!tb) return;
+    // v276: no celular a linha de contexto pode estar fora da tela (topo-fora) ou solta por cima do mapa do contrato: nos dois
+    // casos nada fica preso abaixo dela (--topbar-h zero); --topbar-alt guarda a altura de verdade
+    var h = tb.offsetHeight, b = document.body, solta = !!(mmEmPe && mmEmPe.matches) && (b.classList.contains('topo-fora') || b.getAttribute('data-pg') === 'mapa');
+    document.documentElement.style.setProperty('--topbar-alt', h + 'px');
+    document.documentElement.style.setProperty('--topbar-h', (solta ? 0 : h) + 'px');
   }
 
   // ---------------- páginas separadas (Pontos · Diagrama · Mapa · Galeria) e a barra das páginas, com a Foto, em qualquer
@@ -10229,6 +10246,9 @@
     // v198: o cabeçalho mostra a marca do DNIT (logo-dnit.js); sem ela, o logo da Magna como antes. O PDF continua com UNIFILAR_LOGO
     if (window.LOGO_DNIT_MARCA) $('brandLogo').src = window.LOGO_DNIT_MARCA.src;
     else if (window.UNIFILAR_LOGO) { $('brandLogo').src = window.UNIFILAR_LOGO.src; $('brandLogo').alt = 'Consórcio Magna/Enecon'; $('brandLogo').className = ''; }
+    // v276: tocar na marca volta à tela inicial (no celular o ícone "Geral" saiu do alto)
+    $('brandLogo').title = 'Visão geral';
+    $('brandLogo').addEventListener('click', function () { if (window.VisaoGeral && $('visaoHost')) irInicio(); });
     var ed = $('editor');
     ed.addEventListener('input', onInput);
     ed.addEventListener('change', onInput);
@@ -10378,6 +10398,7 @@
       e.stopPropagation(); $('btnMenu').click();
     });
     $('btnMenu').addEventListener('click', function () {
+      topoFora(false);   // v276: o "Ver" da faixa de envio abre o menu mesmo com a linha de contexto fora da tela
       var pop = $('menuPop'), rec = pop.querySelector('[data-act="recusadas"]'), nr = recusadas().length;
       if (rec) { rec.hidden = !nr; rec.textContent = 'Alterações guardadas (' + nr + ')'; }
       pop.hidden = !pop.hidden;
