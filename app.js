@@ -5430,10 +5430,14 @@
     var ms = an.medicoes || [], m = null, h = '', k = String(med || ''), E = etapaDe(an);
     ms.forEach(function (x) { if (x.n === med) m = x; });
     var v = m ? Number(a.meses[k]) || 0 : 0;
-    h += '<div class="an-esc"><button type="button" class="an-chip' + (!m && !E ? ' on' : '') + '" data-act="an-etapa" data-v="0" aria-pressed="' + (!m && !E) + '">Todas <b>' + fmtBRL(a.tot) + '</b></button>' +
+    // v288: as etapas num cartão só, no padrão da barra de filtro (.bf do index.html): uma parte por opção, todas à vista
+    var etB = function (v, nome, valor, on) {
+      return '<button type="button" class="bf-p' + (on ? ' az' : '') + '" data-act="an-etapa" data-v="' + v + '" aria-pressed="' + on + '"><span class="bf-t"><span class="bf-r">' + nome + '</span><span class="bf-v">' + fmtBRL(valor) + '</span></span></button>';
+    };
+    h += '<div class="bf an-esc" role="group" aria-label="Etapa">' + etB(0, 'Todas', a.tot, !m && !E) +
       (an.etapas || []).map(function (e) {
-        var on = !m && E === e.etapa, i = a.et && a.et[e.etapa];
-        return '<button type="button" class="an-chip' + (on ? ' on' : '') + '" data-act="an-etapa" data-v="' + e.etapa + '" aria-pressed="' + on + '">' + e.etapa + 'ª etapa <b>' + fmtBRL(i ? i.v : 0) + '</b></button>';
+        var i = a.et && a.et[e.etapa];
+        return etB(e.etapa, e.etapa + 'ª etapa', i ? i.v : 0, !m && E === e.etapa);
       }).join('') + '</div>';   // a medição escolhida aparece entre ‹ ›, logo abaixo do gráfico
     if (m) {
       var sv = (a.servicos || []).filter(function (s) { return s.v > 0; }), temPor = sv.some(function (s) { return s.por; });
