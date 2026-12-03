@@ -381,7 +381,9 @@
       // v238 (item 11 dos Caminhos): Foto e Galeria na tela inicial do computador, ao lado de Raias | Mapa, fazendo o mesmo
       // que a barra de baixo do celular (a Foto pergunta de qual contrato é; a Galeria abre com todos os contratos). No
       // celular e no tablet a barra de baixo já tem os dois (formaFixa() diz que ela está lá)
-      var fgF = !formaFixa() && o.onFoto && o.podeFoto && o.podeFoto(), fgG = !formaFixa() && o.onGaleria && o.temFotos && o.temFotos();
+      // v278: no computador a barra do alto ganhou a Foto e a Galeria (o.fgNaBarra): aqui não repete
+      var naBarra = !!(o.fgNaBarra && o.fgNaBarra());
+      var fgF = !formaFixa() && !naBarra && o.onFoto && o.podeFoto && o.podeFoto(), fgG = !formaFixa() && !naBarra && o.onGaleria && o.temFotos && o.temFotos();
       var bFg = fgF || fgG ? '<div class="vg-fg">' +
         (fgF ? '<button type="button" data-vg="foto" data-fid="fg:foto"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 5.5h2.3l1-1.5h5.4l1 1.5H14v7H2z"/><circle cx="8" cy="8.8" r="2.3"/></svg>Foto</button>' : '') +
         (fgG ? '<button type="button" data-vg="galeria" data-fid="fg:galeria"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Galeria</button>' : '') + '</div>' : '';

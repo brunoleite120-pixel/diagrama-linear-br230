@@ -2580,6 +2580,71 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
 .fct-d button:first-child{background:var(--dnit);border-color:var(--dnit);color:#fff}
 .fct-d button[aria-current="page"]:not(:first-child){border-color:var(--dnit);background:var(--dnit-suave)}
 .fct-add{flex:none;min-height:48px;border:1px dashed var(--line-campo);border-radius:10px;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--accent)}
+/* ---------- v278 (proposta única 5): computador. Uma barra só, em azul DNIT: marca · contrato ▾ · páginas · Foto · busca · estado · Menu.
+   As páginas são o mesmo #pgNav do celular (app.js aplicaPg): Visão geral sempre; com um contrato, os itens, o Diagrama, o Mapa e a
+   Galeria dele; Medições acompanha o contrato. O nome de quem entrou fica dentro do Menu. Abaixo de 1480 px as páginas descem
+   para uma segunda linha. Celular e tablet ficam como estavam ---------- */
+.tb-kbd{display:none}
+body.nav-med .md-caminho .md-diagrama{display:none}   /* "Abrir contrato 424": o primeiro botão das páginas já leva ao contrato */
+@media (min-width:1101px){
+  .topbar{background:var(--dnit);border-bottom-color:var(--dnit);color:#fff;gap:8px 10px;padding-top:calc(8px + env(safe-area-inset-top,0px));padding-bottom:8px}
+  .topbar.com-faixa{padding-bottom:36px}
+  .brand{flex:none;gap:10px}
+  .brand img.dnit{height:32px;filter:brightness(0) invert(1)}
+  .brand h1{font-size:16px;line-height:1.15;color:#fff}
+  .brand .eyebrow.ul{margin-top:2px;font-size:10px;color:#D5DDF0}
+  .topbar .ctm-pop,.topbar .menu-pop{color:var(--ink)}
+  .tabs{display:contents}
+  .tabs .tab-visao,.tabs .tab-medicoes,.tabs .tab-prev{display:none}
+  .ctmenu{order:1;flex:0 1 auto;min-width:0}
+  .tabs .ctm-btn,.tabs .ctm-btn[aria-current="true"]{min-height:38px;max-width:240px;padding:0 8px 0 10px;gap:8px;border-radius:8px;border-color:#fff;background:#fff;color:var(--ink);font-size:14px;font-weight:650}
+  .tabs .ctm-btn[aria-expanded="true"]{box-shadow:0 0 0 2px rgba(255,255,255,.45)}
+  .ctm-btn .ctm-nome{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .ctm-btn small{display:none}
+  .ctm-cor{display:block;flex:none;width:10px;height:10px;border-radius:3px}
+  .ctm-t0{display:none}
+  .ctm-t1{display:inline}
+  .ctm-btn .ctm-seta{flex:none;margin-left:0;color:var(--dnit)}
+  .pgnav:not([hidden]){order:2;flex:1 1 auto;min-width:0;align-items:center;gap:2px;height:auto;margin:0;padding:0;border-top:0}
+  .pgnav button{min-height:38px;padding:0 10px;gap:6px;border:0;border-radius:8px;font-size:14px;font-weight:500;color:#fff}
+  .pgnav button:hover{background:rgba(255,255,255,.14);color:#fff}
+  .pgnav button[aria-current="page"],.pgnav button[aria-current="page"]:hover{background:#fff;color:var(--dnit);font-weight:700}
+  .pgnav button .pg-ic{display:none}
+  .pgnav .pg-foto .pg-ic{display:flex}
+  .pg-n:not(:empty){padding:1px 6px;background:rgba(255,255,255,.2);color:#fff;font-size:11.5px}
+  .pgnav button[aria-current="page"] .pg-n{background:var(--dnit-suave);color:var(--dnit)}
+  body .topbar .pgnav [data-pg="geral"]{display:inline-flex!important;order:0}
+  .pgnav[data-modo="geral"] [data-pg="contratos"],.pgnav[data-modo="geral"] [data-pg="mapa"]{display:none!important}
+  body.nav-med .pgnav [data-pg="medicoes"]{display:inline-flex;order:5}
+  .pgnav .pg-sp{order:6}
+  .pgnav .pg-tools{display:none!important}
+  .pgnav .pg-foto,.pgnav .pg-foto:hover{order:7;min-height:38px;padding:0 14px;gap:8px;border:0;border-radius:8px;background:#fff;color:var(--dnit);font-weight:700}
+  .tabs .tab-busca{order:3;width:auto;min-height:38px;padding:0 10px;gap:8px;border-radius:8px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff}
+  .tabs .tab-busca:hover,.tabs .tab-busca[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:#fff;color:#fff}
+  .tb-kbd{display:inline;font:inherit;font-size:11.5px;padding:1px 6px;border:1px solid rgba(255,255,255,.5);border-radius:5px}
+  .actions{order:4;flex:none;gap:8px;margin-left:0}
+  .save-curto{max-width:230px;color:#E3E9F7}
+  .save-curto.at{color:#FFE3A3}
+  .save-curto.dg{color:#FFD0CA}
+  /* o nome de quem entrou fica dentro do Menu; sem código, o "Entrar" continua na barra */
+  .topbar #btnLogin{display:none}
+  body.publico .topbar #btnLogin:not([hidden]){display:inline-flex;min-height:38px;border-radius:8px;border-color:#fff;background:#fff;color:var(--dnit);font-weight:700}
+  #menuLogin.so-compacto:not([hidden]){display:block}
+  body.publico #menuLogin.so-compacto{display:none}
+  #btnMenu{min-height:38px;border-radius:8px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff}
+  #btnMenu:hover,#btnMenu[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:#fff}
+  .topbar #btnPdf{min-height:38px;border-radius:8px;border-color:#fff;background:#fff;color:var(--dnit)}
+}
+/* de 1480 a 1639 px tudo cabe numa linha com o estado só no ponto (o texto inteiro fica na dica do ponto e no Menu) */
+@media (min-width:1480px) and (max-width:1639px){
+  .save-curto span{display:none}
+}
+/* abaixo de 1480 px as páginas descem para uma segunda linha da mesma barra */
+@media (min-width:1101px) and (max-width:1479px){
+  .pgnav:not([hidden]){order:20;flex:1 1 100%;margin:0 calc(-20px - env(safe-area-inset-right,0px)) -8px calc(-20px - env(safe-area-inset-left,0px));
+    padding:5px calc(20px + env(safe-area-inset-right,0px)) 5px calc(20px + env(safe-area-inset-left,0px));border-top:1px solid rgba(255,255,255,.2)}
+  .tabs .tab-busca{margin-left:auto}
+}
 </style>
 </head>
 <body>
@@ -2587,8 +2652,8 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
   <div class="brand">
     <img id="brandLogo" class="dnit" alt="DNIT">
     <div>
+      <h1>Supervisão</h1>
       <div class="eyebrow ul">UL Altamira</div>
-      <h1>Diagrama linear</h1>
     </div>
   </div>
   <nav class="tabs" id="tabs" aria-label="Contratos"></nav>

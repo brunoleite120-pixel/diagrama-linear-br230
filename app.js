@@ -2474,7 +2474,7 @@
       '<div class="bg-res" id="ctmRes"></div>' + (atMd ? '<p class="ctm-dica">Escolher outro contrato abre as medições dele.</p>' : '') +
       '<div class="ctm-lista">' + lista + '</div>' +
       '<div class="ctm-add"><hr><button type="button" class="ctm-i add" data-act="new-contract">+ Contrato</button></div></div></div>' +
-      '<button type="button" class="tab tab-busca" data-busca="1" aria-label="Buscar em todos os contratos" title="Buscar km, ponto, OAE, contrato ou medição" aria-expanded="' + buscaAberta() + '" aria-controls="buscaPop">' + ICON_LUPA + '</button>');
+      '<button type="button" class="tab tab-busca" data-busca="1" aria-label="Buscar em todos os contratos" title="Buscar km, ponto, OAE, contrato ou medição" aria-expanded="' + buscaAberta() + '" aria-controls="buscaPop">' + ICON_LUPA + '<kbd class="tb-kbd" aria-hidden="true">Ctrl K</kbd></button>');
     nav.classList.toggle('com-med', !!nav.querySelector('.tab-medicoes'));
     if (bEra) { ctMenu(true, true); var bNovo = $('ctmBusca'); if (bNovo) { bNovo.focus({ preventScroll: true }); try { bNovo.setSelectionRange(bSel[0], bSel[1]); } catch (e) { /* segue */ } } }
     var cc = $('ctCurto');
@@ -2711,27 +2711,35 @@
   function geralAtivo() { return visaoOn && !medicoesOn && !!$('visaoHost') && !isPublico() && state.contracts.length > 0 && !(mmPc && mmPc.matches); }
   // v275 (proposta única 2): quem vê as medições tem Medições na barra de baixo do celular e do tablet, no lugar de Contratos (tela
   // inicial) e do Diagrama (contrato), e a barra aparece também dentro de Medições. O Diagrama abre por "Lista | Diagrama" (#segLD)
-  function navMed() { return temMedicoes() && !isPublico() && !(mmPc && mmPc.matches); }
+  function navMed() { return temMedicoes() && !isPublico(); }
+  // v278 (proposta única 5): no computador as páginas ficam na barra do alto, a única. Na tela inicial ela mostra Visão geral,
+  // Galeria e Medições (geralPc); com um contrato, Visão geral, os itens, o Diagrama, o Mapa, a Galeria e as Medições dele
+  function pcOn() { return !!(mmPc && mmPc.matches); }
+  function geralPc() { return visaoOn && !medicoesOn && !!$('visaoHost') && !isPublico() && state.contracts.length > 0 && pcOn(); }
   // o contrato aberto dentro de Medições (null na lista de todos e na Supervisora, que não tem página de contrato)
   function mdCt() { var id = medicoesOn ? mdAberto() : ''; return (id && state.contracts.filter(function (c) { return c.id === id; })[0]) || null; }
   function segLD() {
     var s = $('segLD');
     if (!s) return;
-    var on = pgAtivo() && navMed() && (pg === 'pontos' || pg === 'diagrama') && podeDiagrama(active());
+    var on = pgAtivo() && navMed() && !pcOn() && (pg === 'pontos' || pg === 'diagrama') && podeDiagrama(active());
     s.hidden = !on;
     if (on) s.querySelectorAll('[data-ld]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.ld === pg)); });
   }
-  function marcaPg(k) { if (k === 'diagrama' && navMed()) k = 'pontos';   // v275: o Diagrama fica dentro do primeiro botão
+  function marcaPg(k) { if (k === 'diagrama' && navMed() && !pcOn()) k = 'pontos';   // v275: no celular e no tablet o Diagrama fica dentro do primeiro botão
     $('pgNav').querySelectorAll('[data-pg]').forEach(function (b) { if (b.dataset.pg === k) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
   function aplicaPg() {
     undoTelaConfere();
     var nav = $('pgNav'), on = pgAtivo(), g = !on && geralAtivo();
     if (!nav) return;
     // v275: dentro de Medições a barra também aparece; com um contrato aberto nela, os botões são os desse contrato
-    var nvM = navMed(), md = !on && !g && medicoesOn && nvM, cM = md ? mdCt() : null, gM = g || (md && !cM);
+    var nvM = navMed(), md = !on && !g && medicoesOn && nvM, cM = md ? mdCt() : null, gp = !on && !g && !md && geralPc(), gM = g || gp || (md && !cM);
+    // v278: no computador o primeiro botão diz "Visão geral" e fica sempre; em Medições, o Diagrama só de quem pode vê-lo
+    var ng = nav.querySelector('[data-pg="geral"] .pg-t'), nd = nav.querySelector('[data-pg="diagrama"]');
+    if (ng) ng.textContent = pcOn() ? 'Visão geral' : 'Geral';
+    if (nd) nd.hidden = !!cM && !podeDiagrama(cM);
     document.body.classList.toggle('nav-med', nvM);
     if (md) document.body.setAttribute('data-md', '1'); else document.body.removeAttribute('data-md');
-    nav.hidden = !on && !g && !md;
+    nav.hidden = !on && !g && !md && !gp;
     nav.setAttribute('data-modo', gM ? 'geral' : 'contrato');
     nav.setAttribute('aria-label', gM ? 'Navegação geral' : 'Páginas');
     var nm = nav.querySelector('[data-pg="mapa"]');
@@ -2743,7 +2751,15 @@
       segLD();
       if (g && telaG === 'galeria') abreGaleriaGeral(); else fechaGaleriaPg();
       if (g) { marcaPg(telaG); syncTopbar(); }
-      if (md) { marcaPg('medicoes'); syncTopbar(); }
+      if (md) {
+        marcaPg('medicoes');
+        // os números das abas (computador) são os do contrato aberto em Medições
+        var nA = nav.querySelector(':scope > [data-pg="pontos"] .pg-n'), nD = nav.querySelector(':scope > [data-pg="diagrama"] .pg-n');
+        if (nA) nA.textContent = cM ? String(sortedPoints(cM).length) : '';
+        if (nD) nD.textContent = '';
+        syncTopbar();
+      }
+      if (gp) { marcaPg('geral'); syncTopbar(); }
       return;
     }
     var cA = active();
@@ -2766,7 +2782,7 @@
   function ferramentasNaBarra() {
     var t = document.querySelector('.preview-tools'), slot = $('pgTools'), bar = document.querySelector('.preview-bar');
     if (!t || !slot || !bar) return;
-    var sobe = pgAtivo() && pg === 'diagrama' && !!(mmLargo && mmLargo.matches);
+    var sobe = false;   // v278: a barra é uma só; as ferramentas da folha ficam na linha da folha em qualquer largura
     if (sobe && t.parentNode !== slot) slot.appendChild(t);
     else if (!sobe && t.parentNode !== bar) bar.appendChild(t);
     slot.hidden = !sobe;
@@ -2907,15 +2923,17 @@
     var c = mdCt();
     if (novo === 'foto') { irPg('foto'); return; }
     if (c) {
+      if (novo === 'geral') { irInicio(); return; }   // v278: Visão geral, sempre na barra do computador
       if (novo === 'mapa') { if (temMapa() && podeMapa(c)) abrirDaVisao(c, null, true); return; }
       if (novo === 'galeria' && !galeriaOn()) return;
       if (novo === 'galeria' && pg !== 'galeria') glVolta = 'pontos';
-      pg = novo === 'galeria' ? 'galeria' : 'pontos';
+      pg = novo === 'galeria' || (novo === 'diagrama' && podeDiagrama(c)) ? novo : 'pontos';
       try { localStorage.setItem(PG_KEY, pg); } catch (e) { /* sem armazenamento */ }
       abrirDaVisao(c, null, false);
       return;
     }
     if (novo === 'geral') { irInicio(); return; }
+    if (novo === 'galeria' && pcOn()) { if (galeriaOn()) abrirGaleriaJa({}); return; }   // v278: no computador a galeria de todos abre por cima, como na tela inicial
     if (novo !== 'mapa' && novo !== 'galeria' && novo !== 'contratos') return;
     // para uma parte da tela inicial: primeiro a tela inicial (pelo histórico, se o caminho passou por ela), depois a parte
     var hs = history.state || {};
@@ -2927,8 +2945,13 @@
   // semHist: veio do Voltar (popstate), não entra de novo no histórico
   function irPg(novo, semHist) {
     if (novo === 'foto') { if (podeFotos()) openFoto(''); return; }
-    if (!pgAtivo()) { if (geralAtivo()) irGeral(novo, semHist); return; }
-    if (novo === 'geral' || novo === 'contratos') return;
+    if (!pgAtivo()) {
+      if (geralAtivo()) irGeral(novo, semHist);
+      // v278: a tela inicial do computador. Visão geral é ela mesma; a Galeria abre com todos os contratos, como o botão que ficava no alto dela
+      else if (geralPc()) { if (novo === 'geral') window.scrollTo(0, 0); else if (novo === 'galeria' && galeriaOn()) abrirGaleriaJa({}); }
+      return;
+    }
+    if (novo === 'geral' || novo === 'contratos') { if (novo === 'geral' && pcOn()) irInicio(); return; }   // v278: no computador, Visão geral fica sempre na barra
     if ((novo === 'diagrama' && !podeDiagrama(active())) || (novo === 'mapa' && !podeMapa(active())) || (novo === 'galeria' && !galeriaOn())) return;
     if (!pgAtivo()) return;
     if (novo === pg && document.body.getAttribute('data-pg') === pg) {   // tocar na página aberta: volta ao começo dela
@@ -6338,6 +6361,7 @@
       podeFoto: function () { return !isPublico() && podeFotos(); },
       onFoto: function () { if (podeFotos()) openFoto(''); },
       onGaleria: function () { if (galeriaOn()) abrirGaleriaJa({}); },
+      fgNaBarra: function () { return pcOn() && !!$('pgNav') && !$('pgNav').hidden; },   // v278
       // v235 (item 8 dos Caminhos): "Ver no mapa" do cartão, no celular e no tablet: a parte Mapa da tela inicial, com o
       // cartão aberto (um passo no histórico: o Voltar volta às raias)
       onVerMapa: function () { if (!geralAtivo() || !mapaNaVisao()) return false; irGeral('mapa'); return telaG === 'mapa'; },
@@ -10532,6 +10556,13 @@
       e.target.value = '';
     });
     document.addEventListener('keydown', modalTecla, true);
+    // v278: Ctrl K (ou Cmd K) abre a busca de qualquer tela
+    document.addEventListener('keydown', function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== 'k' && e.key !== 'K')) return;
+      if (isPublico() || $('modal') || escolha || folhaCt) return;
+      e.preventDefault();
+      if (mmEmPe && mmEmPe.matches) folhaCtAbre(true); else buscaAbre(true);
+    });
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;
       closeMenu();
