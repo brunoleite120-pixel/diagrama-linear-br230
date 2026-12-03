@@ -432,9 +432,12 @@
       var nRasc = o.rascunhos ? o.rascunhos() : 0;
       h += '<div class="vg-meio"><section class="vg-box vg-diag" tabindex="-1" aria-label="Diagrama em escala"><div class="vg-bar">' + (nT > 1 ? caixaContratos(d) : '') + bMod +
         (nRasc ? '<button type="button" class="vg-rasc" data-vg="rasc">' + nRasc + (nRasc === 1 ? ' rascunho' : ' rascunhos') + ' neste aparelho</button>' : '') +
-        (noMapa ? '' : '<div class="vg-zoom" role="group" aria-label="Zoom"><button type="button" class="lado" data-vg="esq" aria-label="Para a esquerda">‹</button><button type="button" data-vg="menos" aria-label="Afastar">−</button>' +
-        '<button type="button" data-vg="mais" aria-label="Aproximar">+</button><button type="button" class="lado" data-vg="dir" aria-label="Para a direita">›</button></div>') +
-        '<span class="vg-faixa">' + faixaTxt(k0, k1, noMapa) + '</span></div>' +
+        // v287: o trecho na tela, as setas e o zoom num cartão só (padrão novo da barra de filtro). No celular, no Mapa, o trecho
+        // continua um texto: não há botões para pôr no cartão
+        (noMapa && cel() ? '<span class="vg-faixa">' + faixaTxt(k0, k1, true) + '</span>' :
+          '<div class="bf vg-fxbf"><div class="bf-p fl"><div class="bf-t"><span class="bf-r">' + (noMapa ? 'No mapa' : 'Na tela') + '</span><span class="bf-v"><span class="vg-faixa" data-curto="1">' + faixaTxt(k0, k1, noMapa, true) + '</span></span></div>' +
+          (noMapa ? '' : '<span class="bf-bs vg-zoom" role="group" aria-label="Zoom"><button type="button" class="bf-b" data-vg="esq" aria-label="Para a esquerda">‹</button><button type="button" class="bf-b" data-vg="menos" aria-label="Afastar">−</button>' +
+          '<button type="button" class="bf-b" data-vg="mais" aria-label="Aproximar">+</button><button type="button" class="bf-b" data-vg="dir" aria-label="Para a direita">›</button></span>') + '</div></div>') + '</div>' +
         (d.aviso ? '<p class="vg-av">Os contratos escolhidos não estão aqui; mostrando todos.</p>' : '') +
         (semFaixa(d) ? '<p class="vg-nokm">' + esc(eLista(cs.map(function (c) { return N.nome(c); }))) + (cs.length === 1 ? ' ainda não tem km' : ' ainda não têm km') +
           ': o desenho mostra o trecho de todos os contratos.</p>' : '');
@@ -882,9 +885,10 @@
       return 0.299 * (n >> 16 & 255) + 0.587 * (n >> 8 & 255) + 0.114 * (n & 255) > 165;
     }
     // "km 794 – 840 · 46 km na tela" (no mapa, "no mapa")
-    function faixaTxt(k0, k1, noMapa) {
+    // curto (v287): dentro do cartão, que já diz "Na tela" ou "No mapa" no rótulo
+    function faixaTxt(k0, k1, noMapa, curto) {
       var R = k1 - k0, c = R < 20 ? 1 : 0;
-      return 'km ' + nf(k0, c) + ' – ' + nf(k1, c) + ' · ' + nf(R, c) + ' km ' + (noMapa ? 'no mapa' : 'na tela');
+      return 'km ' + nf(k0, c) + ' – ' + nf(k1, c) + ' · ' + nf(R, c) + ' km' + (curto ? '' : noMapa ? ' no mapa' : ' na tela');
     }
     // o que o mapa desenha: os itens dos contratos mostrados, com os filtros de situação (sem a cópia das OAEs 230), e o
     // trecho de cada contrato. Lado da rodovia: pontos críticos 1, conservação -1, sinalização -2, OAEs no eixo (0)
@@ -989,7 +993,7 @@
         if (li && !li.contains(document.activeElement)) li.outerHTML = listaSec(d, vis, cel(), true);
       }
       var fx = host.querySelector('.vg-faixa');
-      if (fx) fx.textContent = faixaTxt(f[0], f[1], true);
+      if (fx) fx.textContent = faixaTxt(f[0], f[1], true, !!fx.getAttribute('data-curto'));
     }
     // v269 (P3): fora do celular, nas Raias, o cartão é um balão logo abaixo do item escolhido, com a ponta nele.
     // O desenho não perde largura: nada muda de lugar ao abrir. Sem o item à vista, o balão fica no canto de cima, à direita
@@ -1035,9 +1039,10 @@
       var vis = 'Contratos: ' + (n ? (n <= 3 ? ms.map(function (c) { return N.numeroCurto(c) || N.nome(c); }).join(', ') : n) : 'Todos');
       // o nome acessível começa pelo texto visível, para o comando de voz achar o botão
       var nomeB = vis + ', mostrando ' + (n ? eLista(ms.map(function (c) { return N.nome(c); })) : 'todos');
-      var s = '<div class="vg-ctw"><div class="vg-pre" role="group" aria-label="Contratos mostrados">' +
-        '<button type="button" class="vg-ctb' + (n ? ' on' : '') + '" data-vg="painel" data-fid="ft:ct" aria-expanded="' + !!st.ct + '" aria-controls="vgCts" aria-label="' + esc(nomeB) + '">' +
-        '<span>' + esc(vis) + '</span><i class="vg-seta" aria-hidden="true"></i></button></div>' +
+      // v287: o botão no padrão novo da barra de filtro (.bf do index.html): "Contratos" em cima, a escolha embaixo; com escolha, em azul claro
+      var s = '<div class="vg-ctw"><div class="bf vg-ctbf" role="group" aria-label="Contratos mostrados">' +
+        '<button type="button" class="bf-p fl vg-ctb' + (n ? ' az' : '') + '" data-vg="painel" data-fid="ft:ct" aria-expanded="' + !!st.ct + '" aria-controls="vgCts" aria-label="' + esc(nomeB) + '">' +
+        '<span class="bf-t"><span class="bf-r">Contratos</span><span class="bf-v">' + esc(vis.replace(/^Contratos: /, '')) + '</span></span><i class="bf-s"></i></button></div>' +
         '<div class="vg-pnl" id="vgCts" role="group" aria-label="Escolher os contratos mostrados"' + (st.ct ? '' : ' hidden') + '><div class="vg-pnl-l">';
       // por grupo (a sinalização, 709, à parte, com a cor da conservação); sem N.grupo (nomes antigos), pelo tipo
       var grs = N.grupo ? N.grupos || N.tipos : N.tipos, grDe = N.grupo || N.tipo;

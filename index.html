@@ -210,11 +210,7 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
    Marcar vale na hora; a caixa fica aberta até "Contratos", "Pronto", Esc ou um toque fora. O símbolo de cada contrato é o
    da raia (losango: pontos críticos; faixa: conservação; círculo: pontes) */
 .vg-ctw{position:relative;display:flex;min-width:0;max-width:100%}
-.vg-pre .vg-ctb{display:inline-flex;align-items:center;min-width:0}
 .vg-ctb span{min-width:0;overflow:hidden;text-overflow:ellipsis}
-.vg-pre .vg-ctb.on{background:var(--dnit);color:#fff}
-.vg-seta{flex:none;width:6px;height:6px;margin:-3px 2px 0 9px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(45deg)}
-.vg-ctb[aria-expanded="true"] .vg-seta{margin-top:3px;transform:rotate(-135deg)}
 /* largura até 340 px, sem passar da borda da caixa do desenho no celular (a página não rola para o lado); por cima da
    folha do ponto do celular (15) e embaixo da barra do topo (20) */
 .vg-pnl{position:absolute;top:calc(100% + 6px);left:0;z-index:16;width:min(340px,calc(100vw - 48px));display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:0 2px 6px rgba(23,32,28,.08),0 12px 32px rgba(23,32,28,.18)}
@@ -364,13 +360,7 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .vg-meio{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start}
 .vg-diag{flex:999 1 560px;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:10px}   /* a coluna encolhe (min-width:0): a barra quebra em linhas e o texto de "Contratos" corta com reticências, sem a página rolar para o lado */
 .vg-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}
-.vg-pre{display:flex;flex-wrap:wrap;border:1px solid var(--line);border-radius:6px;overflow:hidden}
-.vg-pre button{min-height:34px;padding:4px 12px;border:0;border-right:1px solid var(--line);background:var(--panel);font-size:13px;font-weight:600;white-space:nowrap}
-.vg-pre button:last-child{border-right:0}
-.vg-pre button[aria-pressed="true"]{background:var(--dnit);color:#fff}
 /* o grupo corta o que passa da borda (overflow:hidden): o anel do foco fica por dentro do botão; no botão escuro, branco */
-.vg-pre button:focus-visible{outline-offset:-4px}
-.vg-pre button[aria-pressed="true"]:focus-visible,.vg-pre .vg-ctb.on:focus-visible{outline-color:#fff}
 /* tela inicial: Medições | Não conformidades (N); no modo NC, o que não tem NC fica apagado */
 .vg-modo{display:flex;border:1px solid var(--line);border-radius:6px;overflow:hidden}
 .vg-modo button{min-height:34px;padding:4px 12px;border:0;border-right:1px solid var(--line);background:var(--panel);font-size:13px;font-weight:600;white-space:nowrap}
@@ -421,8 +411,6 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .vg-semnc{position:absolute;top:26px;height:16px;display:flex;align-items:center;padding:0 8px;font-size:11.5px;line-height:1;color:var(--ink-3);white-space:nowrap;pointer-events:none}
 .vg-ct-nc{display:flex;align-items:center;gap:8px;min-height:32px;padding:0;border:0;background:none;font:inherit;font-size:12.5px;font-weight:600;color:var(--accent);text-align:left;cursor:pointer}
 .vg-ct-nc span:last-child{text-decoration:underline}
-.vg-zoom{display:flex;gap:6px}
-.vg-zoom button{width:36px;height:34px;border:1px solid var(--line);border-radius:6px;background:var(--panel);font-size:17px;line-height:1}
 .vg-faixa{margin-left:auto;font-size:12.5px;color:var(--ink-2);font-variant-numeric:tabular-nums}
 .vg-nokm,.vg-av{margin:0;font-size:12.5px;color:var(--atencao-3)}
 .vg-mini{position:relative;display:block;width:100%;height:24px;border:1px solid var(--line-2);border-radius:5px;background:#F7F8F7;padding:0}
@@ -589,18 +577,13 @@ button.vg-tr.sel{background:var(--accent-soft)}
   .vg-lab small{font-size:9.5px}
   .vg-lab-s{visibility:hidden}
   .vg-faixa{margin-left:0;width:100%}
-  .vg-pre{flex-wrap:nowrap;max-width:100%}
-  .vg-pre button{min-height:40px;padding:4px 10px}
   .vg-modo button{min-height:40px;padding:4px 10px}
   /* v189: no celular, o contrato e Medições | NC numa linha só (o mapa ganha a altura de uma linha) */
   .vg-ncl{display:none}.vg-ncc{display:inline}
   .vg-modo-r{display:none}
-  .vg-bar .vg-ctw{flex:1 1 auto}.vg-bar .vg-pre{flex:1 1 auto}.vg-bar .vg-pre .vg-ctb{flex:1 1 auto;justify-content:space-between}
-  .vg-zoom{margin-left:auto}
-  .vg-zoom button{width:40px;height:40px}
+  .vg-bar .vg-ctw{flex:1 1 auto}.vg-bar .vg-ctbf{flex:1 1 auto;width:auto}
   .vg-mapa{height:62vh;height:calc(100dvh - var(--topbar-h,61px) - var(--pgnav-h,0px) - 190px);min-height:300px}
   .vg-forma button{min-height:40px;padding:4px 12px}
-  .vg-zoom .lado{display:none}
   .vg-rod .vg-lab b{font-size:10px;white-space:nowrap}
   .vg-busca{max-width:none}
   .vg-busca input{font-size:16px;min-height:44px}
@@ -2737,6 +2720,19 @@ label.bf-r{cursor:text}
 .bf-p:has(.bf-sel:disabled) .bf-s{opacity:.35}
 .bf-sel:disabled{cursor:default}
 .fz-pct{font-variant-numeric:tabular-nums;min-width:38px}
+/* ---------- v287: barra de filtro na tela inicial (lugar 10): uma parte que é um botão (abre a caixa de contratos) e o cartão do
+   trecho na tela, com as setas e o zoom na ponta. O "Pintar por" (Medido / Não conformidades) fica como estava ---------- */
+button.bf-p{margin:0;height:100%;border:0;border-left:1px solid var(--line);border-radius:0;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+button.bf-p:first-child{border-left:0}
+button.bf-p.az{background:var(--accent-soft)}
+button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media (hover:hover){ button.bf-p:not(.az):hover{background:#F6F8FA} }
+.vg-ctb[aria-expanded="true"] .bf-s{transform:rotate(180deg)}
+.vg-ctbf{flex:none}
+.vg-fxbf{flex:1 1 280px;min-width:0;width:auto}
+.vg-fxbf .vg-faixa{display:block;margin:0;width:auto;min-width:0;overflow:hidden;text-overflow:ellipsis;font-size:inherit;color:inherit;font-variant-numeric:tabular-nums}
+.vg-fxbf .vg-zoom{gap:4px}
+@media (pointer:coarse){ .vg-fxbf .bf-b{width:34px;height:36px} }
 </style>
 </head>
 <body>
