@@ -2737,6 +2737,83 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .an-esc .bf-v{font-variant-numeric:tabular-nums;white-space:nowrap}
 .an-esc .bf-p.az{box-shadow:inset 0 -2px 0 var(--accent)}
 .an-esc .bf-p.az .bf-r{color:var(--accent)}
+/* ---------- v290: computador. A barra azul do alto dá lugar a uma coluna azul à esquerda (proposta de 03/12/2026): marca, Buscar,
+   Foto, "Toda a rodovia", o contrato aberto com as páginas dele e, no pé, o aviso de falha, o envio, quem entrou e o Menu. A coluna
+   é desenhada pelo app.js (colDesenha) a partir do estado, e cada botão chama a função de sempre. A barra do alto continua viva e
+   sem tamanho (o Menu e a lista de contratos moram nela): --topbar-h vira zero e --col-w diz a largura da coluna. Celular e
+   tablet não mudam ---------- */
+:root{--col-w:0px}
+.cn{display:none}
+@media screen and (min-width:1101px){
+  :root{--col-w:232px;--cn-tx:#E3E9F7;--cn-tx2:#9FB0D6}
+  body{padding-left:var(--col-w)}
+  .topbar,.topbar.com-faixa{position:fixed !important;left:0;top:0;width:0 !important;height:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;border:0 !important;
+    overflow:visible !important;visibility:hidden;box-shadow:none !important}
+  /* o Menu abre ao lado da coluna, de baixo para cima (o botão dele fica no pé) */
+  .topbar #menuPop{visibility:visible;position:fixed;left:calc(var(--col-w) + 10px);right:auto;top:auto;bottom:12px;z-index:4000;min-width:290px;max-height:calc(100vh - 24px);
+    border-radius:12px;box-shadow:0 12px 36px rgba(15,23,42,.24)}
+  /* o que fica preso na tela conta a largura da coluna: a galeria em página (não a foto aberta, que é tela cheia) e os avisos */
+  .gl.gl-pag:not(:has(.gl-ver)):not(:has(.gl-mv)):not(:has(.gl-lg)){left:var(--col-w)}
+  .toast,.med-nova{left:calc(50% + var(--col-w) / 2)}
+  .share-ready{left:calc(var(--col-w) + 12px)}
+  .aba-bar{display:none !important}   /* o aviso da outra aba fica no pé da coluna (app.js colDesenha) */
+  .cn{position:fixed;left:0;top:0;bottom:0;z-index:30;width:var(--col-w);box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:14px 12px 10px;
+    background:var(--dnit);border-right:1px solid #1A2850;color:var(--cn-tx);font-size:14px;line-height:1.25}
+  .cn-dyn{display:contents}
+  .cn button{margin:0;font:inherit;color:inherit;text-align:left;cursor:pointer}
+  .cn svg{flex:none;width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .cn button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  /* marca */
+  .cn-marca{display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;margin-bottom:2px;padding:4px;border:0;border-radius:8px;background:none}
+  .cn-marca img{flex:none;display:block;height:18px;width:auto}
+  .cn-marca img.dnit{filter:brightness(0) invert(1)}
+  .cn-marca b{display:block;font-size:14px;font-weight:700;color:#fff;white-space:nowrap}
+  .cn-marca small{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:9.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--cn-tx2);white-space:nowrap}
+  .cn-previa{flex:none;padding:1px 6px;border-radius:999px;background:#C2410C;color:#fff;font-size:8.5px;font-style:normal;letter-spacing:.06em}
+  /* Buscar e Foto */
+  .cn-busca{display:flex;align-items:center;gap:9px;height:40px;padding:0 10px;border:1px solid rgba(255,255,255,.22);border-radius:8px;background:rgba(255,255,255,.08);color:#C9D3EA}
+  .cn-busca:hover{background:rgba(255,255,255,.14);color:#fff}
+  .cn-busca span{flex:1 1 auto}
+  .cn-busca kbd{flex:none;padding:1px 6px;border:1px solid rgba(255,255,255,.3);border-radius:5px;background:none;font-family:inherit;font-size:11px;font-weight:600;line-height:16px;color:#C9D3EA}
+  .cn .cn-foto,.cn .cn-entrar{display:flex;align-items:center;justify-content:center;gap:8px;height:40px;border:0;border-radius:8px;background:#fff;color:var(--dnit);font-weight:700;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+  /* grupos e itens */
+  .cn-rola{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:2px;margin:0 -10px 0 -4px;padding:0 0 0 4px;overflow-x:hidden;overflow-y:auto;
+    scrollbar-gutter:stable;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.25) transparent}
+  .cn-g{display:flex;align-items:center;justify-content:space-between;margin:12px 0 4px;padding:0 2px 0 8px;font-size:10.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--cn-tx2)}
+  .cn .cn-todos{min-height:24px;padding:0 8px;border:0;border-radius:6px;background:none;color:var(--cn-tx2);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:none}
+  .cn .cn-todos:hover{background:rgba(255,255,255,.1);color:#fff}
+  .cn-i{flex:none;display:flex;align-items:center;gap:10px;min-height:36px;padding:0 10px;border:0;border-radius:8px;background:none;font-weight:600}
+  .cn-i .cn-t{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cn-i:hover{background:rgba(255,255,255,.08)}
+  .cn .cn-i.on{background:#fff;color:var(--dnit);font-weight:700}
+  .cn-c{flex:none;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.14);font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .cn-i.on .cn-c{background:var(--dnit-suave);color:var(--dnit)}
+  .cn-c.av{background:#F2A93B;color:#3A2600}
+  /* o contrato aberto: cartão branco com a cor dele e as páginas embaixo, ligadas pela mesma cor */
+  .cn .cn-ct{position:relative;flex:none;display:flex;align-items:center;gap:8px;min-height:50px;padding:6px 10px 6px 14px;border:0;border-radius:8px;background:#fff;color:#17201C;
+    box-shadow:0 1px 2px rgba(0,0,0,.2);overflow:hidden}
+  .cn-ct::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c,#59615D)}
+  .cn-ct > span:first-child{flex:1 1 auto;min-width:0}
+  .cn-ct b{display:block;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cn-ct small{display:block;font-size:11.5px;color:#5A6670;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cn-pgs{flex:none;display:flex;flex-direction:column;gap:2px;margin:4px 0 6px 6px;padding-left:8px;border-left:2px solid var(--c,rgba(255,255,255,.3))}
+  .cn-nada{padding:6px 10px;font-size:12.5px;color:var(--cn-tx2)}
+  /* pé */
+  .cn-pe{flex:none;display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}
+  .cn-aviso{padding:8px 10px;border:1px solid #F0B4AC;border-radius:8px;background:#FDECEA;color:#8C1D15;font-size:12.5px;font-weight:600;line-height:1.3}
+  .cn-aviso .cn-ab{display:block;margin-top:6px;min-height:28px;padding:0 10px;border:1px solid #8C1D15;border-radius:6px;background:#fff;color:#8C1D15;font-size:12.5px;font-weight:700}
+  .cn-est{display:flex;align-items:center;gap:8px;min-height:26px;padding:0 10px;font-size:12.5px;color:#C9D3EA}
+  .cn-est i{flex:none;width:8px;height:8px;border-radius:50%;background:#2EA36A}
+  .cn-est i.at{background:#F2A93B}
+  .cn-est i.dg{background:#E0564B}
+  .cn-est span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cn-u{display:flex;align-items:center;gap:10px;min-height:40px;padding:0 10px}
+  .cn-av{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:#fff;color:var(--dnit);font-size:13px;font-weight:700}
+  .cn-u > span:last-child{min-width:0}
+  .cn-u b{display:block;font-size:13px;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .cn-u small{display:block;font-size:11.5px;color:var(--cn-tx2)}
+}
+@media print{ body{padding-left:0 !important} }
 </style>
 </head>
 <body>
@@ -2812,6 +2889,8 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   <!-- v275: no celular e no tablet o Diagrama abre por aqui (a barra de baixo ficou com Medições no lugar dele) -->
   <div class="seg-ld" id="segLD" role="group" aria-label="Lista ou diagrama" hidden><button type="button" data-ld="pontos" aria-pressed="true">Lista</button><button type="button" data-ld="diagrama" aria-pressed="false">Diagrama</button></div>
 </header>
+<!-- v290: no computador, a coluna à esquerda no lugar da barra do alto (app.js colDesenha) -->
+<aside class="cn" id="colNav" aria-label="Navegação do site"></aside>
 <!-- v239: a busca de qualquer tela (a lupa do cabeçalho abre; no celular o campo fica na lista de contratos) -->
 <div class="bg-pop" id="buscaPop" role="dialog" aria-label="Buscar em todos os contratos" hidden>
   <input id="buscaQ" type="search" inputmode="search" autocomplete="off" placeholder="km (794,5), ponto, OAE, contrato ou medição (27ª)" aria-label="Buscar km, ponto, OAE, contrato ou medição em todos os contratos">
