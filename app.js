@@ -2645,7 +2645,7 @@
     if (!t || !t.closest) return;
     if (t.closest('[data-busca]')) {
       // v277: no celular a lupa abre a folha de contratos, com o campo de busca já em uso
-      if (mmEmPe && mmEmPe.matches && !isPublico()) { folhaCtAbre(true); return; }
+      if (((mmEmPe && mmEmPe.matches) || pcOn()) && !isPublico()) { folhaCtAbre(true); return; }   // v279: no computador, a janela
       buscaAbre(!buscaAberta()); return;
     }
     var b = t.closest('[data-bg]');
@@ -3235,6 +3235,7 @@
   // de histórico da escolha "Foto de qual contrato?": escPula e escDepois). Tablet e computador seguem com a lista que desce
   var folhaCt = null;
   function folhaCtHtml() {
+    if (pcOn()) return janelaCtHtml();   // v279: no computador, a janela de contratos e busca
     var cs = ctOrdem(state.contracts), atC = pgAtivo() ? active() : mdCt(), h = '';
     var pgA = medicoesOn ? 'medicoes' : pgAtivo() ? (pg === 'diagrama' ? 'pontos' : pg) : '';
     h += '<div class="fct-cap">Toda a rodovia</div><div class="fct-rod">' +
@@ -3262,6 +3263,8 @@
     $('fctRes').innerHTML = q ? buscaHtml() : '';
     corpo.hidden = !!q;
     if (!q) corpo.innerHTML = folhaCtHtml();
+    folhaCt.el.classList.toggle('busca', !!q);
+    if (pcOn()) jctPos();   // v279: a linha escolhida e os destinos dela
   }
   // do cartão do contrato para o destino tocado: os itens, as medições, o mapa ou a galeria dele
   function irCt(c, alvo) {
@@ -3275,7 +3278,7 @@
     if (alvo === 'galeria' && !galeriaOn()) return;
     if (pgAtivo() && state.activeId === c.id) { irPg(alvo); return; }   // já neste contrato: só troca de página
     if (alvo === 'galeria' && pg !== 'galeria') glVolta = 'pontos';
-    pg = alvo === 'galeria' ? 'galeria' : 'pontos';
+    pg = alvo === 'galeria' || alvo === 'diagrama' ? alvo : 'pontos';
     try { localStorage.setItem(PG_KEY, pg); } catch (e) { /* sem armazenamento */ }
     abrirDaVisao(c, null, false);
     // de um contrato para outro a entrada do histórico é a mesma: ela passa a dizer o contrato e a página de agora
@@ -3291,16 +3294,32 @@
     el.innerHTML = '<section class="fct-f" role="dialog" aria-modal="true" aria-labelledby="fctT" tabindex="-1"><div class="fct-top"><h2 id="fctT">Escolher contrato</h2>' +
       '<button type="button" class="esc-x" data-f="x" aria-label="Fechar">×</button></div>' +
       '<label class="cts-busca">' + ICON_LUPA + '<input id="fctBusca" type="search" inputmode="search" autocomplete="off" placeholder="' + BUSCA_DICA + '" aria-label="Buscar km, ponto, OAE, contrato ou medição em todos os contratos"></label>' +
-      '<div class="bg-res" id="fctRes" aria-live="polite"></div><div class="fct-corpo" id="fctCorpo"></div></section>';
+      '<div class="bg-res" id="fctRes" aria-live="polite"></div><div class="fct-corpo" id="fctCorpo"></div>' +
+      '<div class="jct-pe" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd>escolhe</span><span><kbd>Enter</kbd>abre</span><span class="jct-so-ct"><kbd>→</kbd>destinos do contrato</span><span><kbd>Esc</kbd>fecha</span></div></section>';
     document.body.appendChild(el);
     folhaCt = { el: el, hist: false };
+    jctSel = '';
     try { history.pushState(Object.assign({}, history.state || {}, { escolha: 1 }), ''); folhaCt.hist = true; } catch (er) { /* segue sem histórico */ }
     el.addEventListener('click', function (ev) {
       if (ev.target === el) { folhaCtFecha(); return; }
       var b = ev.target.closest('[data-f]');
       if (!b) return;   // um resultado da busca ([data-bg]) segue para buscaClique, que fecha a folha antes de abrir o destino
       var a = b.dataset.f, c = a === 'ir' ? state.contracts.filter(function (k) { return k.id === b.dataset.cid; })[0] : null, alvo = b.dataset.pg;
+      // v279: a linha da janela do computador. O contrato abre pelo caminho de sempre da lista de contratos (fica na página em
+      // que se está; em Medições, as medições dele); as linhas da rodovia seguem como os botões "Toda a rodovia" da folha
+      if (a === 'sel') {
+        var kS = b.dataset.k;
+        if (jctCt(kS)) {
+          folhaCtFecha(false, function () {
+            var ci = [].slice.call(document.querySelectorAll('#ctmPop .ctm-i[data-tab]')).filter(function (x) { return x.dataset.tab === kS; })[0];
+            if (ci) ci.click();
+          });
+          return;
+        }
+        a = kS;
+      }
       if (a === 'x') folhaCtFecha();
+      else if (a === 'nc') folhaCtFecha(false, function () { listaNcAbre(); });
       else if (a === 'geral') folhaCtFecha(false, irInicio);
       else if (a === 'med') folhaCtFecha(false, function () {
         // de dentro de um contrato de Medições, o mesmo caminho do "← Medições" (o passo da lista no histórico)
@@ -3313,12 +3332,24 @@
       else if (a === 'ir' && c) folhaCtFecha(false, function () { irCt(c, alvo); });
     });
     el.addEventListener('input', function (ev) { if (ev.target.id === 'fctBusca') { bgQ = ev.target.value; folhaCtDesenha(); } });
-    el.addEventListener('keydown', function (ev) { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); folhaCtFecha(); } });
+    el.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); folhaCtFecha(); return; }
+      if (pcOn()) jctTecla(ev);
+    });
+    // v279: o mouse parado um instante numa linha a escolhe (de passagem, a caminho dos destinos, não troca)
+    var tMouse = 0;
+    el.addEventListener('mousemove', function (ev) {
+      if (!pcOn()) return;
+      var r = ev.target.closest ? ev.target.closest('.jct-i') : null, k = r ? r.dataset.k : '';
+      clearTimeout(tMouse);
+      if (k && k !== jctSel) tMouse = setTimeout(function () { if (folhaCt && folhaCt.el === el) jctMarca(k); }, 110);
+    });
     folhaCtDesenha();
     buscaCarrega();
     var bt = document.querySelector('[data-act="ct-menu"]');
     if (bt) bt.setAttribute('aria-expanded', 'true');
-    if (naBusca) $('fctBusca').focus(); else el.querySelector('.fct-f').focus();
+    if (pcOn()) { $('fctBusca').focus(); $('fctBusca').select(); }   // v279: no computador o campo já fica pronto para digitar
+    else if (naBusca) $('fctBusca').focus(); else el.querySelector('.fct-f').focus();
   }
   function folhaCtFecha(viaVoltar, depois) {
     if (!folhaCt) { if (depois) depois(); return; }
@@ -3328,6 +3359,94 @@
     if (bt) { bt.setAttribute('aria-expanded', 'false'); if (!depois) try { bt.focus({ preventScroll: true }); } catch (er) { /* navegador antigo */ } }
     if (f0.hist && !viaVoltar) { escPula = true; escDepois = depois || null; try { history.back(); } catch (er2) { escPula = false; escDepois = null; if (depois) depois(); } return; }
     if (depois) depois();
+  }
+
+  // ---------------- v279 (proposta única 6): no computador a folha de contratos é uma janela no meio da tela. O campo de busca
+  // em cima; sem nada escrito, "Toda a rodovia" e os contratos à esquerda e, à direita, os destinos do que está escolhido
+  // (jctSel: 'geral', 'med', 'nc' ou o id do contrato). Com texto, os resultados da busca. ↑ ↓ escolhem, Enter abre, → vai aos
+  // destinos, Esc fecha. O clique na linha do contrato é o da lista de sempre; os destinos usam irCt, como no celular
+  var jctSel = '';
+  function jctCt(k) { return state.contracts.filter(function (c) { return c.id === k; })[0] || null; }
+  function jctNc() {
+    if (isPublico()) return null;
+    var l = listaNcDados(), ab = l.filter(function (x) { return !x.co; }).length, co = l.length - ab;
+    return l.length ? (ab === 1 ? '1 aberta' : ab + ' abertas') + ' · ' + co + ' em correção' : null;
+  }
+  function janelaCtHtml() {
+    var cs = ctOrdem(state.contracts), atC = pgAtivo() ? active() : mdCt(), nc = jctNc(), h = '<div class="jct-esq" id="jctEsq">';
+    var li = function (k, cor, nome, sub, dir, eu) {
+      return '<button type="button" class="jct-i" tabindex="-1" data-f="sel" data-k="' + esc(k) + '"' + (cor ? ' style="--c:' + cor + '"' : '') + ' aria-current="' + !!eu + '">' + (cor ? '<i></i>' : '') +
+        '<span class="jct-n"><b>' + esc(nome) + '</b><small>' + esc(sub) + '</small></span>' + (dir || '') + '</button>';
+    };
+    h += '<div class="fct-cap">Toda a rodovia</div>' +
+      (window.VisaoGeral && $('visaoHost') ? li('geral', '', 'Visão geral', 'Raias | Mapa de todos os contratos', '', visaoOn && !medicoesOn) : '') +
+      (temMedicoes() ? li('med', '', 'Medições', 'de todos os contratos', '', medicoesOn && !mdAberto()) : '') +
+      (nc ? li('nc', '', 'Não conformidades', nc, '', false) : '');
+    GRUPOS_MENU.forEach(function (g) {
+      var xs = cs.filter(function (c) { return ctGrupo(c) === g[0]; });
+      if (!xs.length) return;
+      h += '<div class="fct-cap">' + grupoHtml(g[1]) + '</div>' + xs.map(function (c) { return li(c.id, ctCor(c), ctNome(c), ctSub(c), ctDirHtml(c), !!atC && atC.id === c.id); }).join('');
+    });
+    if (!cs.length) h += '<p class="cts-vazio">Nenhum contrato liberado para você. Fale com o administrador.</p>';
+    if (!readOnly() && !isFiscal()) h += '<button type="button" class="fct-add" data-f="novo">+ Contrato</button>';
+    return h + '</div><aside class="jct-dir" id="jctDir" aria-live="polite"></aside>';
+  }
+  function jctDetHtml(k) {
+    var c = jctCt(k);
+    if (!c) {
+      var t = k === 'geral' ? ['Visão geral', 'A rodovia inteira em raias ou no mapa, com todos os contratos.', 'Abrir a Visão geral']
+        : k === 'med' ? ['Medições', 'As medições de todos os contratos, lado a lado.', 'Abrir Medições']
+        : k === 'nc' ? ['Não conformidades', 'A lista das não conformidades abertas e em correção, de todos os contratos.', 'Ver a lista'] : null;
+      return t ? '<h3>' + t[0] + '</h3><p>' + t[1] + '</p><div class="jct-dest"><button type="button" data-f="' + esc(k) + '">' + t[2] + '</button></div>' : '';
+    }
+    var atC = pgAtivo() ? active() : mdCt(), eu = !!atC && atC.id === c.id, pgA = medicoesOn ? 'medicoes' : pgAtivo() ? pg : '';
+    var it = isConserva(c) ? 'Segmentos' : isOae(c) ? 'OAEs' : 'Pontos';
+    var bt = function (kk, tx) { return '<button type="button" data-f="ir" data-cid="' + esc(c.id) + '" data-pg="' + kk + '"' + (eu && pgA === kk ? ' aria-current="page"' : '') + '>' + tx + '</button>'; };
+    return '<h3>' + esc(ctNome(c)) + '</h3><p>' + esc(ctSub(c)) + '</p>' + ctDirHtml(c) + '<div class="jct-dest">' + bt('pontos', it) +
+      (podeDiagrama(c) && !semContrato(c) ? bt('diagrama', 'Diagrama') : '') + (temMapa() && podeMapa(c) ? bt('mapa', 'Mapa') : '') + (galeriaOn() ? bt('galeria', 'Galeria') : '') +
+      (temMedicoes() && parte(c, 'med') && !semContrato(c) ? bt('medicoes', 'Medições') : '') + '</div>';
+  }
+  function jctLinhas() { return folhaCt ? [].slice.call(folhaCt.el.querySelectorAll(bgQ.trim() ? '#fctRes .bg-i' : '#fctCorpo .jct-i')) : []; }
+  function jctMarca(k, rola) {
+    if (!folhaCt) return;
+    jctSel = k;
+    var d = $('jctDir'), c = jctCt(k);
+    jctLinhas().forEach(function (b) { var eu = b.dataset.k === k; b.classList.toggle('sel', eu); if (eu && rola && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); });
+    if (d) { d.innerHTML = jctDetHtml(k); if (c) d.style.setProperty('--c', ctCor(c)); else d.style.removeProperty('--c'); }
+  }
+  // depois de cada desenho: com busca, o primeiro resultado fica escolhido; sem busca, o contrato aberto (ou o primeiro da lista)
+  function jctPos() {
+    if (!folhaCt) return;
+    var ls = jctLinhas();
+    if (bgQ.trim()) { ls.forEach(function (b, i) { b.classList.toggle('sel', i === 0); }); return; }
+    var at = pgAtivo() ? active() : mdCt(), ks = ls.map(function (b) { return b.dataset.k; });
+    if (ks.indexOf(jctSel) < 0) jctSel = at && ks.indexOf(at.id) >= 0 ? at.id : (ks.filter(function (k) { return !!jctCt(k); })[0] || ks[0] || '');
+    jctMarca(jctSel, true);
+  }
+  function jctTecla(ev) {
+    var k = ev.key, t = ev.target, q = bgQ.trim(), dest = t && t.closest ? t.closest('.jct-dest') : null;
+    if (dest) {   // nos destinos: ↑ ↓ andam entre eles, ← volta ao campo
+      var bs = [].slice.call(dest.querySelectorAll('button')), i = bs.indexOf(t);
+      if (k === 'ArrowDown' || k === 'ArrowUp') { ev.preventDefault(); bs[(i + (k === 'ArrowDown' ? 1 : bs.length - 1)) % bs.length].focus(); }
+      else if (k === 'ArrowLeft') { ev.preventDefault(); $('fctBusca').focus(); }
+      return;
+    }
+    if (!t || t.id !== 'fctBusca') return;
+    var ls = jctLinhas();
+    if (k === 'ArrowDown' || k === 'ArrowUp') {
+      if (!ls.length) return;
+      ev.preventDefault();
+      var j = -1; ls.forEach(function (b, n) { if (b.classList.contains('sel')) j = n; });
+      j = j < 0 ? 0 : (j + (k === 'ArrowDown' ? 1 : ls.length - 1)) % ls.length;
+      if (q) ls.forEach(function (b, n) { b.classList.toggle('sel', n === j); if (n === j && b.scrollIntoView) b.scrollIntoView({ block: 'nearest' }); });
+      else jctMarca(ls[j].dataset.k, true);
+    } else if (k === 'Enter') {
+      var s = ls.filter(function (b) { return b.classList.contains('sel'); })[0];
+      if (s) { ev.preventDefault(); s.click(); }
+    } else if (k === 'ArrowRight' && !q && !t.value) {
+      var p = folhaCt.el.querySelector('#jctDir .jct-dest button');
+      if (p) { ev.preventDefault(); p.focus(); }
+    }
   }
 
   // ------------------------------------------------------------------ interface: editor
@@ -6735,7 +6854,7 @@
     var b = e.target.closest('[data-act]');
     if (!b) return;
     var act = b.dataset.act, c = active(), p;
-    if (act === 'ct-menu') { if (mmEmPe && mmEmPe.matches) folhaCtAbre(false); else ctMenu($('ctmPop') && $('ctmPop').hidden); return; }   // v277: no celular, a folha de contratos
+    if (act === 'ct-menu') { if ((mmEmPe && mmEmPe.matches) || pcOn()) folhaCtAbre(false); else ctMenu($('ctmPop') && $('ctmPop').hidden); return; }   // v277: no celular, a folha de contratos
     if (b.closest && b.closest('#ctmPop')) { ctMenu(false); var bCtm = document.querySelector('[data-act="ct-menu"]'); if (bCtm) bCtm.focus({ preventScroll: true }); }   // o item sumiu com a lista: a janela que abrir daqui volta ao botão dos contratos
     if (act === 'visao') { irInicio(); return; }
     if (act === 'medicoes') { abrirMedicoes(); return; }
@@ -10400,6 +10519,7 @@
     $('ctCurto').addEventListener('click', function () { topoMini(false); ctMenu(true); });
     window.addEventListener('scroll', aoRolar, { passive: true });
     if (mmEmPe && mmEmPe.addEventListener) mmEmPe.addEventListener('change', aoRolar);
+    [mmEmPe, mmPc].forEach(function (m) { if (m && m.addEventListener) m.addEventListener('change', function () { if (folhaCt) folhaCtFecha(); }); });   // v279
     // celular: o teclado aberto encolhe a tela; o campo tocado vai para o meio da área que sobra
     if (window.visualViewport) document.addEventListener('focusin', function (e) {
       var t = e.target;
@@ -10559,9 +10679,10 @@
     // v278: Ctrl K (ou Cmd K) abre a busca de qualquer tela
     document.addEventListener('keydown', function (e) {
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || (e.key !== 'k' && e.key !== 'K')) return;
-      if (isPublico() || $('modal') || escolha || folhaCt) return;
+      if (isPublico() || $('modal') || escolha) return;
       e.preventDefault();
-      if (mmEmPe && mmEmPe.matches) folhaCtAbre(true); else buscaAbre(true);
+      if (folhaCt) { folhaCtFecha(); return; }   // v279: Ctrl K de novo fecha
+      if ((mmEmPe && mmEmPe.matches) || pcOn()) folhaCtAbre(true); else buscaAbre(true);
     });
     document.addEventListener('keydown', function (e) {
       if (e.key !== 'Escape') return;

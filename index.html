@@ -2645,6 +2645,44 @@ body.nav-med .md-caminho .md-diagrama{display:none}   /* "Abrir contrato 424": o
     padding:5px calc(20px + env(safe-area-inset-right,0px)) 5px calc(20px + env(safe-area-inset-left,0px));border-top:1px solid rgba(255,255,255,.2)}
   .tabs .tab-busca{margin-left:auto}
 }
+/* ---------- v279 (proposta única 6): computador. A folha de contratos (v277) vira a janela de contratos e busca: campo em cima,
+   a rodovia e os contratos à esquerda, os destinos do contrato escolhido à direita (app.js janelaCtHtml, jctMarca, jctTecla) ---------- */
+.jct-pe{display:none}
+@media (min-width:1101px){
+  .fct{align-items:flex-start;justify-content:center;padding:8vh 24px 0;background:rgba(23,32,28,.38)}
+  .fct-f{position:relative;width:min(940px,100%);height:auto;max-height:82vh;overflow:hidden;gap:10px;padding:14px 16px 10px;border-radius:14px;box-shadow:0 18px 48px rgba(23,32,28,.3)}
+  .fct-f::before{display:none}
+  .fct-top{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .fct .bg-res{flex:0 1 auto;min-height:0;overflow:auto}
+  .fct .bg-i.sel{background:var(--dnit-suave);box-shadow:inset 0 0 0 1px var(--dnit)}
+  .fct-corpo{flex:1 1 auto;min-height:0;display:grid;grid-template-columns:minmax(0,1fr) 300px;grid-template-rows:minmax(0,1fr);gap:14px}
+  .jct-esq{min-height:0;overflow:auto;display:flex;flex-direction:column;gap:2px;padding:0 4px 4px 0}
+  .jct-esq .fct-cap{margin:8px 0 2px 10px}
+  .jct-esq .fct-cap:first-child{margin-top:2px}
+  .jct-i{flex:none;display:flex;align-items:center;gap:10px;width:100%;min-height:46px;padding:5px 10px;border:1px solid transparent;border-radius:8px;background:none;font:inherit;color:var(--ink);text-align:left;cursor:pointer}
+  .jct-i i{flex:none;width:10px;height:10px;border-radius:3px;background:var(--c,#59615D)}
+  .jct-n{flex:1 1 auto;min-width:0}
+  .jct-n b{display:block;font-size:14.5px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .jct-n small{display:block;font-size:12px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .jct-i[aria-current="true"] .jct-n b::after{content:"aberto";margin-left:8px;padding:1px 6px;border-radius:999px;background:var(--dnit);color:#fff;font-size:10.5px;font-weight:700;letter-spacing:.03em;vertical-align:1px}
+  .jct-i .cts-r{font-size:12px}
+  .jct-i.sel{background:var(--dnit-suave);border-color:var(--dnit)}
+  .jct-esq .fct-add{align-self:flex-start;min-height:40px;margin:10px 0 0 10px;padding:0 14px;cursor:pointer}
+  .jct-dir{align-self:start;max-height:100%;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:14px;border:1px solid var(--line);border-top:4px solid var(--c,var(--dnit));border-radius:12px;background:var(--panel)}
+  .jct-dir h3{margin:0;font-size:16px;font-weight:700;line-height:1.25}
+  .jct-dir p{margin:-6px 0 0;font-size:12.5px;line-height:1.4;color:var(--ink-3)}
+  .jct-dir .cts-r{max-width:none;text-align:left}
+  .jct-dest{display:flex;flex-direction:column;gap:6px}
+  .jct-dest button{display:flex;justify-content:space-between;align-items:center;min-height:40px;padding:0 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit;font-size:14px;font-weight:600;color:var(--dnit);cursor:pointer}
+  .jct-dest button::after{content:"›";font-size:16px}
+  .jct-dest button:hover{background:var(--dnit-suave)}
+  .jct-dest button:first-child{background:var(--dnit);border-color:var(--dnit);color:#fff}
+  .jct-dest button[aria-current="page"]:not(:first-child){border-color:var(--dnit);background:var(--dnit-suave)}
+  .jct-dest button[aria-current="page"]::after{content:"você está aqui";font-size:11.5px;font-weight:600;opacity:.8}
+  .jct-pe{flex:none;display:flex;flex-wrap:wrap;gap:6px 18px;padding-top:8px;border-top:1px solid var(--line-2);font-size:12px;color:var(--ink-3)}
+  .fct.busca .jct-so-ct{display:none}
+  .jct-pe kbd{display:inline-block;min-width:20px;margin-right:4px;padding:1px 5px;border:1px solid var(--line);border-radius:4px;background:var(--panel);font:inherit;font-size:11px;font-weight:650;text-align:center;color:var(--ink-2)}
+}
 </style>
 </head>
 <body>
