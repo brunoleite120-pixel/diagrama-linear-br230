@@ -2682,9 +2682,12 @@
     if (!tb) return;
     // v276: no celular a linha de contexto pode estar fora da tela (topo-fora) ou solta por cima do mapa do contrato: nos dois
     // casos nada fica preso abaixo dela (--topbar-h zero); --topbar-alt guarda a altura de verdade
-    var h = tb.offsetHeight, b = document.body, solta = !!(mmEmPe && mmEmPe.matches) && (b.classList.contains('topo-fora') || b.getAttribute('data-pg') === 'mapa');
+    var h = tb.offsetHeight, b = document.body, noMapa = b.getAttribute('data-pg') === 'mapa', solta = !!(mmEmPe && mmEmPe.matches) && (b.classList.contains('topo-fora') || noMapa);
+    // v280: com a linha fora da tela, a faixa do relógio do aparelho continua coberta (#topoCapa) e o que fica preso no alto
+    // para logo abaixo dela; por cima do mapa segue zero (o mapa vai até a borda)
+    var capa = $('topoCapa'), faixa = capa && !noMapa ? capa.offsetHeight : 0;
     document.documentElement.style.setProperty('--topbar-alt', h + 'px');
-    document.documentElement.style.setProperty('--topbar-h', (solta ? 0 : h) + 'px');
+    document.documentElement.style.setProperty('--topbar-h', (solta ? faixa : h) + 'px');
   }
 
   // ---------------- páginas separadas (Pontos · Diagrama · Mapa · Galeria) e a barra das páginas, com a Foto, em qualquer

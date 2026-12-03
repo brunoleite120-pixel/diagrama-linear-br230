@@ -865,7 +865,6 @@ html.mp-cheio .vg-card{position:fixed;z-index:2100;right:16px;bottom:16px;left:a
   body.nav-med .md-caminho .md-diagrama{display:none}
 }
 /* sem o Medições no alto, o nome inteiro do contrato cabe no botão */
-@media (max-width:600px){body.nav-med .com-med .ctm-btn .ctm-longo{display:inline}body.nav-med .com-med .ctm-btn .ctm-cur{display:none}}
 @media (max-width:700px) and (orientation:portrait),(max-width:700px) and (min-height:501px),(min-width:701px) and (max-width:1100px) and (orientation:portrait){
   body[data-md]{--pgnav-h:calc(64px + env(safe-area-inset-bottom,0px));padding-bottom:calc(var(--pgnav-h) + 24px)}
   body[data-md].teclado{--pgnav-h:0px}
@@ -2683,9 +2682,22 @@ body.nav-med .md-caminho .md-diagrama{display:none}   /* "Abrir contrato 424": o
   .fct.busca .jct-so-ct{display:none}
   .jct-pe kbd{display:inline-block;min-width:20px;margin-right:4px;padding:1px 5px;border:1px solid var(--line);border-radius:4px;background:var(--panel);font:inherit;font-size:11px;font-weight:650;text-align:center;color:var(--ink-2)}
 }
+/* ---------- v280: correções do celular. Capa da faixa do relógio quando a linha de contexto sai (app.js syncTopbar lê a altura
+   dela), nome curto do contrato com o número, e o km do cartão do ponto numa linha só dele ---------- */
+.topo-capa{position:fixed;top:0;left:0;right:0;height:env(safe-area-inset-top,0px);z-index:21;background:var(--ground);visibility:hidden;pointer-events:none}
+@media (max-width:700px){
+  body.topo-fora:not([data-pg="mapa"]) .topo-capa{visibility:visible}
+  .topbar .ctm-btn .ctm-longo{display:none}
+  .topbar .ctm-btn .ctm-cur,.topbar .ctm-btn .ctm-tp{display:inline}
+}
+@media (max-width:560px){
+  .pt:not(.oae) .pt-km{grid-column:1 / -1;grid-row:2;white-space:normal;overflow:visible}
+  .pt:not(.oae) .pt-dots,.pt:not(.oae) .pt-pct,.pt:not(.oae) .pt-head > .chev{grid-row:1}
+}
 </style>
 </head>
 <body>
+<div class="topo-capa" id="topoCapa" aria-hidden="true"></div>
 <header class="topbar">
   <div class="brand">
     <img id="brandLogo" class="dnit" alt="DNIT">
