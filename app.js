@@ -8165,7 +8165,16 @@
   // false = aberta), guardada neste aparelho; sem escolha (null), a coluna recolhe sozinha no Diagrama e no Mapa do contrato,
   // que pedem largura, e abaixo de 1500 px. Escolher o mesmo que a regra daria desfaz a escolha (volta a ser sozinha)
   var COL_KEY = 'diagrama-linear.coluna', colFixa = (function () { var v = lsGet(COL_KEY); return v === true || v === false ? v : null; })(), colN = false;
-  var COL_CURTO = { 'Visão geral': 'Geral', 'Escolher contrato': 'Contratos' };
+  var COL_CURTO = { 'Visão geral': 'Geral' };
+  // v292: os contratos na coluna. colUlt é o último contrato aberto nesta sessão (continua com as páginas à mão quando se olha a
+  // rodovia); colRec são os usados por último, guardados neste aparelho: com mais de COL_MAX contratos, aparecem o aberto e eles
+  var COL_REC_KEY = 'diagrama-linear.coluna-recentes', COL_MAX = 6, colUlt = '', colRec = (function () { var v = lsGet(COL_REC_KEY); return Array.isArray(v) ? v.filter(function (k) { return typeof k === 'string'; }) : []; })();
+  function colUsou(id) {
+    colUlt = id;
+    if (colRec[0] === id) return;
+    colRec = [id].concat(colRec.filter(function (k) { return k !== id; })).slice(0, 12);
+    lsPut(COL_REC_KEY, colRec);
+  }
   function colAuto() { return window.innerWidth < 1500 || (pgAtivo() && (pg === 'diagrama' || pg === 'mapa')); }
   // põe a largura da vez (html.col-n ou html.col-l); se mudou, a tela mede de novo (a folha do Diagrama, o mapa, as raias)
   function colLargura() {
@@ -8222,14 +8231,29 @@
     if (!pub && navMed()) h += colItem('med', colPgIc('medicoes'), 'Medições', medicoesOn && !cA);
     if (!pub && galeriaOn()) h += colItem('gal', colPgIc('galeria'), 'Galeria', !cA && !medicoesOn && cur === 'galeria');
     if (!pub) {
-      h += '<div class="cn-g"><span>Contratos</span><button type="button" class="cn-todos" data-col="cts" title="Todos os contratos, com a busca">Todos</button></div>';
+      // a lista é a do menu de contratos, na ordem dele (os grupos e, dentro de cada um, a ordem fixa)
+      var lista = [];
+      GRUPOS_MENU.forEach(function (g) { ctOrdem(state.contracts).forEach(function (c) { if (ctGrupo(c) === g[0]) lista.push(c); }); });
       if (cA) {
-        var cor = ctCor(cA), k = ' data-k="' + esc(cA.id) + '"', nf = on ? $('pages').querySelectorAll('.sheet').length : 0;
+        colUsou(cA.id);
+        var nf = on ? $('pages').querySelectorAll('.sheet').length : 0;
         if (nf) colFolhas[cA.id] = nf + ' pág.';
-        h += '<button type="button" class="cn-ct" data-col="ct"' + k + ' style="--c:' + cor + '" title="' + esc(ctNome(cA) + (abaSub(cA) ? ' · ' + abaSub(cA) : '')) + '" aria-current="true"><span><b>' + esc(colN ? ctNumeroCurto(cA) || ctNome(cA) : ctNome(cA)) + '</b><small>' + esc(abaSub(cA)) + '</small></span></button>' +
-          '<div class="cn-pgs" style="--c:' + cor + '">' + colPgs(cA).map(function (y) { return colItem('pg', colPgIc(y[0]), y[1], cur === y[0], y[2], k + ' data-pg="' + y[0] + '"'); }).join('') + '</div>';
-      } else if (state.contracts.length) h += colItem('cts', colPgIc('contratos'), 'Escolher contrato', false);
-      else h += '<div class="cn-nada">Nenhum contrato liberado</div>';
+      }
+      var uC = lista.filter(function (c) { return c.id === colUlt; })[0] || null, mostra = lista;
+      if (lista.length > COL_MAX) {
+        var ids = (uC ? [uC.id] : []).concat(colRec, lista.map(function (c) { return c.id; })).filter(function (x, i, a) { return a.indexOf(x) === i && lista.some(function (c) { return c.id === x; }); }).slice(0, COL_MAX);
+        mostra = lista.filter(function (c) { return ids.indexOf(c.id) >= 0; });
+      }
+      h += '<div class="cn-g"><span>Contratos</span><button type="button" class="cn-todos" data-col="cts" title="Todos os contratos, com a busca">' + (lista.length > mostra.length ? 'Todos (' + lista.length + ')' : 'Todos') + '</button></div>';
+      mostra.forEach(function (c) {
+        var cor = ctCor(c), k = ' data-k="' + esc(c.id) + '"', sub = abaSub(c), dica = ' title="' + esc(ctNome(c) + (sub ? ' · ' + sub : '')) + '"', nomeC = colN ? ctNumeroCurto(c) || ctNome(c) : ctNome(c);
+        if (c === uC) {
+          var eu = c === cA;
+          h += '<button type="button" class="cn-ct' + (eu ? '' : ' fora') + '" data-col="ct"' + k + ' style="--c:' + cor + '"' + dica + (eu ? ' aria-current="true"' : '') + '><span><b>' + esc(nomeC) + '</b><small>' + esc(sub) + '</small></span></button>' +
+            '<div class="cn-pgs" style="--c:' + cor + '">' + colPgs(c).map(function (y) { return colItem('pg', colPgIc(y[0]), y[1], eu && cur === y[0], y[2], k + ' data-pg="' + y[0] + '"'); }).join('') + '</div>';
+        } else h += '<button type="button" class="cn-i cn-o" data-col="ct"' + k + dica + '><i class="cn-q" style="background:' + cor + '"></i><span class="cn-t">' + esc(nomeC) + '</span></button>';
+      });
+      if (!lista.length) h += '<div class="cn-nada">Nenhum contrato liberado</div>';
     }
     h += '</div><div class="cn-pe">';
     // o aviso: a outra aba (com o botão dela) ou o problema do envio, com o texto inteiro (o mesmo da faixa do celular)
@@ -8288,7 +8312,13 @@
     else if (a === 'foto') irPg('foto');
     else if (a === 'med') irMedTodos();
     else if (a === 'gal') irGaleriaTodos();
-    else if (a === 'ct' && c) { if (pgAtivo() && state.activeId === c.id) irPg('pontos'); else irCt(c, 'pontos'); }
+    else if (a === 'ct' && c) {
+      // v292: o contrato que está aberto volta aos itens dele; outro abre pelo caminho de sempre da lista de contratos (fica na
+      // página em que se está; em Medições com um contrato aberto, as medições dele)
+      if (pgAtivo() && state.activeId === c.id) irPg('pontos');
+      else if (medicoesOn && mdAberto() === c.id) irCt(c, 'pontos');
+      else { var ci = [].filter.call(document.querySelectorAll('#ctmPop .ctm-i[data-tab]'), function (x) { return x.dataset.tab === c.id; })[0]; if (ci) ci.click(); }
+    }
     else if (a === 'pg' && c) {
       // no contrato que já está aberto, o mesmo caminho dos botões da barra das páginas; noutro (ou vindo de Medições), o da janela de contratos
       if (p === 'medicoes' && medicoesOn && mdAberto() === c.id) window.scrollTo(0, 0);
