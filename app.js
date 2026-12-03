@@ -2770,12 +2770,12 @@
     nav.setAttribute('aria-label', gM ? 'Navegação geral' : 'Páginas');
     var nm = nav.querySelector('[data-pg="mapa"]');
     if (nm) nm.hidden = !temMapa() || (gM && !mapaNaVisao() && !state.contracts.some(function (c) { return podeMapa(c); })) || (!!cM && !podeMapa(cM));
-    if (g && telaG === 'galeria' && !galeriaOn()) telaG = 'geral';
+    if ((g || gp) && telaG === 'galeria' && !galeriaOn()) telaG = 'geral';
     if (g) document.body.setAttribute('data-geral', telaG); else document.body.removeAttribute('data-geral');
     if (!on) {
       document.body.removeAttribute('data-pg');
       segLD();
-      if (g && telaG === 'galeria') abreGaleriaGeral(); else fechaGaleriaPg();
+      if ((g || gp) && telaG === 'galeria') abreGaleriaGeral(); else fechaGaleriaPg();   // v289: gp = a tela inicial do computador
       if (g) { marcaPg(telaG); syncTopbar(); }
       if (md) {
         marcaPg('medicoes');
@@ -2785,7 +2785,7 @@
         if (nD) nD.textContent = '';
         syncTopbar();
       }
-      if (gp) { marcaPg('geral'); syncTopbar(); }
+      if (gp) { marcaPg(telaG === 'galeria' ? 'galeria' : 'geral'); syncTopbar(); }
       return;
     }
     var cA = active();
@@ -2959,7 +2959,7 @@
       return;
     }
     if (novo === 'geral') { irInicio(); return; }
-    if (novo === 'galeria' && pcOn()) { if (galeriaOn()) abrirGaleriaJa({}); return; }   // v278: no computador a galeria de todos abre por cima, como na tela inicial
+    if (novo === 'galeria' && !galeriaOn()) return;   // v289: no computador a galeria de todos é uma parte da tela inicial, como no celular
     if (novo !== 'mapa' && novo !== 'galeria' && novo !== 'contratos') return;
     // para uma parte da tela inicial: primeiro a tela inicial (pelo histórico, se o caminho passou por ela), depois a parte
     var hs = history.state || {};
@@ -2974,7 +2974,8 @@
     if (!pgAtivo()) {
       if (geralAtivo()) irGeral(novo, semHist);
       // v278: a tela inicial do computador. Visão geral é ela mesma; a Galeria abre com todos os contratos, como o botão que ficava no alto dela
-      else if (geralPc()) { if (novo === 'geral') window.scrollTo(0, 0); else if (novo === 'galeria' && galeriaOn()) abrirGaleriaJa({}); }
+      // v289: a Galeria é uma parte da tela inicial, embaixo da barra (página), e não mais uma janela por cima de tudo
+      else if (geralPc()) { if (novo === 'geral') { if (telaG !== 'geral') irGeral('geral'); else window.scrollTo(0, 0); } else if (novo === 'galeria' && galeriaOn()) irGeral('galeria'); }
       return;
     }
     if (novo === 'geral' || novo === 'contratos') { if (novo === 'geral' && pcOn()) irInicio(); return; }   // v278: no computador, Visão geral fica sempre na barra
@@ -6560,7 +6561,7 @@
   }
   function mostraVisao() {
     var vh = $('visaoHost'), on = visaoOn && !!vh && !!ensureVisao(), g = on && geralAtivo(), ch = $('contratosHost');
-    if (!g || (telaG === 'galeria' && !galeriaOn()) || (telaG === 'mapa' && !mapaNaVisao())) telaG = 'geral';
+    if ((!g && !(on && telaG === 'galeria' && geralPc())) || (telaG === 'galeria' && !galeriaOn()) || (telaG === 'mapa' && !mapaNaVisao())) telaG = 'geral';   // v289: no computador só a Galeria
     if (on || medicoesOn) topoMini(false);
     $('layout').hidden = on || medicoesOn;
     if (vh) vh.hidden = !on || (telaG !== 'geral' && telaG !== 'mapa');
@@ -10676,7 +10677,7 @@
     [mmCel, mmMd, mmPc, mmLargo].forEach(function (m) {
       if (m && m.addEventListener) m.addEventListener('change', function () {
         abaLugar();
-        if (visaoOn && telaG !== 'geral' && !geralAtivo()) { telaG = 'geral'; renderAll(); }
+        if (visaoOn && telaG !== 'geral' && !geralAtivo() && !(telaG === 'galeria' && geralPc())) { telaG = 'geral'; renderAll(); }
         aplicaPg();
         if (pgAtivo() && $('editor').classList.contains('ld') !== mdOn()) renderEditor();
         if (view === 'mapa' && mapa) { mapa.invalidate(); mapa.show(); }
