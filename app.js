@@ -8158,8 +8158,8 @@
 
   // ------------------------------------------------------------------ v290: coluna à esquerda (computador)
   // A partir de 1101 px a barra do alto fica sem tamanho (index.html) e a navegação mora numa coluna azul à esquerda (#colNav):
-  // marca, Buscar, Foto, "Toda a rodovia", o contrato aberto com as páginas dele e, no pé, o aviso de falha, o envio, quem
-  // entrou e o Menu. O desenho sai do estado (visaoOn, medicoesOn, pg, telaG, o contrato aberto) e cada botão chama a função
+  // marca, Buscar, "Toda a rodovia", os contratos com as páginas do aberto e, no pé, o aviso de falha, o envio, quem
+  // entrou e o Menu (v294: a Foto saiu da coluna e virou "Importar fotos" no alto da Galeria). O desenho sai do estado (visaoOn, medicoesOn, pg, telaG, o contrato aberto) e cada botão chama a função
   // de sempre (irInicio, irCt, irPg, abrirMedicoes, folhaCtAbre). colDesenha é chamada por quem muda esses dados (renderTabs,
   // aplicaPg, syncStatus, renderLoginBtn, contaPg...) e só mexe na tela quando o HTML muda. Celular e tablet não usam a coluna
   var colHtml = null, colEst = null, colFolhas = {};
@@ -8237,7 +8237,6 @@
     var cur = on ? pg : medicoesOn ? 'medicoes' : telaG === 'galeria' ? 'galeria' : 'geral', h = '';
     colLargura();
     if (!pub) h += '<button type="button" class="cn-busca" data-col="busca" title="Buscar km, ponto, OAE, contrato ou medição">' + ICON_LUPA + '<span>Buscar</span><kbd aria-hidden="true">Ctrl K</kbd></button>';
-    if (!pub && !$('btnFoto').hidden && podeFotos(on ? cA : null)) h += '<button type="button" class="cn-foto" data-col="foto" title="Foto com logo e legenda (km, coordenadas, ponto)">' + colPgIc('foto') + '<span>Foto</span></button>';
     h += '<div class="cn-rola"><div class="cn-g"><span>Toda a rodovia</span></div>' + colItem('geral', colPgIc('geral'), 'Visão geral', !cA && !medicoesOn && cur === 'geral');
     if (!pub && navMed()) h += colItem('med', colPgIc('medicoes'), 'Medições', medicoesOn && !cA);
     if (!pub && galeriaOn()) h += colItem('gal', colPgIc('galeria'), 'Galeria', !cA && !medicoesOn && cur === 'galeria');
@@ -8325,7 +8324,6 @@
     if (a === 'geral') { if (window.VisaoGeral && $('visaoHost')) irInicio(); }
     else if (a === 'busca') folhaCtAbre(true);
     else if (a === 'cts') folhaCtAbre(false);
-    else if (a === 'foto') irPg('foto');
     else if (a === 'med') irMedTodos();
     else if (a === 'gal') irGaleriaTodos();
     else if (a === 'nc') { if (!isPublico() && !$('modal')) listaNcAbre(); }   // v293
@@ -10501,6 +10499,8 @@
         // na visão geral não há contrato na tela: a galeria não escolhe sozinha o contrato escondido
         contratos: ctsFoto, ocultos: function () { return (banco.arquivados || []).map(function (x) { return x.id; }); }, ativo: ctFotoNaTela,
         toast: toast, confirmar: confirmar, saveBlob: saveBlob, entrar: function () { glDepois(openLogin); }, carimbar: function (fotos) { openFoto('', fotos); },
+        // v294: no computador a Foto saiu da coluna; "Importar fotos" fica no alto da galeria em página (a de todos e a do contrato)
+        importar: function () { openFoto(''); }, podeImportar: function () { return pcOn() && !isPublico() && !$('btnFoto').hidden && podeFotos(pgAtivo() ? active() : null); },
         podeCompartilharFotos: podeCompartilharFotos, salvarFotos: salvarFotos, nativo: isNativeApp, onBaixa: renderGaleriaBtn,
         relatorioPdf: window.RelatorioFoto ? relatorioPdf : null, ncFotos: ncFotosIds, ncDaFoto: ncDaFoto, abrirNc: abrirNcDaFoto
       });

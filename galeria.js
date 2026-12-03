@@ -44,6 +44,10 @@
     '.gl-top h2{margin:0;font-size:17px;font-weight:650;flex:1;min-width:0}',
     '.gl-tabs{display:flex;gap:6px;padding:10px 16px 0;overflow-x:auto;scrollbar-width:none}',
     '.gl-tabs::-webkit-scrollbar{display:none}',
+    // v294: no computador, "Importar fotos" fica ao lado das abas da galeria em página (o.importar; no celular a Foto é o botão do meio da barra de baixo)
+    '.gl-imp{display:none}',
+    '@media (min-width:1101px){.gl-pag .gl-tabl{display:flex;align-items:center;min-width:0}.gl-pag .gl-tabl > .gl-tabs{flex:1 1 auto;min-width:0}',
+    '  .gl-pag:not(.gl-rec) .gl-imp:not([hidden]){display:inline-flex;align-items:center;gap:6px;flex:none;margin:10px 16px 0 0}}',
     '.gl-tab{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line,#D5DAD6);background:var(--panel,#fff);border-radius:999px;padding:6px 14px 6px 11px;font-size:13px;white-space:nowrap}',
     '.gl-tab svg{flex:none}.gl-tab .gl-tab-c{display:none}',
     '.gl-tab small{font-size:12px;color:var(--ink-3,#5C6661);font-variant-numeric:tabular-nums}',
@@ -2413,6 +2417,8 @@
       var abas = abasVisiveis(), corpo = q('.gl-body'), top = corpo ? corpo.scrollTop : 0;
       var tabs = q('.gl-tabs');
       tabs.style.setProperty('--n', abas.length);
+      var bImp = q('.gl-imp');   // v294
+      if (bImp) bImp.hidden = !(o.importar && o.podeImportar && o.podeImportar());
       // v214 (item 91): a última contagem de Equipe e de Relatório ★ fica nas abas (sem sinal, a lista é só a guardada: não conta)
       if (!carregando && !semRede && !erroTxt && (aba === 'todas' || aba === 'relatorio')) {
         contas[aba] = itens.length;
@@ -3973,6 +3979,7 @@
       if (g === 'pf-aplicar') { var np = pfPer(); pfFechar(); mudarPer(np); return; }
       if (t.closest('.gl-pf')) return;
       if (g === 'fechar') close();
+      else if (g === 'importar') { if (o.importar) o.importar(); }   // v294
       else if (g === 'entrar') { close(); if (o.entrar) o.entrar(); }
       else if (acaoMais(g)) { /* feito */ }
       else if (g === 'sair-sel') { selecionando = false; sel = {}; render(); }
@@ -4052,6 +4059,8 @@
     }
     function onKey(e) {
       if (!root || document.querySelector('.modal')) return;
+      // v294: com a escolha de contrato ou a tela Foto por cima (abertas pelo "Importar fotos"), as teclas são delas: o Esc fecha só a de cima
+      if (document.querySelector('.esc,.ft') || (e.target && e.target.closest && !root.contains(e.target) && e.target.closest('.esc,.ft'))) return;
       if (lg) { if (e.key === 'Escape') { if (!lg.salvando) fecharLigar(); } else prendeTab(e, q('.gl-lg')); return; }   // v215
       if (mv && (e.key !== 'Escape' || mv.salvando)) return;   // no painel de contrato e ponto as setas são das listas (e salvando, nada)
       if (pf) { if (e.key === 'Escape') pfFechar(); else prendeTab(e, q('.gl-pf')); return; }
@@ -4075,7 +4084,8 @@
         root.className = 'gl';
         root.setAttribute('aria-label', 'Fotos');
         root.innerHTML = '<div class="gl-top"><button type="button" class="btn small" data-g="fechar">← Voltar</button><h2>Fotos</h2></div>' +
-          '<div class="gl-mini"></div><div class="gl-tabs" role="tablist"></div><div class="gl-env"></div><div class="gl-cts" role="group" aria-label="Contrato"></div><div class="gl-fil"></div><div class="gl-info"></div><div class="gl-body"></div><div class="gl-barhost"></div>';
+          '<div class="gl-mini"></div><div class="gl-tabl"><div class="gl-tabs" role="tablist"></div><button type="button" class="btn small primary gl-imp" data-g="importar" title="Trazer fotos de arquivos (ou da câmera do computador), com o carimbo de km, coordenadas e ponto" hidden>' +
+          '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>Importar fotos</button></div><div class="gl-env"></div><div class="gl-cts" role="group" aria-label="Contrato"></div><div class="gl-fil"></div><div class="gl-info"></div><div class="gl-body"></div><div class="gl-barhost"></div>';
         root.addEventListener('click', onClick);
         // teclado e leitor de tela: a foto aberta ou a folha por cima recebe o foco, o que fica atrás não (inert), e ao
         // fechar o foco volta para onde estava
