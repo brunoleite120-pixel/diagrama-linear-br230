@@ -2359,6 +2359,7 @@
   function flushSave() { if (saveTimer) { clearTimeout(saveTimer); gravarAgora(); } }
   function gravarAgora() {
     saveTimer = null;
+    colNc = null; colDesenha();   // v293: uma NC salva ou corrigida muda a contagem da coluna do computador
     if (aba.ro) return;   // outra aba edita: esta não grava por cima
     undoConfere();
     var el = document.getElementById('saveState');
@@ -2488,6 +2489,7 @@
     }
     var np = document.querySelector('#pgNav [data-pg="pontos"] .pg-t'), atN = at || atMd;   // v275: em Medições, o contrato aberto nela
     if (np && atN) np.textContent = isConserva(atN) ? 'Segmentos' : isOae(atN) ? 'OAEs' : 'Pontos';
+    colNc = null;   // v293: tudo foi desenhado de novo, a conta das NC também
     colDesenha();   // v290
   }
   // v276: a cor do contrato (a da raia e do mapa); a OAE e o que não tem cor própria ficam no cinza do Proarte
@@ -8165,7 +8167,15 @@
   // false = aberta), guardada neste aparelho; sem escolha (null), a coluna recolhe sozinha no Diagrama e no Mapa do contrato,
   // que pedem largura, e abaixo de 1500 px. Escolher o mesmo que a regra daria desfaz a escolha (volta a ser sozinha)
   var COL_KEY = 'diagrama-linear.coluna', colFixa = (function () { var v = lsGet(COL_KEY); return v === true || v === false ? v : null; })(), colN = false;
-  var COL_CURTO = { 'Visão geral': 'Geral' };
+  var COL_CURTO = { 'Visão geral': 'Geral', 'Não conformidades': 'NC' };
+  // v293: as não conformidades na coluna. colNc guarda a conta (a mesma da faixa da tela inicial e da lista de contratos) até
+  // os dados mudarem: quem desenha tudo de novo (renderTabs) e quem grava uma mudança (gravarAgora) a zeram
+  var colNc = null;
+  function colNcConta() {
+    var por = {}, ve = false, f = ncFaixa();
+    state.contracts.forEach(function (c) { if (isContinuo(c) && parte(c, 'acomp')) ve = true; var k = ncDoContrato(c); if (k) por[c.id] = k; });
+    return { ve: ve && !isPublico(), n: f ? f.n : 0, por: por };
+  }
   // v292: os contratos na coluna. colUlt é o último contrato aberto nesta sessão (continua com as páginas à mão quando se olha a
   // rodovia); colRec são os usados por último, guardados neste aparelho: com mais de COL_MAX contratos, aparecem o aberto e eles
   var COL_REC_KEY = 'diagrama-linear.coluna-recentes', COL_MAX = 6, colUlt = '', colRec = (function () { var v = lsGet(COL_REC_KEY); return Array.isArray(v) ? v.filter(function (k) { return typeof k === 'string'; }) : []; })();
@@ -8191,7 +8201,8 @@
     dir: '<svg class="cn-seta" viewBox="0 0 24 24" aria-hidden="true"><path d="m10 7 5 5-5 5"/></svg>',
     rec: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 7-5 5 5 5M18 7l-5 5 5 5"/></svg>',
     abre: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m11 7 5 5-5 5M6 7l5 5-5 5"/></svg>',
-    ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>'
+    ok: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>',
+    nc: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4.5M12 17.4v.1"/></svg>'
   };
   // o ícone de cada página é o da barra das páginas (#pgNav): um desenho só para o celular e para o computador
   function colPgIc(p) { var x = document.querySelector('#pgNav [data-pg="' + p + '"] .pg-ic svg'); return x ? x.outerHTML : ''; }
@@ -8230,6 +8241,8 @@
     h += '<div class="cn-rola"><div class="cn-g"><span>Toda a rodovia</span></div>' + colItem('geral', colPgIc('geral'), 'Visão geral', !cA && !medicoesOn && cur === 'geral');
     if (!pub && navMed()) h += colItem('med', colPgIc('medicoes'), 'Medições', medicoesOn && !cA);
     if (!pub && galeriaOn()) h += colItem('gal', colPgIc('galeria'), 'Galeria', !cA && !medicoesOn && cur === 'galeria');
+    if (!colNc) colNc = colNcConta();
+    if (colNc.ve) h += colItem('nc', COL_IC.nc, 'Não conformidades', false, colNc.n ? String(colNc.n) : '', '', 'av');   // v293: abre a lista, de qualquer tela
     if (!pub) {
       // a lista é a do menu de contratos, na ordem dele (os grupos e, dentro de cada um, a ordem fixa)
       var lista = [];
@@ -8246,12 +8259,15 @@
       }
       h += '<div class="cn-g"><span>Contratos</span><button type="button" class="cn-todos" data-col="cts" title="Todos os contratos, com a busca">' + (lista.length > mostra.length ? 'Todos (' + lista.length + ')' : 'Todos') + '</button></div>';
       mostra.forEach(function (c) {
-        var cor = ctCor(c), k = ' data-k="' + esc(c.id) + '"', sub = abaSub(c), dica = ' title="' + esc(ctNome(c) + (sub ? ' · ' + sub : '')) + '"', nomeC = colN ? ctNumeroCurto(c) || ctNome(c) : ctNome(c);
+        var cor = ctCor(c), k = ' data-k="' + esc(c.id) + '"', sub = abaSub(c), nomeC = colN ? ctNumeroCurto(c) || ctNome(c) : ctNome(c);
+        // v293: quantas OAEs ou segmentos do contrato têm NC (a dica diz por extenso)
+        var kn = colNc.por[c.id] || 0, knT = kn ? kn + (isOae(c) ? (kn === 1 ? ' OAE com NC' : ' OAEs com NC') : (kn === 1 ? ' segmento com NC' : ' segmentos com NC')) : '';
+        var bdg = kn ? '<span class="cn-c av">' + kn + '</span>' : '', dica = ' title="' + esc(ctNome(c) + (sub ? ' · ' + sub : '') + (knT ? ' · ' + knT : '')) + '"';
         if (c === uC) {
           var eu = c === cA;
-          h += '<button type="button" class="cn-ct' + (eu ? '' : ' fora') + '" data-col="ct"' + k + ' style="--c:' + cor + '"' + dica + (eu ? ' aria-current="true"' : '') + '><span><b>' + esc(nomeC) + '</b><small>' + esc(sub) + '</small></span></button>' +
+          h += '<button type="button" class="cn-ct' + (eu ? '' : ' fora') + '" data-col="ct"' + k + ' style="--c:' + cor + '"' + dica + (eu ? ' aria-current="true"' : '') + '><span><b>' + esc(nomeC) + '</b><small>' + esc(sub) + '</small></span>' + bdg + '</button>' +
             '<div class="cn-pgs" style="--c:' + cor + '">' + colPgs(c).map(function (y) { return colItem('pg', colPgIc(y[0]), y[1], eu && cur === y[0], y[2], k + ' data-pg="' + y[0] + '"'); }).join('') + '</div>';
-        } else h += '<button type="button" class="cn-i cn-o" data-col="ct"' + k + dica + '><i class="cn-q" style="background:' + cor + '"></i><span class="cn-t">' + esc(nomeC) + '</span></button>';
+        } else h += '<button type="button" class="cn-i cn-o" data-col="ct"' + k + dica + '><i class="cn-q" style="background:' + cor + '"></i><span class="cn-t">' + esc(nomeC) + '</span>' + bdg + '</button>';
       });
       if (!lista.length) h += '<div class="cn-nada">Nenhum contrato liberado</div>';
     }
@@ -8312,6 +8328,7 @@
     else if (a === 'foto') irPg('foto');
     else if (a === 'med') irMedTodos();
     else if (a === 'gal') irGaleriaTodos();
+    else if (a === 'nc') { if (!isPublico() && !$('modal')) listaNcAbre(); }   // v293
     else if (a === 'ct' && c) {
       // v292: o contrato que está aberto volta aos itens dele; outro abre pelo caminho de sempre da lista de contratos (fica na
       // página em que se está; em Medições com um contrato aberto, as medições dele)
