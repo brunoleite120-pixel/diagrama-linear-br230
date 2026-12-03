@@ -844,6 +844,42 @@ html.mp-cheio .vg-card{position:fixed;z-index:2100;right:16px;bottom:16px;left:a
 @media (min-width:701px) and (max-width:1100px) and (orientation:landscape) and (min-height:501px){
   .pgnav [data-pg="geral"]{order:1}.pgnav [data-pg="contratos"]{order:2}
 }
+/* ---------- v275 (proposta única 2): Medições na barra de baixo do celular e do tablet. Quem vê as medições (body.nav-med, app.js
+   aplicaPg) tem a barra Geral · Medições · Foto · Mapa · Galeria na tela inicial e Itens · Medições · Foto · Mapa · Galeria no contrato;
+   a barra aparece também dentro de Medições (body[data-md]). O Diagrama abre por "Lista | Diagrama" (#segLD), uma linha do cabeçalho ---------- */
+.pgnav [data-pg="medicoes"],.seg-ld{display:none}
+@media (max-width:1100px){
+  body.nav-med .pgnav [data-pg="medicoes"]{display:flex}
+  body.nav-med .pgnav [data-pg="contratos"],body.nav-med .pgnav [data-pg="diagrama"]{display:none!important}
+  /* Medições saiu do alto (está na barra). Na tela inicial o "Contratos ▾" volta ao alto, no lugar do botão Contratos da barra */
+  body.nav-med .tabs .tab-medicoes{display:none}
+  body.nav-med[data-geral] .topbar .ctmenu{display:block}
+  body.nav-med[data-geral] .tab-prev{display:none}
+  .seg-ld:not([hidden]){grid-column:1/-1;display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
+  .seg-ld button{flex:1 1 0;min-height:44px;border:0;background:none;font-size:14px;font-weight:600;color:var(--ink-2)}
+  .seg-ld button+button{border-left:1px solid var(--line)}
+  .seg-ld button[aria-pressed="true"]{background:var(--dnit);color:#fff}
+  body[data-md] .toast{bottom:calc(var(--pgnav-h,0px) + 16px)}
+  body[data-md] .share-ready{bottom:calc(var(--pgnav-h,0px) + 12px)}
+  /* "Abrir contrato 424" sai: o primeiro botão da barra (Pontos, Segmentos, OAEs) já leva ao contrato */
+  body.nav-med .md-caminho .md-diagrama{display:none}
+}
+/* sem o Medições no alto, o nome inteiro do contrato cabe no botão */
+@media (max-width:600px){body.nav-med .com-med .ctm-btn .ctm-longo{display:inline}body.nav-med .com-med .ctm-btn .ctm-cur{display:none}}
+@media (max-width:700px) and (orientation:portrait),(max-width:700px) and (min-height:501px),(min-width:701px) and (max-width:1100px) and (orientation:portrait){
+  body[data-md]{--pgnav-h:calc(64px + env(safe-area-inset-bottom,0px));padding-bottom:calc(var(--pgnav-h) + 24px)}
+  body[data-md].teclado{--pgnav-h:0px}
+}
+@media (min-width:701px) and (max-width:1100px) and (orientation:portrait){
+  body[data-md]{--pgnav-h:calc(68px + env(safe-area-inset-bottom,0px))}
+}
+/* a Foto sobe 22 px acima da barra: folga no fim da lista e das folhas, para o último item não ficar atrás dela */
+@media (max-width:700px) and (orientation:portrait),(max-width:700px) and (min-height:501px){
+  body[data-pg="pontos"],body[data-pg="diagrama"]{padding-bottom:calc(var(--pgnav-h) + 24px)}
+}
+@media (min-width:701px) and (max-width:1100px) and (orientation:landscape) and (min-height:501px){
+  .pgnav [data-pg="medicoes"]{order:2}
+}
 /* página Contratos (app.js renderContratos): lista curta, busca por nome ou km, "Continuar" */
 .cts{display:grid;gap:14px;max-width:760px;margin:0 auto;padding:16px 16px 28px;box-sizing:border-box}
 .cts-h h2{margin:0;font-size:22px;font-weight:700;line-height:1.2}
@@ -2529,12 +2565,15 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
     <button type="button" data-pg="contratos"><span class="pg-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M7 3h8l4 4v14H7z"/><path d="M15 3v4h4M10 12h6M10 16h6"/><path d="M4 6v15h12" opacity=".5"/></svg></span><span class="pg-t">Contratos</span></button>
     <button type="button" data-pg="pontos"><span class="pg-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/></svg></span><span class="pg-t">Pontos</span><span class="pg-n"></span></button>
     <button type="button" data-pg="diagrama"><span class="pg-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="1.5"/><path d="M3 10h18M3 14.5h18M9 5v14M15 5v14"/></svg></span><span class="pg-t">Diagrama</span><span class="pg-n"></span></button>
+    <button type="button" data-pg="medicoes"><span class="pg-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 20h18"/><path d="M6 20v-3M10 20v-3M14 20v-3M18 20v-3"/><path d="M15 5.5c-.6-.9-1.7-1.5-3-1.5-1.7 0-3 1-3 2.3s1.3 1.9 3 2.2c1.7.3 3 1 3 2.3S13.7 13 12 13c-1.3 0-2.4-.6-3-1.5"/><path d="M12 2.5v1.5M12 13v1.5"/></svg></span><span class="pg-t">Medições</span></button>
     <button type="button" data-pg="foto" class="pg-foto" title="Foto com logo e legenda (km, coordenadas, ponto)"><span class="pg-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg></span><span class="pg-t">Foto</span></button>
     <button type="button" data-pg="mapa"><span class="pg-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 6-2 6 2 6-2v14l-6 2-6-2-6 2z"/><path d="M9 4v14M15 6v14"/></svg></span><span class="pg-t">Mapa</span></button>
     <button type="button" data-pg="galeria" hidden><span class="pg-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><span class="gl-pend" hidden></span></span><span class="pg-t">Galeria</span></button>
     <span class="pg-sp" aria-hidden="true"></span>
     <div class="pg-tools" id="pgTools" hidden></div>
   </nav>
+  <!-- v275: no celular e no tablet o Diagrama abre por aqui (a barra de baixo ficou com Medições no lugar dele) -->
+  <div class="seg-ld" id="segLD" role="group" aria-label="Lista ou diagrama" hidden><button type="button" data-ld="pontos" aria-pressed="true">Lista</button><button type="button" data-ld="diagrama" aria-pressed="false">Diagrama</button></div>
 </header>
 <!-- v239: a busca de qualquer tela (a lupa do cabeçalho abre; no celular o campo fica na lista de contratos) -->
 <div class="bg-pop" id="buscaPop" role="dialog" aria-label="Buscar em todos os contratos" hidden>

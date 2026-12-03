@@ -2484,8 +2484,8 @@
       var bp = atl.querySelector('[data-ir="pontos"]');
       if (bp && at) bp.textContent = isConserva(at) ? 'Segmentos' : isOae(at) ? 'OAEs' : 'Pontos';
     }
-    var np = document.querySelector('#pgNav [data-pg="pontos"] .pg-t');
-    if (np && at) np.textContent = isConserva(at) ? 'Segmentos' : isOae(at) ? 'OAEs' : 'Pontos';
+    var np = document.querySelector('#pgNav [data-pg="pontos"] .pg-t'), atN = at || atMd;   // v275: em Medições, o contrato aberto nela
+    if (np && atN) np.textContent = isConserva(atN) ? 'Segmentos' : isOae(atN) ? 'OAEs' : 'Pontos';
   }
   function ctCurto(c) { var n = ctNumeroCurto(c); return semContrato(c) ? 'S/Proarte' : n ? CT_CURTO[ctGrupo(c)] + ' ' + n : ctNome(c); }
 
@@ -2689,22 +2689,41 @@
   var telaG = 'geral', ULT_KEY = 'diagrama-linear.ultimo-contrato', FOTO_ULT_KEY = 'diagrama-linear.foto-ultimo';
   var mexeu = false, fiscalEntrada = false;   // a pessoa já navegou; abrir o app (ou entrar) como fiscal: falta aplicar a entrada
   function geralAtivo() { return visaoOn && !medicoesOn && !!$('visaoHost') && !isPublico() && state.contracts.length > 0 && !(mmPc && mmPc.matches); }
-  function marcaPg(k) { $('pgNav').querySelectorAll('[data-pg]').forEach(function (b) { if (b.dataset.pg === k) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
+  // v275 (proposta única 2): quem vê as medições tem Medições na barra de baixo do celular e do tablet, no lugar de Contratos (tela
+  // inicial) e do Diagrama (contrato), e a barra aparece também dentro de Medições. O Diagrama abre por "Lista | Diagrama" (#segLD)
+  function navMed() { return temMedicoes() && !isPublico() && !(mmPc && mmPc.matches); }
+  // o contrato aberto dentro de Medições (null na lista de todos e na Supervisora, que não tem página de contrato)
+  function mdCt() { var id = medicoesOn ? mdAberto() : ''; return (id && state.contracts.filter(function (c) { return c.id === id; })[0]) || null; }
+  function segLD() {
+    var s = $('segLD');
+    if (!s) return;
+    var on = pgAtivo() && navMed() && (pg === 'pontos' || pg === 'diagrama') && podeDiagrama(active());
+    s.hidden = !on;
+    if (on) s.querySelectorAll('[data-ld]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.ld === pg)); });
+  }
+  function marcaPg(k) { if (k === 'diagrama' && navMed()) k = 'pontos';   // v275: o Diagrama fica dentro do primeiro botão
+    $('pgNav').querySelectorAll('[data-pg]').forEach(function (b) { if (b.dataset.pg === k) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
   function aplicaPg() {
     undoTelaConfere();
     var nav = $('pgNav'), on = pgAtivo(), g = !on && geralAtivo();
     if (!nav) return;
-    nav.hidden = !on && !g;
-    nav.setAttribute('data-modo', g ? 'geral' : 'contrato');
-    nav.setAttribute('aria-label', g ? 'Navegação geral' : 'Páginas');
+    // v275: dentro de Medições a barra também aparece; com um contrato aberto nela, os botões são os desse contrato
+    var nvM = navMed(), md = !on && !g && medicoesOn && nvM, cM = md ? mdCt() : null, gM = g || (md && !cM);
+    document.body.classList.toggle('nav-med', nvM);
+    if (md) document.body.setAttribute('data-md', '1'); else document.body.removeAttribute('data-md');
+    nav.hidden = !on && !g && !md;
+    nav.setAttribute('data-modo', gM ? 'geral' : 'contrato');
+    nav.setAttribute('aria-label', gM ? 'Navegação geral' : 'Páginas');
     var nm = nav.querySelector('[data-pg="mapa"]');
-    if (nm) nm.hidden = !temMapa() || (g && !mapaNaVisao() && !state.contracts.some(function (c) { return podeMapa(c); }));
+    if (nm) nm.hidden = !temMapa() || (gM && !mapaNaVisao() && !state.contracts.some(function (c) { return podeMapa(c); })) || (!!cM && !podeMapa(cM));
     if (g && telaG === 'galeria' && !galeriaOn()) telaG = 'geral';
     if (g) document.body.setAttribute('data-geral', telaG); else document.body.removeAttribute('data-geral');
     if (!on) {
       document.body.removeAttribute('data-pg');
+      segLD();
       if (g && telaG === 'galeria') abreGaleriaGeral(); else fechaGaleriaPg();
       if (g) { marcaPg(telaG); syncTopbar(); }
+      if (md) { marcaPg('medicoes'); syncTopbar(); }
       return;
     }
     var cA = active();
@@ -2712,6 +2731,7 @@
     if (pg === 'diagrama' && !podeDiagrama(cA)) pg = 'pontos';   // fiscal e analista sem o acompanhamento: sem diagrama
     document.body.setAttribute('data-pg', pg);
     marcaPg(pg);
+    segLD();
     topoMini(false);
     if (ui.wide) toggleWide(false);
     if ((pg === 'diagrama' || pg === 'mapa') && (pg === 'mapa') !== (view === 'mapa')) setView(pg);
@@ -2851,6 +2871,38 @@
     ui.voltar = eraMapa ? { pg: 'mapa', passo: passoDoSalto(hsM) } : null;
     renderEditor();
     scrollToPoint(pid, true);
+  }
+  // v275: o botão Medições da barra. De dentro do contrato, abre as medições dele; da tela inicial, as de todos os contratos
+  function irMedBarra() {
+    if (!temMedicoes()) return;
+    if (medicoesOn) { window.scrollTo(0, 0); return; }
+    var c = pgAtivo() ? active() : null;
+    if (medObj() && medicoes.irPara) medicoes.irPara(c && parte(c, 'med') && !semContrato(c) ? c.id : '');
+    abrirMedicoes();
+  }
+  // v275: os outros botões da barra, dentro de Medições. Com um contrato aberto nela: os itens, o mapa e a galeria desse contrato
+  // (o Voltar volta para Medições); na lista de todos: as partes da tela inicial
+  var geralPend = null;
+  function deMedicoes(novo) {
+    var c = mdCt();
+    if (novo === 'foto') { irPg('foto'); return; }
+    if (c) {
+      if (novo === 'mapa') { if (temMapa() && podeMapa(c)) abrirDaVisao(c, null, true); return; }
+      if (novo === 'galeria' && !galeriaOn()) return;
+      if (novo === 'galeria' && pg !== 'galeria') glVolta = 'pontos';
+      pg = novo === 'galeria' ? 'galeria' : 'pontos';
+      try { localStorage.setItem(PG_KEY, pg); } catch (e) { /* sem armazenamento */ }
+      abrirDaVisao(c, null, false);
+      return;
+    }
+    if (novo === 'geral') { irInicio(); return; }
+    if (novo !== 'mapa' && novo !== 'galeria' && novo !== 'contratos') return;
+    // para uma parte da tela inicial: primeiro a tela inicial (pelo histórico, se o caminho passou por ela), depois a parte
+    var hs = history.state || {};
+    if (hs.casa && hs.n > 0) { geralPend = novo; semReabre = true; try { history.go(-hs.n); return; } catch (e) { geralPend = null; semReabre = false; } }
+    try { history.replaceState({ tela: 'geral', n: 0 }, ''); } catch (e2) { /* segue sem histórico */ }
+    mostraGeral('geral');
+    irGeral(novo);
   }
   // semHist: veio do Voltar (popstate), não entra de novo no histórico
   function irPg(novo, semHist) {
@@ -6252,7 +6304,7 @@
     if (!medicoesOn) return;
     var hs = history.state || {};
     if (daLista) mdListaY = window.scrollY || 0;
-    setTimeout(function () { if (medicoesOn) renderTabs(); }, 0);   // v246: o botão do contrato acompanha o que Medições abriu
+    setTimeout(function () { if (medicoesOn) { renderTabs(); aplicaPg(); } }, 0);   // v246: o botão do contrato acompanha o que Medições abriu (v275: a barra também)
     try {
       if (daLista && hs.md) history.pushState({ md: 1, cid: id, sub: 1, casa: !!hs.casa, n: (hs.n || 0) + 1 }, '', mdUrl());
       else history.replaceState(Object.assign({}, hs, { md: 1, cid: id }), '', mdUrl());
@@ -6263,7 +6315,7 @@
     var hs = history.state || {};
     if (hs.md && hs.sub) { try { history.back(); return true; } catch (e) { /* segue sem histórico */ } }
     try { history.replaceState(Object.assign({}, hs, { md: 1, cid: '', sub: 0 }), '', mdUrl()); } catch (e2) { /* segue sem histórico */ }
-    setTimeout(function () { if (medicoesOn) renderTabs(); }, 0);   // v246: de volta à lista, o botão volta a "Contratos"
+    setTimeout(function () { if (medicoesOn) { renderTabs(); aplicaPg(); } }, 0);   // v246: de volta à lista, o botão volta a "Contratos" (v275: a barra também)
     return false;
   }
   // o Voltar (ou o Avançar) caiu numa entrada de Medições: mostra Medições na lista ou no contrato dela
@@ -10227,7 +10279,12 @@
     $('btnFoto').addEventListener('click', function () { openFoto(''); });
     if (!window.FotoCarimbo || !window.SNV_BR230) $('btnFoto').hidden = true;
     $('btnPdfPg').addEventListener('click', exportPdf);
-    $('pgNav').addEventListener('click', function (e) { var x = e.target.closest('[data-pg]'); if (x) irPg(x.dataset.pg); });
+    $('pgNav').addEventListener('click', function (e) {
+      var x = e.target.closest('[data-pg]');
+      if (!x) return;
+      if (x.dataset.pg === 'medicoes') irMedBarra(); else if (medicoesOn) deMedicoes(x.dataset.pg); else irPg(x.dataset.pg);   // v275
+    });
+    $('segLD').addEventListener('click', function (e) { var x = e.target.closest('[data-ld]'); if (x) irPg(x.dataset.ld); });
     $('pgNav').querySelector('[data-pg="foto"]').hidden = $('btnFoto').hidden;
     $('pgNav').querySelector('[data-pg="mapa"]').hidden = !temMapa();
     try { history.replaceState(visaoOn ? { tela: 'geral', n: 0 } : { pg: pg, id: state.activeId }, ''); } catch (e) { /* segue sem histórico */ }
@@ -10237,6 +10294,7 @@
       if (modalPula) { modalPula = false; var fm = modalDepois; modalDepois = null; if ($('modal')) modalPoeHist(); if (fm) fm(); return; }
       if (escPula) { escPula = false; var f = escDepois; escDepois = null; if (f) f(); return; }
       var vp = voltaPend; voltaPend = null;   // v227: "Voltar ao mapa" pediu este passo
+      var gPend = geralPend; geralPend = null;   // v275: a barra, dentro de Medições, pediu uma parte da tela inicial
       // v227: a janela da galeria fechou e tirou o próprio passo (se ainda sobrar entrada dela, segue voltando)
       if (glJanPula) {
         if ((e.state || {}).glJan) { try { history.back(); } catch (er) { glJanAssenta(); } return; }
@@ -10257,6 +10315,7 @@
       if (s.md) { if (temMedicoes()) mdRestaura(s); else { try { history.back(); } catch (er) { /* segue */ } } return; }
       if (s.tela === 'geral' || s.tela === 'contratos' || s.tela === 'galeria' || s.tela === 'mapa') {
         mostraGeral(s.tela);
+        if (gPend && s.tela === 'geral') irGeral(gPend);
         // v227: a lista de NC de onde se abriu o contrato: reabre (pelo ícone do início, não) e a marca sai da entrada
         if (s.reabre === 'lnc') {
           var naoReabre = semReabre, s2 = Object.assign({}, s);
