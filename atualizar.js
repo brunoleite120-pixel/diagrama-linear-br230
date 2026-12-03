@@ -122,6 +122,13 @@
     versaoEm(0).then(function (achou) {
       var v = achou && achou.v;
       if (achou) base = achou.base;
+      // v281: a versão que não abriu já não é a que o site oferece: o registro não serve mais (ficava no Menu para sempre)
+      var f0 = falhou();
+      if (v && v.ambiente === A.nome && v.versao && f0 && f0.versao !== v.versao) {
+        gravar(K_FALHOU, null);
+        var sf = document.getElementById('versaoFalha');
+        if (sf) sf.remove();
+      }
       if (!v || v.ambiente !== A.nome || !(v.ordem > A.ordem) || !v.arquivo || !v.sha256 || pulada(v.versao)) return;
       var p = ler(K_PRONTA);
       if (p && p.versao === v.versao) { avisarPronta(p); return; }
@@ -155,7 +162,7 @@
   // no fim do menu Dados: a versão baixada que não abriu (para saber no aparelho por que ficou na anterior)
   document.addEventListener('DOMContentLoaded', function () {
     var f = falhou(), v = document.getElementById('versaoSite');
-    if (f && v) v.textContent += ' · a ' + f.versao + ' não abriu' + (f.n < 2 ? ' uma vez (vai tentar de novo)' : '');
+    if (f && v) { var sf = document.createElement('span'); sf.id = 'versaoFalha'; sf.textContent = ' · a ' + f.versao + ' não abriu' + (f.n < 2 ? ' uma vez (vai tentar de novo)' : ''); v.appendChild(sf); }
   });
   window.addEventListener('load', function () {
     // só confirma quando o app.js chegou ao fim (senão o plugin volta para a anterior)

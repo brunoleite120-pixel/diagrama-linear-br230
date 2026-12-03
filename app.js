@@ -8116,6 +8116,16 @@
 
   // ------------------------------------------------------------------ menu
   function closeMenu() { $('menuPop').hidden = true; $('btnMenu').setAttribute('aria-expanded', 'false'); }
+  // v281: o menu vai do botão até a barra de baixo (ou até o fim da tela, onde a barra fica em cima). A conta fixa do CSS
+  // (80 px de topo) passava por cima da barra de baixo no iPhone, que tem a faixa do relógio
+  function menuAltura() {
+    var pop = $('menuPop'), nav = $('pgNav'), baixo = window.innerHeight;
+    if (!pop || pop.hidden) return;
+    pop.style.maxHeight = '';
+    if (nav && !nav.hidden) { var rn = nav.getBoundingClientRect(); if (rn.height && rn.top > window.innerHeight / 2) baixo = rn.top - 16; }   // 16: a Foto sobe um pouco da barra
+    var h = Math.floor(baixo - pop.getBoundingClientRect().top - 8);
+    if (h > 160) pop.style.maxHeight = h + 'px';
+  }
   // grupo sem nenhum item para este acesso, nesta tela: sai junto com o título
   function menuGrupos() {
     var pop = $('menuPop');
@@ -10659,6 +10669,7 @@
       pop.hidden = !pop.hidden;
       $('btnMenu').setAttribute('aria-expanded', String(!pop.hidden));
       menuGrupos();
+      menuAltura();
       // acesso sem nenhuma opção aqui (fiscal no computador): explica, em vez de abrir um menu vazio
       if (!pop.hidden) {
         var algum = [].some.call(pop.querySelectorAll('button[data-act]'), function (x) { return !x.hidden && x.offsetParent; }), vz = $('menuVazio');
@@ -10784,6 +10795,8 @@
   }
   function mostraLargura() {
     var menu = $('menuPop'), reg = lsGet(LARG_KEY);
+    // v281: o registro vale 7 dias (um de 27/10 seguia no Menu em dezembro)
+    if (reg && reg.em && Date.now() - new Date(reg.em).getTime() > 7 * 864e5) { lsPut(LARG_KEY, null); var velho = $('larguraDiag'); if (velho) velho.remove(); return; }
     if (!menu || !reg || !reg.el) return;
     var d = $('larguraDiag');
     if (!d) { d = document.createElement('div'); d.id = 'larguraDiag'; d.className = 'menu-versao'; menu.appendChild(d); }

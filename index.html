@@ -136,7 +136,8 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .menu-pop[hidden]{display:none}
 .menu-pop{z-index:40}   /* v207: por cima da barra das páginas, como a lista dos contratos (.ctm-pop) */
 .menu-pop button{border:0;background:none;text-align:left;padding:9px 10px;border-radius:5px;font-size:13px}
-.menu-pop button:hover{background:var(--ground)}
+@media (hover:hover){.menu-pop button:hover{background:var(--ground)}}
+.menu-pop button:active{background:var(--ground)}
 /* v249 (P2): frase de apoio dos PDFs, só no computador (o menu do celular fica como está) */
 .menu-pop button small{display:block;margin-top:1px;font-size:12px;font-weight:400;color:var(--ink-3)}
 @media (min-width:1101px){.menu-pop{min-width:290px}}
@@ -2694,6 +2695,10 @@ body.nav-med .md-caminho .md-diagrama{display:none}   /* "Abrir contrato 424": o
   .pt:not(.oae) .pt-km{grid-column:1 / -1;grid-row:2;white-space:normal;overflow:visible}
   .pt:not(.oae) .pt-dots,.pt:not(.oae) .pt-pct,.pt:not(.oae) .pt-head > .chev{grid-row:1}
 }
+/* ---------- v281: o Menu não rola para os lados (as linhas pequenas do rodapé quebram) e a altura vem do app.js (menuAltura),
+   do botão até a barra de baixo ---------- */
+.menu-pop{overflow-x:hidden}
+.menu-versao{white-space:normal;overflow-wrap:anywhere}
 </style>
 </head>
 <body>
