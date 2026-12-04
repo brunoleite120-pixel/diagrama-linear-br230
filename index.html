@@ -1897,8 +1897,31 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-modo button{padding:8px 16px}
 .medicoes .md-modo button[aria-pressed="true"]{background:var(--dnit);color:#fff}
 .md-filtros{display:block}
-.md-resumo{display:flex;flex-wrap:wrap;gap:12px 28px;padding:12px 16px}
-.md-resumo strong{display:block;font-size:18px}
+.md-resumo{padding:0;display:flex;flex-direction:column}
+/* v297: faixa fina do resumo (Resumo 4): uma linha com 4 números e "Detalhes", que abre a última competência por tipo */
+.mr-faixa{display:flex;align-items:center;flex-wrap:wrap;row-gap:8px;padding:10px 0;min-height:44px}
+.mr-seg{display:flex;flex-direction:column;gap:2px;padding:0 18px;min-width:0;border:0;border-left:1px solid var(--line-2);background:none;font:inherit;color:inherit;text-align:left}
+.mr-seg:first-child{border-left:0}
+.mr-med{flex:0 1 320px}
+.mr-v{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-2);white-space:nowrap}
+.mr-v strong{font-size:17px;color:var(--ink)}
+.mr-v b{font-size:13px}
+.mr-bar{flex:1 1 60px;min-width:40px;height:6px;border-radius:3px;background:var(--line-2);overflow:hidden;position:relative}
+.mr-bar i{position:absolute;left:0;top:0;bottom:0;background:var(--accent)}
+.mr-btn{cursor:pointer;min-height:44px;justify-content:center}
+.mr-btn:hover strong,.mr-btn:focus-visible strong{color:var(--accent)}
+.mr-v small.mr-at{color:var(--atencao-2);font-weight:600}
+.mr-seg.mr-at .mr-v strong{color:var(--atencao)}
+.medicoes .md-resumo .mr-det{margin-left:auto;flex:none;border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--accent);padding:0 18px;min-height:44px;cursor:pointer}
+.mr-lc{display:none}
+.mr-tipos{border-top:1px solid var(--line-2);padding:10px 16px 12px;display:flex;flex-direction:column;gap:8px}
+.mr-tipos[hidden]{display:none}
+.mr-tlist{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.mr-tipo{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:8px 12px;border:1px solid var(--line-2);border-radius:8px}
+.mr-tipo>span{font-size:12.5px;color:var(--ink-2)}
+.mr-tipo>b{font-size:16px}
+.mr-chip{white-space:nowrap;font-size:11.5px;color:var(--ink-2);background:var(--line-2);border-radius:999px;padding:1px 8px}
+.mr-chip.at{background:var(--atencao-bg);color:var(--atencao-ink);font-weight:600}
 .md-label{display:block;color:var(--ink-3);font-size:11.5px;text-transform:uppercase;letter-spacing:.04em}
 .md-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(340px,100%),1fr));gap:14px}
 .md-card{padding:16px;display:flex;flex-direction:column;gap:14px;min-width:0;box-shadow:0 1px 2px rgba(23,32,28,.06)}
@@ -1928,16 +1951,6 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-swatch.medido{background:var(--accent)}
 /* v266 (P12): cartão do contrato inteiro como alvo; nome do contrato como link; âmbar na legenda */
 .md-swatch.atencao{background:var(--atencao-forte)}
-/* v267 (C18): faixa do celular na entrada de Medições */
-.md-faixa-cel{display:none}
-@media(max-width:600px){
-  .md-faixa-cel{display:grid;grid-template-columns:repeat(auto-fit,minmax(0,1fr));gap:8px}
-  .md-fc{display:flex;flex-direction:column;gap:2px;min-height:44px;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);font:inherit;color:var(--ink);text-align:left}
-  .md-fc strong{font-size:17px;line-height:1.2}
-  .md-fc small{font-size:12.5px;color:var(--ink-2)}
-  .md-fc.at{border-color:var(--atencao-borda);background:var(--atencao-bg)}
-  .md-fc.at .md-label,.md-fc.at strong,.md-fc.at small{color:var(--atencao-ink)}
-}
 .md-leg-at{display:inline-flex;align-items:center;gap:6px;color:var(--atencao)}
 .md-card-abre{cursor:pointer}
 .md-card-abre:hover{border-color:var(--accent)}
@@ -2307,7 +2320,6 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
 .md-dl .md-dd-dg{color:var(--danger)}
 .md-dl .md-dd-az{color:var(--accent);font-weight:500}
 .md-dl-todo{grid-column:1/-1}
-.md-resumo strong small{font-size:12.5px;font-weight:400;color:var(--ink-2)}
 .md-matriz .btn.md-apagar{position:relative}
 .md-matriz .btn.md-apagar::after{content:"";position:absolute;top:3px;right:3px;width:7px;height:7px;border-radius:50%;background:#E0A100;box-shadow:0 0 0 1.5px #fff}
 .md-swatch.md-apagar-sw{background:#E0A100;border-radius:50%;width:9px;height:9px}
@@ -2385,8 +2397,6 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
   .md-card h2{font-size:18px}
   .md-card .md-direita{max-width:48%;font-size:12px}
   .md-dl{font-size:12px}
-  .md-resumo{gap:10px 20px;padding:12px}
-  .md-resumo strong{font-size:16px}
   .md-kpi{padding:10px}
   .md-kpi strong{font-size:17px}
   .md-resumo-ctl{display:flex}
@@ -2451,7 +2461,22 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
   .md-cel .md-matriz .md-pend{font-size:15px}
 }
 @media(max-width:600px){
-  .md-resumo,.md-card-desktop{display:none}
+  .md-card-desktop{display:none}
+  .mr-faixa{gap:7px;padding:10px 12px;align-items:center}
+  .mr-seg{padding:0;border:0}
+  .mr-med{flex:1 1 100%}
+  .mr-seg .md-label{display:none}
+  .mr-seg:not(.mr-med){flex:none;flex-direction:row;align-items:center;border-radius:999px;padding:3px 10px;background:var(--line-2)}
+  .mr-seg:not(.mr-med) .mr-v{font-size:12.5px;color:var(--ink)}
+  .mr-seg:not(.mr-med) .mr-v strong{font-size:12.5px}
+  .mr-seg:not(.mr-med) small{display:none}
+  .mr-lc{display:inline}
+  .mr-btn{min-height:36px}
+  .mr-seg.mr-at{background:var(--atencao-bg)}
+  .mr-seg.mr-at .mr-v,.mr-seg.mr-at .mr-v strong{color:var(--atencao-ink);font-weight:600}
+  .medicoes .md-resumo .mr-det{flex:1 1 100%;margin:0;padding:0;min-height:36px;text-align:left}
+  .mr-tipos{padding:8px 12px 12px}
+  .mr-tlist{grid-template-columns:repeat(2,minmax(0,1fr))}
   .medicoes .md-card-cel{display:flex;width:100%;text-align:left;padding:12px 14px;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:8px;min-height:44px}
   .md-cel-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px;white-space:nowrap;width:100%}
   .md-cel-top>b{font-size:17px}

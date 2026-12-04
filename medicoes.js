@@ -12,7 +12,7 @@
     var segRola = false;   // v231: veio do cartão do item (irItem): depois de desenhar, rola até ele e até os serviços
     // v202: o contrato aberto tem as partes Medições e Pagamentos; na tabela dos pagamentos, todas as linhas ou só as não pagas
     var secao = 'med', pagTodas = false, pagAbertas = false, ordSit = 'prazo';
-    var etapas = {}, grupo = null, busca = '', ordem = 'km', mesSel = null, janela = null, fila = false, geracao = 0, resumoCel = false, matrizScroll = null, tipoMes = '', folha = false, folhaHist = false, folhaPula = false;
+    var etapas = {}, grupo = null, busca = '', ordem = 'km', mesSel = null, janela = null, fila = false, geracao = 0, resumoCel = false, resDet = false, matrizScroll = null, tipoMes = '', folha = false, folhaHist = false, folhaPula = false;
     var mqCel = window.matchMedia ? window.matchMedia('(max-width:700px)') : null;
     var meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
@@ -250,7 +250,17 @@
     function inicioHtml(cs) {
       var soma = 0, n = 0, al = 0, ultTipos = {}, apg = 0, napg = 0, emp = 0, nemp = 0;
       cs.forEach(function (c) { var d = dado(c), t = tipoCurto(c); if (d && d.ms.length) { soma += d.total; n++; al += avisos(d).length; var pg0 = pags(d), e0 = empMed(d); apg += pg0.aPagar; napg += pg0.abertas.length; if (e0) { emp += e0.saldo; nemp++; } if (d.ultima != null && (ultTipos[t] == null || d.ultima > ultTipos[t])) ultTipos[t] = d.ultima; } });
-      var ult = ['OAEs', 'conservação', 'sinalização', 'pontos críticos', 'supervisão'].filter(function (t) { return ultTipos[t] != null; }).map(function (t) { return mesTxt(ultTipos[t]) + ' ' + t; }).join(' · ');
+      // v297: faixa fina do resumo (proposta "Resumo 4" de 04/12): medido com o PI somado, a pagar, empenho, quantos estão há 3+
+      // meses sem medição no SIAC; "Detalhes" abre a última competência por tipo. Substitui a frase da "Última competência"
+      var piSoma = 0, nPi = 0, nBaixo = 0, n3 = 0, porTipo = {};
+      cs.forEach(function (c) {
+        var d = dado(c), t = tipoCurto(c);
+        if (!d || !d.ms.length) return;
+        if (d.pi > 0) { piSoma += d.pi; nPi++; }
+        var e1 = empMed(d); if (e1 && d.ult && e1.saldo < totalMed(d, d.ult)) nBaixo++;
+        var ms = mesesSem(d), pt = porTipo[t] || (porTipo[t] = { n: 0, atr: 0 });
+        pt.n++; if (ms != null && ms >= 3) { pt.atr++; n3++; }
+      });
       // v284: a busca e a ordem num cartão só (padrão novo da barra de filtro, .bf do index.html). A lista da ordem é a caixa de
       // escolha de sempre, invisível por cima da parte
       var ORDENS = [['km', 'pelo km'], ['saldo', 'menor saldo'], ['antiga', 'medição mais antiga'], ['avisos', 'mais avisos']];
@@ -259,7 +269,26 @@
         '<input type="search" class="bf-in" id="mdBusca" placeholder="Nome ou código: roçada, 50821…" value="' + esc(busca) + '"></div></div>' +
         '<div class="bf-p"><div class="bf-t"><span class="bf-r">Ordenar</span><span class="bf-v" aria-hidden="true">' + esc((ORDENS.filter(function (x) { return x[0] === ordem; })[0] || ORDENS[0])[1]) + '</span></div><i class="bf-s"></i>' +
         '<select id="mdOrdem" class="bf-sel" aria-label="Ordenar os contratos">' + ORDENS.map(function (x) { return '<option value="' + x[0] + '"' + (ordem === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div></div></div>' +
-        '<div id="mdBuscaRes" aria-live="polite">' + buscaHtml(cs) + '</div><div class="md-resumo card"><div><span class="md-label">Medido nos ' + n + ' contratos carregados (PI)</span><strong>' + moeda(soma) + '</strong></div><div><span class="md-label">Última competência</span><strong>' + esc(ult || '—') + '</strong></div>' + (nemp ? '<div><span class="md-label">A pagar no SIAC</span><strong>' + (napg ? moeda(apg) + ' <small>' + nMed(napg) + '</small>' : 'Nada') + '</strong></div><div><span class="md-label">Saldo de empenho (' + nemp + ' contratos)</span><strong>' + moeda(emp) + '</strong></div>' : '<div><span class="md-label">Avisos para conferir</span><strong>' + al + '</strong></div>') + '</div>';
+        '<div id="mdBuscaRes" aria-live="polite">' + buscaHtml(cs) + '</div>' + resumoHtml();
+      function resumoHtml() {
+        var pctT = nPi === n && piSoma > 0 ? soma / piSoma * 100 : null;
+        var r = '<section class="md-resumo card" aria-label="Resumo dos contratos"><div class="mr-faixa">' +
+          '<div class="mr-seg mr-med"' + (pctT != null ? ' title="' + esc('de ' + dinheiro(piSoma) + ' (PI vigente somado dos ' + n + ' contratos)') + '"' : '') + '><span class="md-label">Medido (PI)</span><span class="mr-v"><strong>' + moeda(soma) + '</strong>' +
+          (pctT != null ? '<span class="mr-bar" aria-hidden="true"><i style="width:' + largura(pctT) + '%"></i></span><b class="md-accent">' + pctCurto(pctT) + '</b>' : '') + '</span></div>';
+        if (nemp) {
+          r += '<button type="button" class="mr-seg mr-btn" data-md="modo" data-v="sit" aria-label="' + esc('A pagar no SIAC: ' + (napg ? compacto(apg) + ', ' + nMed(napg) : 'nada') + '. Abrir a Situação') + '"><span class="md-label">A pagar no SIAC</span><span class="mr-v"><span class="mr-lc">a pagar </span><strong>' + (napg ? moeda(apg) : 'Nada') + '</strong>' + (napg ? '<small> · ' + nMed(napg) + '</small>' : '') + '</span></button>' +
+            '<div class="mr-seg"><span class="md-label">Saldo de empenho</span><span class="mr-v"><span class="mr-lc">empenho </span><strong>' + moeda(emp) + '</strong>' + (nBaixo ? '<small class="mr-at"> · menor que a última em ' + nBaixo + '</small>' : '') + '</span></div>';
+        } else r += '<div class="mr-seg"><span class="md-label">Avisos para conferir</span><span class="mr-v"><strong>' + al + '</strong></span></div>';
+        r += '<div class="mr-seg' + (n3 ? ' mr-at' : '') + '"><span class="md-label">Sem medição no SIAC há 3+ meses</span><span class="mr-v"><strong>' + n3 + ' de ' + n + '</strong><small> contratos</small><span class="mr-lc"> com 3+ meses sem SIAC</span></span></div>' +
+          '<button type="button" class="mr-det" data-md="resdet" aria-expanded="' + resDet + '" aria-controls="mdResDet">' + (resDet ? 'Fechar ▴' : 'Detalhes ▾') + '</button></div>';
+        var tipos = ['supervisão', 'conservação', 'pontos críticos', 'OAEs', 'sinalização'].filter(function (t) { return ultTipos[t] != null; });
+        r += '<div class="mr-tipos" id="mdResDet"' + (resDet ? '' : ' hidden') + '><span class="md-label">Última medição no SIAC, por tipo</span><div class="mr-tlist">' + tipos.map(function (t) {
+          var pt = porTipo[t];
+          return '<div class="mr-tipo"><span>' + esc(t.charAt(0).toUpperCase() + t.slice(1)) + '</span><b>' + esc(mesTxt(ultTipos[t])) + '</b>' +
+            (pt.atr ? '<small class="mr-chip at">' + pt.atr + ' de ' + pt.n + ' com 3+ meses</small>' : '<small class="mr-chip">em dia</small>') + '</div>';
+        }).join('') + '</div></div>';
+        return r + '</section>';
+      }
       var list = cs.slice().sort(function (a, b) {
         var da = dado(a), db = dado(b), va, vb;
         if (ordem === 'saldo') { va = da && da.pi != null ? da.pi - da.total : Infinity; vb = db && db.pi != null ? db.pi - db.total : Infinity; }
@@ -269,18 +298,6 @@
         return va - vb || nome(a).localeCompare(nome(b));
       });
       var obras = list.filter(function (c) { return !ehSup(c); }), sups = list.filter(ehSup);
-      // v267 (C18): a faixa do celular. O mês é a competência mais recente carregada; conta quem já tem a medição dele e quem
-      // ainda vai ter (a mesma regra do "Por mês": 'falta' = o contrato segue em execução e a medição não saiu no SIAC)
-      var rec = null, kM = 0, eM = 0;
-      cs.forEach(function (c) { var d = dado(c); if (d && d.comps && d.comps.length) rec = rec == null ? d.comps[d.comps.length - 1] : Math.max(rec, d.comps[d.comps.length - 1]); });
-      if (rec != null) cs.forEach(function (c) {
-        var d = dado(c);
-        if (!d || !d.ms.length) return;
-        if (d.porMes[rec]) { kM++; eM++; } else if (estadoMes(d, rec) === 'falta') eM++;
-      });
-      if (rec != null) h += '<div class="md-faixa-cel" role="group" aria-label="Resumo dos contratos">' +
-        (nemp ? '<button type="button" class="md-fc' + (napg ? ' at' : '') + '" data-md="modo" data-v="sit" aria-label="' + esc('A pagar no SIAC: ' + (napg ? moeda(apg) + ', ' + nMed(napg) : 'nada') + '. Abrir a Situação') + '"><span class="md-label">A pagar no SIAC</span><strong>' + (napg ? moeda(apg) : 'Nada') + '</strong><small>' + (napg ? nMed(napg) : 'tudo pago') + ' ›</small></button>' : '') +
-        '<button type="button" class="md-fc" data-md="modo" data-v="mes" aria-label="' + esc('Medidos em ' + mesTxt(rec) + ': ' + kM + ' de ' + eM + ' contratos. Abrir Por mês') + '"><span class="md-label">Medidos em ' + esc(mesTxt(rec)) + '</span><strong>' + kM + ' de ' + eM + '</strong><small>' + (eM === 1 ? 'contrato' : 'contratos') + ' ›</small></button></div>';
       h += '<section class="md-cards" aria-label="Contratos">' + obras.filter(function (c) { return !semMedicoes(c); }).map(cartao).join('') + '</section>' + semMedicoesHtml(obras, true);
       if (sups.length) h += '<h2 class="md-sec">Supervisão</h2><section class="md-cards" aria-label="Supervisão">' + sups.filter(function (c) { return !semMedicoes(c); }).map(cartao).join('') + '</section>' + semMedicoesHtml(sups, true);
       return h + '<p class="md-legenda"><i class="md-swatch medido"></i>Medido (acumulado PI ÷ base do contrato) <i class="md-swatch proj"></i>Projeção até o fim da execução. Ritmo: média das últimas 6 competências registradas; zeradas contam, lacunas não contam. <span class="md-leg-at"><i class="md-swatch atencao"></i>Âmbar: pede atenção</span></p>';
@@ -1464,6 +1481,7 @@
       else if (act === 'grupo') grupo = grupo === b.dataset.g ? '' : b.dataset.g;
       else if (act === 'semvalor') semValor = !semValor;
       else if (act === 'resumo') resumoCel = !resumoCel;
+      else if (act === 'resdet') resDet = !resDet;
       else if (act === 'janela') janela = Number(b.dataset.v);
       else if (act === 'tipomes') tipoMes = b.dataset.v || '';
       else if (act === 'mes' || act === 'celula') {
