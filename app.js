@@ -6364,6 +6364,7 @@
       // v189: o nome curto para o botão do filtro ("Cons. 438", "PC 315")
       rotCt: function (cid) { var c = contractById(cid); return c ? ctCurto(c) : ''; },
       corCt: function (cid) { var c = contractById(cid); return c ? ctCor(c) : ''; },   // v283: o quadradinho da cor na barra de fotos
+      grupoCt: function (cid) { var c = contractById(cid); return c ? ctGrupo(c) : ''; },   // v300: a lista do filtro vem por grupo
       // v171: o contrato escolhido no filtro das fotos passa a ser o do mapa; false quando a pessoa não tem o mapa dele
       trocaCt: function (cid) {
         var c = state.contracts.filter(function (x) { return x.id === cid; })[0];

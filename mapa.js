@@ -321,6 +321,47 @@
     '@media (min-width:561px){.mp-geral .mp-btn .t2{display:inline}.mp-geral .mp-bottom{bottom:46px}}',
     // v283: filtro de fotos no padrão novo (o cartão .bf é do index.html). No celular, no mapa de todos, a barra fica numa linha só dela
     '.mp-ffil{box-shadow:0 1px 3px rgba(0,0,0,.18)}.mp-ff-n{font-variant-numeric:tabular-nums}.mp-ff-cl{min-width:0;max-width:150px;overflow:hidden;text-overflow:ellipsis}',
+    // v300: a lista de escolha do filtro de fotos (lsAbre). As cores vêm do site (a folha do celular fica fora do .mp)
+    '.mp-ffil button.bf-p[aria-expanded="true"]{background:#F3F5F8}.mp-ffil button.bf-p[aria-expanded="true"] .bf-s{transform:rotate(180deg)}.mp-ffil .bf-s{transition:transform .15s}',
+    '.mp-ls{box-sizing:border-box;display:flex;flex-direction:column;background:var(--panel,#FFFFFF);color:var(--ink,#17201C);font-size:13px;line-height:1.3;text-align:left}',
+    '.mp-ls.pc{position:absolute;z-index:1005;width:330px;max-width:calc(100% - 20px);border:1px solid var(--line,#D5DAE0);border-radius:12px;box-shadow:0 12px 32px rgba(23,32,28,.24),0 2px 6px rgba(23,32,28,.08);overflow:hidden;animation:mpLsPc .14s ease-out}',
+    '.mp-ls.pc.mp-ls-per{width:260px}',
+    '.mp-ls-top{flex:none;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 14px 9px;border-bottom:1px solid var(--line-2,#E6E9EE)}',
+    '.mp-ls-top>div{min-width:0}.mp-ls-top b{display:block;font-size:13.5px;font-weight:700}',
+    '.mp-ls-top span{display:block;font-size:12px;color:var(--ink-3,#5C6661);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.mp-ls-x{display:none}',
+    '.mp-ls-l{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 6px 6px}',
+    '.mp-ls-cap{margin:10px 8px 3px;font-size:10.5px;font-weight:700;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3,#5C6661)}',
+    '.mp-ls-i{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;box-sizing:border-box;margin:0;padding:6px 8px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}',
+    '@media (hover:hover){.mp-ls-i:hover{background:#F3F5F8}}',
+    '.mp-ls-i:focus-visible{outline:2px solid var(--accent,#1D4F91);outline-offset:-2px}',
+    '.mp-ls-i[aria-checked="true"],.mp-ls-i[aria-checked="true"]:hover{background:var(--dnit-suave,#E9EDF6)}',
+    '.mp-ls-i[aria-checked="true"] .mp-ls-n b{color:var(--dnit,#223264);font-weight:700}',
+    '.mp-ls-q{flex:none;width:12px;height:12px;box-sizing:border-box;border-radius:3px;background:var(--c,#59615D)}',
+    '.mp-ls-q.todos{background:none;border:2px solid var(--ink-3,#5C6661)}',
+    '.mp-ls-n{flex:1 1 auto;min-width:0;display:flex;flex-wrap:wrap;align-items:center;column-gap:6px}',
+    '.mp-ls-n b{min-width:0;max-width:100%;font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}',
+    '.mp-ls-tag{flex:none;padding:0 6px;border-radius:999px;background:var(--dnit,#223264);color:#FFFFFF;font-style:normal;font-size:10px;font-weight:700;line-height:16px}',
+    '.mp-ls-bar{flex:0 0 100%;height:3px;margin-top:5px;border-radius:2px;background:var(--line-2,#E6E9EE);overflow:hidden}',
+    '.mp-ls-bar span{display:block;height:100%;border-radius:2px;background:var(--c,#59615D)}',
+    '.mp-ls-c{flex:none;min-width:36px;text-align:right;font-size:13px;font-weight:600;color:var(--ink-2,#3B4540);font-variant-numeric:tabular-nums}',
+    '.mp-ls-c.zero{font-weight:400;color:var(--ink-3,#5C6661)}',
+    '.mp-ls-ok{flex:none;display:flex;width:18px;color:var(--dnit,#223264);visibility:hidden}',
+    '.mp-ls-i[aria-checked="true"] .mp-ls-ok{visibility:visible}',
+    '@keyframes mpLsPc{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}',
+    // no celular: folha de baixo, com o puxador, o título grande, o Fechar de 44 px e linhas de 52 px
+    '.mp-ls-fundo{position:fixed;inset:0;z-index:2600;background:rgba(23,32,28,.42);animation:mpLsF .18s ease-out}',
+    '.mp-ls.cel{position:fixed;z-index:2601;left:0;right:0;bottom:0;max-height:78vh;max-height:78dvh;padding:6px 8px calc(10px + env(safe-area-inset-bottom,0px));border-radius:16px 16px 0 0;box-shadow:0 -8px 30px rgba(23,32,28,.25);animation:mpLsCel .22s cubic-bezier(.2,.8,.2,1)}',
+    '.mp-ls.cel::before{content:"";flex:none;align-self:center;width:40px;height:4px;margin:2px 0 6px;border-radius:2px;background:#C9D0CC}',
+    '.mp-ls.cel .mp-ls-top{padding:2px 4px 10px 10px}',
+    '.mp-ls.cel .mp-ls-top b{font-size:17px}.mp-ls.cel .mp-ls-top span{font-size:13px}',
+    '.mp-ls.cel .mp-ls-x{display:flex;align-items:center;justify-content:center;flex:none;width:44px;height:44px;margin:0;padding:0;border:1px solid var(--line,#D5DAE0);border-radius:10px;background:var(--panel,#FFFFFF);color:var(--ink,#17201C);font:inherit;font-size:24px;line-height:1;cursor:pointer}',
+    '.mp-ls.cel .mp-ls-l{padding:4px 0 0}',
+    '.mp-ls.cel .mp-ls-i{min-height:54px;padding:8px 10px}',
+    '.mp-ls.cel .mp-ls-n b{font-size:15.5px}.mp-ls.cel .mp-ls-c{font-size:15px}.mp-ls.cel .mp-ls-q{width:14px;height:14px}',
+    '.mp-ls.cel .mp-ls-cap{margin:14px 10px 4px;font-size:11.5px}',
+    '@keyframes mpLsCel{from{transform:translateY(100%)}to{transform:none}}@keyframes mpLsF{from{opacity:0}to{opacity:1}}',
+    '@media (prefers-reduced-motion:reduce){.mp-ls,.mp-ls-fundo{animation:none}.mp-ffil .bf-s{transition:none}}',
     '@media (max-width:700px){.mp-geral.com-ff:not(.mp-navon) .mp-top{flex-wrap:wrap}.mp-geral.com-ff:not(.mp-navon) .mp-left{flex:0 0 100%;max-width:none}.mp-geral.com-ff:not(.mp-navon) .mp-tools{margin-left:auto}}',
     '@media (max-width:560px){.mp-geral:not(.mp-navon) .mp-tools{align-items:stretch}.mp-geral:not(.mp-navon) .mp-tools .mp-btn{width:100%;min-width:132px;min-height:44px;padding:5px 12px;justify-content:flex-start;gap:8px}.mp-geral:not(.mp-navon) .mp-tools .mp-btn .t{display:inline}.mp-geral .mp-btn .t .t2{display:none}}',
     '.mp-gct span{position:absolute;transform:translate(-50%,-50%);white-space:nowrap;padding:1px 8px;border-radius:999px;background:var(--mp-panel);border:1.5px solid var(--c);color:var(--mp-ink);font-size:11.5px;font-weight:700;line-height:18px;box-shadow:0 1px 3px rgba(0,0,0,.22)}',
@@ -466,11 +507,11 @@
             // caixas de escolha de sempre, invisíveis por cima de cada parte (.bf-sel); o "Ir para km" foi para a busca do alto
             '<div class="mp-ffil bf" role="group" aria-label="Fotos no mapa" hidden>' +
               '<div class="bf-p az"><span class="bf-i">' + ICON.fotos + '</span><div class="bf-t"><span class="bf-r">No mapa</span><span class="bf-v mp-ff-n" aria-live="polite"></span></div></div>' +
-              '<div class="bf-p"><div class="bf-t"><span class="bf-r">Período</span><span class="bf-v mp-ff-pl" aria-hidden="true">Tudo</span></div>' + SETA_BF +
-                '<select class="mp-ff-p bf-sel" aria-label="Período das fotos"><option value="0">Tudo</option><option value="15">15 dias</option><option value="7">7 dias</option></select></div>' +
+              // v300: as listas são do site (lsAbre), iguais no computador (embaixo do botão) e no celular (folha de baixo), e não
+              // mais a caixa de escolha do sistema
+              '<button type="button" class="bf-p" data-mp="ff-per" aria-haspopup="menu" aria-expanded="false"><span class="bf-t"><span class="bf-r">Período</span><span class="bf-v mp-ff-pl">Tudo</span></span>' + SETA_BF + '</button>' +
               // v189: a barra mostra o nome curto ("Cons. 438"), igual à legenda; a lista, ao abrir, o nome completo
-              '<div class="bf-p"><div class="bf-t"><span class="bf-r">' + (opts.geral ? 'Contratos' : 'Contrato') + '</span><span class="bf-v"><i class="bf-q mp-ff-cq" hidden></i><span class="mp-ff-cl" aria-hidden="true">Todos</span></span></div>' + SETA_BF +
-                '<select class="mp-ff-ct bf-sel" aria-label="Contrato das fotos"></select></div></div>' +
+              '<button type="button" class="bf-p" data-mp="ff-ct" aria-haspopup="menu" aria-expanded="false"><span class="bf-t"><span class="bf-r">' + (opts.geral ? 'Contratos' : 'Contrato') + '</span><span class="bf-v"><i class="bf-q mp-ff-cq" hidden></i><span class="mp-ff-cl">Todos</span></span></span>' + SETA_BF + '</button></div>' +
           '</div>' +
           '<div class="mp-tools">' +
             '<button class="mp-btn" type="button" data-mp="full" title="Tela cheia">' + ICON.full + '<span class="t">Tela cheia</span></button>' +
@@ -2137,29 +2178,148 @@
       el.textContent = nf(n, 0) + (n === 1 ? ' foto' : ' fotos');
     }
     // contrato do mapa primeiro; depois os outros com foto, do que tem mais para o que tem menos
+    // v300: os contratos com foto (e o do mapa, mesmo sem foto) ficam em fot.cts; a lista é montada ao abrir (lsAbre)
     function fotosOpcoes() {
-      var sel = q('.mp-ff-ct'), n = {}, tot = 0;
-      if (!sel) return;
-      (fot.lista || []).forEach(function (f) { n[f.cid] = (n[f.cid] || 0) + 1; tot++; });
-      var ks = Object.keys(n).sort(function (a, b) { return n[b] - n[a]; });
-      if (fot.ctDe && ks.indexOf(fot.ctDe) < 0) ks.unshift(fot.ctDe);
-      else if (fot.ctDe) { ks.splice(ks.indexOf(fot.ctDe), 1); ks.unshift(fot.ctDe); }
-      if (fot.ct && ks.indexOf(fot.ct) < 0) fot.ct = '';
-      // "Todos", sem o total: ele já está no número ao lado (o seletor cabe no celular)
-      sel.innerHTML = '<option value="">Todos</option>' + ks.map(function (k) {
-        return '<option value="' + esc(k) + '"' + (k === fot.ct ? ' selected' : '') + '>' + esc((fo.nomeCt ? fo.nomeCt(k) : k) || 'Sem contrato') + ' (' + nf(n[k] || 0, 0) + ')</option>';
-      }).join('');
-      sel.value = fot.ct;
+      var ks = {};
+      (fot.lista || []).forEach(function (f) { ks[f.cid] = 1; });
+      if (fot.ctDe) ks[fot.ctDe] = 1;
+      fot.cts = Object.keys(ks);
+      if (fot.ct && !ks[fot.ct]) fot.ct = '';
       fotosCtRot();
+      if (lsAb) lsFecha(false);
     }
     function fotosCtRot() {
       var cl = q('.mp-ff-cl'), cq = q('.mp-ff-cq'), cor = fot.ct && fo.corCt ? fo.corCt(fot.ct) : '';
       if (cl) cl.textContent = fot.ct ? ((fo.rotCt && fo.rotCt(fot.ct)) || (fo.nomeCt && fo.nomeCt(fot.ct)) || fot.ct) : 'Todos';
       if (cq) { cq.hidden = !cor; cq.style.background = cor || ''; }   // v283: o quadradinho da cor do contrato escolhido
     }
+    var PERIODOS = [[0, 'Tudo', 'Todas as fotos'], [15, '15 dias', 'Últimos 15 dias'], [7, '7 dias', 'Últimos 7 dias']];
     function fotosPerRot() {
-      var sp = q('.mp-ff-p'), pl = q('.mp-ff-pl'), o = sp && sp.options[sp.selectedIndex];
-      if (pl) pl.textContent = o ? o.text : 'Tudo';
+      var pl = q('.mp-ff-pl'), p = PERIODOS.filter(function (x) { return x[0] === fot.dias; })[0];
+      if (pl) pl.textContent = p ? p[1] : 'Tudo';
+    }
+    function escolhePer(v) { fot.dias = Number(v) || 0; fot.z = null; fotosPerRot(); fotosFecha(); fotosAtualiza(); }
+    // um contrato escolhido aqui vira o contrato do mapa (trecho, km, pontos e o nome no alto); "Todos" só tira o filtro
+    function escolheCt(v) {
+      fot.ct = v; fot.z = null; fotosFecha(); fotosCtRot();
+      if (v && v !== fot.ctDe && fo.trocaCt && fo.trocaCt(v)) return;   // o render do contrato novo chama fotosSync
+      fotosAtualiza();
+      // o mapa ficou no contrato aberto (a Supervisora, que vale no trecho todo, ou um contrato sem mapa para a pessoa):
+      // a vista vai até as fotos do filtro
+      var ls = v && v !== fot.ctDe ? fotosFiltradas() : [];
+      if (ls.length) map.fitBounds(Lf.latLngBounds(ls.map(function (f) { return f.ll; })).pad(0.1), { maxZoom: 16, animate: !reduced(), paddingTopLeft: [20, 120], paddingBottomRight: [20, 60] });
+    }
+
+    // ---------------- v300: a lista de escolha do filtro de fotos (Período e Contrato), no lugar da caixa do sistema.
+    // No computador abre embaixo do botão, dentro do mapa; no celular, uma folha de baixo com fundo escuro. Os contratos vêm
+    // por grupo, na ordem do resto do site (Pontos críticos, OAEs, Sinalização, Conservação, Supervisora), cada um com a cor,
+    // o nome completo, quantas fotos tem no período escolhido e uma barrinha do tamanho dessa quantidade
+    var GR_FOTO = [['pc', 'Pontos críticos'], ['oae', 'OAEs Proarte'], ['oaesp', 'OAEs sem Proarte'], ['sinal', 'Sinalização'], ['conserva', 'Conservação'], ['sup', 'Supervisora']];
+    var OK_SVG = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+    var lsAb = null;
+    function lsCelular() { try { return window.matchMedia('(max-width:560px)').matches; } catch (e) { return false; } }
+    function lsConta(dias, ct) {
+      var lim = dias ? Date.now() - dias * 86400000 : 0, n = 0;
+      (fot.lista || []).forEach(function (f) { if ((!lim || f.t >= lim) && (!ct || f.cid === ct)) n++; });
+      return n;
+    }
+    function lsItem(v, on, cor, nome, n, extra) {
+      return '<button type="button" class="mp-ls-i" role="menuitemradio" aria-checked="' + on + '" data-v="' + esc(v) + '"' + (cor ? ' style="--c:' + esc(cor) + '"' : '') + '>' +
+        (cor !== null ? '<i class="mp-ls-q' + (cor ? '' : ' todos') + '" aria-hidden="true"></i>' : '') +
+        '<span class="mp-ls-n"><b>' + esc(nome) + '</b>' + (extra || '') + '</span>' +
+        '<span class="mp-ls-c' + (n ? '' : ' zero') + '">' + nf(n, 0) + '<span class="sr-only"> ' + (n === 1 ? 'foto' : 'fotos') + '</span></span><span class="mp-ls-ok">' + OK_SVG + '</span></button>';
+    }
+    function lsHtml(qual) {
+      var per = PERIODOS.filter(function (x) { return x[0] === fot.dias; })[0] || PERIODOS[0], h, tit, sub;
+      if (qual === 'per') {
+        tit = 'Período das fotos';
+        sub = 'Contrato: ' + (fot.ct ? (fo.nomeCt ? fo.nomeCt(fot.ct) : fot.ct) : 'todos');
+        h = PERIODOS.map(function (p) { return lsItem(String(p[0]), p[0] === fot.dias, null, p[2], lsConta(p[0], fot.ct)); }).join('');
+      } else {
+        tit = 'Fotos por contrato';
+        sub = 'Período: ' + per[2].toLowerCase();
+        var n = {}, max = 1, grs = {};
+        (fot.cts || []).forEach(function (k) { n[k] = lsConta(fot.dias, k); if (n[k] > max) max = n[k]; });
+        h = lsItem('', !fot.ct, '', 'Todos os contratos', lsConta(fot.dias, ''));
+        (fot.cts || []).forEach(function (k) { var g = (fo.grupoCt && fo.grupoCt(k)) || ''; (grs[g] = grs[g] || []).push(k); });
+        var ordem = GR_FOTO.concat([['', 'Outros']]).filter(function (g) { return grs[g[0]]; });
+        ordem.forEach(function (g) {
+          var ks = grs[g[0]].sort(function (a, b) { return n[b] - n[a] || String(fo.nomeCt ? fo.nomeCt(a) : a).localeCompare(String(fo.nomeCt ? fo.nomeCt(b) : b), 'pt-BR'); });
+          if (ordem.length > 1 || g[0]) h += '<div class="mp-ls-cap" role="presentation">' + esc(g[1]) + '</div>';
+          h += ks.map(function (k) {
+            var cor = (fo.corCt && fo.corCt(k)) || '#59615D', w = Math.round(100 * n[k] / max);
+            var tag = k === fot.ctDe && !G ? '<em class="mp-ls-tag">este mapa</em>' : '';
+            return lsItem(k, k === fot.ct, cor, ((fo.nomeCt ? fo.nomeCt(k) : k) || 'Sem contrato'), n[k],
+              tag + '<span class="mp-ls-bar" aria-hidden="true"><span style="width:' + (n[k] ? Math.max(3, w) : 0) + '%"></span></span>');
+          }).join('');
+        });
+      }
+      return '<div class="mp-ls-top"><div><b>' + esc(tit) + '</b><span>' + esc(sub) + '</span></div>' +
+        '<button type="button" class="mp-ls-x" data-ls="x" aria-label="Fechar">×</button></div>' +
+        '<div class="mp-ls-l" role="menu" aria-label="' + esc(tit) + '">' + h + '</div>';
+    }
+    function lsFora(e) { if (lsAb && !lsAb.el.contains(e.target) && !lsAb.btn.contains(e.target)) lsFecha(false); }
+    function lsFecha(foco) {
+      if (!lsAb) return;
+      var a = lsAb;
+      lsAb = null;
+      document.removeEventListener('pointerdown', lsFora, true);
+      window.removeEventListener('resize', lsReposiciona);
+      if (a.el.parentNode) a.el.parentNode.removeChild(a.el);
+      if (a.fundo && a.fundo.parentNode) a.fundo.parentNode.removeChild(a.fundo);
+      a.btn.setAttribute('aria-expanded', 'false');
+      if (foco) { try { a.btn.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
+    }
+    // no computador: embaixo do botão, sem sair do mapa (a altura que sobra embaixo vira a altura máxima, com rolagem)
+    function lsReposiciona() {
+      if (!lsAb || lsAb.cel) return;
+      var rr = root.getBoundingClientRect(), br = lsAb.btn.getBoundingClientRect(), el = lsAb.el;
+      var w = Math.min(el.offsetWidth, rr.width - 20), left = Math.max(10, Math.min(br.left - rr.left, rr.width - w - 10)), top = br.bottom - rr.top + 6;
+      el.style.left = left + 'px';
+      el.style.top = top + 'px';
+      el.style.maxHeight = Math.max(180, rr.height - top - 12) + 'px';
+    }
+    function lsAbre(qual, btn) {
+      if (lsAb) { var era = lsAb.qual; lsFecha(false); if (era === qual) return; }
+      if (!fot.lista) return;
+      var cel = lsCelular(), el = document.createElement('div');
+      el.className = 'mp-ls ' + (cel ? 'cel' : 'pc') + ' mp-ls-' + qual;
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-label', qual === 'per' ? 'Período das fotos' : 'Contrato das fotos');
+      el.innerHTML = lsHtml(qual);
+      var fundo = null;
+      if (cel) {
+        // fora do mapa (que corta o que passa da borda), por cima de tudo, até da tela cheia
+        fundo = document.createElement('div');
+        fundo.className = 'mp-ls-fundo';
+        document.body.appendChild(fundo);
+        document.body.appendChild(el);
+      } else root.appendChild(el);
+      lsAb = { qual: qual, btn: btn, el: el, fundo: fundo, cel: cel };
+      btn.setAttribute('aria-expanded', 'true');
+      lsReposiciona();
+      window.addEventListener('resize', lsReposiciona);
+      setTimeout(function () { if (lsAb && lsAb.el === el) document.addEventListener('pointerdown', lsFora, true); }, 0);
+      el.addEventListener('click', function (e) {
+        if (e.target.closest('[data-ls="x"]')) { lsFecha(true); return; }
+        var it = e.target.closest('.mp-ls-i');
+        if (!it) return;
+        var v = it.getAttribute('data-v');
+        lsFecha(true);
+        if (qual === 'per') escolhePer(v); else escolheCt(v);
+      });
+      el.addEventListener('keydown', function (e) {
+        var its = [].slice.call(el.querySelectorAll('.mp-ls-i')), i = its.indexOf(document.activeElement);
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); lsFecha(true); }
+        else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); var j = i < 0 ? 0 : (i + (e.key === 'ArrowDown' ? 1 : its.length - 1)) % its.length; its[j].focus(); }
+        else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); its[e.key === 'Home' ? 0 : its.length - 1].focus(); }
+        else if (e.key === 'Tab') lsFecha(false);
+      });
+      var sel = el.querySelector('.mp-ls-i[aria-checked="true"]') || el.querySelector('.mp-ls-i');
+      if (sel) {
+        try { sel.focus({ preventScroll: true }); } catch (e2) { sel.focus(); }
+        if (sel.scrollIntoView && sel !== el.querySelector('.mp-ls-i')) sel.scrollIntoView({ block: 'nearest' });
+      }
     }
     // marcadores por grupo (capa, quantidade e posição): ao arrastar, os grupos que não mudaram ficam como estão
     var fotMks = {};
@@ -2246,7 +2406,7 @@
       q('.mp-ffil').hidden = !fot.on;
       root.classList.toggle('com-ff', fot.on);   // v283: no celular, no mapa de todos, a barra ganha uma linha só dela
       if (!semGuardar) lsSet(FOTOS_KEY, fot.on ? '1' : '0');
-      if (!fot.on) { fotosFecha(); fotosLimpa(); pedeArrumar(); return; }
+      if (!fot.on) { lsFecha(false); fotosFecha(); fotosLimpa(); pedeArrumar(); return; }
       fotosConta();
       fotosCarrega().then(function () { fot.z = null; if (fot.on) { fotosDesenha(); fotosConta(); } pedeArrumar(); });
     }
@@ -2365,18 +2525,6 @@
         fotosFecha(false, function () { fo.abrirGaleria(ids, nome); });
       }
     }
-    // um contrato escolhido aqui vira o contrato do mapa (trecho, km, pontos e o nome no alto); "Todos" só tira o filtro
-    q('.mp-ff-p').addEventListener('change', function (e) { fot.dias = Number(e.target.value) || 0; fot.z = null; fotosPerRot(); fotosFecha(); fotosAtualiza(); });
-    q('.mp-ff-ct').addEventListener('change', function (e) {
-      var v = e.target.value;
-      fot.ct = v; fot.z = null; fotosFecha(); fotosCtRot();
-      if (v && v !== fot.ctDe && fo.trocaCt && fo.trocaCt(v)) return;   // o render do contrato novo chama fotosSync
-      fotosAtualiza();
-      // o mapa ficou no contrato aberto (a Supervisora, que vale no trecho todo, ou um contrato sem mapa para a pessoa):
-      // a vista vai até as fotos do filtro
-      var ls = v && v !== fot.ctDe ? fotosFiltradas() : [];
-      if (ls.length) map.fitBounds(Lf.latLngBounds(ls.map(function (f) { return f.ll; })).pad(0.1), { maxZoom: 16, animate: !reduced(), paddingTopLeft: [20, 120], paddingBottomRight: [20, 60] });
-    });
     root.addEventListener('keydown', function (e) { if (e.key === 'Escape' && fot.sel) { e.stopPropagation(); fotosFecha(); } });
 
     // ---------------- eventos
@@ -2396,6 +2544,7 @@
       if (act === 'nav-norte') { norteCima = !norteCima; lsSet(NORTE_KEY, norteCima ? '1' : '0'); live.follow = true; navUi(); segue(); return; }
       if (act === 'nav-voz') { if (nav) { nav.voz = !nav.voz; lsSet(VOZ_KEY, nav.voz ? '1' : '0'); if (!nav.voz) try { window.speechSynthesis.cancel(); } catch (e2) { /* nada */ } navUi(); } return; }
       if (act === 'mais') { var tl = q('.mp-tools'), ab = !tl.classList.contains('abertas'); tl.classList.toggle('abertas', ab); b.setAttribute('aria-expanded', String(ab)); pedeArrumar(); return; }
+      if (act === 'ff-per' || act === 'ff-ct') { lsAbre(act === 'ff-per' ? 'per' : 'ct', b); return; }
       if (act === 'fotos' || act.indexOf('fc-') === 0) { fotosAcao(act, b); return; }
       if (act === 'gct-abre' || act === 'gct-enq' || act === 'gct-fotos') { gCtAcao(act, b.dataset.id || ''); return; }
       if (act === 'full') { if (isFull) closeFull(); else openFull(); }
