@@ -534,7 +534,9 @@
     '  .gl-tab[aria-selected="true"]{font-weight:700}',
     '  .gl-tab small{position:absolute;top:2px;left:calc(50% + 6px);padding:0 4px;border-radius:999px;background:var(--dnit);color:#fff;font-size:9.5px;font-weight:700;line-height:14px}',
     // v295: o número da aba escolhida sai um pouco do botão azul; branco, ele sumia na barra branca. Azul bem escuro com contorno branco aparece nos dois fundos
-    '  .gl-tab[aria-selected="true"] small{background:#0E1530;color:#fff;box-shadow:0 0 0 2px #fff}}',
+    '  .gl-tab[aria-selected="true"] small{background:#0E1530;color:#fff;box-shadow:0 0 0 2px #fff}',
+    // v296: o número só na aba escolhida (o de uma aba ficava cortado por baixo do botão azul da vizinha); o laranja "esperando envio" fica sempre
+    '  .gl-tab:not([aria-selected="true"]) small:not(.at){display:none}}',
     '@media (max-width:560px){.gl-tab small.at,.gl-tab[aria-selected="true"] small.at{padding:0 4px;background:#B26B00;color:#fff}',
     // v214 (item 78): três botões que cabem; o período aparece inteiro
     '  .gl-cb-p{padding:0 8px;gap:5px}.gl-cb-p>span{font-size:13.5px}}',
