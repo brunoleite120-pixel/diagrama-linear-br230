@@ -2823,6 +2823,28 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .cn-ct small{display:block;font-size:11.5px;color:#5A6670;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cn-pgs{flex:none;display:flex;flex-direction:column;gap:2px;margin:4px 0 6px 6px;padding-left:8px;border-left:2px solid var(--c,rgba(255,255,255,.3))}
   .cn-nada{padding:6px 10px;font-size:12.5px;color:var(--cn-tx2)}
+  /* v298 (Lateral 11): os contratos por categoria; a categoria abre a lista embaixo dela (uma por vez) */
+  .cn-cat .cn-t small{font-size:12px;font-weight:600;color:var(--cn-tx2)}
+  .cn .cn-cat{gap:7px;padding:0 8px 0 10px}
+  .cn-qs{flex:none;display:flex;gap:2px}
+  .cn-qs .cn-q{width:8px;height:8px;margin:0;border-radius:2px}
+  .cn-cat .cn-seta{width:16px;height:16px;color:var(--cn-tx2);transition:transform .15s}
+  .cn-cat.ab .cn-seta{transform:rotate(90deg)}
+  .cn .cn-cat.ab{background:rgba(255,255,255,.1)}
+  .cn-cat.tem .cn-t::before{content:"";display:inline-block;width:6px;height:6px;margin:0 7px 2px 0;border-radius:50%;background:#fff;vertical-align:middle}
+  .cn-lista{flex:none;display:flex;flex-direction:column;gap:1px;margin:2px 0 6px 12px;padding-left:8px;border-left:2px solid rgba(255,255,255,.18)}
+  .cn .cn-li{display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 8px;border:0;border-radius:8px;background:none}
+  .cn .cn-li:hover{background:rgba(255,255,255,.08)}
+  .cn .cn-li.on{background:rgba(255,255,255,.16)}
+  .cn-li .cn-q{margin:0 2px}
+  .cn-li > span:not(.cn-al):not(.cn-c){flex:1 1 auto;min-width:0}
+  .cn-li b{display:block;font-size:13px;font-weight:700}
+  .cn-li small{display:block;font-size:11px;color:var(--cn-tx2);overflow-wrap:anywhere}
+  .cn-al{flex:none;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:700;white-space:nowrap}
+  .cn-al.dg{background:#FDECEA;color:#8C1D15}
+  .cn-al.at{background:#FBF0D2;color:#5C3D00}
+  .cn .cn-mais{flex:none;min-height:28px;padding:0 10px 0 38px;border:0;border-radius:8px;background:none;color:var(--cn-tx2);font-size:12px}
+  .cn .cn-mais:hover{background:rgba(255,255,255,.08);color:#fff}
   /* v292: os outros contratos (um quadrinho com a cor) e o último aberto, que continua com as páginas quando se olha a rodovia */
   .cn-q{flex:none;width:10px;height:10px;margin:0 4px;border-radius:3px;background:#59615D;box-shadow:0 0 0 1.5px rgba(255,255,255,.55)}
   .cn .cn-ct.fora{background:rgba(255,255,255,.1);color:#fff;box-shadow:none}
@@ -2872,6 +2894,9 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   html.col-n .cn-ct small{display:none}
   html.col-n .cn-pgs{margin:4px 0 6px;padding:0;border-left:0}
   html.col-n .cn-q{width:22px;height:6px;margin:0}
+  html.col-n .cn-qs .cn-q{width:7px;height:7px}
+  html.col-n .cn-cat.tem .cn-t::before{display:none}
+  html.col-n .cn .cn-cat.tem{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.45)}
   html.col-n .cn-ct .cn-c{top:5px;right:2px;padding:0 4px}
   html.col-n .cn-aviso{display:none}
   html.col-n .cn .cn-aviso.cn-av-n{display:block;min-height:34px;padding:0;color:#8C1D15;font-size:16px;font-weight:700;text-align:center}

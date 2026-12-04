@@ -8177,8 +8177,21 @@
     return { ve: ve && !isPublico(), n: f ? f.n : 0, por: por };
   }
   // v292: os contratos na coluna. colUlt é o último contrato aberto nesta sessão (continua com as páginas à mão quando se olha a
-  // rodovia); colRec são os usados por último, guardados neste aparelho: com mais de COL_MAX contratos, aparecem o aberto e eles
-  var COL_REC_KEY = 'diagrama-linear.coluna-recentes', COL_MAX = 6, colUlt = '', colRec = (function () { var v = lsGet(COL_REC_KEY); return Array.isArray(v) ? v.filter(function (k) { return typeof k === 'string'; }) : []; })();
+  // rodovia); colRec são os usados por último, guardados neste aparelho (desde a v298 a coluna mostra os contratos por categoria)
+  var COL_REC_KEY = 'diagrama-linear.coluna-recentes', colUlt = '', colCat = '', colRec = (function () { var v = lsGet(COL_REC_KEY); return Array.isArray(v) ? v.filter(function (k) { return typeof k === 'string'; }) : []; })();
+  // v298 (Lateral 11): os contratos por categoria (os grupos do menu de contratos). colCat é a categoria aberta na coluna (uma só
+  // por vez); categoria de um contrato só abre o contrato direto. O alerta da lista vem das Medições (fim do prazo, meses sem SIAC)
+  var COL_CAT_CURTO = { pc: 'PC', oae: 'OAE', oaesp: 'S/P', sinal: 'SIN', conserva: 'CON' };
+  var COL_CAT_NOME = { pc: 'Pontos críticos', oae: 'OAEs Proarte', oaesp: 'OAEs sem Proarte', sinal: 'Sinalização', conserva: 'Conservação' };
+  function colAlerta(c) {
+    var r = null;
+    try { r = painelSiac(c); } catch (e) { r = null; }
+    if (!r) return '';
+    if (r.dias != null && r.dias < 0) return '<span class="cn-al dg" title="O prazo de execução no SIAC terminou em ' + esc(r.exe) + '">fim passou</span>';
+    if (r.dias != null && r.dias <= 90) return '<span class="cn-al ' + (r.dias <= 45 ? 'dg' : 'at') + '" title="O prazo de execução termina em ' + esc(r.exe) + '">fim ' + r.dias + ' d</span>';
+    if (r.semMeses != null && r.semMeses >= 3) return '<span class="cn-al at" title="' + r.semMeses + ' meses sem medição nova no SIAC (última: ' + esc(r.ult) + ')">' + r.semMeses + ' m SIAC</span>';
+    return '';
+  }
   function colUsou(id) {
     colUlt = id;
     if (colRec[0] === id) return;
@@ -8251,22 +8264,35 @@
         var nf = on ? $('pages').querySelectorAll('.sheet').length : 0;
         if (nf) colFolhas[cA.id] = nf + ' pág.';
       }
-      var uC = lista.filter(function (c) { return c.id === colUlt; })[0] || null, mostra = lista;
-      if (lista.length > COL_MAX) {
-        var ids = (uC ? [uC.id] : []).concat(colRec, lista.map(function (c) { return c.id; })).filter(function (x, i, a) { return a.indexOf(x) === i && lista.some(function (c) { return c.id === x; }); }).slice(0, COL_MAX);
-        mostra = lista.filter(function (c) { return ids.indexOf(c.id) >= 0; });
-      }
-      h += '<div class="cn-g"><span>Contratos</span><button type="button" class="cn-todos" data-col="cts" title="Todos os contratos, com a busca">' + (lista.length > mostra.length ? 'Todos (' + lista.length + ')' : 'Todos') + '</button></div>';
-      mostra.forEach(function (c) {
-        var cor = ctCor(c), k = ' data-k="' + esc(c.id) + '"', sub = abaSub(c), nomeC = colN ? ctNumeroCurto(c) || ctNome(c) : ctNome(c);
-        // v293: quantas OAEs ou segmentos do contrato têm NC (a dica diz por extenso)
-        var kn = colNc.por[c.id] || 0, knT = kn ? kn + (isOae(c) ? (kn === 1 ? ' OAE com NC' : ' OAEs com NC') : (kn === 1 ? ' segmento com NC' : ' segmentos com NC')) : '';
+      var uC = lista.filter(function (c) { return c.id === colUlt; })[0] || null;
+      if (colN) colCat = '';
+      h += '<div class="cn-g"><span>Contratos</span><button type="button" class="cn-todos" data-col="cts" title="Todos os contratos, com a busca">Todos (' + lista.length + ')</button></div>';
+      var ncDe = function (c) { return colNc.por[c.id] || 0; };
+      if (uC) {
+        // o escolhido em cima, com as páginas dele; com uma categoria aberta, as páginas encolhem para duas linhas
+        var c = uC, cor = ctCor(c), k = ' data-k="' + esc(c.id) + '"', sub = abaSub(c), nomeC = colN ? ctNumeroCurto(c) || ctNome(c) : ctNome(c), eu = c === cA;
+        var kn = ncDe(c), knT = kn ? kn + (isOae(c) ? (kn === 1 ? ' OAE com NC' : ' OAEs com NC') : (kn === 1 ? ' segmento com NC' : ' segmentos com NC')) : '';
         var bdg = kn ? '<span class="cn-c av">' + kn + '</span>' : '', dica = ' title="' + esc(ctNome(c) + (sub ? ' · ' + sub : '') + (knT ? ' · ' + knT : '')) + '"';
-        if (c === uC) {
-          var eu = c === cA;
-          h += '<button type="button" class="cn-ct' + (eu ? '' : ' fora') + '" data-col="ct"' + k + ' style="--c:' + cor + '"' + dica + (eu ? ' aria-current="true"' : '') + '><span><b>' + esc(nomeC) + '</b><small>' + esc(sub) + '</small></span>' + bdg + '</button>' +
-            '<div class="cn-pgs" style="--c:' + cor + '">' + colPgs(c).map(function (y) { return colItem('pg', colPgIc(y[0]), y[1], eu && cur === y[0], y[2], k + ' data-pg="' + y[0] + '"'); }).join('') + '</div>';
-        } else h += '<button type="button" class="cn-i cn-o" data-col="ct"' + k + dica + '><i class="cn-q" style="background:' + cor + '"></i><span class="cn-t">' + esc(nomeC) + '</span>' + bdg + '</button>';
+        var pgs = colPgs(c), corta = !!colCat && pgs.length > 2;
+        h += '<button type="button" class="cn-ct' + (eu ? '' : ' fora') + '" data-col="ct"' + k + ' style="--c:' + cor + '"' + dica + (eu ? ' aria-current="true"' : '') + '><span><b>' + esc(nomeC) + '</b><small>' + esc(sub) + '</small></span>' + bdg + '</button>' +
+          '<div class="cn-pgs" style="--c:' + cor + '">' + (corta ? pgs.slice(0, 2) : pgs).map(function (y) { return colItem('pg', colPgIc(y[0]), y[1], eu && cur === y[0], y[2], k + ' data-pg="' + y[0] + '"'); }).join('') +
+          (corta ? '<button type="button" class="cn-mais" data-col="catf">+ ' + esc(pgs.slice(2).map(function (y) { return y[1]; }).join(', ')) + '</button>' : '') + '</div>' +
+          '<div class="cn-g"><span>Trocar de contrato</span></div>';
+      }
+      GRUPOS_MENU.forEach(function (g) {
+        var cs = lista.filter(function (c) { return ctGrupo(c) === g[0]; });
+        if (!cs.length) return;
+        var um = cs.length === 1, ab = !um && colCat === g[0], tem = !!uC && ctGrupo(uC) === g[0], n1 = um ? ctNumeroCurto(cs[0]) : '';
+        var nomeT = COL_CAT_NOME[g[0]] || g[1], nomeG = nomeT + (n1 ? ' · ' + n1 : ''), curtoG = COL_CAT_CURTO[g[0]] + (um ? '' : ' ' + cs.length);
+        var qs = '<span class="cn-qs" aria-hidden="true">' + cs.slice(0, 3).map(function (c) { return '<i class="cn-q" style="background:' + ctCor(c) + '"></i>'; }).join('') + '</span>';
+        var at = um ? ' data-col="ct" data-k="' + esc(cs[0].id) + '" title="' + esc('Abrir ' + ctNome(cs[0])) + '"' : ' data-col="cat" data-g="' + g[0] + '" aria-expanded="' + ab + '" aria-controls="colCat-' + g[0] + '" title="' + esc(g[1] + ': ' + cs.length + ' contratos') + '"';
+        h += '<button type="button" class="cn-i cn-cat' + (ab ? ' ab' : '') + (tem ? ' tem' : '') + '"' + at + (colN ? ' aria-label="' + esc(nomeG) + '"' : '') + '>' + (colN ? qs : '') +
+          '<span class="cn-t">' + (colN ? esc(curtoG) : esc(nomeT) + (n1 ? ' <small>· ' + esc(n1) + '</small>' : um ? '' : ' <small>' + cs.length + '</small>')) + '</span>' + (colN ? '' : qs) + COL_IC.dir + '</button>';
+        if (ab) h += '<div class="cn-lista" id="colCat-' + g[0] + '">' + cs.map(function (c) {
+          var knc = ncDe(c), num = ctNumeroCurto(c), km = c.kmIni != null && c.kmFim != null ? 'km ' + fmtN(c.kmIni) + ' a ' + fmtN(c.kmFim) : abaSub(c), on = !!uC && c.id === uC.id;
+          return '<button type="button" class="cn-li' + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" title="' + esc(ctNome(c) + ' · ' + abaSub(c)) + '"' + (on ? ' aria-current="true"' : '') + '><i class="cn-q" style="background:' + ctCor(c) + '"></i>' +
+            '<span><b>' + esc(num ? 'CT ' + num : ctNome(c)) + '</b><small>' + esc(km) + '</small></span>' + colAlerta(c) + (knc ? '<span class="cn-c av" title="' + knc + ' com NC">' + knc + '</span>' : '') + '</button>';
+        }).join('') + '</div>';
       });
       if (!lista.length) h += '<div class="cn-nada">Nenhum contrato liberado</div>';
     }
@@ -8327,7 +8353,10 @@
     else if (a === 'med') irMedTodos();
     else if (a === 'gal') irGaleriaTodos();
     else if (a === 'nc') { if (!isPublico() && !$('modal')) listaNcAbre(); }   // v293
+    else if (a === 'cat') { if (colN) folhaCtAbre(false); else { colCat = colCat === b.dataset.g ? '' : b.dataset.g; colDesenha(); } }   // v298
+    else if (a === 'catf') { colCat = ''; colDesenha(); }
     else if (a === 'ct' && c) {
+      colCat = '';
       // v292: o contrato que está aberto volta aos itens dele; outro abre pelo caminho de sempre da lista de contratos (fica na
       // página em que se está; em Medições com um contrato aberto, as medições dele)
       if (pgAtivo() && state.activeId === c.id) irPg('pontos');
