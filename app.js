@@ -6666,6 +6666,27 @@
       medTxt: medTxt, etapaInfo: etapaInfo, unTxt: unTxt, semLocal: MED_SEMLOCAL, data: fmtIsoDate, toast: toast,
       // v220: Baixar Excel do painel da OAE (no computador baixa; no app e no iPhone, o compartilhar do sistema)
       salvar: function (nomeArq, blob, msg) { return saveBlob(nomeArq, blob, msg); },
+      // v299: aba Arquivos. Os documentos do SEI e do SIAC no Drive da equipe (script das fotos, docs_*): veem Administrador,
+      // engenheiro, auxiliar e analista (o script confere de novo, com os contratos do analista); o fiscal não
+      docs: {
+        pode: function () { return !!(driveReady() && driveQ && banco.login && ['criador', 'responsavel', 'engenheiro', 'auxiliar', 'equipe', 'analista'].indexOf(banco.login.papel) >= 0); },
+        pasta: ctPasta,
+        post: function (corpo, ms) {
+          if (!driveReady() || !driveQ || !banco.login) return Promise.reject(new Error('sem acesso ao Drive'));
+          var b = { ambiente: window.AMBIENTE.nome, codigo: banco.login.codigo };
+          Object.keys(corpo).forEach(function (k) { b[k] = corpo[k]; });
+          return driveQ.post(banco.cfg.driveFotos.url, b, ms);
+        }
+      },
+      // v299: todas as ocorrências do contrato (conservação), para o Excel "Ocorrências km a km" da medição
+      ocorr: function (c) {
+        if (!banco.on || !banco.login || !window.Banco) return Promise.reject(new Error('sem sinal'));
+        var cred = banco.login.codigo;
+        return window.Banco.medicoesOcorr ? window.Banco.medicoesOcorr(cred, c.id, -1e5, 1e5).catch(function (e) {
+          if (e && (e.pg === 'PGRST202' || e.status === 404)) return window.Banco.analiseOcorr(cred, c.id, -1e5, 1e5);
+          throw e;
+        }) : window.Banco.analiseOcorr(cred, c.id, -1e5, 1e5);
+      },
       abriu: mdAbriu, voltou: mdVoltou,   // v226: o histórico de Medições
       diagrama: function (c) { if (parte(c, 'med') && !ehSup(c)) abrirDaVisao(c, null, 'diagrama'); },   // v228: "Abrir contrato 424" abre no Diagrama, e não na última página usada
       // painel da ponte/segmento: o ponto no diagrama e as fotos dele (conservação: pelo km do segmento, as fotos não têm ponto)

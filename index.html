@@ -2006,6 +2006,52 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-abas{display:flex;overflow-x:auto;border-bottom:1px solid var(--line-2);gap:4px}
 .md-abas .btn{flex:none;border:0;border-bottom:2px solid transparent;border-radius:0;padding:8px 12px;background:none;font-size:13px}
 .md-abas .btn[aria-pressed="true"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:650}
+/* v299: aba Arquivos da medição (planilhas do site e documentos do SEI e do SIAC no Drive da equipe) */
+.md-abas .md-aba-arq{display:inline-flex;align-items:center;gap:5px}
+.md-abas .md-aba-arq .md-ic{width:15px;height:15px}
+.md-arq{display:flex;flex-direction:column;gap:12px;padding-top:12px}
+.md-arq-bl{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
+.md-arq-bl>header{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:9px 12px;background:var(--ground)}
+.md-arq-bl>header b{font-size:14px}
+.md-arq-bl>header small{color:var(--ink-3);font-size:12.5px}
+.md-arq-bl ul{list-style:none;margin:0;padding:0}
+.md-arq-li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line-2);min-height:44px}
+.md-arq-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.md-arq-t b{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.md-arq-t small{font-size:12.5px;color:var(--ink-3)}
+.md-arq-ac{flex:none;display:flex;gap:6px;align-items:center}
+.medicoes .md-arq-ac .btn{color:var(--accent)}
+.md-arq-bx{display:inline-flex;align-items:center;gap:5px}
+.md-arq-bx .md-ic,.md-arq-topo .md-ic{width:15px;height:15px}
+.md-fmt{flex:none;display:inline-flex;align-items:center;justify-content:center;width:36px;height:24px;border-radius:6px;font-size:10.5px;font-weight:800;letter-spacing:.04em;background:var(--line-2);color:var(--ink-2)}
+.md-fmt-xls{background:#E3F3E9;color:#14532D}.md-fmt-pdf{background:#FDECEC;color:#8A1C1C}.md-fmt-sei{background:var(--dnit-suave);color:var(--dnit)}
+.md-arq-topo{display:flex;align-items:center;flex-wrap:wrap;gap:8px;font-size:13.5px;color:var(--ink-2)}
+.md-arq-topo>span{flex:1 1 240px;min-width:0}
+.medicoes .md-arq .md-arq-pri,.medicoes .md-arq .md-arq-pri:hover{background:var(--dnit);border-color:var(--dnit);color:#fff}
+.md-arq-msg{margin:0;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;color:var(--ink-2);font-size:13.5px}
+.md-arq-prog{margin:0;padding:8px 12px;border-radius:8px;background:var(--dnit-suave);color:var(--dnit);font-size:13.5px;font-weight:600}
+.medicoes .md-arq-velhas{margin:6px 12px 8px;color:var(--accent)}
+.md-arq-ant{background:var(--ground)}
+.md-arq-env{display:flex;flex-direction:column;gap:6px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--ground)}
+.md-arq-env p{margin:0;font-size:13px;color:var(--ink-2)}
+.md-arq-env-bt{display:flex;flex-wrap:wrap;gap:8px}
+.md-arq-file{position:relative;cursor:pointer}
+.md-arq-file input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%}
+.md-arq-file:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.md-ver{position:fixed;inset:0;z-index:4000;background:rgba(23,32,28,.72);display:flex;flex-direction:column;padding:calc(env(safe-area-inset-top,0px) + 10px) 10px calc(env(safe-area-inset-bottom,0px) + 10px)}
+.md-ver-top{display:flex;align-items:center;gap:10px;padding:8px 12px;background:var(--panel);border-radius:10px 10px 0 0}
+.md-ver-top b{flex:1;min-width:0;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.md-ver-top span{color:var(--ink-3);font-size:12.5px}
+.md-ver-corpo{flex:1;min-height:0;background:#fff;border-radius:0 0 10px 10px;overflow:auto;display:flex}
+.md-ver-corpo iframe{flex:1;border:0;width:100%;height:100%;background:#fff}
+.md-ver-corpo img{max-width:100%;margin:auto}
+@media (max-width:600px){
+  .md-arq-li{padding:8px 10px;gap:8px}
+  .md-arq-bx>span{display:none}
+  .md-arq-ac .btn{min-width:44px;min-height:44px;padding:6px 10px;justify-content:center}
+  .md-fmt{width:32px}
+  .md-abas .btn{padding:8px 9px}
+}
 .md-grupos{display:flex;flex-direction:column;gap:8px}
 .md-grupo{border:1px solid var(--line-2);border-radius:8px;overflow:hidden;min-width:0}
 .md-grupo-btn.btn{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:12px;width:100%;border:0;border-radius:0;padding:12px;text-align:left;font-size:13px;align-items:start;white-space:normal}

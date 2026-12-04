@@ -821,7 +821,10 @@
       if (local == null) { local = 0; Object.keys(d.an.pontes || {}).forEach(function (pid) { local += valor(d.an.pontes[pid].meses && d.an.pontes[pid].meses[m.n]); }); }
       if (semKm) h += '<p class="md-sem-local">' + (ehSup(c) ? 'A Supervisão mede por produtos, sem km: os valores vêm do Resumo da Medição do SIAC.' : 'Sem localização: esta análise vem só do Resumo da Medição do SIAC (sem km).') + '</p>';
       else h += '<div class="md-local"><div class="md-local-bar" role="img" aria-label="' + esc(dinheiro(local) + ' com local; ' + dinheiro(v - local) + ' sem local; base ' + dinheiro(v) + ' PI') + '"><span class="md-com-local" style="width:' + largura(v > 0 ? local / v * 100 : 0) + '%"></span><span class="md-sem-local-cor" style="width:' + largura(v > 0 ? (v - local) / v * 100 : 100) + '%"></span></div><div class="md-local-legenda"><span><i class="md-swatch md-com-local"></i>' + esc('Com local n' + (c.tipo === 'oae' ? 'as OAEs' : c.tipo === 'conserva' ? 'os segmentos' : 'os pontos') + ': ' + dinheiro(local) + ' (' + (v > 0 ? pctCurto(local / v * 100) : 'sem base percentual') + ')') + '</span><span><i class="md-swatch md-sem-local-cor"></i>' + esc('Sem local: ' + dinheiro(v - local)) + '</span></div></div>';
-      h += '<div class="md-abas" role="group" aria-label="Ver a medição">' + [['grupos', 'Grupos e serviços'], ['segmentos', c.tipo === 'oae' ? 'Por OAE' : c.tipo === 'conserva' ? 'Por segmento' : 'Por ponto'], ['avisos', 'Avisos (' + als.length + ')']].filter(function (a) { return !semKm || a[0] !== 'segmentos'; }).map(function (a) { return botao('aba', esc(a[1]), ' data-v="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '"'); }).join('') + '</div>';
+      // v299: a 4ª aba, Arquivos; no celular as quatro encurtam para caber numa linha
+      var cel4 = celular(), nArq = nArquivos(c, d, m);
+      h += '<div class="md-abas" role="group" aria-label="Ver a medição">' + [['grupos', cel4 ? 'Grupos' : 'Grupos e serviços'], ['segmentos', c.tipo === 'oae' ? (cel4 ? 'OAEs' : 'Por OAE') : c.tipo === 'conserva' ? (cel4 ? 'Segmentos' : 'Por segmento') : (cel4 ? 'Pontos' : 'Por ponto')], ['avisos', cel4 ? 'Avisos ' + als.length : 'Avisos (' + als.length + ')'], ['arquivos', IC_BAIXA + '<span>' + (cel4 ? 'Arquivos' : 'Arquivos (' + nArq + ')') + '</span>']].filter(function (a) { return !semKm || a[0] !== 'segmentos'; }).map(function (a) { return botao('aba', a[0] === 'arquivos' ? a[1] : esc(a[1]), ' data-v="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '"' + (a[0] === 'arquivos' ? ' aria-label="' + esc('Arquivos da medição (' + nArq + ')') + '"' : ''), a[0] === 'arquivos' ? 'md-aba-arq' : ''); }).join('') + '</div>';
+      if (aba === 'arquivos') return h + arquivosHtml(c, d, m, sm, als);
       if (aba === 'avisos') return h + avisosHtml(als);
       if (aba === 'segmentos') return h + segmentosHtml(c, d, m);
       return h + gruposHtml(d, m);
@@ -1259,6 +1262,312 @@
       }).join('') + '</div>' : vazio('Nenhum aviso registrado para esta medição.');
     }
 
+    // ---------------- v299 (pedido de 04/12/2026, proposta "Downloads 1"): aba Arquivos da medição. Três blocos: o que o site faz
+    // na hora (planilha, ocorrências km a km, avisos, desempenho, resumo), o que veio do SIAC e os documentos do processo da medição
+    // no SEI. Os dois últimos ficam no Drive da equipe (pasta "Documentos das medições BR-230" / contrato / "08ª medição (2026-05)" /
+    // assunto), lidos e enviados pelo script do Drive (docs_*). Veem: Administrador, engenheiro, auxiliar e analista (nos contratos
+    // dele); enviam: Administrador e engenheiro. Ver abre por cima da tela; Baixar salva; .zip junta os documentos.
+    var docs = {}, docsCache = {}, docsVelhas = {}, envia = null, envPlano = null, docBusy = '';
+    var ASSUNTOS = [['0 SIAC', 'Do SIAC'], ['1 Cálculo e desempenho', 'Cálculo e desempenho'], ['2 Execução', 'Execução'], ['3 Pagamento', 'Pagamento'],
+      ['4 Relatórios do SIAC', 'Relatórios do SIAC no processo'], ['5 Documentos da empresa', 'Documentos da empresa'], ['6 Trâmite no DNIT', 'Trâmite no DNIT'], ['9 Outros', 'Outros']];
+    var DOC_PESADO = 10 * 1048576, ENV_PARTE = 4 * 1048576;
+    function docsOk() { return !!(op.docs && op.docs.pode && op.docs.pode()); }
+    function docsKey(c, m) { return c.id + '|' + m.n; }
+    function tamTxt(b) { return b >= 1048576 ? String(Math.round(b / 104857.6) / 10).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+    function semAc(t) { t = String(t || ''); return t.normalize ? t.normalize('NFD').replace(/[̀-ͯ]/g, '') : t; }
+    function assuntoDe(nm) {
+      var n = semAc(nm).toLowerCase();
+      if (/^siac_|resumo_?da_?medicao/.test(n)) return '0 SIAC';
+      if (/rdo|fotografic|diario_de_obra/.test(n)) return '2 Execução';
+      if (/(^|[^a-z])mp([^a-z]|$)|memoria|boletim_de_desempenho|check_?_?list/.test(n)) return '1 Cálculo e desempenho';
+      if (/nota.{0,6}fiscal|issqn|atesto|fatura/.test(n)) return '3 Pagamento';
+      if (/^\[\d+\]-\d+_relatorio/.test(n)) return '4 Relatórios do SIAC';
+      if (/(^|[^a-z])(art|cno|cnd)([^a-z]|$)|atestado|declarac|trabalhist|fgts|inss|certid|gfip/.test(n)) return '5 Documentos da empresa';
+      if (/oficio|despacho|justificativa|memorando|requerimento|nota_tecnica|carta/.test(n)) return '6 Trâmite no DNIT';
+      return '9 Outros';
+    }
+    // "[22]-25131099_Anexo_RETIFICADA___08__MP___MAIO_2026___CT_558_ETHOS.pdf" -> "RETIFICADA 08 MP MAIO 2026 CT 558 ETHOS"
+    function docNum(nm) { var m = /^\[(\d+)\]/.exec(nm); return m ? Number(m[1]) : null; }
+    var PALAVRAS = [[/\bNota s Fiscal is\b/gi, 'Nota fiscal'], [/\bRelatorio\b/gi, 'Relatório'], [/\bMedicoes\b/gi, 'Medições'], [/\bMedicao\b/gi, 'Medição'], [/\bOficio\b/gi, 'Ofício'],
+      [/\bFotografico\b/gi, 'Fotográfico'], [/\bExecucao\b/gi, 'Execução'], [/\bServicos\b/gi, 'Serviços'], [/\bDeclaracoes\b/gi, 'Declarações'], [/\bDocumentacao\b/gi, 'Documentação'],
+      [/\bContratole\b/gi, 'Controle'], [/\bFisico\b/gi, 'Físico'], [/\bFormulario\b/gi, 'Formulário'], [/\bCheck List\b/gi, 'Check list'], [/\bDespacho DNIT\b/gi, 'Despacho (DNIT)']];
+    function docBonito(nm) {
+      var r = /^SIAC_Resumo_Medicao_(\d+)_([a-z]+)_(\d{4})-(\d{2})-(\d{2})/i.exec(String(nm));
+      if (r) return 'Resumo da Medição do SIAC · ' + Number(r[1]) + 'ª · índices ' + r[2].toLowerCase() + ' · baixado em ' + r[5] + '/' + r[4] + '/' + r[3];
+      var s = String(nm).replace(/\.[A-Za-z0-9]{2,5}$/, '').replace(/^\[\d+\]-\d+_/, '').replace(/_+/g, ' ').replace(/^Anexo\s+/i, '').replace(/\s+/g, ' ').trim();
+      PALAVRAS.forEach(function (p) { s = s.replace(p[0], p[1]); });
+      return s || nm;
+    }
+    // a mesma peça em outra versão (retificação): o nome sem o número do SEI, sem números soltos e sem "retificada"
+    function docBase(nm) { return semAc(docBonito(nm)).toLowerCase().replace(/retificad[ao]|\(\d+\)|\b\d+\b/g, ' ').replace(/\s+/g, ' ').trim(); }
+    function docFmt(f) {
+      var n = String(f.nome || '').toLowerCase(), mm = String(f.mime || '');
+      return /pdf/.test(mm) || /\.pdf$/.test(n) ? 'PDF' : /html/.test(mm) || /\.html?$/.test(n) ? 'SEI' : /sheet|excel/.test(mm) || /\.xlsx?$/.test(n) ? 'XLS' : /image/.test(mm) ? 'IMG' : (n.split('.').pop() || 'ARQ').slice(0, 4).toUpperCase();
+    }
+    function fmtTag(t) { return '<span class="md-fmt md-fmt-' + esc(t.toLowerCase()) + '" aria-hidden="true">' + esc(t) + '</span>'; }
+    function docsCarregar(c, m, forca) {
+      var k = docsKey(c, m);
+      if (!docsOk() || (docs[k] && docs[k].estado !== 'erro' && !forca)) return;
+      docs[k] = { estado: 'carregando' };
+      op.docs.post({ acao: 'docs_listar', contrato: c.id, pasta: op.docs.pasta(c), n: Number(m.n) }).then(function (r) {
+        if (!r || !r.ok) { docs[k] = { estado: 'erro', erro: (r && r.erro) || 'erro' }; return; }
+        docs[k] = { estado: 'ok', l: r.arquivos || [], processo: r.processo || '', envia: !!r.envia };
+      }, function () { docs[k] = { estado: 'erro', erro: 'rede' }; }).then(function () { if (op.ativa() && cid === c.id && aba === 'arquivos') render(); });
+    }
+    // as versões: a de número do SEI maior vale; as outras ficam em "versões anteriores"
+    function docsGrupos(l) {
+      var g = {};
+      l.forEach(function (f) { (g[f.assunto] = g[f.assunto] || []).push(f); });
+      return ASSUNTOS.filter(function (a) { return g[a[0]]; }).map(function (a) {
+        var fs = g[a[0]].slice().sort(function (x, y) { return (docNum(y.nome) || 0) - (docNum(x.nome) || 0) || cmpTxt(x.nome, y.nome); }), vistos = {}, atuais = [], velhas = [];
+        fs.forEach(function (f) { var b = docBase(f.nome); if (b && vistos[b]) velhas.push(f); else { vistos[b] = 1; atuais.push(f); } });
+        atuais.sort(function (x, y) { return (docNum(x.nome) || 999) - (docNum(y.nome) || 999) || cmpTxt(x.nome, y.nome); });
+        return { k: a[0], nome: a[1], atuais: atuais, velhas: velhas };
+      });
+    }
+    function linhaArq(t, titulo, sub, acoes) {
+      return '<li class="md-arq-li">' + fmtTag(t) + '<span class="md-arq-t"><b>' + titulo + '</b>' + (sub ? '<small>' + sub + '</small>' : '') + '</span><span class="md-arq-ac">' + acoes + '</span></li>';
+    }
+    function docLinha(f) {
+      var n = docNum(f.nome), sub = (n != null ? '[' + dois(n) + '] no SEI · ' : '') + tamTxt(f.tamanho || 0);
+      return linhaArq(docFmt(f), esc(docBonito(f.nome)), esc(sub), botao('doc-ver', 'Ver', ' data-id="' + esc(f.id) + '" aria-label="' + esc('Ver ' + docBonito(f.nome)) + '"', 'small') +
+        botao('doc-baixar', IC_BAIXA + '<span>Baixar</span>', ' data-id="' + esc(f.id) + '" aria-label="' + esc('Baixar ' + docBonito(f.nome)) + '"', 'small md-arq-bx'));
+    }
+    function nArquivos(c, d, m) {
+      var x = docs[docsKey(c, m)], n = 1 + (xlsTopoHtml(c, d, m) ? 1 : 0) + (op.salvar && c.tipo === 'conserva' && op.ocorr && !soSiac(d) ? 1 : 0) + (op.salvar && avisos(d, m.n).length ? 1 : 0) + (op.salvar && d.an.desempenho && d.an.desempenho[m.n] && d.an.desempenho[m.n].ind ? 1 : 0);
+      if (x && x.estado === 'ok') docsGrupos(x.l).forEach(function (g) { n += g.atuais.length; });
+      return n;
+    }
+    function arquivosHtml(c, d, m, sm, als) {
+      var h = '<div class="md-arq">', site = [], dd = d.an.desempenho && d.an.desempenho[m.n], k = docsKey(c, m), x;
+      if (xlsTopoHtml(c, d, m)) site.push(linhaArq('XLS', 'Planilha da ' + esc(m.n) + 'ª medição', esc(c.tipo === 'conserva' ? xlsCtoDica(xlsCtoN(d, m)) : 'Uma aba para cada ' + (c.tipo === 'oae' ? 'OAE' : 'ponto') + ' com serviço nesta medição, com um resumo na frente.'), botao('seg-xls', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));
+      if (op.salvar && c.tipo === 'conserva' && op.ocorr && !soSiac(d)) site.push(linhaArq('XLS', 'Ocorrências km a km', 'Onde cada serviço foi medido: serviço, km inicial e final, lado, quantidade e página da memória.', botao('arq-ocorr', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));
+      if (op.salvar && als.length) site.push(linhaArq('XLS', 'Avisos da conferência', esc(als.length + (als.length === 1 ? ' aviso' : ' avisos') + ' desta medição, com o tipo e o código do serviço.'), botao('arq-avisos', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));
+      if (op.salvar && dd && dd.ind) site.push(linhaArq('XLS', 'Desempenho da ' + esc(m.n) + 'ª', esc('Extensão ' + fmtN(dd.ext) + ' km' + (dd.atendida != null ? ' · atendida ' + fmtN(dd.atendida) + ' km' : '') + ', por indicador (coeficiente, peso e fator).'), botao('arq-desemp', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));
+      site.push(linhaArq('TXT', 'Resumo da medição', 'PI, reajuste e total, situação no SIAC e processo, pronto para colar.', copiarBtn(resumoMedTxt(c, d, m, sm), 'Copiar o resumo da medição', true)));
+      if (docBusy) h += '<p class="md-arq-prog" id="mdArqProg" role="status">' + esc(docBusy) + '</p>';
+      h += '<section class="md-arq-bl"><header><b>Feitos pelo site agora</b><small>com os dados carregados da medição</small></header><ul>' + site.join('') + '</ul></section>';
+      if (!docsOk()) return h + '</div>';
+      if (!docs[k]) docsCarregar(c, m);
+      x = docs[k];
+      if (!x || x.estado === 'carregando') h += '<p class="md-arq-msg">Procurando os documentos desta medição no Drive da equipe…</p>';
+      else if (x.estado === 'erro') h += '<p class="md-arq-msg">' + esc(x.erro === 'sem_permissao' ? 'Seu acesso não abre os documentos deste contrato.' : 'Não consegui ler o Drive agora.') + ' ' + botao('doc-tentar', 'Tentar de novo', '', 'small') + '</p>';
+      else {
+        var gs = docsGrupos(x.l), atuais = 0, tot = 0, leve = 0;
+        gs.forEach(function (g) { g.atuais.forEach(function (f) { atuais++; tot += f.tamanho || 0; if ((f.tamanho || 0) <= DOC_PESADO) leve += f.tamanho || 0; }); });
+        if (!x.l.length) h += '<p class="md-arq-msg">Os documentos do SEI e do SIAC desta medição ainda não estão no Drive da equipe.' + (x.envia ? ' Use "Enviar documentos", abaixo.' : '') + '</p>';
+        else {
+          var proc = x.processo.replace(/^Processo da medição no SEI:\s*/, '');
+          h += '<div class="md-arq-topo"><span>' + esc(atuais + (atuais === 1 ? ' documento' : ' documentos') + ' no Drive · ' + tamTxt(tot)) + (proc ? ' · processo da medição no SEI <b>' + esc(proc) + '</b>' : '') + '</span>' +
+            (tot > leve && leve ? botao('doc-zip', IC_BAIXA + '<span>' + esc('Só os leves (.zip) · ' + tamTxt(leve)) + '</span>', ' data-v="leve"', 'small') : '') +
+            botao('doc-zip', IC_BAIXA + '<span>' + esc('Todos (.zip) · ' + tamTxt(tot)) + '</span>', ' data-v="todos"', 'small md-arq-pri') + '</div>';
+          gs.forEach(function (g) {
+            var vk = k + '|' + g.k, ab = !!docsVelhas[vk];
+            h += '<section class="md-arq-bl"><header><b>' + esc(g.nome) + '</b><small>' + esc(g.atuais.length + (g.atuais.length === 1 ? ' documento' : ' documentos')) + '</small></header><ul>' + g.atuais.map(docLinha).join('') + '</ul>' +
+              (g.velhas.length ? botao('doc-velhas', esc((ab ? 'Esconder' : 'Ver') + ' as versões anteriores (' + g.velhas.length + ')') + (ab ? ' ▴' : ' ▾'), ' data-v="' + esc(vk) + '" aria-expanded="' + ab + '"', 'small md-arq-velhas') +
+                (ab ? '<ul class="md-arq-ant">' + g.velhas.map(docLinha).join('') + '</ul>' : '') : '') + '</section>';
+          });
+        }
+        if (x.envia) h += envioHtml(c, m);
+      }
+      return h + '</div>';
+    }
+    // envio (Administrador e engenheiro): os arquivos desta medição, ou a pasta do contrato inteiro com as pastas "Medicao_08_2026-05_<processo>"
+    function envioHtml(c, m) {
+      if (envia) return '<section class="md-arq-env"><b>Enviando ao Drive…</b><p id="mdArqEnv" role="status">' + esc(envia.txt || '') + '</p>' + botao('doc-env-x', 'Parar depois deste arquivo', '', 'small') + '</section>';
+      if (envPlano) {
+        var ms = {}, tot = 0;
+        envPlano.l.forEach(function (x) { ms[x.n] = (ms[x.n] || 0) + 1; tot += x.f.size; });
+        var lista = Object.keys(ms).sort(function (a, b) { return a - b; }).map(function (n) { return n + 'ª: ' + ms[n]; }).join(' · ');
+        return '<section class="md-arq-env"><b>' + esc(envPlano.l.length + (envPlano.l.length === 1 ? ' arquivo' : ' arquivos') + ' para o Drive · ' + tamTxt(tot)) + '</b><p>' + esc('Por medição: ' + (lista || 'nenhum') + '. ' + (envPlano.fora ? envPlano.fora + ' fora de uma pasta de medição ficam de fora. ' : '') + 'O que já está no Drive (mesmo nome e tamanho) não sobe de novo.') + '</p>' +
+          '<div class="md-arq-env-bt">' + (envPlano.l.length ? botao('doc-env-ok', 'Enviar', '', 'small md-arq-pri') : '') + botao('doc-env-x', 'Cancelar', '', 'small') + '</div></section>';
+      }
+      return '<section class="md-arq-env"><b>Enviar documentos</b><p>Os arquivos da pasta do processo no SEI e o Resumo da Medição do SIAC. O site separa por assunto pelo nome do arquivo. Na pasta do contrato inteiro, cada pasta "Medicao_08_2026-05_…" vai para a medição dela.</p><div class="md-arq-env-bt">' +
+        '<label class="btn small md-arq-file">Arquivos desta medição (' + esc(m.n) + 'ª)<input type="file" id="mdArqArqs" multiple></label>' +
+        '<label class="btn small md-arq-file">Pasta do contrato inteiro<input type="file" id="mdArqPasta" webkitdirectory multiple></label></div></section>';
+    }
+    // "…/Medicao_08_2026-05_50602.001562-2026-15/[02]-x.pdf" -> {n: 8, ref: '2026-05', processo: '50602.001562/2026-15'}
+    function pastaMed(caminho) {
+      var r = /(?:^|\/)Medi[cç][aã]o_(\d{1,3})_(\d{4}-\d{2})(?:_([0-9.]+)-(\d{4})-(\d{2}))?(?:\/|$)/i.exec(String(caminho || ''));
+      return r ? { n: Number(r[1]), ref: r[2], processo: r[3] ? r[3] + '/' + r[4] + '-' + r[5] : '' } : null;
+    }
+    function planoEnvio(files, c, m, pasta) {
+      var l = [], fora = 0;
+      [].forEach.call(files, function (f) {
+        if (/^(desktop\.ini|thumbs\.db|\.ds_store)$/i.test(f.name) || !f.size) return;
+        var pm = pastaMed(f.webkitRelativePath || '');
+        if (pasta && !pm) { fora++; return; }
+        var mm = pm || { n: Number(m.n), ref: String(m.ref || '').slice(0, 7), processo: '' };
+        l.push({ f: f, n: mm.n, ref: mm.ref, processo: mm.processo, assunto: assuntoDe(f.name) });
+      });
+      l.sort(function (a, b) { return a.n - b.n || cmpTxt(a.f.name, b.f.name); });
+      return { c: c, l: l, fora: fora };
+    }
+    function b64De(blob) {
+      return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { var s = String(r.result); ok(s.slice(s.indexOf(',') + 1)); }; r.onerror = function () { no(r.error); }; r.readAsDataURL(blob); });
+    }
+    function deB64(s) { var bin = atob(s), u = new Uint8Array(bin.length); for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i); return u; }
+    function envAviso(t) { if (envia) envia.txt = t; var e = document.getElementById('mdArqEnv'); if (e) e.textContent = t; }
+    function tentar(fn, n) { return fn().catch(function (e) { if (n > 0 && !(e && e.fatal)) return new Promise(function (ok) { setTimeout(ok, 3000); }).then(function () { return tentar(fn, n - 1); }); throw e; }); }
+    function postOk(corpo, ms) {
+      return op.docs.post(corpo, ms).then(function (r) {
+        if (!r || !r.ok) { var e = new Error((r && r.erro) || 'erro'); e.fatal = /codigo_invalido|sem_permissao|so_engenheiro|pasta_invalida|contrato_invalido|faltam_dados/.test(e.message); throw e; }
+        return r;
+      });
+    }
+    function enviarPlano() {
+      var p = envPlano, c = p.c, feitos = 0, ja = 0, bytes = 0, tot = 0, i = 0;
+      p.l.forEach(function (x) { tot += x.f.size; });
+      envPlano = null; envia = { txt: 'Começando…', parar: false }; render();
+      function um() {
+        if (i >= p.l.length || envia.parar) return Promise.resolve();
+        var x = p.l[i++], f = x.f, n0 = docNum(f.name);
+        envAviso('Arquivo ' + i + ' de ' + p.l.length + ' (' + x.n + 'ª medição): ' + f.name + ' · ' + tamTxt(bytes) + ' de ' + tamTxt(tot));
+        return tentar(function () {
+          return postOk({ acao: 'docs_enviar_inicio', contrato: c.id, pasta: op.docs.pasta(c), n: x.n, ref: x.ref, processo: x.processo, assunto: x.assunto, nome: f.name, tamanho: f.size,
+            mime: f.type || 'application/octet-stream', descricao: (n0 != null ? '[' + dois(n0) + '] ' : '') + (x.processo ? 'SEI ' + x.processo + ' · ' : '') + x.n + 'ª medição de ' + nome(c) }, 120000);
+        }, 2).then(function (r) {
+          if (r.ja) { ja++; bytes += f.size; return; }
+          var desde = 0;
+          function parte() {
+            if (desde >= f.size) return Promise.resolve();
+            var fim = Math.min(f.size, desde + ENV_PARTE);
+            return tentar(function () {
+              return b64De(f.slice(desde, fim)).then(function (s) { return postOk({ acao: 'docs_enviar_parte', up: r.up, desde: desde, total: f.size, dados: s }, 300000); });
+            }, 3).then(function (r2) {
+              bytes += fim - desde; desde = fim;
+              envAviso('Arquivo ' + i + ' de ' + p.l.length + ' (' + x.n + 'ª medição): ' + f.name + ' · ' + tamTxt(bytes) + ' de ' + tamTxt(tot));
+              if (r2.fim) { desde = f.size; return; }
+              return parte();
+            });
+          }
+          return parte().then(function () { feitos++; });
+        }).then(um);
+      }
+      um().then(function () {
+        var t = feitos + (feitos === 1 ? ' arquivo enviado' : ' arquivos enviados') + (ja ? ', ' + ja + ' já estava' + (ja === 1 ? '' : 'm') + ' no Drive' : '') + (envia.parar ? '. Parado no meio: o resto fica para depois.' : '.');
+        envia = null; docs = {}; op.toast(t, 7000);
+      }, function (e) {
+        var t = 'O envio parou no arquivo ' + i + ' de ' + p.l.length + ': ' + ((e && e.message) || 'erro') + '. O que subiu fica; mande de novo para continuar.';
+        envia = null; docs = {}; op.toast(t, 9000);
+      }).then(function () { if (op.ativa()) render(); });
+    }
+    function docsDe(k) { return (docs[k] && docs[k].l) || []; }
+    function docBlob(c, f, prog) {
+      if (docsCache[f.id]) return Promise.resolve(docsCache[f.id]);
+      var partes = [], desde = 0;
+      function vai() {
+        return tentar(function () { return postOk({ acao: 'docs_baixar', contrato: c.id, pasta: op.docs.pasta(c), driveId: f.id, desde: desde }, 300000); }, 2).then(function (r) {
+          var u = r.dados ? deB64(r.dados) : new Uint8Array(0);
+          partes.push(u); desde += u.length;
+          if (prog) prog(desde, r.total);
+          if (desde < r.total && u.length) return vai();
+          var b = new Blob(partes, { type: r.mime || f.mime || 'application/octet-stream' });
+          var ks = Object.keys(docsCache); if (ks.length >= 4) delete docsCache[ks[0]];
+          docsCache[f.id] = b;
+          return b;
+        });
+      }
+      return vai();
+    }
+    function ocupa(t) { docBusy = t; var e = document.getElementById('mdArqProg'); if (e && t) e.textContent = t; else if (op.ativa() && cid && aba === 'arquivos') render(); }
+    function docAcha(id) { var r = null; Object.keys(docs).forEach(function (k) { docsDe(k).forEach(function (f) { if (f.id === id) r = f; }); }); return r; }
+    function docBaixar(c, f, ver) {
+      if (docBusy) { op.toast('Espere o arquivo que está vindo do Drive.'); return; }
+      ocupa('Trazendo do Drive: ' + docBonito(f.nome) + '…');
+      docBlob(c, f, function (a, t) { ocupa('Trazendo do Drive: ' + docBonito(f.nome) + ' · ' + tamTxt(a) + ' de ' + tamTxt(t)); }).then(function (b) {
+        ocupa('');
+        if (ver) verDoc(f, b); else op.salvar(f.nome, b, 'Arquivo pronto: ' + f.nome);
+      }, function (e) { ocupa(''); op.toast('Não consegui trazer o arquivo do Drive: ' + ((e && e.message) || 'erro') + '.', 7000); });
+    }
+    // Ver: PDF e imagem no visor do navegador; a página do SEI (HTML) num quadro sem scripts e sem acesso ao site
+    function verDoc(f, b) {
+      var t = docFmt(f), url = null;
+      if (t !== 'SEI' && t !== 'PDF' && t !== 'IMG') { op.salvar(f.nome, b, 'Arquivo pronto: ' + f.nome); return; }
+      var cx = document.createElement('div'), volta = document.activeElement;
+      cx.className = 'md-ver'; cx.setAttribute('role', 'dialog'); cx.setAttribute('aria-modal', 'true'); cx.setAttribute('aria-label', docBonito(f.nome));
+      cx.innerHTML = '<div class="md-ver-top"><b>' + esc(docBonito(f.nome)) + '</b><span>' + esc(tamTxt(b.size)) + '</span><button type="button" class="btn small" data-v="baixar">Baixar</button><button type="button" class="btn small" data-v="fechar">Fechar</button></div><div class="md-ver-corpo"></div>';
+      var corpo = cx.querySelector('.md-ver-corpo');
+      function tecla(ev) { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fecha(); } }
+      function fecha() { document.removeEventListener('keydown', tecla, true); cx.remove(); if (url) URL.revokeObjectURL(url); if (volta && volta.focus && document.contains(volta)) volta.focus({ preventScroll: true }); }
+      cx.addEventListener('click', function (ev) { var v = ev.target.closest('[data-v]'); if (!v) return; if (v.dataset.v === 'fechar') fecha(); else op.salvar(f.nome, b, 'Arquivo pronto: ' + f.nome); });
+      document.addEventListener('keydown', tecla, true);
+      if (t === 'SEI') {
+        b.arrayBuffer().then(function (ab) {
+          var u8 = new Uint8Array(ab), txt = new TextDecoder('utf-8').decode(u8), cs = /<meta[^>]+charset=["']?([\w-]+)/i.exec(txt.slice(0, 3000));
+          if (cs && !/utf-?8/i.test(cs[1])) { try { txt = new TextDecoder(cs[1]).decode(u8); } catch (e) { /* fica em utf-8 */ } }
+          var fr = document.createElement('iframe'); fr.setAttribute('sandbox', ''); fr.setAttribute('title', docBonito(f.nome)); fr.srcdoc = txt; corpo.appendChild(fr);
+        });
+      } else {
+        url = URL.createObjectURL(b);
+        if (t === 'IMG') corpo.innerHTML = '<img alt="' + esc(docBonito(f.nome)) + '" src="' + url + '">';
+        else { var fr2 = document.createElement('iframe'); fr2.setAttribute('title', docBonito(f.nome)); fr2.src = url; corpo.appendChild(fr2); }
+      }
+      document.body.appendChild(cx);
+      cx.querySelector('[data-v="fechar"]').focus();
+    }
+    function ctSlug(c) { var r = /(\d+)/.exec(nome(c)); return r ? 'CT' + r[1] : slug(nome(c)); }
+    function docZip(c, m, leve) {
+      var gs = docsGrupos(docsDe(docsKey(c, m))), l = [];
+      gs.forEach(function (g) { g.atuais.forEach(function (f) { if (!leve || (f.tamanho || 0) <= DOC_PESADO) l.push({ f: f, pasta: g.nome }); }); });
+      if (!l.length || docBusy) return;
+      var arqs = [], i = 0;
+      function vai() {
+        if (i >= l.length) return Promise.resolve();
+        var x = l[i++];
+        ocupa('Juntando os documentos: ' + i + ' de ' + l.length + ' · ' + docBonito(x.f.nome));
+        return docBlob(c, x.f).then(function (b) { return b.arrayBuffer(); }).then(function (ab) { arqs.push([x.pasta + '/' + x.f.nome, new Uint8Array(ab)]); }).then(vai);
+      }
+      vai().then(function () { return comPlanilha(); }).then(function (P) {
+        ocupa('');
+        var nm = [ctSlug(c), m.n + 'a_medicao', String(m.ref || '').slice(0, 7), leve ? 'leves' : 'documentos'].filter(Boolean).join('_') + '.zip';
+        return op.salvar(nm, P.zip(arqs), 'Pacote pronto: ' + nm);
+      }).catch(function (e) { ocupa(''); op.toast('Não consegui montar o .zip: ' + ((e && e.message) || 'erro') + '.', 7000); });
+    }
+    // os arquivos que o site faz na hora
+    function xlsOcorr(P, c, d, m, l) {
+      var E = P.E, sv = {}, linhasX;
+      (d.an.servicos || []).forEach(function (s) { sv[String(s.id)] = s; });
+      var rows = l.filter(function (o) { return String(o[0]) === String(m.n); });
+      if (!rows.length) return null;
+      rows.sort(function (a, b) { return (numero(a[2]) || 0) - (numero(b[2]) || 0) || cmpTxt(String(a[1]), String(b[1])); });
+      linhasX = [[{ v: [nome(c), m.n + 'ª medição', mesTxt(idx(m.ref)), 'ocorrências km a km da memória de cálculo'].join(' · '), e: E.sTitulo }], [],
+        ['Código', 'Serviço', 'Unidade', 'km inicial', 'km final', 'Lado', 'Quantidade', 'Local', 'Página da MP'].map(function (t) { return { v: t, e: E.sCab }; })];
+      rows.forEach(function (o) {
+        var s = sv[String(o[1])] || { id: o[1], nome: o[1] }, i = servInfo(c, s);
+        linhasX.push([{ v: codXls(i.cod), e: E.sCentro }, { v: i.nome, e: E.sTxt }, { v: i.un, e: E.sCentro }, { v: numero(o[2]), e: E.sQtd }, { v: numero(o[3]), e: E.sQtd },
+          { v: o[4] || '', e: E.sCentro }, { v: numero(o[5]), e: E.sQtd }, { v: o[6] || '', e: E.sTxt }, { v: o[7] == null ? '' : o[7], e: E.sCentro }]);
+      });
+      return { nome: [ctSlug(c), m.n + 'a_' + String(m.ref || '').slice(0, 7), 'ocorrencias'].join('_') + '.xlsx',
+        abas: [{ nome: 'Ocorrências ' + m.n + 'ª', cols: [10, 50, 8, 11, 11, 7, 13, 40, 10], linhas: linhasX, mesclar: ['A1:I1'] }] };
+    }
+    function xlsAvisos(P, c, m, als) {
+      var E = P.E, nomes = { siac: 'SIAC', fiscal: 'Conferir com a fiscalização', despacho: 'MP × despacho', dimensao: 'Dimensão fora do comum', fora: 'Fora do trecho', memoria: 'Memória de cálculo', repetido: 'Linha repetida', retificacao: 'Retificação', estorno: 'Estorno', quantidade: 'Quantidade' };
+      var linhasX = [[{ v: [nome(c), m.n + 'ª medição', mesTxt(idx(m.ref)), 'avisos da conferência'].join(' · '), e: E.sTitulo }], [], ['Tipo', 'Código', 'Aviso'].map(function (t) { return { v: t, e: E.sCab }; })];
+      als.forEach(function (a) { linhasX.push([{ v: nomes[a.tipo] || a.tipo || 'Aviso', e: E.sTxt }, { v: a.cod ? codXls(String(a.cod)) : '', e: E.sCentro }, { v: a.motivo || '', e: E.sTxt }]); });
+      return { nome: [ctSlug(c), m.n + 'a_' + String(m.ref || '').slice(0, 7), 'avisos'].join('_') + '.xlsx',
+        abas: [{ nome: 'Avisos ' + m.n + 'ª', cols: [26, 12, 120], linhas: linhasX, mesclar: ['A1:C1'] }] };
+    }
+    function xlsDesemp(P, c, m, dd) {
+      var E = P.E, linhasX = [[{ v: [nome(c), m.n + 'ª medição', mesTxt(idx(m.ref)), 'desempenho'].join(' · '), e: E.sTitulo }], [],
+        [{ v: 'Extensão (km)', e: E.sCab }, { v: numero(dd.ext), e: E.sQtd }], [{ v: 'Atendida (km)', e: E.sCab }, { v: numero(dd.atendida), e: E.sQtd }], [],
+        ['Indicador', 'Extensão', 'Atendida', 'Coeficiente', 'Peso', 'Fator'].map(function (t) { return { v: t, e: E.sCab }; })];
+      Object.keys(dd.ind || {}).forEach(function (k) { var x = dd.ind[k] || {}; linhasX.push([{ v: k.replace(/_/g, ' '), e: E.sTxt }, { v: numero(x.ext != null ? x.ext : x.extDeclarada), e: E.sQtd }, { v: numero(x.atendida != null ? x.atendida : x.atendidaDeclarada), e: E.sQtd }, { v: numero(x.coef), e: E.sQtd }, { v: numero(x.peso), e: E.sQtd }, { v: numero(x.fator), e: E.sQtd }]); });
+      return { nome: [ctSlug(c), m.n + 'a_' + String(m.ref || '').slice(0, 7), 'desempenho'].join('_') + '.xlsx',
+        abas: [{ nome: 'Desempenho ' + m.n + 'ª', cols: [28, 12, 12, 12, 10, 10], linhas: linhasX, mesclar: ['A1:F1'] }] };
+    }
+    function baixarGerado(qual, c, d, m) {
+      comPlanilha().then(function (P) {
+        if (qual === 'avisos') return xlsAvisos(P, c, m, avisos(d, m.n));
+        if (qual === 'desemp') return xlsDesemp(P, c, m, d.an.desempenho[m.n]);
+        ocupa('Lendo as ocorrências do banco…');
+        return op.ocorr(c).then(function (l) { ocupa(''); return xlsOcorr(P, c, d, m, Array.isArray(l) ? l : []); }, function (e) { ocupa(''); throw e; });
+      }).then(function (x) {
+        if (!x) { op.toast('Sem ocorrências desta medição no banco.'); return; }
+        return comPlanilha().then(function (P) { return op.salvar(x.nome, P.xlsx(x.abas), 'Planilha pronta: ' + x.nome); });
+      }).catch(function (e) { op.toast('Não foi possível montar a planilha: ' + ((e && e.message) || e), 6000); });
+    }
+
     function tom(v) { return v > 2000000 ? 5 : v > 1000000 ? 4 : v > 500000 ? 3 : v > 250000 ? 2 : 1; }
     function mil(v) { return v === 0 ? '0' : fmtN(Math.round(v / 1000)); }
     // Por mês: no celular (até 700 px) 6 meses com o contrato parado à esquerda; no computador 16 meses, barra do total, "12 meses" e "Última"
@@ -1432,6 +1741,19 @@
       if (act === 'abrir') { abrir(b.dataset.cid, b.dataset.n); return; }
       if (act === 'abrir-ab') { abrir(b.dataset.cid, null, b.dataset.ab); return; }
       if (act === 'copiar') { copiar(b.dataset.txt || '', 'Copiado.'); return; }
+      // v299: aba Arquivos
+      if (act === 'arq-ocorr' || act === 'arq-avisos' || act === 'arq-desemp' || act === 'doc-ver' || act === 'doc-baixar' || act === 'doc-zip' || act === 'doc-tentar' || act === 'doc-env-ok' || act === 'doc-env-x' || act === 'doc-velhas') {
+        var ca = contrato(cid), da = ca && dado(ca), ma = da && aberta(da);
+        if (!ca || !da || !ma) return;
+        if (act === 'arq-ocorr' || act === 'arq-avisos' || act === 'arq-desemp') { baixarGerado(act.slice(4), ca, da, ma); return; }
+        if (act === 'doc-ver' || act === 'doc-baixar') { var fa = docAcha(b.dataset.id); if (fa) docBaixar(ca, fa, act === 'doc-ver'); return; }
+        if (act === 'doc-zip') { docZip(ca, ma, b.dataset.v === 'leve'); return; }
+        if (act === 'doc-tentar') docsCarregar(ca, ma, true);
+        else if (act === 'doc-env-ok') { if (envPlano) { enviarPlano(); return; } }
+        else if (act === 'doc-env-x') { if (envia) { envia.parar = true; envAviso('Para depois do arquivo que está subindo…'); return; } envPlano = null; }
+        else if (act === 'doc-velhas') docsVelhas[b.dataset.v] = !docsVelhas[b.dataset.v];
+        render(); return;
+      }
       if (act === 'pag-copiar') { var cc = contrato(cid), dc = cc && dado(cc); if (dc) copiar(pagTabelaTxt(cc, dc), 'Tabela copiada: cole na planilha.'); return; }
       if (act === 'pag-med') { abrir(cid, b.dataset.n); return; }
       if (act === 'ponte-diag' || act === 'ponte-fotos') {
@@ -1518,6 +1840,11 @@
       if (ev.target.id === 'mdOrdem') ordem = ev.target.value;
       else if (ev.target.id === 'mdOrdSit') ordSit = ev.target.value === 'nome' ? 'nome' : 'prazo';
       else if (ev.target.id === 'mdZeradas') zeradas = ev.target.checked;
+      else if (ev.target.id === 'mdArqArqs' || ev.target.id === 'mdArqPasta') {   // v299: os arquivos escolhidos para o Drive
+        var ce = contrato(cid), de = ce && dado(ce), me = de && aberta(de);
+        if (!ce || !me || envia || !ev.target.files || !ev.target.files.length) return;
+        envPlano = planoEnvio(ev.target.files, ce, me, ev.target.id === 'mdArqPasta');
+      }
       else return;
       render();
     });

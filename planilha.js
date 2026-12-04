@@ -109,12 +109,12 @@
     for (var i = 0; i < u8.length; i++) r = CRC_T[(r ^ u8[i]) & 0xFF] ^ (r >>> 8);
     return (r ^ 0xFFFFFFFF) >>> 0;
   }
-  function zip(arqs) {   // [[nome, texto]] -> Blob, sem compressão
+  function zip(arqs, tipo) {   // [[nome, texto ou Uint8Array]] -> Blob, sem compressão (v299: binário e o tipo, para o .zip dos documentos)
     var enc = new TextEncoder(), parts = [], central = [], off = 0, d = new Date();
     var time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
     var day = ((Math.max(1980, d.getFullYear()) - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
     arqs.forEach(function (a) {
-      var nm = enc.encode(a[0]), buf = enc.encode(a[1]), crc = crc32(buf), lh = new DataView(new ArrayBuffer(30)), ch = new DataView(new ArrayBuffer(46));
+      var nm = enc.encode(a[0]), buf = a[1] instanceof Uint8Array ? a[1] : enc.encode(a[1]), crc = crc32(buf), lh = new DataView(new ArrayBuffer(30)), ch = new DataView(new ArrayBuffer(46));
       lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(10, time, true); lh.setUint16(12, day, true);
       lh.setUint32(14, crc, true); lh.setUint32(18, buf.length, true); lh.setUint32(22, buf.length, true); lh.setUint16(26, nm.length, true);
       parts.push(lh.buffer, nm, buf);
@@ -125,7 +125,7 @@
     });
     var cd = central.reduce(function (s, x) { return s + x.byteLength; }, 0), end = new DataView(new ArrayBuffer(22));
     end.setUint32(0, 0x06054b50, true); end.setUint16(8, arqs.length, true); end.setUint16(10, arqs.length, true); end.setUint32(12, cd, true); end.setUint32(16, off, true);
-    return new Blob(parts.concat(central, [end.buffer]), { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+    return new Blob(parts.concat(central, [end.buffer]), { type: tipo || 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   }
 
   // nomes finais das abas: sem caractere proibido, até 31 letras e sem repetir (pode ser chamado antes, para fazer links)
@@ -168,5 +168,5 @@
     return zip(arqs);
   }
 
-  window.Planilha = { xlsx: xlsx, E: E, col: col, nomeAba: nomeAba, nomes: nomes, link: link };
+  window.Planilha = { xlsx: xlsx, E: E, col: col, nomeAba: nomeAba, nomes: nomes, link: link, zip: function (arqs) { return zip(arqs, 'application/zip'); } };
 })();
