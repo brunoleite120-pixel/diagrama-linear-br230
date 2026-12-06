@@ -8202,18 +8202,9 @@
   // rodovia); colRec são os usados por último, guardados neste aparelho (desde a v298 a coluna mostra os contratos por categoria)
   var COL_REC_KEY = 'diagrama-linear.coluna-recentes', colUlt = '', colCat = '', colRec = (function () { var v = lsGet(COL_REC_KEY); return Array.isArray(v) ? v.filter(function (k) { return typeof k === 'string'; }) : []; })();
   // v298 (Lateral 11): os contratos por categoria (os grupos do menu de contratos). colCat é a categoria aberta na coluna (uma só
-  // por vez); categoria de um contrato só abre o contrato direto. O alerta da lista vem das Medições (fim do prazo, meses sem SIAC)
+  // por vez); categoria de um contrato só abre o contrato direto. v301: a lista mostra só o contrato (cor, CT e km), sem alertas
   var COL_CAT_CURTO = { pc: 'PC', oae: 'OAE', oaesp: 'S/P', sinal: 'SIN', conserva: 'CON' };
   var COL_CAT_NOME = { pc: 'Pontos críticos', oae: 'OAEs Proarte', oaesp: 'OAEs sem Proarte', sinal: 'Sinalização', conserva: 'Conservação' };
-  function colAlerta(c) {
-    var r = null;
-    try { r = painelSiac(c); } catch (e) { r = null; }
-    if (!r) return '';
-    if (r.dias != null && r.dias < 0) return '<span class="cn-al dg" title="O prazo de execução no SIAC terminou em ' + esc(r.exe) + '">fim passou</span>';
-    if (r.dias != null && r.dias <= 90) return '<span class="cn-al ' + (r.dias <= 45 ? 'dg' : 'at') + '" title="O prazo de execução termina em ' + esc(r.exe) + '">fim ' + r.dias + ' d</span>';
-    if (r.semMeses != null && r.semMeses >= 3) return '<span class="cn-al at" title="' + r.semMeses + ' meses sem medição nova no SIAC (última: ' + esc(r.ult) + ')">' + r.semMeses + ' m SIAC</span>';
-    return '';
-  }
   function colUsou(id) {
     colUlt = id;
     if (colRec[0] === id) return;
@@ -8311,9 +8302,9 @@
         h += '<button type="button" class="cn-i cn-cat' + (ab ? ' ab' : '') + (tem ? ' tem' : '') + '"' + at + (colN ? ' aria-label="' + esc(nomeG) + '"' : '') + '>' + (colN ? qs : '') +
           '<span class="cn-t">' + (colN ? esc(curtoG) : esc(nomeT) + (n1 ? ' <small>· ' + esc(n1) + '</small>' : um ? '' : ' <small>' + cs.length + '</small>')) + '</span>' + (colN ? '' : qs) + COL_IC.dir + '</button>';
         if (ab) h += '<div class="cn-lista" id="colCat-' + g[0] + '">' + cs.map(function (c) {
-          var knc = ncDe(c), num = ctNumeroCurto(c), km = c.kmIni != null && c.kmFim != null ? 'km ' + fmtN(c.kmIni) + ' a ' + fmtN(c.kmFim) : abaSub(c), on = !!uC && c.id === uC.id;
+          var num = ctNumeroCurto(c), km = c.kmIni != null && c.kmFim != null ? 'km ' + fmtN(c.kmIni) + ' a ' + fmtN(c.kmFim) : abaSub(c), on = !!uC && c.id === uC.id;
           return '<button type="button" class="cn-li' + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" title="' + esc(ctNome(c) + ' · ' + abaSub(c)) + '"' + (on ? ' aria-current="true"' : '') + '><i class="cn-q" style="background:' + ctCor(c) + '"></i>' +
-            '<span><b>' + esc(num ? 'CT ' + num : ctNome(c)) + '</b><small>' + esc(km) + '</small></span>' + colAlerta(c) + (knc ? '<span class="cn-c av" title="' + knc + ' com NC">' + knc + '</span>' : '') + '</button>';
+            '<span><b>' + esc(num ? 'CT ' + num : ctNome(c)) + '</b><small>' + esc(km) + '</small></span></button>';
         }).join('') + '</div>';
       });
       if (!lista.length) h += '<div class="cn-nada">Nenhum contrato liberado</div>';
