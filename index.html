@@ -2869,25 +2869,39 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .cn-ct small{display:block;font-size:11.5px;color:#5A6670;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .cn-pgs{flex:none;display:flex;flex-direction:column;gap:2px;margin:4px 0 6px 6px;padding-left:8px;border-left:2px solid var(--c,rgba(255,255,255,.3))}
   .cn-nada{padding:6px 10px;font-size:12.5px;color:var(--cn-tx2)}
-  /* v298 (Lateral 11): os contratos por categoria; a categoria abre a lista embaixo dela (uma por vez) */
-  .cn-cat .cn-t small{font-size:12px;font-weight:600;color:var(--cn-tx2)}
-  .cn .cn-cat{gap:7px;padding:0 8px 0 10px}
-  .cn-qs{flex:none;display:flex;gap:2px}
-  .cn-qs .cn-q{width:8px;height:8px;margin:0;border-radius:2px}
-  .cn-cat .cn-seta{width:16px;height:16px;color:var(--cn-tx2);transition:transform .15s}
-  .cn-cat.ab .cn-seta{transform:rotate(90deg)}
-  .cn .cn-cat.ab{background:rgba(255,255,255,.1)}
-  .cn-cat.tem .cn-t::before{content:"";display:inline-block;width:6px;height:6px;margin:0 7px 2px 0;border-radius:50%;background:#fff;vertical-align:middle}
-  .cn-lista{flex:none;display:flex;flex-direction:column;gap:1px;margin:2px 0 6px 12px;padding-left:8px;border-left:2px solid rgba(255,255,255,.18)}
-  .cn .cn-li{display:flex;align-items:center;gap:8px;min-height:40px;padding:4px 8px;border:0;border-radius:8px;background:none}
-  .cn .cn-li:hover{background:rgba(255,255,255,.08)}
-  .cn .cn-li.on{background:rgba(255,255,255,.16)}
-  .cn-li .cn-q{margin:0 2px}
-  .cn-li > span{flex:1 1 auto;min-width:0}
-  .cn-li b{display:block;font-size:13px;font-weight:700}
-  .cn-li small{display:block;font-size:11px;color:var(--cn-tx2);overflow-wrap:anywhere}
-  .cn .cn-mais{flex:none;min-height:28px;padding:0 10px 0 38px;border:0;border-radius:8px;background:none;color:var(--cn-tx2);font-size:12px}
-  .cn .cn-mais:hover{background:rgba(255,255,255,.08);color:#fff}
+  /* v302 (Seleção 2): os contratos pela rodovia. A BR-230 em pé, as localidades do SNV à esquerda e uma faixa por tipo */
+  .cn-rg{flex:1 1 auto;display:flex;flex-direction:column;min-height:230px;max-height:420px;margin:4px 0 2px}
+  .cn-rg-cab,.cn-rg-c{display:flex;gap:4px}
+  .cn-rg-cab{flex:none;height:15px;font-size:9px;font-weight:700;letter-spacing:.06em;line-height:15px;color:var(--cn-tx2);text-align:center}
+  .cn-rg-c{position:relative;flex:1 1 auto;min-height:0;margin-bottom:4px}
+  .cn-rg-lc{position:relative;flex:1 1 auto;min-width:0}
+  .cn-rg-c .cn-rg-lc{margin-right:4px;border-right:1px solid rgba(255,255,255,.25)}
+  .cn-rg-lc span{position:absolute;right:7px;transform:translateY(-50%);font-size:10px;line-height:12px;color:var(--cn-tx2);white-space:nowrap}
+  .cn-rg-lc span::after{content:"";position:absolute;right:-7px;top:50%;width:5px;height:1px;background:rgba(255,255,255,.4)}
+  .cn-rg-f{position:relative;flex:none;width:32px}
+  .cn-rg-f.fina{width:16px}
+  .cn .cn-rg-b{position:absolute;left:0;right:0;margin:1px 0;padding:0;border:0;border-radius:4px;background:var(--c,#59615D);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;transition:opacity .12s,box-shadow .12s}
+  .cn-rg-b span{font-size:10.5px;font-weight:800;line-height:1;color:#fff}
+  .cn-rg-b span.es{color:#2A1F00}
+  .cn-rg-f.fina .cn-rg-b span{writing-mode:vertical-rl;transform:rotate(180deg);font-size:9px;letter-spacing:.06em;white-space:nowrap}
+  .cn .cn-rg-b:hover,.cn .cn-rg-b:focus-visible,.cn .cn-rg-b.on{z-index:1;box-shadow:0 0 0 2px #fff;outline:none}
+  .cn-rg.tem .cn-rg-b:not(.on){opacity:.55}
+  .cn-rg.tem .cn-rg-b:not(.on):hover,.cn-rg.tem .cn-rg-b:not(.on):focus-visible{opacity:1}
+  .cn-rg-l{position:absolute;left:0;right:0;height:2px;margin-top:-1px;background:#fff;box-shadow:0 0 0 1px var(--dnit);pointer-events:none;z-index:2}
+  .cn-rg-fora{flex:none;display:flex;flex-wrap:wrap;gap:4px;margin:2px 0}
+  .cn .cn-rg-x{display:flex;align-items:center;gap:5px;min-height:28px;padding:0 9px 0 5px;border:0;border-radius:7px;background:rgba(255,255,255,.08);font-size:11.5px;font-weight:600}
+  .cn .cn-rg-x:hover{background:rgba(255,255,255,.16)}
+  .cn .cn-rg-x.on{background:#fff;color:var(--dnit)}
+  .cn-rg-x .cn-q{width:9px;height:9px;margin:0 2px}
+  .cn-rg-x .s{display:none}
+  .cn-rg-dica{position:fixed;z-index:3000;width:205px;padding:8px;border:1px solid #D5DAE0;border-radius:10px;background:#fff;color:#17201C;box-shadow:0 12px 28px rgba(15,23,42,.28);pointer-events:none;font-size:12px}
+  .cn-rg-dt{padding:0 4px 5px;font-size:11.5px;color:#5B6660}
+  .cn-rg-dt b{color:#17201C}
+  .cn-rg-di{display:flex;align-items:center;gap:8px;padding:4px}
+  .cn-rg-di .cn-q{margin:0 2px;box-shadow:none}
+  .cn-rg-di b{display:block;font-size:12.5px}
+  .cn-rg-di small{display:block;font-size:11px;color:#5B6660}
+  .cn-rg-dn{padding:4px;color:#5B6660}
   /* v292: os outros contratos (um quadrinho com a cor) e o último aberto, que continua com as páginas quando se olha a rodovia */
   .cn-q{flex:none;width:10px;height:10px;margin:0 4px;border-radius:3px;background:#59615D;box-shadow:0 0 0 1.5px rgba(255,255,255,.55)}
   .cn .cn-ct.fora{background:rgba(255,255,255,.1);color:#fff;box-shadow:none}
@@ -2937,9 +2951,15 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   html.col-n .cn-ct small{display:none}
   html.col-n .cn-pgs{margin:4px 0 6px;padding:0;border-left:0}
   html.col-n .cn-q{width:22px;height:6px;margin:0}
-  html.col-n .cn-qs .cn-q{width:7px;height:7px}
-  html.col-n .cn-cat.tem .cn-t::before{display:none}
-  html.col-n .cn .cn-cat.tem{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.45)}
+  html.col-n .cn-rg-cab,html.col-n .cn-rg-lc{display:none}
+  html.col-n .cn-rg{min-height:130px;margin-top:6px}
+  html.col-n .cn-rg-c{justify-content:center;gap:3px}
+  html.col-n .cn-rg-f{width:13px}
+  html.col-n .cn-rg-f.fina{width:6px}
+  html.col-n .cn-rg-b span,html.col-n .cn-rg-x .w{display:none}
+  html.col-n .cn-rg-x .s{display:inline}
+  html.col-n .cn-rg-fora{flex-direction:column;align-items:stretch}
+  html.col-n .cn .cn-rg-x{flex-direction:column;justify-content:center;gap:2px;min-height:36px;padding:3px 0;font-size:10px}
   html.col-n .cn-ct .cn-c{top:5px;right:2px;padding:0 4px}
   html.col-n .cn-aviso{display:none}
   html.col-n .cn .cn-aviso.cn-av-n{display:block;min-height:34px;padding:0;color:#8C1D15;font-size:16px;font-weight:700;text-align:center}

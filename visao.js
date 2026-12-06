@@ -1517,6 +1517,7 @@
       forma: forma, sel: function () { var x = st.sel ? achar(st.sel) : null; return x ? { c: x.c, p: x.p } : null; }, modoNc: function () { return modo() === 'nc'; }, buscar: buscar };
   }
 
+  VisaoGeral.locais = LOCAIS;   // v302: as localidades do SNV também na régua da coluna do computador
   VisaoGeral.kmBusca = kmBusca;   // a busca da lista do contrato (app.js) usa as mesmas formas de km
   window.VisaoGeral = VisaoGeral;
 })();

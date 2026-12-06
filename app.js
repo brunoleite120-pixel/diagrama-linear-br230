@@ -8200,11 +8200,76 @@
   }
   // v292: os contratos na coluna. colUlt é o último contrato aberto nesta sessão (continua com as páginas à mão quando se olha a
   // rodovia); colRec são os usados por último, guardados neste aparelho (desde a v298 a coluna mostra os contratos por categoria)
-  var COL_REC_KEY = 'diagrama-linear.coluna-recentes', colUlt = '', colCat = '', colRec = (function () { var v = lsGet(COL_REC_KEY); return Array.isArray(v) ? v.filter(function (k) { return typeof k === 'string'; }) : []; })();
-  // v298 (Lateral 11): os contratos por categoria (os grupos do menu de contratos). colCat é a categoria aberta na coluna (uma só
-  // por vez); categoria de um contrato só abre o contrato direto. v301: a lista mostra só o contrato (cor, CT e km), sem alertas
-  var COL_CAT_CURTO = { pc: 'PC', oae: 'OAE', oaesp: 'S/P', sinal: 'SIN', conserva: 'CON' };
-  var COL_CAT_NOME = { pc: 'Pontos críticos', oae: 'OAEs Proarte', oaesp: 'OAEs sem Proarte', sinal: 'Sinalização', conserva: 'Conservação' };
+  var COL_REC_KEY = 'diagrama-linear.coluna-recentes', colUlt = '', colRec = (function () { var v = lsGet(COL_REC_KEY); return Array.isArray(v) ? v.filter(function (k) { return typeof k === 'string'; }) : []; })();
+  // v302 (Seleção 2): os contratos pela rodovia. A coluna mostra a BR-230 em pé (km de cima para baixo), com as localidades do
+  // SNV (as mesmas das Raias) e uma faixa por tipo: Pontos críticos, Conservação e, finas, OAEs e Sinalização. Clicar no trecho
+  // abre o contrato; o mouse mostra a linha do km e quem passa ali. Contrato sem km ou fora da régua (731, OAEs sem Proarte) fica
+  // numa linha embaixo
+  var COL_RG_FX = [['pc', 'PC', 'Pontos críticos'], ['conserva', 'CON', 'Conservação'], ['oae', 'OAE', 'OAEs Proarte'], ['sinal', 'SIN', 'Sinalização']];
+  function colRgLoc() { return (window.VisaoGeral && VisaoGeral.locais) || []; }
+  function colRgFaixa() {
+    var l = colRgLoc(), a = l.length ? l[0][1] : 300, b = l.length ? l[l.length - 1][1] : 1000;
+    return [Math.floor(a / 50) * 50, Math.ceil(b / 50) * 50];
+  }
+  function colRgDentro(c, f) { return c.kmIni != null && c.kmFim != null && isFinite(c.kmIni) && isFinite(c.kmFim) && c.kmFim > f[0] && c.kmIni < f[1] && c.kmFim - c.kmIni >= 1; }
+  function colRgKm(c) { return c.kmIni != null && c.kmFim != null ? 'km ' + fmtN(c.kmIni) + ' a ' + fmtN(c.kmFim) : abaSub(c); }
+  function colRegua(lista, uC) {
+    var f = colRgFaixa(), A = f[0], B = f[1], pc = function (v) { return ((Math.max(A, Math.min(B, v)) - A) / (B - A) * 100).toFixed(2); };
+    var fx = COL_RG_FX.filter(function (g) { return lista.some(function (c) { return ctGrupo(c) === g[0] && colRgDentro(c, f); }); });
+    var h = '<div class="cn-rg' + (uC ? ' tem' : '') + '" data-a="' + A + '" data-b="' + B + '">' +
+      '<div class="cn-rg-cab" aria-hidden="true"><span class="cn-rg-lc"></span>' + fx.map(function (g) { return '<span class="cn-rg-f' + (g[0] === 'oae' || g[0] === 'sinal' ? ' fina' : '') + '">' + (g[0] === 'oae' || g[0] === 'sinal' ? '' : g[1]) + '</span>'; }).join('') + '</div>' +
+      '<div class="cn-rg-c"><div class="cn-rg-lc" aria-hidden="true">' + colRgLoc().map(function (l) { return '<span style="top:' + pc(l[1]) + '%">' + esc(l[0] === 'Novo Repartimento' ? 'N. Repartimento' : l[0]) + '</span>'; }).join('') + '</div>';
+    fx.forEach(function (g) {
+      var fina = g[0] === 'oae' || g[0] === 'sinal';
+      h += '<div class="cn-rg-f' + (fina ? ' fina' : '') + '" role="group" aria-label="' + esc(g[2]) + '">' + lista.filter(function (c) { return ctGrupo(c) === g[0] && colRgDentro(c, f); }).map(function (c) {
+        var on = !!uC && c.id === uC.id, n = ctNumeroCurto(c), cor = ctCor(c);
+        return '<button type="button" class="cn-rg-b' + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" style="top:' + pc(c.kmIni) + '%;bottom:' + (100 - pc(c.kmFim)).toFixed(2) + '%;--c:' + cor + '" title="' + esc(ctNome(c) + ' · ' + colRgKm(c)) + '"' + (on ? ' aria-current="true"' : '') + '>' +
+          '<span' + (fina ? '' : ' class="' + (corEscura(cor) ? 'cl' : 'es') + '"') + '>' + esc(fina ? g[1] + ' ' + n : n) + '</span></button>';
+      }).join('') + '</div>';
+    });
+    h += '<i class="cn-rg-l" hidden></i></div></div>';
+    var fora = lista.filter(function (c) { return !fx.some(function (g) { return g[0] === ctGrupo(c); }) || !colRgDentro(c, f); });
+    if (fora.length) h += '<div class="cn-rg-fora">' + fora.map(function (c) {
+      var n = ctNumeroCurto(c), on = !!uC && c.id === uC.id;
+      return '<button type="button" class="cn-rg-x' + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" title="' + esc(ctNome(c) + ' · ' + colRgKm(c)) + '"' + (on ? ' aria-current="true"' : '') + '><i class="cn-q" style="background:' + ctCor(c) + '"></i><span class="w">' +
+        esc(n ? n + (c.kmIni != null && c.kmFim != null ? ' · ' + colRgKm(c) : '') : ctNome(c)) + '</span><span class="s">' + esc(n || (ctGrupo(c) === 'oaesp' ? 'S/P' : ctNome(c).slice(0, 4))) + '</span></button>';
+    }).join('') + '</div>';
+    return h;
+  }
+  function corEscura(cor) { var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(cor || ''); return !m || (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) < 150; }
+  // as localidades que cabem: com a régua baixa, some o nome que ficaria em cima do anterior
+  function colRgAjusta() {
+    var c = document.querySelector('#colNav .cn-rg-c');
+    if (!c) return;
+    var H = c.clientHeight, ult = -99;
+    [].forEach.call(c.querySelectorAll('.cn-rg-lc span'), function (x) { var y = parseFloat(x.style.top) / 100 * H, cabe = y - ult >= 13; x.hidden = !cabe; if (cabe) ult = y; });
+  }
+  // o mouse na régua: a linha do km e, ao lado da coluna, quem passa ali
+  function colRgMouse(e) {
+    var c = e.target.closest && e.target.closest('.cn-rg-c'), dica = $('cnRgDica');
+    if (!c) { colRgSai(); return; }
+    var rg = c.parentNode, A = +rg.dataset.a, B = +rg.dataset.b, r = c.getBoundingClientRect(), t = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)), km = A + t * (B - A);
+    var ln = c.querySelector('.cn-rg-l'); ln.hidden = false; ln.style.top = (t * 100).toFixed(2) + '%';
+    var cs = state.contracts.filter(function (x) { return x.kmIni != null && x.kmFim != null && km >= x.kmIni && km <= x.kmFim && ctGrupo(x) !== 'sup'; });
+    cs.sort(function (a, b) { var o = { pc: 0, conserva: 1, oae: 2, oaesp: 2, sinal: 3 }; return (o[ctGrupo(a)] || 0) - (o[ctGrupo(b)] || 0); });
+    var l = colRgLoc(), ant = null, dep = null;
+    l.forEach(function (x) { if (x[1] <= km) ant = x[0]; else if (!dep) dep = x[0]; });
+    var onde = ant && dep ? ant + '–' + dep : ant || dep || '';
+    if (!dica) { dica = document.createElement('div'); dica.id = 'cnRgDica'; dica.className = 'cn-rg-dica'; dica.setAttribute('aria-hidden', 'true'); document.body.appendChild(dica); }
+    var kmT = 'km ' + fmtN(Math.round(km * 10) / 10);
+    dica.innerHTML = '<div class="cn-rg-dt"><b>' + esc(kmT) + '</b>' + (onde ? ' · ' + esc(onde) : '') + '</div>' + (cs.length ? cs.map(function (x) {
+      var g = COL_RG_FX.filter(function (y) { return y[0] === ctGrupo(x); })[0], n = ctNumeroCurto(x);
+      return '<div class="cn-rg-di"><i class="cn-q" style="background:' + ctCor(x) + '"></i><span><b>' + esc(n ? 'CT ' + n : ctNome(x)) + (g ? ' · ' + g[1] : '') + '</b><small>' + esc(colRgKm(x)) + '</small></span></div>';
+    }).join('') : '<div class="cn-rg-dn">Nenhum contrato neste km</div>');
+    dica.hidden = false;
+    var nr = $('colNav').getBoundingClientRect(), dh = dica.offsetHeight;
+    dica.style.left = Math.round(nr.right + 8) + 'px';
+    dica.style.top = Math.round(Math.max(8, Math.min(window.innerHeight - dh - 8, e.clientY - 24))) + 'px';
+  }
+  function colRgSai() {
+    var d = $('cnRgDica'); if (d) d.hidden = true;
+    var ln = document.querySelector('#colNav .cn-rg-l'); if (ln) ln.hidden = true;
+  }
   function colUsou(id) {
     colUlt = id;
     if (colRec[0] === id) return;
@@ -8278,35 +8343,18 @@
         if (nf) colFolhas[cA.id] = nf + ' pág.';
       }
       var uC = lista.filter(function (c) { return c.id === colUlt; })[0] || null;
-      if (colN) colCat = '';
       h += '<div class="cn-g"><span>Contratos</span><button type="button" class="cn-todos" data-col="cts" title="Todos os contratos, com a busca">Todos (' + lista.length + ')</button></div>';
       var ncDe = function (c) { return colNc.por[c.id] || 0; };
       if (uC) {
-        // o escolhido em cima, com as páginas dele; com uma categoria aberta, as páginas encolhem para duas linhas
+        // o escolhido em cima, com as páginas dele; embaixo, a régua da rodovia para trocar
         var c = uC, cor = ctCor(c), k = ' data-k="' + esc(c.id) + '"', sub = abaSub(c), nomeC = colN ? ctNumeroCurto(c) || ctNome(c) : ctNome(c), eu = c === cA;
         var kn = ncDe(c), knT = kn ? kn + (isOae(c) ? (kn === 1 ? ' OAE com NC' : ' OAEs com NC') : (kn === 1 ? ' segmento com NC' : ' segmentos com NC')) : '';
         var bdg = kn ? '<span class="cn-c av">' + kn + '</span>' : '', dica = ' title="' + esc(ctNome(c) + (sub ? ' · ' + sub : '') + (knT ? ' · ' + knT : '')) + '"';
-        var pgs = colPgs(c), corta = !!colCat && pgs.length > 2;
         h += '<button type="button" class="cn-ct' + (eu ? '' : ' fora') + '" data-col="ct"' + k + ' style="--c:' + cor + '"' + dica + (eu ? ' aria-current="true"' : '') + '><span><b>' + esc(nomeC) + '</b><small>' + esc(sub) + '</small></span>' + bdg + '</button>' +
-          '<div class="cn-pgs" style="--c:' + cor + '">' + (corta ? pgs.slice(0, 2) : pgs).map(function (y) { return colItem('pg', colPgIc(y[0]), y[1], eu && cur === y[0], y[2], k + ' data-pg="' + y[0] + '"'); }).join('') +
-          (corta ? '<button type="button" class="cn-mais" data-col="catf">+ ' + esc(pgs.slice(2).map(function (y) { return y[1]; }).join(', ')) + '</button>' : '') + '</div>' +
-          '<div class="cn-g"><span>Trocar de contrato</span></div>';
+          '<div class="cn-pgs" style="--c:' + cor + '">' + colPgs(c).map(function (y) { return colItem('pg', colPgIc(y[0]), y[1], eu && cur === y[0], y[2], k + ' data-pg="' + y[0] + '"'); }).join('') + '</div>' +
+          '<div class="cn-g"><span>Trocar pela rodovia</span></div>';
       }
-      GRUPOS_MENU.forEach(function (g) {
-        var cs = lista.filter(function (c) { return ctGrupo(c) === g[0]; });
-        if (!cs.length) return;
-        var um = cs.length === 1, ab = !um && colCat === g[0], tem = !!uC && ctGrupo(uC) === g[0], n1 = um ? ctNumeroCurto(cs[0]) : '';
-        var nomeT = COL_CAT_NOME[g[0]] || g[1], nomeG = nomeT + (n1 ? ' · ' + n1 : ''), curtoG = COL_CAT_CURTO[g[0]] + (um ? '' : ' ' + cs.length);
-        var qs = '<span class="cn-qs" aria-hidden="true">' + cs.slice(0, 3).map(function (c) { return '<i class="cn-q" style="background:' + ctCor(c) + '"></i>'; }).join('') + '</span>';
-        var at = um ? ' data-col="ct" data-k="' + esc(cs[0].id) + '" title="' + esc('Abrir ' + ctNome(cs[0])) + '"' : ' data-col="cat" data-g="' + g[0] + '" aria-expanded="' + ab + '" aria-controls="colCat-' + g[0] + '" title="' + esc(g[1] + ': ' + cs.length + ' contratos') + '"';
-        h += '<button type="button" class="cn-i cn-cat' + (ab ? ' ab' : '') + (tem ? ' tem' : '') + '"' + at + (colN ? ' aria-label="' + esc(nomeG) + '"' : '') + '>' + (colN ? qs : '') +
-          '<span class="cn-t">' + (colN ? esc(curtoG) : esc(nomeT) + (n1 ? ' <small>· ' + esc(n1) + '</small>' : um ? '' : ' <small>' + cs.length + '</small>')) + '</span>' + (colN ? '' : qs) + COL_IC.dir + '</button>';
-        if (ab) h += '<div class="cn-lista" id="colCat-' + g[0] + '">' + cs.map(function (c) {
-          var num = ctNumeroCurto(c), km = c.kmIni != null && c.kmFim != null ? 'km ' + fmtN(c.kmIni) + ' a ' + fmtN(c.kmFim) : abaSub(c), on = !!uC && c.id === uC.id;
-          return '<button type="button" class="cn-li' + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" title="' + esc(ctNome(c) + ' · ' + abaSub(c)) + '"' + (on ? ' aria-current="true"' : '') + '><i class="cn-q" style="background:' + ctCor(c) + '"></i>' +
-            '<span><b>' + esc(num ? 'CT ' + num : ctNome(c)) + '</b><small>' + esc(km) + '</small></span></button>';
-        }).join('') + '</div>';
-      });
+      if (lista.length) h += colRegua(lista, uC);
       if (!lista.length) h += '<div class="cn-nada">Nenhum contrato liberado</div>';
     }
     h += '</div><div class="cn-pe">';
@@ -8329,11 +8377,12 @@
     h += '<button type="button" class="cn-i" data-col="menu" aria-expanded="' + !$('menuPop').hidden + '" aria-controls="menuPop">' + COL_IC.menu + '<span class="cn-t">Menu</span>' + COL_IC.dir + '</button>' +
       '<button type="button" class="cn-rec" data-col="rec" title="' + (colN ? 'Mostrar os nomes' : 'Recolher a coluna') + '" aria-label="' + (colN ? 'Mostrar os nomes da coluna' : 'Recolher a coluna') + '" aria-pressed="' + colN + '">' +
       (colN ? COL_IC.abre : COL_IC.rec) + '<span>Recolher</span></button></div>';
-    if (h === colHtml) return;
+    if (h === colHtml) { colRgAjusta(); return; }
     // o botão em uso continua com o foco, e a lista fica onde estava rolada
     var ae = document.activeElement, fk = ae && d.contains(ae) && ae.dataset.col ? [ae.dataset.col, ae.dataset.k || '', ae.dataset.pg || ''] : null;
     var r0 = d.querySelector('.cn-rola'), y0 = r0 ? r0.scrollTop : 0;
     d.innerHTML = colHtml = h;
+    colRgAjusta();
     var r1 = d.querySelector('.cn-rola');
     if (r1 && y0) r1.scrollTop = y0;
     if (fk) {
@@ -8366,10 +8415,8 @@
     else if (a === 'med') irMedTodos();
     else if (a === 'gal') irGaleriaTodos();
     else if (a === 'nc') { if (!isPublico() && !$('modal')) listaNcAbre(); }   // v293
-    else if (a === 'cat') { if (colN) folhaCtAbre(false); else { colCat = colCat === b.dataset.g ? '' : b.dataset.g; colDesenha(); } }   // v298
-    else if (a === 'catf') { colCat = ''; colDesenha(); }
     else if (a === 'ct' && c) {
-      colCat = '';
+      colRgSai();
       // v292: o contrato que está aberto volta aos itens dele; outro abre pelo caminho de sempre da lista de contratos (fica na
       // página em que se está; em Medições com um contrato aberto, as medições dele)
       if (pgAtivo() && state.activeId === c.id) irPg('pontos');
@@ -10865,6 +10912,8 @@
     if (!window.FotoCarimbo || !window.SNV_BR230) $('btnFoto').hidden = true;
     $('btnPdfPg').addEventListener('click', exportPdf);
     $('colNav').addEventListener('click', colClique);   // v290
+    $('colNav').addEventListener('mousemove', colRgMouse);   // v302: a régua da rodovia
+    $('colNav').addEventListener('mouseleave', colRgSai);
     window.addEventListener('resize', colDesenha);   // v291: abaixo de 1500 px a coluna recolhe sozinha
     $('pgNav').addEventListener('click', function (e) {
       var x = e.target.closest('[data-pg]');
