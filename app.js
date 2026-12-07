@@ -2708,7 +2708,7 @@
     if (!tb) return;
     // v276: no celular a linha de contexto pode estar fora da tela (topo-fora) ou solta por cima do mapa do contrato: nos dois
     // casos nada fica preso abaixo dela (--topbar-h zero); --topbar-alt guarda a altura de verdade
-    var h = tb.offsetHeight, b = document.body, noMapa = b.getAttribute('data-pg') === 'mapa', solta = !!(mmEmPe && mmEmPe.matches) && (b.classList.contains('topo-fora') || noMapa);
+    var cb = $('ctBar'), h = tb.offsetHeight + (cb && !cb.hidden && pcOn() ? cb.offsetHeight : 0), b = document.body, noMapa = b.getAttribute('data-pg') === 'mapa', solta = !!(mmEmPe && mmEmPe.matches) && (b.classList.contains('topo-fora') || noMapa);
     // v280: com a linha fora da tela, a faixa do relógio do aparelho continua coberta (#topoCapa) e o que fica preso no alto
     // para logo abaixo dela; por cima do mapa segue zero (o mapa vai até a borda)
     var capa = $('topoCapa'), faixa = capa && !noMapa ? capa.offsetHeight : 0;
@@ -8311,6 +8311,32 @@
     if (navMed() && parte(c, 'med') && !semContrato(c)) l.push(['medicoes', 'Medições', '']);
     return l;
   }
+  // v303 (Barra 2, proposta de 07/12/2026): no computador, o contrato aberto fica numa barra branca no alto da página, numa linha
+  // só: a faixa da cor, o nome e o CT (com ▾, que abre a lista de todos os contratos), as páginas dele num botão de várias partes,
+  // o km e o × (volta à Visão geral). Sem contrato aberto a barra some. A altura dela entra em --topbar-h (syncTopbar): o que fica
+  // preso no alto (lista dos itens, Diagrama, Mapa, Galeria) para logo abaixo
+  var cbHtml = null;
+  function colBarra(c, cur) {
+    var b = $('ctBar');
+    if (!b) return;
+    var h = '';
+    if (c) {
+      var k = ' data-k="' + esc(c.id) + '"', sub = abaSub(c), km = c.kmIni != null && c.kmFim != null ? colRgKm(c) : '';
+      h = '<i class="cb-cor" style="background:' + ctCor(c) + '" aria-hidden="true"></i>' +
+        '<button type="button" class="cb-ct" data-col="cts" title="Trocar de contrato (todos, com a busca)" aria-haspopup="dialog"><span><b>' + esc(ctNome(c)) + '</b>' + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</span>' +
+        '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg></button><i class="cb-div" aria-hidden="true"></i>' +
+        '<nav class="cb-pgs" aria-label="Páginas do contrato">' + colPgs(c).map(function (y) {
+          var on = cur === y[0];
+          return '<button type="button" data-col="pg"' + k + ' data-pg="' + y[0] + '"' + (on ? ' class="on" aria-current="page"' : '') + '>' + colPgIc(y[0]) + '<span>' + esc(y[1]) + '</span>' + (y[2] ? '<em>' + esc(y[2]) + '</em>' : '') + '</button>';
+        }).join('') + '</nav><span class="cb-esp"></span>' + (km && km !== sub ? '<span class="cb-km">' + esc(km) + '</span>' : '') +
+        '<button type="button" class="cb-x" data-col="geral" title="Fechar o contrato e voltar à Visão geral" aria-label="Fechar o contrato e voltar à Visão geral"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg></button>';
+    }
+    if (h === cbHtml) return;
+    var vis = !!h, era = !b.hidden;
+    b.innerHTML = cbHtml = h;
+    b.hidden = !vis;
+    if (vis !== era) { syncTopbar(); setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0); }
+  }
   function colDesenha() {
     var col = $('colNav');
     if (!col || !state || !pcOn()) return;
@@ -8320,13 +8346,16 @@
       var lg = $('brandLogo'), bh = document.querySelector('.brand h1'), bu = document.querySelector('.brand .ul');
       col.innerHTML = '<button type="button" class="cn-marca" data-col="geral" title="Visão geral">' +
         (lg && lg.getAttribute('src') ? '<img src="' + esc(lg.getAttribute('src')) + '" alt="' + esc(lg.alt || '') + '"' + (lg.className ? ' class="' + esc(lg.className) + '"' : '') + '>' : '') +
-        '<span><b>' + esc(bh ? bh.textContent : 'Supervisão') + '</b><small>' + esc(bu ? bu.textContent : 'UL Altamira') + (PREVIA ? '<i class="cn-previa">Prévia</i>' : '') + '</small></span></button>' +
+        '<span><b>' + esc(bh ? bh.textContent : 'Supervisão') + '</b><small>' + esc(bu ? bu.textContent : 'UL Altamira') + (PREVIA ? '<i class="cn-previa">Prévia</i>' : '') + '</small></span>' +
+        // v303 (marca A): depois de um traço, os símbolos da Magna e da Enecon, brancos e da altura do DNIT (logo.js)
+        (window.MARCA_MAGNA && window.MARCA_ENECON ? '<i class="cn-me" title="Consórcio Magna/Enecon"><img src="' + window.MARCA_MAGNA + '" alt="Magna"><img src="' + window.MARCA_ENECON + '" alt="Enecon"></i>' : '') + '</button>' +
         '<div class="cn-dyn" id="colDyn"></div>';
       d = $('colDyn'); colHtml = null;
     }
     var pub = isPublico(), on = pgAtivo(), cM = medicoesOn ? mdCt() : null, cA = on ? active() : cM;
     var cur = on ? pg : medicoesOn ? 'medicoes' : telaG === 'galeria' ? 'galeria' : 'geral', h = '';
     colLargura();
+    colBarra(pub ? null : cA, cur);
     if (!pub) h += '<button type="button" class="cn-busca" data-col="busca" title="Buscar km, ponto, OAE, contrato ou medição">' + ICON_LUPA + '<span>Buscar</span><kbd aria-hidden="true">Ctrl K</kbd></button>';
     h += '<div class="cn-rola"><div class="cn-g"><span>Toda a rodovia</span></div>' + colItem('geral', colPgIc('geral'), 'Visão geral', !cA && !medicoesOn && cur === 'geral');
     if (!pub && navMed()) h += colItem('med', colPgIc('medicoes'), 'Medições', medicoesOn && !cA);
@@ -8342,18 +8371,9 @@
         var nf = on ? $('pages').querySelectorAll('.sheet').length : 0;
         if (nf) colFolhas[cA.id] = nf + ' pág.';
       }
-      var uC = lista.filter(function (c) { return c.id === colUlt; })[0] || null;
+      // v303 (Barra 2): o contrato aberto e as páginas dele moram na barra do alto (colBarra); a coluna fica com a régua inteira
+      var uC = cA && lista.indexOf(cA) >= 0 ? cA : null;
       h += '<div class="cn-g"><span>Contratos</span><button type="button" class="cn-todos" data-col="cts" title="Todos os contratos, com a busca">Todos (' + lista.length + ')</button></div>';
-      var ncDe = function (c) { return colNc.por[c.id] || 0; };
-      if (uC) {
-        // o escolhido em cima, com as páginas dele; embaixo, a régua da rodovia para trocar
-        var c = uC, cor = ctCor(c), k = ' data-k="' + esc(c.id) + '"', sub = abaSub(c), nomeC = colN ? ctNumeroCurto(c) || ctNome(c) : ctNome(c), eu = c === cA;
-        var kn = ncDe(c), knT = kn ? kn + (isOae(c) ? (kn === 1 ? ' OAE com NC' : ' OAEs com NC') : (kn === 1 ? ' segmento com NC' : ' segmentos com NC')) : '';
-        var bdg = kn ? '<span class="cn-c av">' + kn + '</span>' : '', dica = ' title="' + esc(ctNome(c) + (sub ? ' · ' + sub : '') + (knT ? ' · ' + knT : '')) + '"';
-        h += '<button type="button" class="cn-ct' + (eu ? '' : ' fora') + '" data-col="ct"' + k + ' style="--c:' + cor + '"' + dica + (eu ? ' aria-current="true"' : '') + '><span><b>' + esc(nomeC) + '</b><small>' + esc(sub) + '</small></span>' + bdg + '</button>' +
-          '<div class="cn-pgs" style="--c:' + cor + '">' + colPgs(c).map(function (y) { return colItem('pg', colPgIc(y[0]), y[1], eu && cur === y[0], y[2], k + ' data-pg="' + y[0] + '"'); }).join('') + '</div>' +
-          '<div class="cn-g"><span>Trocar pela rodovia</span></div>';
-      }
       if (lista.length) h += colRegua(lista, uC);
       if (!lista.length) h += '<div class="cn-nada">Nenhum contrato liberado</div>';
     }
@@ -10912,6 +10932,7 @@
     if (!window.FotoCarimbo || !window.SNV_BR230) $('btnFoto').hidden = true;
     $('btnPdfPg').addEventListener('click', exportPdf);
     $('colNav').addEventListener('click', colClique);   // v290
+    if ($('ctBar')) $('ctBar').addEventListener('click', colClique);   // v303: a barra do contrato
     $('colNav').addEventListener('mousemove', colRgMouse);   // v302: a régua da rodovia
     $('colNav').addEventListener('mouseleave', colRgSai);
     window.addEventListener('resize', colDesenha);   // v291: abaixo de 1500 px a coluna recolhe sozinha

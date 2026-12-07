@@ -2808,6 +2808,37 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .an-esc .bf-v{font-variant-numeric:tabular-nums;white-space:nowrap}
 .an-esc .bf-p.az{box-shadow:inset 0 -2px 0 var(--accent)}
 .an-esc .bf-p.az .bf-r{color:var(--accent)}
+/* ---------- v303 (Barra 2, proposta de 07/12/2026): computador. O contrato aberto sai da coluna e fica numa barra branca no alto
+   da página, numa linha só (54 px): a faixa da cor, o nome e o CT com ▾ (a lista de todos), as páginas num botão de várias
+   partes, o km e o × (volta à Visão geral). A coluna fica com a régua da rodovia inteira. A altura da barra entra em --topbar-h
+   (app.js syncTopbar). Celular e tablet não mudam ---------- */
+.cb{display:none}
+@media screen and (min-width:1101px){
+  .cb:not([hidden]){position:sticky;top:0;z-index:25;display:flex;align-items:center;gap:12px;height:54px;box-sizing:border-box;padding:0 16px 0 0;
+    background:var(--panel);border-bottom:1px solid var(--line);color:var(--ink);font-size:14px;line-height:1.2}
+  .cb button{margin:0;font:inherit;cursor:pointer}
+  .cb svg{flex:none;width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  .cb button:focus-visible{outline:2px solid var(--dnit);outline-offset:2px}
+  .cb-cor{flex:none;align-self:stretch;width:6px}
+  .cb-ct{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:8px;min-height:44px;padding:4px 8px 4px 6px;border:0;border-radius:8px;background:none;color:var(--ink);text-align:left}
+  .cb-ct:hover{background:var(--ground)}
+  .cb-ct > span{min-width:0}
+  .cb-ct b{display:block;font-size:15px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cb-ct small{display:block;margin-top:1px;font-size:11.5px;color:var(--ink-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cb-ct svg{color:var(--ink-3)}
+  .cb-div{flex:none;width:1px;height:28px;background:var(--line)}
+  .cb-pgs{flex:0 1 auto;min-width:0;display:flex;gap:2px;padding:3px;border-radius:9px;background:#EEF1F6;overflow-x:auto;scrollbar-width:none}
+  .cb-pgs::-webkit-scrollbar{display:none}
+  .cb-pgs button{flex:none;display:flex;align-items:center;gap:7px;height:34px;padding:0 13px;border:0;border-radius:7px;background:none;color:var(--ink-2);font-size:13.5px;font-weight:600;white-space:nowrap}
+  .cb-pgs button:hover{background:rgba(255,255,255,.7);color:var(--dnit)}
+  .cb-pgs button.on{background:#fff;color:var(--dnit);font-weight:700;box-shadow:0 1px 3px rgba(15,23,42,.16)}
+  .cb-pgs em{padding:1px 7px;border-radius:999px;background:var(--dnit-suave);color:var(--dnit);font-size:11.5px;font-style:normal;font-weight:700;font-variant-numeric:tabular-nums}
+  .cb-esp{flex:1 1 auto}
+  .cb-km{flex:none;font-size:12.5px;color:var(--ink-3);white-space:nowrap;font-variant-numeric:tabular-nums}
+  .cb-x{flex:none;width:34px;height:34px;display:flex;align-items:center;justify-content:center;padding:0;border:1px solid var(--line);border-radius:8px;background:none;color:var(--ink-3)}
+  .cb-x:hover{border-color:var(--dnit);color:var(--dnit)}
+}
+@media screen and (min-width:1101px) and (max-width:1399px){ .cb-km{display:none} .cb-pgs button{padding:0 10px} }
 /* ---------- v290: computador. A barra azul do alto dá lugar a uma coluna azul à esquerda (proposta de 03/12/2026): marca, Buscar,
    Foto, "Toda a rodovia", o contrato aberto com as páginas dele e, no pé, o aviso de falha, o envio, quem entrou e o Menu. A coluna
    é desenhada pelo app.js (colDesenha) a partir do estado, e cada botão chama a função de sempre. A barra do alto continua viva e
@@ -2838,6 +2869,12 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .cn-marca{display:flex;align-items:center;gap:10px;min-width:0;min-height:44px;margin-bottom:2px;padding:4px;border:0;border-radius:8px;background:none}
   .cn-marca img{flex:none;display:block;height:18px;width:auto}
   .cn-marca img.dnit{filter:brightness(0) invert(1)}
+  .cn-me{flex:none;display:flex;align-items:center;gap:4px;margin-left:auto;padding-left:6px;border-left:1px solid rgba(255,255,255,.28);font-style:normal}   /* v303: Magna e Enecon */
+  .cn-marca .cn-me img{height:13px}
+  .cn-marca:has(.cn-me){gap:8px}
+  .cn-marca:has(.cn-me) > span{min-width:0}
+  .cn-marca:has(.cn-me) small{flex-wrap:wrap;row-gap:2px}   /* na prévia, o selo desce para baixo de UL ALTAMIRA */
+  .cn-marca .cn-me img + img{height:15px}
   .cn-marca b{display:block;font-size:14px;font-weight:700;color:#fff;white-space:nowrap}
   .cn-marca small{display:flex;align-items:center;gap:6px;margin-top:2px;font-size:9.5px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:var(--cn-tx2);white-space:nowrap}
   .cn-previa{flex:none;padding:1px 6px;border-radius:999px;background:#C2410C;color:#fff;font-size:8.5px;font-style:normal;letter-spacing:.06em}
@@ -2860,17 +2897,9 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .cn-c{flex:none;padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.14);font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap}
   .cn-i.on .cn-c{background:var(--dnit-suave);color:var(--dnit)}
   .cn-c.av{background:#F2A93B;color:#3A2600}
-  /* o contrato aberto: cartão branco com a cor dele e as páginas embaixo, ligadas pela mesma cor */
-  .cn .cn-ct{position:relative;flex:none;display:flex;align-items:center;gap:8px;min-height:50px;padding:6px 10px 6px 14px;border:0;border-radius:8px;background:#fff;color:#17201C;
-    box-shadow:0 1px 2px rgba(0,0,0,.2);overflow:hidden}
-  .cn-ct::before{content:"";position:absolute;left:0;top:0;bottom:0;width:5px;background:var(--c,#59615D)}
-  .cn-ct > span:first-child{flex:1 1 auto;min-width:0}
-  .cn-ct b{display:block;font-size:14px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cn-ct small{display:block;font-size:11.5px;color:#5A6670;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .cn-pgs{flex:none;display:flex;flex-direction:column;gap:2px;margin:4px 0 6px 6px;padding-left:8px;border-left:2px solid var(--c,rgba(255,255,255,.3))}
   .cn-nada{padding:6px 10px;font-size:12.5px;color:var(--cn-tx2)}
   /* v302 (Seleção 2): os contratos pela rodovia. A BR-230 em pé, as localidades do SNV à esquerda e uma faixa por tipo */
-  .cn-rg{flex:1 1 auto;display:flex;flex-direction:column;min-height:230px;max-height:420px;margin:4px 0 2px}
+  .cn-rg{flex:1 1 auto;display:flex;flex-direction:column;min-height:230px;max-height:600px;margin:4px 0 2px}
   .cn-rg-cab,.cn-rg-c{display:flex;gap:4px}
   .cn-rg-cab{flex:none;height:15px;font-size:9px;font-weight:700;letter-spacing:.06em;line-height:15px;color:var(--cn-tx2);text-align:center}
   .cn-rg-c{position:relative;flex:1 1 auto;min-height:0;margin-bottom:4px}
@@ -2904,9 +2933,6 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .cn-rg-dn{padding:4px;color:#5B6660}
   /* v292: os outros contratos (um quadrinho com a cor) e o último aberto, que continua com as páginas quando se olha a rodovia */
   .cn-q{flex:none;width:10px;height:10px;margin:0 4px;border-radius:3px;background:#59615D;box-shadow:0 0 0 1.5px rgba(255,255,255,.55)}
-  .cn .cn-ct.fora{background:rgba(255,255,255,.1);color:#fff;box-shadow:none}
-  .cn .cn-ct.fora:hover{background:rgba(255,255,255,.16)}
-  .cn-ct.fora small{color:var(--cn-tx2)}
   /* pé */
   .cn-pe{flex:none;display:flex;flex-direction:column;gap:4px;padding-top:8px;border-top:1px solid rgba(255,255,255,.14)}
   .cn-aviso{padding:8px 10px;border:1px solid #F0B4AC;border-radius:8px;background:#FDECEA;color:#8C1D15;font-size:12.5px;font-weight:600;line-height:1.3}
@@ -2936,6 +2962,10 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   html.col-n .cn-marca{justify-content:center;padding:4px 0}
   html.col-n .cn-marca span{display:none}
   html.col-n .cn-marca img{height:15px}
+  html.col-n .cn-marca{flex-direction:column;gap:6px}
+  html.col-n .cn-me{margin:0;padding:6px 0 0;border-left:0;border-top:1px solid rgba(255,255,255,.28)}
+  html.col-n .cn-marca .cn-me img{height:11px}
+  html.col-n .cn-marca .cn-me img + img{height:13px}
   html.col-n .cn-busca{justify-content:center;padding:0}
   html.col-n .cn-busca span,html.col-n .cn-busca kbd,html.col-n .cn-seta,html.col-n .cn-todos,html.col-n .cn-g span{display:none}
   html.col-n .cn-g{height:1px;margin:8px 0 2px;padding:0;overflow:hidden;background:rgba(255,255,255,.18)}
@@ -2945,11 +2975,6 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   html.col-n .cn-i .cn-t{flex:none;max-width:100%;font-size:10px;font-weight:600;text-align:center}
   html.col-n .cn-c{position:absolute;top:2px;right:6px;padding:0 5px;font-size:10px}
   html.col-n .cn-c.txt{display:none}
-  html.col-n .cn .cn-ct{flex-direction:column;justify-content:center;min-height:38px;padding:7px 2px 3px}
-  html.col-n .cn-ct::before{right:0;bottom:auto;width:auto;height:4px}
-  html.col-n .cn-ct b{font-size:12px;text-align:center}
-  html.col-n .cn-ct small{display:none}
-  html.col-n .cn-pgs{margin:4px 0 6px;padding:0;border-left:0}
   html.col-n .cn-q{width:22px;height:6px;margin:0}
   html.col-n .cn-rg-cab,html.col-n .cn-rg-lc{display:none}
   html.col-n .cn-rg{min-height:130px;margin-top:6px}
@@ -2960,7 +2985,6 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   html.col-n .cn-rg-x .s{display:inline}
   html.col-n .cn-rg-fora{flex-direction:column;align-items:stretch}
   html.col-n .cn .cn-rg-x{flex-direction:column;justify-content:center;gap:2px;min-height:36px;padding:3px 0;font-size:10px}
-  html.col-n .cn-ct .cn-c{top:5px;right:2px;padding:0 4px}
   html.col-n .cn-aviso{display:none}
   html.col-n .cn .cn-aviso.cn-av-n{display:block;min-height:34px;padding:0;color:#8C1D15;font-size:16px;font-weight:700;text-align:center}
   html.col-n .cn-est{justify-content:center;padding:0}
@@ -3044,6 +3068,8 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   <!-- v275: no celular e no tablet o Diagrama abre por aqui (a barra de baixo ficou com Medições no lugar dele) -->
   <div class="seg-ld" id="segLD" role="group" aria-label="Lista ou diagrama" hidden><button type="button" data-ld="pontos" aria-pressed="true">Lista</button><button type="button" data-ld="diagrama" aria-pressed="false">Diagrama</button></div>
 </header>
+<!-- v303: no computador, o contrato aberto e as páginas dele numa barra no alto (app.js colBarra) -->
+<div class="cb" id="ctBar" hidden></div>
 <!-- v290: no computador, a coluna à esquerda no lugar da barra do alto (app.js colDesenha) -->
 <aside class="cn" id="colNav" aria-label="Navegação do site"></aside>
 <!-- v239: a busca de qualquer tela (a lupa do cabeçalho abre; no celular o campo fica na lista de contratos) -->
