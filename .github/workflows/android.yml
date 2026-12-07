@@ -5,6 +5,7 @@
 #   gh workflow run android.yml --ref producao -f versao=1.1.0
 # Baixar o .apk: gh run download <número da execução> -n VIA-230-android
 # Segredos do repositório (a chave fica guardada fora do repositório, na pasta assinatura-android do projeto):
+#   GOOGLE_SERVICES_JSON  o arquivo google-services.json do Firebase (v304, avisos no celular)
 #   ANDROID_KS_B64   a chave via230.p12 em base64
 #   ANDROID_KS_PASS  a senha da chave
 # Sem a MESMA chave, o Android não instala a versão nova por cima da antiga (teria de desinstalar e perder os dados do app).
@@ -67,6 +68,30 @@ jobs:
           G=android/app/build.gradle
           sed -i "s/versionCode 1$/versionCode $GITHUB_RUN_NUMBER/; s/versionName \"1.0\"/versionName \"$VERSAO\"/" "$G"
           grep -E "versionCode|versionName" "$G"
+
+      - name: Avisos no celular (Firebase)
+        env:
+          GS_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        run: |
+          # v304: o plugin de avisos usa o Firebase; sem o google-services.json o app fecharia ao ligar os avisos
+          [ -n "$GS_JSON" ] || { echo "Falta o segredo GOOGLE_SERVICES_JSON (o arquivo google-services.json do Firebase)"; exit 1; }
+          printf '%s' "$GS_JSON" > android/app/google-services.json
+          python3 -c "import json,sys; d=json.load(open('android/app/google-services.json')); sys.exit(0 if any(c['client_info']['android_client_info']['package_name']=='br.com.magnaenecon.diagrama230' for c in d['client']) else 1)" \
+            || { echo "O google-services.json não tem o app br.com.magnaenecon.diagrama230"; exit 1; }
+          grep -q "com.google.gms.google-services" android/app/build.gradle || { echo "O build.gradle do Capacitor não aplica o google-services"; exit 1; }
+          M=android/app/src/main/AndroidManifest.xml
+          grep -q POST_NOTIFICATIONS "$M" || sed -i 's|</manifest>|    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n</manifest>|' "$M"
+          # ícone do aviso (sino branco; o Android pinta) e canal padrão "avisos" (o app cria o canal com o nome certo)
+          mkdir -p android/app/src/main/res/drawable android/app/src/main/res/values
+          cat > android/app/src/main/res/drawable/ic_aviso.xml <<'EOF'
+          <vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+            <path android:fillColor="#FFFFFFFF" android:pathData="M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32V4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z"/>
+          </vector>
+          EOF
+          printf '%s\n' '<?xml version="1.0" encoding="utf-8"?>' '<resources><color name="aviso_cor">#223264</color></resources>' > android/app/src/main/res/values/aviso_cor.xml
+          sed -i 's|</application>|    <meta-data android:name="com.google.firebase.messaging.default_notification_icon" android:resource="@drawable/ic_aviso" />\n        <meta-data android:name="com.google.firebase.messaging.default_notification_color" android:resource="@color/aviso_cor" />\n        <meta-data android:name="com.google.firebase.messaging.default_notification_channel_id" android:value="avisos" />\n    </application>|' "$M"
+          grep -q default_notification_icon "$M" || { echo "Não consegui pôr o ícone do aviso no AndroidManifest"; exit 1; }
+          grep -q POST_NOTIFICATIONS "$M" || { echo "Não consegui pôr a permissão de avisos no AndroidManifest"; exit 1; }
 
       - name: Compilar
         working-directory: android

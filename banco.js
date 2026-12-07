@@ -186,6 +186,11 @@
     // marca "medido sem execução" (uso interno): med = nº da medição, ou null para tirar
     analiseMarcar: function (cred, cid, pid, grupo, med) {
       return rpc('analise_marcar', { p_cred: cred, p_contrato: cid, p_ponte: pid, p_grupo: grupo, p_medicao: med == null ? null : Number(med) });
-    }
+    },
+    // avisos no celular (migração 31, avisos.js): o celular entra e sai do cadastro; as escolhas são de cada celular
+    pushRegistrar: function (cred, token, plataforma) { return rpc('push_registrar', { p_cred: cred, p_token: token, p_plataforma: plataforma }); },
+    pushPrefs: function (cred, token, prefs) { return rpc('push_prefs', { p_cred: cred, p_token: token, p_prefs: prefs }); },
+    pushTeste: function (cred, token) { return rpc('push_teste', { p_cred: cred, p_token: token }); },
+    pushSair: function (token) { return rpc('push_sair', { p_token: token }); }
   };
 })();

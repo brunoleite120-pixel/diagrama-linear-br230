@@ -1780,6 +1780,30 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .modal-box p{margin:0;color:var(--ink-2);font-size:13px}
 .modal-err{color:var(--danger)!important;font-weight:550}
 .modal-foot{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap;margin-top:4px}
+/* v304: avisos no celular (Menu › Avisos no celular, avisos.js) */
+.av-box .av-av{margin:0;padding:10px 12px;border-radius:8px;background:#FDF0DC;color:#5C3A0B;font-size:14px;line-height:1.4}
+.av-box .av-av .btn{margin-left:6px}
+.av-lin{display:flex;align-items:center;gap:10px;min-height:44px;font-size:15px;line-height:1.3}
+.av-lin input[type=checkbox]{flex:none;width:20px;height:20px;accent-color:var(--accent)}
+.av-lin small{display:block;font-size:12.5px;color:var(--muted,#5A6570)}
+.av-sw{justify-content:space-between}
+.av-sw input[type=checkbox]{order:2;appearance:none;-webkit-appearance:none;width:48px;height:28px;border-radius:14px;background:#C9CFD6;position:relative;cursor:pointer;transition:background .15s}
+.av-sw input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:11px;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.25);transition:transform .15s}
+.av-sw input[type=checkbox]:checked{background:var(--accent)}
+.av-sw input[type=checkbox]:checked::after{transform:translateX(20px)}
+.av-sw input[type=checkbox]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.av-g{border:0;border-top:1px solid var(--line);margin:0;padding:10px 0 0;display:flex;flex-direction:column;gap:4px;min-width:0}
+.av-g[disabled]{opacity:.5}
+.av-g legend{font-size:15px;font-weight:600;padding:0 0 6px;float:left;width:100%}
+.av-g > small{font-size:12.5px;color:var(--muted,#5A6570);line-height:1.4}
+.av-seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:3px;border-radius:10px;background:#EEF1F6}
+.av-seg label{position:relative;display:block}
+.av-seg input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.av-seg span{display:flex;align-items:center;justify-content:center;min-height:40px;border-radius:8px;font-size:14px;color:#4A5560;white-space:nowrap}
+.av-seg input:checked + span{background:#fff;color:var(--dnit,#223264);font-weight:700;box-shadow:0 1px 3px rgba(23,32,28,.18)}
+.av-seg input:focus-visible + span{outline:2px solid var(--accent);outline-offset:1px}
+.av-cts{display:flex;flex-direction:column;max-height:220px;overflow:auto;padding-left:30px}
+.av-box .av-st{margin:0;min-height:1.2em;font-size:13px;color:var(--muted,#5A6570)}
 .modal-box>.modal-foot:last-child{position:sticky;bottom:-18px;z-index:1;margin:0 -18px -18px;padding:10px 18px 18px;border-top:1px solid var(--line-2);background:var(--panel)}
 .modal-list{display:flex;flex-direction:column;gap:8px}
 .modal-list .btn{justify-content:flex-start}
@@ -3034,6 +3058,11 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
           <button type="button" data-act="pdf" id="menuPdf">Exportar PDF (A3)<small>o diagrama do contrato, em folha A3</small></button>
           <button type="button" data-act="print">Imprimir ou salvar PDF pelo navegador<small>a tela como está agora</small></button>
         </div>
+        <!-- v304: avisos no celular (só no app, para Administrador, engenheiro e auxiliar) -->
+        <div class="menu-grupo" role="group" aria-labelledby="menuGAvisos">
+          <div class="menu-g" id="menuGAvisos">Avisos</div>
+          <button type="button" data-act="avisos" hidden>Avisos no celular<small>Toque para ligar</small></button>
+        </div>
         <div class="menu-grupo" role="group" aria-labelledby="menuGDados">
           <div class="menu-g" id="menuGDados">Backup e arquivos</div>
           <button type="button" data-act="cargamed" hidden>Carregar medições (arquivo)…</button>
@@ -3152,6 +3181,7 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 <script src="visao.js"></script>
 <script src="medicoes.js"></script>
 <script src="medmp.js"></script>
+<script src="avisos.js"></script>
 <script src="app.js"></script>
 <script src="aviso-endereco.js"></script>
 <script>

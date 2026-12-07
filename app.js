@@ -8507,6 +8507,7 @@
     else if (act === 'cargamed') { if (!banco.login || !isEng()) { toast('Só Administrador, engenheiro e auxiliar carregam medições.'); return; } $('fileMed').click(); }
     else if (act === 'mpversoes') openVersoesMed(medicoesOn || visaoOn ? null : active() && active().id);
     else if (act === 'aprovar') openAprov();
+    else if (act === 'avisos') { var av = avisosInst(); if (av) av.abrir(); }   // v304
   }
 
   // ------------------------------------------------------------------ banco compartilhado (Supabase, banco.js)
@@ -9700,6 +9701,7 @@
     renderLoginBtn();
     renderAprov();
     if (driveQ && l) { driveQ.resetCode(); driveQ.pump(); }
+    if (!inicio) { var av = avisosInst(); if (av) av.atualiza(); }   // v304: entra ou sai do cadastro de avisos
   }
   function renderLoginBtn() {
     var b = $('btnLogin');
@@ -9718,6 +9720,7 @@
       var el = document.querySelector('#menuPop [data-act="' + k + '"]');
       if (el) el.hidden = !show[k];
     });
+    avisoMenu();   // v304
     menuGrupos();
     colDesenha();   // v290: quem entrou, no pé da coluna
   }
@@ -10577,6 +10580,46 @@
   }
   // ---------------- galeria (galeria.js): fotos deste aparelho e da equipe, conforme o acesso
   var galeria = null;
+  // ---- v304: avisos no celular (avisos.js; migração 31). Só no app e só para quem é de nível 2 ou mais
+  var avisosObj = null, avisoPend = null, avisoT = null;
+  function avisosInst() {
+    if (!avisosObj && window.Avisos) avisosObj = window.Avisos({
+      cred: function () { return banco.login && banco.login.codigo; },
+      papelOk: function () { return !!(banco.on && banco.login && isEng()); },
+      toast: toast, modal: modal, closeModal: closeModal, esc: esc,
+      contratos: function () { return ((state && state.contracts) || []).filter(function (c) { return !ehSup(c); }).map(function (c) { return { id: c.id, nome: ctNome(c) }; }); },
+      abrirAviso: abrirAviso,
+      mudou: avisoMenu
+    });
+    return avisosObj;
+  }
+  function avisoMenu() {
+    var b = document.querySelector('#menuPop [data-act="avisos"]'), a = avisosInst();
+    if (!b) return;
+    b.hidden = !(a && a.disponivel() && banco.on && banco.login && isEng());
+    var s = b.querySelector('small');
+    if (s && a) s.textContent = a.rotulo();
+    menuGrupos();
+  }
+  // toque no aviso: com fotos, a Galeria só com as fotos daquele lote; só NC, a lista de não conformidades do contrato.
+  // O app pode estar abrindo (aviso tocado com o app fechado): espera até 30 s ele ficar pronto
+  function abrirAviso(d) { avisoPend = d; clearTimeout(avisoT); avisoTenta(0); }
+  function avisoTenta(n) {
+    var d = avisoPend;
+    if (!d) return;
+    var pronto = window.Unifilar && window.Unifilar.pronto && banco.login && state && state.contracts && state.contracts.length;
+    if (!pronto) { if (n < 60) avisoT = setTimeout(function () { avisoTenta(n + 1); }, 500); return; }
+    avisoPend = null;
+    if (d.tipo !== 'lote') return;
+    var ids = String(d.ids || '').split(',').filter(Boolean), fotos = Number(d.fotos) || 0, ncs = Number(d.ncs) || 0;
+    var ct = d.ct && contractById(d.ct) ? d.ct : null;
+    if ($('modal')) closeModal();
+    if (fotos && ids.length && galeriaOn()) {
+      abrirGaleria({ cid: ct, ids: ids, idsNome: 'Do aviso: ' + (fotos === 1 ? '1 foto' : fotos + ' fotos') + (d.autor ? ' de ' + d.autor : ''), aba: 'todas' });
+      return;
+    }
+    if (ncs && !isPublico()) { lnc.cid = ct || ''; lnc.f = ''; listaNcAbre(); }
+  }
   function galeriaOn() { return !!(banco.on && driveQ && window.Galeria && banco.login && podeFotos()); }
   // v223: o contrato que está na tela, para a galeria: na visão geral nenhum; em Medições o que está aberto nela (e não o do editor,
   // escondido por trás); no editor, o ativo. Só vale se o acesso tem fotos nele
@@ -11130,7 +11173,9 @@
       };
     },
     diffOps: diffOps,
-    applyOps: applyOps
+    applyOps: applyOps,
+    avisos: function () { return avisosObj; },        // v304 (testes)
+    abrirAviso: function (d) { abrirAviso(d); }
   };
 
   // algo mais largo que a tela (no iPhone, depois de girar o celular a página rolava para o lado ou encolhia): anota qual
@@ -11195,6 +11240,7 @@
 
   if (init() !== false) {
     window.Unifilar.pronto = true;   // atualizar.js confere isto antes de confirmar ao app que uma versão baixada abriu bem
+    setTimeout(function () { var av = avisosInst(); if (av) { av.atualiza(); avisoMenu(); } }, 1500);   // v304
     if (window.AtualizarApp && window.AtualizarApp.pronto) window.AtualizarApp.pronto();   // já, sem esperar o "load"
   }
 })();

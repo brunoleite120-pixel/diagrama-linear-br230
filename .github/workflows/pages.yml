@@ -50,7 +50,7 @@ jobs:
           copia() {
             mkdir -p "$2"
             rsync -a --exclude='.git' --exclude='.github' --exclude='.gitignore' --exclude='node_modules' \
-              --exclude='package.json' --exclude='package-lock.json' --exclude='capacitor.config.json' --exclude='ferramentas' "$1"/ "$2"/
+              --exclude='package.json' --exclude='package-lock.json' --exclude='capacitor.config.json' --exclude='ferramentas' --exclude='servidor' "$1"/ "$2"/
           }
           copia oficial _site
           rm -rf _site/previa
