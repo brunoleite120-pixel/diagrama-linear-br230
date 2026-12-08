@@ -195,6 +195,9 @@
     // assinaturas da equipe da supervisora (migração 32, v306): a imagem só o Administrador lê e troca
     supAssinLista: function (cred) { return rpc('sup_assin_lista', { p_cred: cred }).then(function (r) { return r || []; }); },
     supAssinLer: function (cred, pessoas) { return rpc('sup_assin_ler', { p_cred: cred, p_pessoas: pessoas || null }).then(function (r) { return r || []; }); },
-    supAssinGravar: function (cred, pessoa, nome, img) { return rpc('sup_assin_gravar', { p_cred: cred, p_pessoa: pessoa, p_nome: nome || '', p_img: img || null }); }
+    supAssinGravar: function (cred, pessoa, nome, img) { return rpc('sup_assin_gravar', { p_cred: cred, p_pessoa: pessoa, p_nome: nome || '', p_img: img || null }); },
+    // construtoras no mês (migração 33, v307): uma linha por contrato e mês; quem grava manda a versão que leu ('conflito' se outra pessoa gravou antes)
+    supMesLer: function (cred, de, ate) { return rpc('sup_mes_ler', { p_cred: cred, p_de: de || null, p_ate: ate || null }).then(function (r) { return r || []; }); },
+    supMesGravar: function (cred, contrato, mes, dados, versao) { return rpc('sup_mes_gravar', { p_cred: cred, p_contrato: contrato, p_mes: mes, p_dados: dados, p_versao: versao || 0 }); }
   };
 })();

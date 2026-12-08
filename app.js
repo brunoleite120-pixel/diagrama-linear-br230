@@ -6594,6 +6594,7 @@
   // ------------------------------------------------------------------ medições (medicoes.js); só na tela, sem alterar as folhas
   var medicoes = null, medicoesOn = false;
   // (v173: a Supervisora entra nas Medições, numa seção própria, para quem tem parte(c, 'med') nela)
+  // v307: página Construtoras no mês (equipe, avaliação e check list das construtoras, mês a mês, na tabela sup_mes, migração 33)
   // v306: página Equipe e DIPs (equipe em ct-393.dados.equipeSup, gravada por supGrava; assinaturas na tabela sup_assinaturas, migração 32, só o Administrador)
   // v305 (proposta de 08/12/2026, Sup 5 e Sup 6): a Supervisão 393 numa tela própria (supervisora.js): fichas dos contratos com
   // histórico, km nos relatórios e lista mestra. Veem: Administrador, engenheiro, auxiliar e analista; editam do auxiliar para cima
@@ -6617,7 +6618,10 @@
       admin: function () { return isAdmin() && !readOnly(); },
       assinLista: function () { return window.Banco.supAssinLista(banco.login.codigo); },
       assinLer: function (ids) { return window.Banco.supAssinLer(banco.login.codigo, ids); },
-      assinGravar: function (id, nome, img) { return window.Banco.supAssinGravar(banco.login.codigo, id, nome, img); }
+      assinGravar: function (id, nome, img) { return window.Banco.supAssinGravar(banco.login.codigo, id, nome, img); },
+      // v307: construtoras no mês (tabela sup_mes, migração 33)
+      mesLer: function () { return window.Banco.supMesLer(banco.login.codigo, null, null); },
+      mesGravar: function (cid, mes, dados, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supMesGravar(banco.login.codigo, cid, mes, dados, versao); }
     });
     return supv;
   }
