@@ -6614,6 +6614,23 @@
         return c && temMedicoes() ? function () { if (medObj() && medicoes.irPara) medicoes.irPara(c.id); abrirMedicoes(); } : null;
       },
       copiar: function (t) { return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject(new Error('sem área de transferência')); },
+      // v315: tabela formatada (Word e Excel colam com bordas e cores); sem ClipboardItem vai só o texto
+      copiarHtml: function (h, t) {
+        // primeiro o jeito antigo (seleção + copiar), que leva o HTML junto e funciona até onde a área de transferência nova é negada
+        try {
+          var d = document.createElement('div'), sel = window.getSelection(), rg = document.createRange(), ok = false;
+          d.contentEditable = 'true'; d.style.cssText = 'position:fixed;left:-10000px;top:0;opacity:0;pointer-events:none'; d.innerHTML = h;
+          document.body.appendChild(d); rg.selectNodeContents(d); sel.removeAllRanges(); sel.addRange(rg);
+          try { ok = document.execCommand('copy'); } catch (e1) { ok = false; }
+          sel.removeAllRanges(); d.remove();
+          if (ok) return Promise.resolve();
+        } catch (e) { /* segue para a área de transferência nova */ }
+        if (navigator.clipboard && navigator.clipboard.write && window.ClipboardItem) {
+          var it = new window.ClipboardItem({ 'text/html': new Blob(['<meta charset="utf-8">' + h], { type: 'text/html' }), 'text/plain': new Blob([t], { type: 'text/plain' }) });
+          return navigator.clipboard.write([it]).catch(function () { return navigator.clipboard.writeText(t); });
+        }
+        return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject(new Error('sem área de transferência'));
+      },
       // v306: o 393 fica fora de state.contracts, então o campo vai direto para a fila (applyOps o reaplica até subir)
       sup393: function () { return (banco.sup || []).filter(function (x) { return x.id === 'ct-393'; })[0] || (banco.sup || [])[0] || null; },
       gravarSup: function (campo, v) { return supGrava(campo, v); },

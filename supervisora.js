@@ -109,7 +109,7 @@
         md ? '<button type="button" class="btn" data-s="med">Medições do 393 ›</button>' : '') +
         '<div class="sup-cards">' +
         cartao('Nossa medição', msD && msUlt() ? 'Boletim do mês' : 'medição da supervisora', msResumo(), 'medsup') +
-        cartao('Previsto e realizado', SUP_CTS.length + ' contratos', 'tabela e Curva S do Produto 02 · previsto = PI ÷ prazo', 'prev') +
+        cartao('Previsto e realizado', PV_TODOS.length + ' contratos', 'acompanhamento financeiro, BDP e Curva S · até a medição que escolher', 'prev') +
         cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal', 'fichas') +
         cartao('Km nos relatórios', kmOk + ' de ' + cons.length, 'conservação: a série que os relatórios enviados usam', 'km') +
         cartao('Lista mestra', cs.length + ' contratos', 'a tabela do Produto 01, feita das fichas', 'mestra') +
@@ -1328,11 +1328,110 @@
     // Executado e reajuste de cada medição: os do SIAC que já estão nas Medições do site (med_mp.dados.siac: pi, reaj, total).
     var pvDados = {}, pvErr = {}, pvVai = {};
     var PV_COLS = ['MEDIÇÃO Nº', 'PERÍODO', 'PREVISTO', 'PREVISTO ACUMULADO', 'EXECUTADO', 'EXECUTADO ACUMULADO', 'REAJUSTAMENTO DO MÊS', 'AJUSTE CONTRATUAL', 'REAJUSTAMENTO ACUMULADO', 'TOTAL', 'TOTAL ACUMULADO'];
+    // v315: a tabela sai no formato das que a equipe cola no Produto 01 (imagem do Excel com a faixa cinza do contrato), até a medição escolhida,
+    // e o BDP (as seis últimas notas processadas no SIAC, como no Volume 1). Os títulos são os da 46ª; quem edita troca na tela (ficha.tabTit)
+    var PV_TODOS = ['ct-393'].concat(SUP_CTS), pvAte = {};
+    var TAB_TIT = {
+      'ct-393': 'SUPERVISÃO - LOTE ÚNICO - DNIT/PA - CONSÓRCIO MAGNA ENECON - CONTRATO 02 00393/2022',
+      'ct-558': 'CONSTRUÇÃO - LOTE 02 - DNIT/PA - ETHOS ENGENHARIA DE INFRAESTRUTURA - CONTRATO 02 00558/2025',
+      'ct-310': 'CONSTRUÇÃO - LOTE 02 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00310/2023',
+      'ct-419': 'CONSTRUÇÃO - LOTE 03 - DNIT/PA - VIA OESTE - CONTRATO 02 00419/2023',
+      'ct-264': 'CONSTRUÇÃO - LOTE 04 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00264/2023',
+      'ct-731': 'CONSTRUÇÃO - LOTE ÚNICO - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00731/2022',
+      'ct-665': 'CONSTRUÇÃO - LOTE 05 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00665/2024',
+      'ct-437': 'CONSTRUÇÃO - LOTE 01 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00437/2021',
+      'ct-438': 'CONSTRUÇÃO - LOTE 02 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00438/2021',
+      'ct-709': 'SUPERVISÃO - LOTE ÚNICO - DNIT/PA - SINALISA SEGURANÇA VIÁRIA LTDA - CONTRATO 02 00709/2021'
+    };
+    function ctX(id) { if (id === 'ct-393') return api.sup393 ? api.sup393() : null; return ct(id); }
+    function pvTit(c) {
+      var t = val(c, 'tabTit');
+      if (t) return t;
+      if (TAB_TIT[c.id]) return TAB_TIT[c.id];
+      return ('CONSTRUÇÃO - ' + (c.lote || 'LOTE ÚNICO') + ' - DNIT/PA - ' + (c.executora || '') + ' - CONTRATO ' + (c.numero || api.ctNumero(c))).toUpperCase();
+    }
+    function rs(v) { if (typeof v !== 'number' || !isFinite(v)) return ''; var t = dinheiro(Math.abs(v)); return v < 0 && Math.abs(v) >= 0.005 ? '-' + t : t; }
+    function pvAteN(cid, ls) { var a = pvAte[cid], u = ls.length ? ls[ls.length - 1].n : 0; return a && ls.some(function (x) { return x.n === a; }) ? a : u; }
+    function pvBdp(r, ate) {
+      return ((r && r.mps) || []).map(function (x) {
+        var d = x.dados || {}, s = d.siac || {}, b = s.bdp, md = d.med || {};
+        return b && typeof b.nota === 'number' && x.n <= ate ? { n: x.n, ref: md.ref || String(s.inicio || '').slice(0, 7), nota: b.nota, sei: b.sei || b.sei_fiscal || '', fiscal: !b.sei && !!b.sei_fiscal, formato: b.formato || '' } : null;
+      }).filter(Boolean).slice(-6);
+    }
+    // modelo de tabela (o mesmo para copiar em HTML e para a imagem): colunas em px e células com linha/coluna/expansão
+    function pvModFin(c, ls) {
+      var pi = c.id === 'ct-393' ? '(PREÇO INICIAL)' : '(PI)', cz = '#D9D9D9', ce = '#ADAAAA';
+      var cel = [{ r: 0, c: 0, cs: 11, t: pvTit(c), b: 1, fill: ce }, { r: 1, c: 0, cs: 11, t: 'ACOMPANHAMENTO FINANCEIRO CONTRATUAL', b: 1, fill: cz },
+        { r: 2, c: 0, rs: 2, t: 'MEDIÇÃO Nº', b: 1 }, { r: 2, c: 1, rs: 2, t: 'PERÍODO', b: 1 }, { r: 2, c: 2, cs: 2, t: 'VALORES PREVISTOS ' + pi, b: 1 },
+        { r: 2, c: 4, cs: 2, t: 'VALORES EXECUTADOS ' + pi, b: 1 }, { r: 2, c: 6, cs: 3, t: 'REAJUSTAMENTO', b: 1 }, { r: 2, c: 9, rs: 2, t: 'TOTAL', b: 1 }, { r: 2, c: 10, rs: 2, t: 'TOTAL ACUMULADO', b: 1 }];
+      ['PREVISTO', 'PREVISTO ACUMULADO', 'EXECUTADO', 'EXECUTADO ACUMULADO', 'MÊS', 'AJUSTE CONTRATUAL', 'ACUMULADO'].forEach(function (t, i) { cel.push({ r: 3, c: 2 + i, t: t, b: 1 }); });
+      ls.forEach(function (x, i) {
+        [String(x.n), mesNome(x.ref + '-01', true), rs(x.prev), rs(x.acP), rs(x.e), rs(x.acE), rs(x.rj), rs(x.aj), rs(x.acR), rs(x.t), rs(x.acT)].forEach(function (t, k) { cel.push({ r: 4 + i, c: k, t: t, al: k < 2 ? 'c' : 'r' }); });
+      });
+      var h = [30, 20, 20, 34].concat(ls.map(function () { return 18; }));
+      return { w: [64, 60, 104, 128, 104, 132, 96, 92, 112, 100, 120], h: h, cel: cel };
+    }
+    function pvModBdp(c, l) {
+      var cel = [{ r: 0, c: 0, cs: 4, t: pvTit(c), b: 1, fill: '#ADAAAA' }, { r: 1, c: 0, cs: 4, t: 'BOLETIM DE DESEMPENHO PARCIAL - SEIS ÚLTIMAS MEDIÇÕES PROCESSADAS NO SIAC', b: 1, fill: '#D9D9D9' },
+        { r: 2, c: 0, t: 'MÊS', b: 1 }, { r: 2, c: 1, t: 'MEDIÇÃO Nº', b: 1 }, { r: 2, c: 2, t: 'NOTA (BDP)', b: 1 }, { r: 2, c: 3, t: 'BOLETIM DE DESEMPENHO PARCIAL SEI Nº', b: 1 }];
+      l.forEach(function (x, i) { [mesNome(x.ref + '-01', true), x.n + 'ª', x.nota.toFixed(2).replace('.', ','), String(x.sei)].forEach(function (t, k) { cel.push({ r: 3 + i, c: k, t: t, al: 'c' }); }); });
+      var med = l.length ? l.reduce(function (a, x) { return a + x.nota; }, 0) / l.length : null, rf = 3 + l.length;
+      cel.push({ r: rf, c: 0, cs: 2, t: 'NOTA MÉDIA', b: 1, fill: '#D9D9D9' }, { r: rf, c: 2, t: med != null ? med.toFixed(2).replace('.', ',') : '', b: 1, al: 'c', fill: '#D9D9D9' }, { r: rf, c: 3, t: '', fill: '#D9D9D9' });
+      return { w: [100, 100, 100, 260], h: [30, 22, 34].concat(l.map(function () { return 20; })).concat([22]), cel: cel };
+    }
+    function modHtml(m) {
+      var px = function (n) { return Math.round(n * 0.75) + 'pt'; }, s = '<table style="border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:9pt;color:#000">';
+      s += '<colgroup>' + m.w.map(function (w) { return '<col style="width:' + px(w) + '">'; }).join('') + '</colgroup>';
+      m.h.forEach(function (h, r) {
+        s += '<tr style="height:' + px(h) + '">' + m.cel.filter(function (x) { return x.r === r; }).sort(function (a, b) { return a.c - b.c; }).map(function (x) {
+          return '<td' + (x.cs > 1 ? ' colspan="' + x.cs + '"' : '') + (x.rs > 1 ? ' rowspan="' + x.rs + '"' : '') + ' style="border:0.5pt solid #000;padding:1pt 3pt;white-space:nowrap;vertical-align:middle;text-align:' +
+            (x.al === 'r' ? 'right' : 'center') + (x.b ? ';font-weight:bold' : '') + ';background:' + (x.fill || '#FFFFFF') + '">' + esc(x.t) + '</td>';
+        }).join('') + '</tr>';
+      });
+      return s + '</table>';
+    }
+    function modTsv(m) {
+      return m.h.map(function (h, r) {
+        var l = [], k; for (k = 0; k < m.w.length; k++) l.push('');
+        m.cel.forEach(function (x) { if (x.r === r) l[x.c] = x.t; });
+        return l.join('\t');
+      }).join('\n');
+    }
+    // a imagem desenhada direto no canvas (o Word e o celular recebem um PNG igual ao que a equipe cola hoje)
+    function modPng(m, nome, msg) {
+      var E = 2, W = m.w.reduce(function (a, b) { return a + b; }, 0), H = m.h.reduce(function (a, b) { return a + b; }, 0);
+      var xs = [0], ys = [0], i; for (i = 0; i < m.w.length; i++) xs.push(xs[i] + m.w[i]); for (i = 0; i < m.h.length; i++) ys.push(ys[i] + m.h[i]);
+      var cv = document.createElement('canvas'); cv.width = (W + 2) * E; cv.height = (H + 2) * E;
+      var g = cv.getContext('2d'); g.scale(E, E); g.translate(1, 1); g.fillStyle = '#fff'; g.fillRect(-1, -1, W + 2, H + 2); g.textBaseline = 'middle';
+      m.cel.forEach(function (x) {
+        var x0 = xs[x.c], x1 = xs[x.c + (x.cs || 1)], y0 = ys[x.r], y1 = ys[x.r + (x.rs || 1)];
+        g.fillStyle = x.fill || '#fff'; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+        g.strokeStyle = '#000'; g.lineWidth = 0.8; g.strokeRect(x0 + 0.4, y0 + 0.4, x1 - x0 - 0.8, y1 - y0 - 0.8);
+        var tam = 12, t = String(x.t || ''); g.fillStyle = '#000';
+        do { g.font = (x.b ? 'bold ' : '') + tam + 'px Calibri, Carlito, Arial, sans-serif'; tam -= 0.5; } while (tam > 7 && x.r > 0 && g.measureText(t).width > x1 - x0 - 6 && t.indexOf(' ') < 0);
+        var lin = [t];
+        if (g.measureText(t).width > x1 - x0 - 6 && t.indexOf(' ') > 0) {   // cabeçalho comprido: quebra em duas linhas
+          var p = t.split(' '), a = '', k2;
+          for (k2 = 0; k2 < p.length; k2++) { var tt = a ? a + ' ' + p[k2] : p[k2]; if (g.measureText(tt).width > x1 - x0 - 6 && a) break; a = tt; }
+          lin = [a, p.slice(k2).join(' ')];
+        }
+        var cy = (y0 + y1) / 2, dl = 13;
+        lin.forEach(function (s, j) {
+          var yy = cy + (j - (lin.length - 1) / 2) * dl;
+          if (x.al === 'r') { g.textAlign = 'right'; g.fillText(s, x1 - 4, yy); } else { g.textAlign = 'center'; g.fillText(s, (x0 + x1) / 2, yy); }
+        });
+      });
+      cv.toBlob(function (b) { if (b) api.salvarArq(nome.replace(/[\/\\:*?"<>|]/g, '-') + '.png', b, msg); else api.toast('Não foi possível montar a imagem.', 5000); }, 'image/png');
+    }
+    function modCopiar(m, msg) {
+      var fe = api.copiarHtml || function (h, t) { return api.copiar(t); };
+      fe(modHtml(m), modTsv(m)).then(function () { api.toast(msg, 4500); }, function () { api.toast('Não foi possível copiar neste aparelho. Use "Baixar a imagem".', 5000); });
+    }
     function pvCarrega(cid) {
       if (pvDados[cid] || pvVai[cid] || !api.medLer) return;
       pvVai[cid] = true; pvErr[cid] = '';
       api.medLer(cid).then(function (r) { pvDados[cid] = r || { mps: [] }; }, function (e) { pvErr[cid] = String((e && e.message) || e || 'erro'); })
-        .then(function () { pvVai[cid] = false; if (f && f.isConnected && pg === 'prev:' + cid) desenha('manter'); });
+        .then(function () { pvVai[cid] = false; if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev')) desenha('manter'); });
     }
     function pvMeses(ini, fim) { var d = Number(dias(ini, fim)); return d > 0 ? Math.max(1, Math.round(d / 30.4375)) : 0; }   // 558: 1.095 dias = 36 meses
     function pvNum(t) { var s = String(t == null ? '' : t).trim().replace(/R\$|\s/g, '').replace(/\./g, '').replace(',', '.'); if (!s) return null; var n = Number(s); return isFinite(n) ? n : NaN; }
@@ -1365,7 +1464,8 @@
     }
     function pct(v) { return isFinite(v) ? (v * 100).toFixed(1).replace('.', ',') + '%' : '—'; }
     function prevPg() {
-      var cs = SUP_CTS.map(ct).filter(Boolean);
+      var cs = PV_TODOS.map(ctX).filter(Boolean);
+      if (!pvDados['ct-393'] && !pvErr['ct-393']) pvCarrega('ct-393');   // o 393 não tem PI nem prazo no cadastro: vêm do SIAC das medições dele
       var lin = cs.map(function (c) {
         var p = pvParam(c, pvDados[c.id]);
         return '<tr data-s="pg" data-v="prev:' + esc(c.id) + '" tabindex="0"><td><span class="sup-ct"><i style="background:' + api.ctCor(c) + '"></i><b>' + esc(api.ctNumero(c)) + '</b></span><small>' + esc(api.ctNome(c)) + '</small></td>' +
@@ -1373,13 +1473,13 @@
           '<td class="n">' + (p.m ? p.m + ' meses' : '<em class="sup-falta">sem prazo</em>') + (p.mC ? '<small>editado</small>' : '') + '</td>' +
           '<td class="n"><b>' + (p.mensal != null ? dinheiro(p.mensal) : '—') + '</b></td><td class="n">' + esc(dBr(p.ini)) + ' a ' + esc(dBr(p.fim)) + '</td></tr>';
       }).join('');
-      return tit('Previsto e realizado', 'A tabela "valores previstos e realizados, mensais e acumulados" e a Curva S de cada contrato do Produto 02. ' +
-        'O previsto do mês é o <b>PI dividido pelo prazo em meses</b>, como na 46ª; o executado e o reajuste são os do SIAC, das Medições do site. Toque num contrato para ver a tabela e a curva.') +
+      return tit('Previsto e realizado', 'A tabela "acompanhamento financeiro contratual" de cada contrato (Produto 01 e Produto 02), a Curva S e as notas do BDP. ' +
+        'O previsto do mês é o <b>PI dividido pelo prazo em meses</b>, como na 46ª; o executado e o reajuste são os do SIAC, das Medições do site. Toque num contrato para ver, escolher até qual medição e copiar ou baixar no formato do relatório.') +
         '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th class="n">PI</th><th class="n">Prazo</th><th class="n">Previsto por mês</th><th class="n">Execução</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         '<p class="sup-nota">PI e prazo são os últimos confirmados no site, já com os aditivos (os mesmos da ficha e da lista mestra). Se precisar de outro (o PI inicial, por exemplo), abra o contrato e troque: o site guarda quem trocou e quando.</p>';
     }
     function prevCt(cid) {
-      var c = ct(cid);
+      var c = ctX(cid);
       if (!c) return tit('Previsto e realizado', 'Contrato não encontrado.');
       var volta = '<button type="button" class="btn" data-s="pg" data-v="prev">‹ Contratos</button>', r = pvDados[cid];
       pvCarrega(cid);
@@ -1391,9 +1491,24 @@
         '<small class="sup-orig' + (p.piC ? '' : ' az') + '">' + (p.piC ? 'editado · o do site é ' + dinheiro(p.piS) : 'o último PI confirmado no site (com os aditivos)') + '</small></div>' +
         '<div class="sup-f' + (ed ? '' : ' ro') + '"><label for="pv-m">Prazo em meses</label>' + (ed ? '<input id="pv-m" data-pv="m" type="text" inputmode="numeric" value="' + esc(p.mC ? val(c, 'prevMeses') : '') + '" placeholder="' + esc(p.mS ? String(p.mS) : '') + '" autocomplete="off">' : '<b>' + (p.m || '—') + '</b>') +
         '<small class="sup-orig' + (p.mC ? '' : ' az') + '">' + (p.mC ? 'editado · pelo site são ' + p.mS : 'do início ao fim da execução (' + esc(dias(p.ini, p.fim) || '?') + ' dias)') + '</small></div>' +
-        '<div class="sup-f ro"><span>Previsto por mês</span><b>' + (p.mensal != null ? dinheiro(p.mensal) : '—') + '</b><small class="sup-orig az">PI ÷ prazo</small></div></div>' +
-        (ed ? '<div class="sup-pe"><span class="sup-st" role="status"></span><button type="button" class="btn primary" data-s="pv-salvar" data-cid="' + esc(cid) + '">Salvar PI e prazo</button></div>' : '');
+        '<div class="sup-f ro"><span>Previsto por mês</span><b>' + (p.mensal != null ? dinheiro(p.mensal) : '—') + '</b><small class="sup-orig az">PI ÷ prazo</small></div>' +
+        '<div class="sup-f sup-pv-tit' + (ed ? '' : ' ro') + '"><label for="pv-t">Título da tabela (faixa cinza)</label>' + (ed ? '<input id="pv-t" data-pv="t" type="text" value="' + esc(val(c, 'tabTit')) + '" placeholder="' + esc(TAB_TIT[c.id] || pvTit(c)) + '" autocomplete="off">' : '<b>' + esc(pvTit(c)) + '</b>') +
+        '<small class="sup-orig' + (val(c, 'tabTit') ? '' : ' az') + '">' + (val(c, 'tabTit') ? 'editado' : 'o mesmo da 46ª') + '</small></div></div>' +
+        (ed ? '<div class="sup-pe"><span class="sup-st" role="status"></span><button type="button" class="btn primary" data-s="pv-salvar" data-cid="' + esc(cid) + '">Salvar PI, prazo e título</button></div>' : '');
       if (!ls.length) return cab + par + '<p class="sup-nota">Este contrato ainda não tem medições do SIAC no site.</p>';
+      var todas = ls, ate = pvAteN(cid, todas);
+      ls = todas.filter(function (x) { return x.n <= ate; }); u = ls[ls.length - 1];
+      var sel = '<label class="sup-pv-ate">Até a medição <select data-pva="' + esc(cid) + '">' + todas.slice().reverse().map(function (x) {
+        return '<option value="' + x.n + '"' + (x.n === ate ? ' selected' : '') + '>' + x.n + 'ª · ' + esc(mesNome(x.ref + '-01', true)) + '</option>';
+      }).join('') + '</select></label>';
+      var bd = pvBdp(r, ate), nb = ((r && r.mps) || []).filter(function (x) { return x.dados && x.dados.siac && x.dados.siac.bdp; }).length;
+      var bdp = '<h4 class="sup-sub">Notas do BDP (seis últimas até a ' + ate + 'ª)</h4>' + (bd.length ?
+        '<div class="sup-pv-bts"><button type="button" class="btn" data-s="pv-bdp-copiar" data-cid="' + esc(cid) + '">Copiar no formato do relatório</button><button type="button" class="btn" data-s="pv-bdp-img" data-cid="' + esc(cid) + '">Baixar a imagem</button></div>' +
+        '<div class="sup-tab"><table><thead><tr><th>Mês</th><th class="n">Medição</th><th class="n">Nota (BDP)</th><th>BDP no SEI</th></tr></thead><tbody>' + bd.map(function (x) {
+          return '<tr><td>' + esc(mesNome(x.ref + '-01', true)) + '</td><td class="n">' + x.n + 'ª</td><td class="n"><b>' + x.nota.toFixed(2).replace('.', ',') + '</b>' + (/antigo/.test(x.formato) ? '<small>formato antigo</small>' : '') + '</td><td>' + esc(x.sei) + (x.fiscal ? ' <small>(ficha do fiscal)</small>' : '') + '</td></tr>';
+        }).join('') + '<tr><td colspan="2"><b>Nota média</b></td><td class="n"><b>' + (bd.reduce(function (a, x) { return a + x.nota; }, 0) / bd.length).toFixed(2).replace('.', ',') + '</b></td><td></td></tr></tbody></table></div>' +
+        '<p class="sup-nota">Nota e SEI do BDP processado no SIAC (2ª via de 08/12/2026), gravados em ' + nb + ' medições deste contrato. Quando o BDP processado não tem número no SEI, vai o da ficha do fiscal.</p>'
+        : '<p class="sup-nota">Nenhuma nota do BDP gravada até a ' + ate + 'ª.</p>');
       var tab = '<div class="sup-tab sup-pv-tab"><table><thead><tr><th class="n">Medição</th><th>Período</th><th class="n">Previsto</th><th class="n">Previsto acum.</th><th class="n">Executado</th><th class="n">Executado acum.</th>' +
         '<th class="n">Reaj. do mês</th><th class="n">Ajuste contr.</th><th class="n">Reaj. acum.</th><th class="n">Total</th><th class="n">Total acum.</th></tr></thead><tbody>' + ls.map(function (x) {
           return '<tr><td class="n">' + x.n + '</td><td>' + esc(mesNome(x.ref + '-01', true)) + '</td><td class="n">' + dinheiro(x.prev) + '</td><td class="n">' + dinheiro(x.acP) + '</td><td class="n">' + dinheiro(x.e) + '</td><td class="n">' + dinheiro(x.acE) + '</td>' +
@@ -1405,9 +1520,11 @@
         ['Previsto até a ' + u.n + 'ª', p.pi ? pct(u.acP / p.pi) + ' · ' + dinheiro(u.acP) : '—'], ['Executado até a ' + u.n + 'ª', p.pi ? pct(u.acE / p.pi) + ' · ' + dinheiro(u.acE) : '—'],
         ['Saldo do PI', saldo != null ? dinheiro(saldo) : '—'], ['Meses que faltam no prazo', String(rest)], ['Para terminar no prazo', rest && saldo != null ? dinheiro(r2(saldo / rest)) + ' por mês' : '—']
       ].map(function (x) { return '<div class="sup-f ro"><span>' + esc(x[0]) + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('') + '</div>';
-      return cab + par + '<h4 class="sup-sub">Acompanhamento financeiro</h4>' +
-        '<div class="sup-pv-bts"><button type="button" class="btn" data-s="pv-copiar" data-cid="' + esc(cid) + '">Copiar a tabela</button><button type="button" class="btn" data-s="pv-png" data-cid="' + esc(cid) + '">Baixar a Curva S (imagem)</button></div>' +
-        tab + '<h4 class="sup-sub">Curva S</h4><div class="sup-pv-curva">' + pvCurva(c, p, ls) + '</div>' + tend +
+      return cab + par + '<div class="sup-pv-sel">' + sel + '<small>a tabela, a curva e o BDP vão até esta medição</small></div>' +
+        '<h4 class="sup-sub">Acompanhamento financeiro contratual</h4>' +
+        '<div class="sup-pv-bts"><button type="button" class="btn" data-s="pv-copiar" data-cid="' + esc(cid) + '">Copiar no formato do relatório</button><button type="button" class="btn" data-s="pv-img" data-cid="' + esc(cid) + '">Baixar a imagem da tabela</button><button type="button" class="btn" data-s="pv-png" data-cid="' + esc(cid) + '">Baixar a Curva S (imagem)</button></div>' +
+        tab + '<p class="sup-nota">"Copiar no formato do relatório" leva a tabela com a faixa cinza, as bordas e os títulos da 46ª: cole no Word ou no Excel. A imagem é a mesma tabela pronta para colar como figura.</p>' +
+        bdp + '<h4 class="sup-sub">Curva S</h4><div class="sup-pv-curva">' + pvCurva(c, p, ls) + '</div>' + tend +
         '<p class="sup-nota">Executado, reajuste e ajuste são os do SIAC (consultado nas Medições do site). O previsto segue até o fim do prazo; depois dele fica em zero.</p>';
     }
     // a Curva S em SVG com cores fixas (a mesma figura vira imagem para o Word): previsto acumulado tracejado até o fim do prazo e executado acumulado
@@ -1437,33 +1554,51 @@
         '<line x1="' + (L + 250) + '" x2="' + (L + 272) + '" y1="' + (H - 8) + '" y2="' + (H - 8) + '" stroke="#223264" stroke-width="2"/><text x="' + (L + 278) + '" y="' + (H - 4) + '">Executado acumulado (SIAC)</text></g></svg>';
     }
     function pvSalvar(cid) {
-      var c = ct(cid), st = f.querySelector('.sup-st');
+      var c = ctX(cid), st = f.querySelector('.sup-st');
       if (!c || !api.pode()) return;
       var ip = f.querySelector('[data-pv="pi"]'), im = f.querySelector('[data-pv="m"]'), vp = ip ? ip.value.trim() : '', vm = im ? im.value.trim() : '';
+      var it = f.querySelector('[data-pv="t"]'), vt = it ? it.value.replace(/\s+/g, ' ').trim() : '';
       var np = pvNum(vp), nm = pvNum(vm);
       if (vp && !(np > 0)) { if (st) st.textContent = 'PI: escreva o valor em reais (ex.: 54.649.000,00).'; return; }
       if (vm && !(nm >= 1 && Math.round(nm) === nm)) { if (st) st.textContent = 'Prazo: escreva o número de meses (ex.: 36).'; return; }
       var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), mud = 0, em = new Date().toISOString(), por = api.nome();
-      [['prevPi', vp ? dinheiro(np).replace('R$ ', '') : ''], ['prevMeses', vm ? String(nm) : '']].forEach(function (x) {
+      [['prevPi', vp ? dinheiro(np).replace('R$ ', '') : ''], ['prevMeses', vm ? String(nm) : ''], ['tabTit', vt]].forEach(function (x) {
         var h = Array.isArray(fi[x[0]]) ? fi[x[0]] : [], at = h.length ? h[h.length - 1] : null;
         if ((at ? at.v : '') === x[1]) return;
         h.push({ v: x[1], desde: hoje(), fonte: 'cadastro', por: por, em: em }); fi[x[0]] = h; mud++;
       });
       if (!mud) { if (st) st.textContent = 'Nada mudou.'; return; }
-      c.ficha = fi; api.salvar(c);
+      if (c.id === 'ct-393') { if (!api.gravarSup || !api.gravarSup('ficha', fi)) { if (st) st.textContent = 'Não foi possível salvar agora.'; return; } }
+      else { c.ficha = fi; api.salvar(c); }
       api.toast('Previsto do ' + api.ctNumero(c) + ' salvo.');
       desenha('manter');
     }
-    function pvCopiar(cid) {
-      var c = ct(cid), r = pvDados[cid];
-      if (!c || !r) return;
-      var p = pvParam(c, r), v = function (n) { return n.toFixed(2).replace('.', ','); };
-      var t = [PV_COLS].concat(pvLinhas(r, p).map(function (x) { return [x.n, mesNome(x.ref + '-01', true), v(x.prev), v(x.acP), v(x.e), v(x.acE), v(x.rj), v(x.aj), v(x.acR), v(x.t), v(x.acT)]; }))
-        .map(function (l) { return l.join('\t'); }).join('\n');
-      api.copiar(t).then(function () { api.toast('Tabela do ' + api.ctNumero(c) + ' copiada: cole no Word ou no Excel.', 4000); }, function () { api.toast('Não foi possível copiar neste aparelho.', 5000); });
+    // a tabela até a medição escolhida, no modelo do relatório: copiar (HTML formatado + texto) ou baixar a imagem
+    function pvFin(cid) {
+      var c = ctX(cid), r = pvDados[cid];
+      if (!c || !r) return null;
+      var ls = pvLinhas(r, pvParam(c, r)), ate = pvAteN(cid, ls);
+      ls = ls.filter(function (x) { return x.n <= ate; });
+      return ls.length ? { c: c, ate: ate, m: pvModFin(c, ls) } : null;
     }
+    function pvCopiar(cid) {
+      var o = pvFin(cid);
+      if (o) modCopiar(o.m, 'Tabela do ' + api.ctNumero(o.c) + ' até a ' + o.ate + 'ª copiada no formato do relatório: cole no Word ou no Excel.');
+    }
+    function pvImg(cid) {
+      var o = pvFin(cid);
+      if (o) modPng(o.m, 'Acompanhamento financeiro ' + api.ctNumero(o.c) + ' ate a ' + o.ate + 'a', 'Tabela do ' + api.ctNumero(o.c) + ' salva.');
+    }
+    function pvBdpM(cid) {
+      var c = ctX(cid), r = pvDados[cid];
+      if (!c || !r) return null;
+      var ate = pvAteN(cid, pvLinhas(r, pvParam(c, r))), l = pvBdp(r, ate);
+      return l.length ? { c: c, ate: ate, m: pvModBdp(c, l) } : null;
+    }
+    function pvBdpCopiar(cid) { var o = pvBdpM(cid); if (o) modCopiar(o.m, 'BDP do ' + api.ctNumero(o.c) + ' (seis últimas até a ' + o.ate + 'ª) copiado: cole no Word ou no Excel.'); }
+    function pvBdpImg(cid) { var o = pvBdpM(cid); if (o) modPng(o.m, 'BDP ' + api.ctNumero(o.c) + ' ate a ' + o.ate + 'a', 'BDP do ' + api.ctNumero(o.c) + ' salvo.'); }
     function pvPng(cid) {
-      var c = ct(cid), sv = f && f.querySelector('.sup-pv-curva svg');
+      var c = ctX(cid), sv = f && f.querySelector('.sup-pv-curva svg');
       if (!c || !sv) return;
       var img = new Image();
       img.onload = function () {
@@ -1542,12 +1677,16 @@
         else if (a === 'pv-salvar') pvSalvar(b.dataset.cid);
         else if (a === 'pv-copiar') pvCopiar(b.dataset.cid);
         else if (a === 'pv-png') pvPng(b.dataset.cid);
+        else if (a === 'pv-img') pvImg(b.dataset.cid);
+        else if (a === 'pv-bdp-copiar') pvBdpCopiar(b.dataset.cid);
+        else if (a === 'pv-bdp-img') pvBdpImg(b.dataset.cid);
         else if (a === 'pv-de-novo') { delete pvErr[b.dataset.cid]; pvCarrega(b.dataset.cid); desenha('manter'); }
         else if (a === 'icm-ct') { icmCt = b.dataset.cid; desenha('manter'); }
       });
       f.addEventListener('change', function (e) {
         var t = e.target;
         if (t.hasAttribute && t.hasAttribute('data-chuva-up')) { var fs = t.files; chuvaImporta(t.getAttribute('data-chuva-up'), fs); t.value = ''; return; }
+        if (t.hasAttribute && t.hasAttribute('data-pva')) { pvAte[t.getAttribute('data-pva')] = Number(t.value); desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-mss')) { msCampo(t); return; }
         if (t.hasAttribute && t.hasAttribute('data-msk')) { msCampo(t); desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }
