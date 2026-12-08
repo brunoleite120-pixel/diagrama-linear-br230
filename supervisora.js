@@ -75,9 +75,9 @@
     function tipoTxt(c) { return api.conserva(c) ? (c.rotuloTipo === 'sinal' ? 'Sinalização' : 'Conservação') : c.tipo === 'oae' ? 'OAEs (Proarte)' : 'Pontos críticos'; }
 
     // ---------------- desenho
-    var NAV = [['geral', 'Visão geral'], ['medsup', 'Nossa medição'], ['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra'], ['mes', 'Construtoras no mês'], ['icm', 'ICM'], ['equipe', 'Equipe e DIPs']];
+    var NAV = [['geral', 'Visão geral'], ['medsup', 'Nossa medição'], ['prev', 'Previsto e realizado'], ['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra'], ['mes', 'Construtoras no mês'], ['icm', 'ICM'], ['equipe', 'Equipe e DIPs']];
     function html() {
-      var on = pg.indexOf('ficha:') === 0 ? 'fichas' : pg.indexOf('mes:') === 0 ? 'mes' : pg;
+      var on = pg.indexOf('ficha:') === 0 ? 'fichas' : pg.indexOf('mes:') === 0 ? 'mes' : pg.indexOf('prev:') === 0 ? 'prev' : pg;
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022 · Consórcio Magna/Enecon · fichas e cadastros para a nossa medição</small></div>' +
         '<button type="button" class="esc-x" data-close aria-label="Fechar">×</button></div>' +
         '<div class="sup-corpo"><nav class="sup-nav" aria-label="Partes da Supervisão">' + NAV.map(function (x) {
@@ -93,6 +93,8 @@
       if (pg === 'mes') return mesPg();
       if (pg === 'icm') return icmPg();
       if (pg === 'medsup') return msPg();
+      if (pg === 'prev') return prevPg();
+      if (pg.indexOf('prev:') === 0) return prevCt(pg.slice(5));
       if (pg.indexOf('mes:') === 0) return mesCt(pg.slice(4));
       return geral();
     }
@@ -107,13 +109,14 @@
         md ? '<button type="button" class="btn" data-s="med">Medições do 393 ›</button>' : '') +
         '<div class="sup-cards">' +
         cartao('Nossa medição', msD && msUlt() ? 'Boletim do mês' : 'medição da supervisora', msResumo(), 'medsup') +
+        cartao('Previsto e realizado', SUP_CTS.length + ' contratos', 'tabela e Curva S do Produto 02 · previsto = PI ÷ prazo', 'prev') +
         cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal', 'fichas') +
         cartao('Km nos relatórios', kmOk + ' de ' + cons.length, 'conservação: a série que os relatórios enviados usam', 'km') +
         cartao('Lista mestra', cs.length + ' contratos', 'a tabela do Produto 01, feita das fichas', 'mestra') +
         cartao('Construtoras no mês', mesNome(mesSel), mesResumo(), 'mes') +
         cartao('ICM', mesNome(mesSel), icmResumo(), 'icm') +
         cartao('Equipe e DIPs', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Previsto da curva (cronograma de cada contrato)</li><li>Os 12 relatórios, com o RDO e o relatório fotográfico das construtoras da aba Arquivos</li></ul></div>';
+        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Os 12 relatórios, com o RDO e o relatório fotográfico das construtoras da aba Arquivos</li></ul></div>';
     }
     function mesResumo() {
       mesCarrega();
@@ -1319,6 +1322,160 @@
     }
     function msSai() { return !msSujo || window.confirm('A medição tem mudanças não salvas. Sair sem salvar?'); }
 
+    // ---------------- previsto e realizado (v314): a tabela "valores previstos e realizados" e a Curva S de cada contrato do Produto 02.
+    // Previsto do mês = PI ÷ prazo em meses (pedido de 08/12: "como na 46ª", 558 = R$ 54.649.000 ÷ 36). PI e prazo vêm do SIAC (os vigentes,
+    // com os aditivos); quem edita pode trocar os dois (ficha.prevPi e ficha.prevMeses, com histórico como os outros campos da ficha).
+    // Executado e reajuste de cada medição: os do SIAC que já estão nas Medições do site (med_mp.dados.siac: pi, reaj, total).
+    var pvDados = {}, pvErr = {}, pvVai = {};
+    var PV_COLS = ['MEDIÇÃO Nº', 'PERÍODO', 'PREVISTO', 'PREVISTO ACUMULADO', 'EXECUTADO', 'EXECUTADO ACUMULADO', 'REAJUSTAMENTO DO MÊS', 'AJUSTE CONTRATUAL', 'REAJUSTAMENTO ACUMULADO', 'TOTAL', 'TOTAL ACUMULADO'];
+    function pvCarrega(cid) {
+      if (pvDados[cid] || pvVai[cid] || !api.medLer) return;
+      pvVai[cid] = true; pvErr[cid] = '';
+      api.medLer(cid).then(function (r) { pvDados[cid] = r || { mps: [] }; }, function (e) { pvErr[cid] = String((e && e.message) || e || 'erro'); })
+        .then(function () { pvVai[cid] = false; if (f && f.isConnected && pg === 'prev:' + cid) desenha('manter'); });
+    }
+    function pvMeses(ini, fim) { var d = Number(dias(ini, fim)); return d > 0 ? Math.max(1, Math.round(d / 30.4375)) : 0; }   // 558: 1.095 dias = 36 meses
+    function pvNum(t) { var s = String(t == null ? '' : t).trim().replace(/R\$|\s/g, '').replace(/\./g, '').replace(',', '.'); if (!s) return null; var n = Number(s); return isFinite(n) ? n : NaN; }
+    function pvParam(c, r) {
+      var fx = (r && r.base && r.base.siac && r.base.siac.ficha) || {}, mps = (r && r.mps) || [], s0 = (mps[0] && mps[0].dados && mps[0].dados.siac) || {};
+      var ini = prazo(c, 'ini') || s0.inicio || '', fim = prazo(c, 'exec') || fx.termino_execucao || '';
+      var piS = pvPi(c); if (piS == null && fx.pi_vigente != null && isFinite(Number(fx.pi_vigente))) piS = Number(fx.pi_vigente);
+      var mS = pvMeses(ini, fim), piC = pvNum(val(c, 'prevPi')), mC = pvNum(val(c, 'prevMeses'));
+      var okP = piC != null && isFinite(piC) && piC > 0, okM = mC != null && isFinite(mC) && mC >= 1;
+      var pi = okP ? piC : piS, m = okM ? Math.round(mC) : mS;
+      return { ini: ini, fim: fim, piS: piS, mS: mS, pi: pi, m: m, piC: okP, mC: okM, mensal: pi && m ? r2(pi / m) : null };
+    }
+    // o PI que anda com o fim da execução: o último confirmado na lista de valores do contrato (419: "PI com o TA de renovação", que vai até 2028),
+    // fora o "PI + reajuste"; o que está só previsto (437: "PI com a 6ª etapa") não entra
+    function pvPi(c) {
+      var r = null;
+      (Array.isArray(c.valores) ? c.valores : []).forEach(function (x) { if (x && x.sit === 'conf' && typeof x.valor === 'number' && /^PI(\s|$)/i.test(String(x.rotulo || '').trim()) && !/reajuste/i.test(x.rotulo)) r = x.valor; });
+      return r;
+    }
+    function pvMesRef(ini, i) { var m = /^(\d{4})-(\d{2})/.exec(ini || ''); if (!m) return ''; var t = Number(m[1]) * 12 + Number(m[2]) - 1 + i; return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0'); }
+    function pvLinhas(r, p) {
+      var acP = 0, acE = 0, acR = 0, acT = 0;
+      return ((r && r.mps) || []).map(function (x, i) {
+        var d = x.dados || {}, s = d.siac || {}, md = d.med || {}, ref = md.ref || String(s.inicio || '').slice(0, 7);
+        var e = Number(s.pi != null ? s.pi : md.total) || 0, rj = Number(s.reaj) || 0, tot = s.total != null ? Number(s.total) : e + rj;
+        var aj = r2(tot - e - rj), prev = p.mensal != null && i < p.m ? p.mensal : 0, t = r2(e + rj + aj);
+        acP = r2(acP + prev); acE = r2(acE + e); acR = r2(acR + rj + aj); acT = r2(acT + t);
+        return { n: x.n, ref: ref, prev: prev, acP: acP, e: e, acE: acE, rj: rj, aj: aj, acR: acR, t: t, acT: acT };
+      });
+    }
+    function pct(v) { return isFinite(v) ? (v * 100).toFixed(1).replace('.', ',') + '%' : '—'; }
+    function prevPg() {
+      var cs = SUP_CTS.map(ct).filter(Boolean);
+      var lin = cs.map(function (c) {
+        var p = pvParam(c, pvDados[c.id]);
+        return '<tr data-s="pg" data-v="prev:' + esc(c.id) + '" tabindex="0"><td><span class="sup-ct"><i style="background:' + api.ctCor(c) + '"></i><b>' + esc(api.ctNumero(c)) + '</b></span><small>' + esc(api.ctNome(c)) + '</small></td>' +
+          '<td class="n">' + (p.pi ? dinheiro(p.pi) : '<em class="sup-falta">sem PI</em>') + (p.piC ? '<small>editado</small>' : '') + '</td>' +
+          '<td class="n">' + (p.m ? p.m + ' meses' : '<em class="sup-falta">sem prazo</em>') + (p.mC ? '<small>editado</small>' : '') + '</td>' +
+          '<td class="n"><b>' + (p.mensal != null ? dinheiro(p.mensal) : '—') + '</b></td><td class="n">' + esc(dBr(p.ini)) + ' a ' + esc(dBr(p.fim)) + '</td></tr>';
+      }).join('');
+      return tit('Previsto e realizado', 'A tabela "valores previstos e realizados, mensais e acumulados" e a Curva S de cada contrato do Produto 02. ' +
+        'O previsto do mês é o <b>PI dividido pelo prazo em meses</b>, como na 46ª; o executado e o reajuste são os do SIAC, das Medições do site. Toque num contrato para ver a tabela e a curva.') +
+        '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th class="n">PI</th><th class="n">Prazo</th><th class="n">Previsto por mês</th><th class="n">Execução</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<p class="sup-nota">PI e prazo são os últimos confirmados no site, já com os aditivos (os mesmos da ficha e da lista mestra). Se precisar de outro (o PI inicial, por exemplo), abra o contrato e troque: o site guarda quem trocou e quando.</p>';
+    }
+    function prevCt(cid) {
+      var c = ct(cid);
+      if (!c) return tit('Previsto e realizado', 'Contrato não encontrado.');
+      var volta = '<button type="button" class="btn" data-s="pg" data-v="prev">‹ Contratos</button>', r = pvDados[cid];
+      pvCarrega(cid);
+      var cab = tit(api.ctNumero(c) + ' · previsto e realizado', esc(api.ctNome(c) + (c.executora ? ' · ' + c.executora : '')), volta);
+      if (!r) return cab + '<p class="sup-nota">' + (pvErr[cid] ? 'Não foi possível ler as medições: ' + esc(pvErr[cid]) + ' <button type="button" class="btn small" data-s="pv-de-novo" data-cid="' + esc(cid) + '">Tentar de novo</button>' : 'Lendo as medições do contrato…') + '</p>';
+      var p = pvParam(c, r), ls = pvLinhas(r, p), ed = api.pode(), u = ls[ls.length - 1];
+      var par = '<div class="sup-grid sup-pv-par">' +
+        '<div class="sup-f' + (ed ? '' : ' ro') + '"><label for="pv-pi">PI usado no previsto</label>' + (ed ? '<input id="pv-pi" data-pv="pi" type="text" inputmode="decimal" value="' + esc(p.piC ? val(c, 'prevPi') : '') + '" placeholder="' + esc(p.piS != null ? dinheiro(p.piS) : '') + '" autocomplete="off">' : '<b>' + dinheiro(p.pi) + '</b>') +
+        '<small class="sup-orig' + (p.piC ? '' : ' az') + '">' + (p.piC ? 'editado · o do site é ' + dinheiro(p.piS) : 'o último PI confirmado no site (com os aditivos)') + '</small></div>' +
+        '<div class="sup-f' + (ed ? '' : ' ro') + '"><label for="pv-m">Prazo em meses</label>' + (ed ? '<input id="pv-m" data-pv="m" type="text" inputmode="numeric" value="' + esc(p.mC ? val(c, 'prevMeses') : '') + '" placeholder="' + esc(p.mS ? String(p.mS) : '') + '" autocomplete="off">' : '<b>' + (p.m || '—') + '</b>') +
+        '<small class="sup-orig' + (p.mC ? '' : ' az') + '">' + (p.mC ? 'editado · pelo site são ' + p.mS : 'do início ao fim da execução (' + esc(dias(p.ini, p.fim) || '?') + ' dias)') + '</small></div>' +
+        '<div class="sup-f ro"><span>Previsto por mês</span><b>' + (p.mensal != null ? dinheiro(p.mensal) : '—') + '</b><small class="sup-orig az">PI ÷ prazo</small></div></div>' +
+        (ed ? '<div class="sup-pe"><span class="sup-st" role="status"></span><button type="button" class="btn primary" data-s="pv-salvar" data-cid="' + esc(cid) + '">Salvar PI e prazo</button></div>' : '');
+      if (!ls.length) return cab + par + '<p class="sup-nota">Este contrato ainda não tem medições do SIAC no site.</p>';
+      var tab = '<div class="sup-tab sup-pv-tab"><table><thead><tr><th class="n">Medição</th><th>Período</th><th class="n">Previsto</th><th class="n">Previsto acum.</th><th class="n">Executado</th><th class="n">Executado acum.</th>' +
+        '<th class="n">Reaj. do mês</th><th class="n">Ajuste contr.</th><th class="n">Reaj. acum.</th><th class="n">Total</th><th class="n">Total acum.</th></tr></thead><tbody>' + ls.map(function (x) {
+          return '<tr><td class="n">' + x.n + '</td><td>' + esc(mesNome(x.ref + '-01', true)) + '</td><td class="n">' + dinheiro(x.prev) + '</td><td class="n">' + dinheiro(x.acP) + '</td><td class="n">' + dinheiro(x.e) + '</td><td class="n">' + dinheiro(x.acE) + '</td>' +
+            '<td class="n">' + dinheiro(x.rj) + '</td><td class="n">' + dinheiro(x.aj) + '</td><td class="n">' + dinheiro(x.acR) + '</td><td class="n">' + dinheiro(x.t) + '</td><td class="n"><b>' + dinheiro(x.acT) + '</b></td></tr>';
+        }).join('') + '</tbody></table></div>';
+      var rest = Math.max(0, p.m - ls.length), saldo = p.pi ? r2(p.pi - u.acE) : null;
+      var tend = '<h4 class="sup-sub">Prazos e tendências</h4><div class="sup-grid">' + [
+        ['Início', dBr(p.ini) || '—'], ['Término (execução)', dBr(p.fim) || '—'], ['Prazo em dias', dias(p.ini, p.fim) || '—'],
+        ['Previsto até a ' + u.n + 'ª', p.pi ? pct(u.acP / p.pi) + ' · ' + dinheiro(u.acP) : '—'], ['Executado até a ' + u.n + 'ª', p.pi ? pct(u.acE / p.pi) + ' · ' + dinheiro(u.acE) : '—'],
+        ['Saldo do PI', saldo != null ? dinheiro(saldo) : '—'], ['Meses que faltam no prazo', String(rest)], ['Para terminar no prazo', rest && saldo != null ? dinheiro(r2(saldo / rest)) + ' por mês' : '—']
+      ].map(function (x) { return '<div class="sup-f ro"><span>' + esc(x[0]) + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('') + '</div>';
+      return cab + par + '<h4 class="sup-sub">Acompanhamento financeiro</h4>' +
+        '<div class="sup-pv-bts"><button type="button" class="btn" data-s="pv-copiar" data-cid="' + esc(cid) + '">Copiar a tabela</button><button type="button" class="btn" data-s="pv-png" data-cid="' + esc(cid) + '">Baixar a Curva S (imagem)</button></div>' +
+        tab + '<h4 class="sup-sub">Curva S</h4><div class="sup-pv-curva">' + pvCurva(c, p, ls) + '</div>' + tend +
+        '<p class="sup-nota">Executado, reajuste e ajuste são os do SIAC (consultado nas Medições do site). O previsto segue até o fim do prazo; depois dele fica em zero.</p>';
+    }
+    // a Curva S em SVG com cores fixas (a mesma figura vira imagem para o Word): previsto acumulado tracejado até o fim do prazo e executado acumulado
+    function pvCurva(c, p, ls) {
+      var W = 720, H = 300, L = 64, R = 96, T = 16, B = 40, n = Math.max(p.m || 0, ls.length), u = ls[ls.length - 1];
+      if (!n) return '';
+      var top = Math.max(p.pi || 0, u.acE, p.mensal != null ? p.mensal * Math.min(p.m, n) : 0) || 1, passo = Math.pow(10, Math.floor(Math.log10(top / 4)));
+      [1, 2, 2.5, 5, 10].some(function (k) { if (top / (passo * k) <= 5) { passo *= k; return true; } return false; });
+      var ymax = Math.ceil(top / passo) * passo, x = function (i) { return L + (W - L - R) * (n === 1 ? 0.5 : i / (n - 1)); }, y = function (v) { return T + (H - T - B) * (1 - v / ymax); };
+      var mi = function (v) { return (v / 1e6).toFixed(v >= 1e7 || passo >= 1e6 ? 0 : 1).replace('.', ',') + ' mi'; };
+      var g = '', k;
+      for (k = 0; k <= ymax + 1e-6; k += passo) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(k).toFixed(1) + '" y2="' + y(k).toFixed(1) + '" stroke="#E3E7EE" stroke-width="1"/><text x="' + (L - 8) + '" y="' + (y(k) + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#5B6472">' + mi(k) + '</text>';
+      var cada = Math.max(1, Math.ceil(n / 12));
+      for (k = 0; k < n; k += cada) g += '<text x="' + x(k).toFixed(1) + '" y="' + (H - B + 18) + '" text-anchor="middle" font-size="11" fill="#5B6472">' + esc(mesNome(((ls[k] && ls[k].ref) || pvMesRef(p.ini, k)) + '-01', true)) + '</text>';
+      var pp = [], ac = 0;
+      for (k = 0; p.mensal != null && k < Math.min(p.m || 0, n); k++) { ac += p.mensal; pp.push(x(k).toFixed(1) + ',' + y(ac).toFixed(1)); }
+      var pe = ls.map(function (l, i) { return x(i).toFixed(1) + ',' + y(l.acE).toFixed(1); });
+      var pts = ls.map(function (l, i) { return '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(l.acE).toFixed(1) + '" r="3" fill="#223264" stroke="#fff" stroke-width="1.5"><title>' + esc(l.n + 'ª · ' + mesNome(l.ref + '-01', true) + ' · executado acumulado ' + dinheiro(l.acE) + ' · previsto acumulado ' + dinheiro(l.acP)) + '</title></circle>'; }).join('');
+      var fimP = pp.length ? pp[pp.length - 1].split(',') : null, fimE = pe[pe.length - 1].split(',');
+      var rot = (fimP ? '<text x="' + (Number(fimP[0]) + 6) + '" y="' + (Number(fimP[1]) + 4) + '" font-size="11.5" fill="#6B7480">Previsto</text>' : '') +
+        '<text x="' + (Number(fimE[0]) + 6) + '" y="' + (Number(fimE[1]) + (fimP && Math.abs(Number(fimP[1]) - Number(fimE[1])) < 14 && Number(fimP[0]) - Number(fimE[0]) < 60 ? 16 : 4)) + '" font-size="11.5" font-weight="700" fill="#223264">Executado</text>';
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="Curva S do ' + esc(api.ctNumero(c)) + ': previsto e executado acumulados" font-family="Arial, Helvetica, sans-serif">' +
+        '<rect width="' + W + '" height="' + H + '" fill="#fff"/>' + g + '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(0) + '" y2="' + y(0) + '" stroke="#9AA3B0" stroke-width="1"/>' +
+        (pp.length ? '<polyline points="' + pp.join(' ') + '" fill="none" stroke="#8A93A0" stroke-width="2" stroke-dasharray="6 4"/>' : '') +
+        '<polyline points="' + pe.join(' ') + '" fill="none" stroke="#223264" stroke-width="2"/>' + pts + rot +
+        '<g font-size="11.5" fill="#3A4250"><line x1="' + L + '" x2="' + (L + 22) + '" y1="' + (H - 8) + '" y2="' + (H - 8) + '" stroke="#8A93A0" stroke-width="2" stroke-dasharray="6 4"/><text x="' + (L + 28) + '" y="' + (H - 4) + '">Previsto acumulado (PI ÷ prazo)</text>' +
+        '<line x1="' + (L + 250) + '" x2="' + (L + 272) + '" y1="' + (H - 8) + '" y2="' + (H - 8) + '" stroke="#223264" stroke-width="2"/><text x="' + (L + 278) + '" y="' + (H - 4) + '">Executado acumulado (SIAC)</text></g></svg>';
+    }
+    function pvSalvar(cid) {
+      var c = ct(cid), st = f.querySelector('.sup-st');
+      if (!c || !api.pode()) return;
+      var ip = f.querySelector('[data-pv="pi"]'), im = f.querySelector('[data-pv="m"]'), vp = ip ? ip.value.trim() : '', vm = im ? im.value.trim() : '';
+      var np = pvNum(vp), nm = pvNum(vm);
+      if (vp && !(np > 0)) { if (st) st.textContent = 'PI: escreva o valor em reais (ex.: 54.649.000,00).'; return; }
+      if (vm && !(nm >= 1 && Math.round(nm) === nm)) { if (st) st.textContent = 'Prazo: escreva o número de meses (ex.: 36).'; return; }
+      var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), mud = 0, em = new Date().toISOString(), por = api.nome();
+      [['prevPi', vp ? dinheiro(np).replace('R$ ', '') : ''], ['prevMeses', vm ? String(nm) : '']].forEach(function (x) {
+        var h = Array.isArray(fi[x[0]]) ? fi[x[0]] : [], at = h.length ? h[h.length - 1] : null;
+        if ((at ? at.v : '') === x[1]) return;
+        h.push({ v: x[1], desde: hoje(), fonte: 'cadastro', por: por, em: em }); fi[x[0]] = h; mud++;
+      });
+      if (!mud) { if (st) st.textContent = 'Nada mudou.'; return; }
+      c.ficha = fi; api.salvar(c);
+      api.toast('Previsto do ' + api.ctNumero(c) + ' salvo.');
+      desenha('manter');
+    }
+    function pvCopiar(cid) {
+      var c = ct(cid), r = pvDados[cid];
+      if (!c || !r) return;
+      var p = pvParam(c, r), v = function (n) { return n.toFixed(2).replace('.', ','); };
+      var t = [PV_COLS].concat(pvLinhas(r, p).map(function (x) { return [x.n, mesNome(x.ref + '-01', true), v(x.prev), v(x.acP), v(x.e), v(x.acE), v(x.rj), v(x.aj), v(x.acR), v(x.t), v(x.acT)]; }))
+        .map(function (l) { return l.join('\t'); }).join('\n');
+      api.copiar(t).then(function () { api.toast('Tabela do ' + api.ctNumero(c) + ' copiada: cole no Word ou no Excel.', 4000); }, function () { api.toast('Não foi possível copiar neste aparelho.', 5000); });
+    }
+    function pvPng(cid) {
+      var c = ct(cid), sv = f && f.querySelector('.sup-pv-curva svg');
+      if (!c || !sv) return;
+      var img = new Image();
+      img.onload = function () {
+        var cv = document.createElement('canvas'), w = Number(sv.getAttribute('width')), h = Number(sv.getAttribute('height'));
+        cv.width = w * 2; cv.height = h * 2;
+        var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+        cv.toBlob(function (b) { if (b) api.salvarArq('Curva S ' + String(api.ctNumero(c)).replace(/[\/\\:*?"<>|]/g, '-') + '.png', b, 'Curva S do ' + api.ctNumero(c) + ' salva.'); else api.toast('Não foi possível montar a imagem.', 5000); }, 'image/png');
+      };
+      img.onerror = function () { api.toast('Não foi possível montar a imagem.', 5000); };
+      img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(sv));
+    }
+
     // ---------------- ações
     function desenha(foco) {
       if (!f || !f.isConnected) return;
@@ -1369,7 +1526,7 @@
     }
     function abrir(v) {
       pg = v || 'geral'; sujo = false; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
-      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; if (!mesSel) mesSel = cfgPadrao().ini.slice(0, 7) + '-01';
+      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) mesSel = cfgPadrao().ini.slice(0, 7) + '-01';
       f = api.modal(html(), null, 'sup-box', function () { f = null; });
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
@@ -1382,6 +1539,10 @@
         else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
         else if (/^mes-/.test(a)) mesAcao(a, b);
         else if (/^ms-/.test(a)) msAcao(a, b);
+        else if (a === 'pv-salvar') pvSalvar(b.dataset.cid);
+        else if (a === 'pv-copiar') pvCopiar(b.dataset.cid);
+        else if (a === 'pv-png') pvPng(b.dataset.cid);
+        else if (a === 'pv-de-novo') { delete pvErr[b.dataset.cid]; pvCarrega(b.dataset.cid); desenha('manter'); }
         else if (a === 'icm-ct') { icmCt = b.dataset.cid; desenha('manter'); }
       });
       f.addEventListener('change', function (e) {
@@ -1404,6 +1565,7 @@
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
         if (e.target.hasAttribute('data-me') && e.target.tagName === 'INPUT' || e.target.hasAttribute('data-mt')) { mesCampo(e.target); return; }
         if (e.target.hasAttribute('data-msk')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
+        if (e.target.hasAttribute('data-pv')) { var sp = f.querySelector('.sup-st'); if (sp) sp.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd')) {
           sujo = true;
           var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';
@@ -1415,6 +1577,6 @@
       });
     }
     return { abrir: abrir, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo) desenha('manter'); },
-      _t: { chuvaDaPlanilha: chuvaDaPlanilha, chuvaConta: chuvaConta, kmTexto: kmTexto, introTxt: introTxt, trocaMes: trocaMes, limpaServ: limpaServ, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual, mediaNota: mediaNota, mesMed: mesMed, copiaDe: copiaDe, extenso: extenso, msConta: msConta, valorItem: valorItem } };
+      _t: { chuvaDaPlanilha: chuvaDaPlanilha, chuvaConta: chuvaConta, kmTexto: kmTexto, introTxt: introTxt, trocaMes: trocaMes, limpaServ: limpaServ, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual, mediaNota: mediaNota, mesMed: mesMed, copiaDe: copiaDe, extenso: extenso, msConta: msConta, valorItem: valorItem, pvParam: pvParam, pvLinhas: pvLinhas, pvMeses: pvMeses } };
   };
 })();
