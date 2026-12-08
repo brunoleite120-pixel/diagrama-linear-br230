@@ -109,8 +109,7 @@
         cartao('Lista mestra', cs.length + ' contratos', 'a tabela do Produto 01, feita das fichas', 'mestra') +
         cartao('Construtoras no mês', mesNome(mesSel), mesResumo(), 'mes') +
         cartao('Equipe e DIPs', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Os textos de cada mês (o mês começa igual ao anterior)</li>' +
-        '<li>ICM (planilha do ICMWeb), chuva e previsto (SIAC e cronograma de cada contrato)</li><li>Fotos com fase, serviço medido, sinalização e estrutura</li><li>A medição da supervisora e os 12 relatórios</li></ul></div>';
+        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>ICM (planilha do ICMWeb), chuva e previsto (SIAC e cronograma de cada contrato)</li><li>Fotos com fase, serviço medido, sinalização e estrutura</li><li>A medição da supervisora e os 12 relatórios</li></ul></div>';
     }
     function mesResumo() {
       mesCarrega();
@@ -491,7 +490,10 @@
       amb: { nome: 'Check list ambiental', itens: AMB, n0: 23, ops: CK_OP, ano: false, leg: '✓ sim · ✗ não · ! não se aplica (numeração como no Produto 02)' }
     };
     var FRENTES = ['CAMPO', 'ESCRITÓRIO', 'ESCRITÓRIO/CAMPO'];
-    var PARTE_NOME = { equipe: 'equipe', aval: 'avaliação', check: 'check list geral', dren: 'drenagem', amb: 'ambiental' };
+    var PARTE_NOME = { equipe: 'equipe', aval: 'avaliação', check: 'check list geral', dren: 'drenagem', amb: 'ambiental', textos: 'textos' };
+    // v309: os textos do mês ("os dois"): o parágrafo de abertura sai da ficha; a lista de serviços, o componente ambiental e a OAE vêm do mês anterior e se editam
+    var TEM_OAE = { 'ct-437': 1, 'ct-438': 1 };   // os dois de revestimento primário que também entram no Produto 07
+    var TXT_AMB = 'Não foi disponibilizado a tabela com a situação das licenças pela construtora até o término da confecção deste relatório.';
     var mesSel = null, mesRows = null, mesVai = false, mesErr = '', mesR = null, mesSujo = false, mesGrav = false, mesMsg = '';
 
     function mesIso(y, m) { return y + '-' + String(m).padStart(2, '0') + '-01'; }
@@ -505,7 +507,38 @@
     function mesRow(cid, iso) { return (mesRows && mesRows[cid + '|' + iso]) || null; }
     function ctRot(cid) { var c = ct(cid); return c ? (api.ctNumero(c) || api.ctNome(c)) : cid.replace(/^ct-/, 'CT '); }
     function ctCorDe(cid) { var c = ct(cid); return c ? api.ctCor(c) : '#9AA3AF'; }
-    function partesDe(cid) { return SEM_P02[cid] ? ['equipe'] : ['equipe', 'aval', 'check', 'dren', 'amb']; }
+    function partesDe(cid) { return SEM_P02[cid] ? ['equipe'] : ['equipe', 'aval', 'check', 'dren', 'amb', 'textos']; }
+    function MES_UP(iso) { return MESES[Number(iso.slice(5, 7)) - 1].toUpperCase(); }
+    function snvCod(v) { var m = /\d{3}[A-Z]{3}\d{4}/.exec(String(v || '').toUpperCase()); return m ? m[0] : ''; }
+    function empUp(c) { return String((c && c.executora) || '').split(' (')[0].trim().toUpperCase(); }
+    // o parágrafo de abertura, como no item "Serviços executados" dos Produtos 05A e 05B, com o km "os dois" e o SNV da ficha
+    function introTxt(cid, iso) {
+      var c = ct(cid); if (!c) return '';
+      var a = c.kmIniContrato != null ? c.kmIniContrato : c.kmIni, b = c.kmFimContrato != null ? c.kmFimContrato : c.kmFim;
+      var ri = kmN(val(c, 'kmRelIni')), rf = kmN(val(c, 'kmRelFim')), si = snvCod(val(c, 'snvIni')), sf = snvCod(val(c, 'snvFim'));
+      var dois = ri != null && rf != null && isFinite(ri) && isFinite(rf) && (Math.abs(ri - a) > 0.001 || Math.abs(rf - b) > 0.001);
+      var t = 'com início no Km ' + km(a) + (si && !dois ? ' (SNV ' + si + ')' : '') + ' e término no Km ' + km(b) + (sf && !dois ? ' (' + sf + ')' : '');
+      if (dois) t += ' (Km ' + km(ri) + ' ao Km ' + km(rf) + ' nos relatórios anteriores' + (si || sf ? '; SNV ' + [si, sf].filter(Boolean).join(' a ') : '') + ')';
+      return 'Durante o mês de ' + MES_UP(iso) + ', o CONSÓRCIO MAGNA-ENECON procedeu visitas no referido trecho pertencente ao contrato Nº ' + String(c.numero || api.ctNumero(c) || '').replace(/^CT\s*/i, '') + ' ' + t +
+        ' tendo sua extensão de ' + km(Math.round((b - a) * 100) / 100) + ' Km na BR 230/PA da empresa ' + empUp(c) + '.';
+    }
+    function servLista(l) { return (l || []).map(function (x, i, a) { return x + (i === a.length - 1 ? '.' : ';'); }); }
+    function txtPrev(cid, t, iso) {
+      var l = servLista(t && t.servicos);
+      var it = introTxt(cid, iso);
+      return (it ? '<p>' + esc(it) + '</p>' : '') + (l.length ? '<p>Verificou-se que foram executados no mês de ' + esc(MES_UP(iso)) + ' SERVIÇOS de:</p><ul>' + l.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>'
+        : '<p class="sup-falta">Falta a lista dos serviços executados no mês.</p>');
+    }
+    // troca o nome do mês nos textos copiados (MAIO → JUNHO, maio → junho)
+    function trocaMes(t, de, para) {
+      if (!t) return t;
+      var a = MESES[Number(de.slice(5, 7)) - 1], b = MESES[Number(para.slice(5, 7)) - 1], re = new RegExp('(^|[^A-Za-zÀ-ú])(' + a + ')(?![A-Za-zÀ-ú])', 'gi');
+      var tr = function (x) { return String(x).replace(re, function (m, p, w) { return p + (w === w.toUpperCase() ? b.toUpperCase() : w[0] === w[0].toUpperCase() ? b[0].toUpperCase() + b.slice(1) : b); }); };
+      var o = JSON.parse(JSON.stringify(t)); delete o.intro46;
+      o.servicos = (o.servicos || []).map(tr); if (o.ambiental) o.ambiental = tr(o.ambiental); if (o.oae) o.oae = tr(o.oae);
+      return o;
+    }
+    function soLetras(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, ''); }
     function mediaNota(o, l) {
       var n = l.map(function (x) { return o && o[x[0]]; }).filter(function (v) { return v != null && v !== '' && v !== 'x'; }).map(Number);
       return n.length ? String(Math.floor(n.reduce(function (a, b) { return a + b; }, 0) / n.length + 0.5)) : (l.some(function (x) { return o && o[x[0]] === 'x'; }) ? 'x' : '');
@@ -530,7 +563,7 @@
     function mesPg() {
       mesCarrega();
       var ant = mesSoma(mesSel, -1), pode = api.pode();
-      var cab = tit('Construtoras no mês', 'Equipe e equipamentos (Produto 01), avaliação e check lists geral, de drenagem e ambiental (Produto 02) de cada contrato. O mês novo começa igual ao anterior; o que veio copiado fica com contorno azul até alguém conferir. Toque num contrato para ver e editar.',
+      var cab = tit('Construtoras no mês', 'Equipe e equipamentos (Produto 01), avaliação e check lists geral, de drenagem e ambiental (Produto 02) e os textos do mês (Produtos 05A, 05B, 02 e 07) de cada contrato. O mês novo começa igual ao anterior; o que veio copiado fica com contorno azul até alguém conferir. Toque num contrato para ver e editar.',
         pode && mesRows && SUP_CTS.some(function (cid) { return !mesRow(cid, mesSel) && mesRow(cid, ant); }) ? '<button type="button" class="btn primary" data-s="mes-comeca"' + (mesGrav ? ' disabled' : '') + '>Começar ' + esc(mesNome(mesSel)) + ' (copia ' + esc(mesNome(ant, true)) + ')</button>' : '');
       if (!mesRows) return cab + mesNav() + '<p class="sup-nota">Lendo os meses…</p>';
       var lin = SUP_CTS.map(function (cid) {
@@ -609,6 +642,24 @@
             '<td class="c on">' + (ed ? '<select data-mk="' + n + '" data-mkp="' + k + '" aria-label="Item ' + n + '"><option value=""></option>' + cf.ops.map(function (o) { return '<option value="' + o[0] + '"' + (v === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' : ckHtml(v, cf.ops)) + '</td></tr>';
         }).join('') + '</tbody></table></div><p class="sup-nota">' + esc(cf.leg) + '</p>';
     }
+    function mesTextos(cid, d) {
+      var t = d && d.textos, ed = !!mesR, ant = mesSoma(mesSel, -1), r0 = mesRow(cid, ant), c = ct(cid);
+      if (!t) return ed ? '<button type="button" class="btn" data-s="mes-parte" data-k="textos">+ Começar os textos deste mês</button>' : '<p class="sup-nota">Sem textos neste mês.</p>';
+      var semSnv = c && !(snvCod(val(c, 'snvIni')) && snvCod(val(c, 'snvFim')));
+      var dif = t.intro46 && soLetras(t.intro46) !== soLetras(introTxt(cid, mesSel)) ? '<details class="sup-hist"><summary>O texto enviado na ' + mesMed(mesSel) + 'ª estava diferente</summary><div>' + esc(t.intro46) + '</div>' +
+        '<small>O site monta este parágrafo pela ficha do contrato (número, km, SNV, extensão e empresa). Se a ficha estiver certa, o texto novo corrige o enviado.</small></details>' : '';
+      var prev = '<div class="sup-prev sup-txt-prev"><b>Produto ' + (TEM_OAE[cid] ? '05B' : '05A') + ' · Serviços executados</b>' + txtPrev(cid, t, mesSel) + '</div>' + dif +
+        (semSnv ? '<p class="sup-nota">Sem o SNV na ficha, o parágrafo sai sem ele. <button type="button" class="btn small" data-s="pg" data-v="ficha:' + esc(cid) + '">Abrir a ficha</button></p>' : '');
+      if (!ed) {
+        return prev + '<div class="sup-txt"><b>Produto 02 · Componente ambiental</b><p>' + (t.ambiental ? esc(t.ambiental) : '<em class="sup-falta">em branco</em>') + '</p></div>' +
+          (TEM_OAE[cid] ? '<div class="sup-txt"><b>Produto 07 · Serviços executados (OAE)</b><p>' + (t.oae ? esc(t.oae) : '<em class="sup-falta">em branco</em>') + '</p></div>' : '');
+      }
+      return prev + '<label class="sup-txt-ed"><b>Serviços executados no mês</b><span class="sup-cinza">um por linha; o site põe o ponto e vírgula e o ponto final</span>' +
+        '<textarea data-mt="servicos" rows="' + Math.max(4, (t.servicos || []).length + 1) + '">' + esc((t.servicos || []).join('\n')) + '</textarea></label>' +
+        '<label class="sup-txt-ed"><b>Produto 02 · Componente ambiental</b><textarea data-mt="ambiental" rows="3">' + esc(t.ambiental || '') + '</textarea></label>' +
+        (TEM_OAE[cid] ? '<label class="sup-txt-ed"><b>Produto 07 · Serviços executados (OAE)</b><textarea data-mt="oae" rows="3">' + esc(t.oae || '') + '</textarea></label>' : '') +
+        (r0 && r0.dados && r0.dados.textos ? '<div><button type="button" class="btn small" data-s="mes-parte" data-k="textos">Voltar ao texto de ' + esc(mesNome(ant)) + '</button></div>' : '');
+    }
     function mesCt(cid) {
       mesCarrega();
       var r = mesRow(cid, mesSel), ed = !!mesR, d = ed ? mesR : r ? r.dados || {} : null, pode = api.pode(), c = ct(cid), ant = mesSoma(mesSel, -1);
@@ -622,14 +673,15 @@
           '<button type="button" class="btn" data-s="mes-novo">Começar em branco</button></div>' : '');
       }
       var corpoM = mesSecao(cid, 'equipe', 'Equipe e equipamentos da construtora', d, mesEquipe(d));
-      if (!SEM_P02[cid]) corpoM += mesSecao(cid, 'aval', 'Avaliação', d, mesAval(cid, d)) + ['check', 'dren', 'amb'].map(function (k) { return mesSecao(cid, k, CKS[k].nome, d, mesCheck(cid, d, k)); }).join('');
+      if (!SEM_P02[cid]) corpoM += mesSecao(cid, 'aval', 'Avaliação', d, mesAval(cid, d)) + ['check', 'dren', 'amb'].map(function (k) { return mesSecao(cid, k, CKS[k].nome, d, mesCheck(cid, d, k)); }).join('') +
+          mesSecao(cid, 'textos', 'Textos do mês', d, mesTextos(cid, d));
       else corpoM += '<p class="sup-nota">Este contrato não tem avaliação nem check list no Produto 02.</p>';
       return cab + (mesErr ? '<p class="sup-nota sup-falta">' + esc(mesErr) + '</p>' : '') + corpoM +
         (ed ? '<div class="sup-pe"><span class="sup-st" role="status">' + esc(mesMsg || (mesSujo ? 'Mudanças não salvas' : '')) + '</span><button type="button" class="btn" data-s="mes-cancela">Cancelar</button><button type="button" class="btn primary" data-s="mes-grava" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Salvar ' + esc(mesNome(mesSel, true)) + '</button></div>' : '');
     }
     function copiaDe(cid, d0, ant) {
       var d = { copiadoDe: ant };
-      partesDe(cid).forEach(function (k) { if (d0 && d0[k]) { d[k] = JSON.parse(JSON.stringify(d0[k])); d[k].conf = false; delete d[k].fonte; } });
+      partesDe(cid).forEach(function (k) { if (d0 && d0[k]) { d[k] = k === 'textos' ? trocaMes(d0[k], ant, mesSel) : JSON.parse(JSON.stringify(d0[k])); d[k].conf = false; delete d[k].fonte; } });
       return d;
     }
     function mesGuarda(cid, d, versao) {
@@ -654,7 +706,9 @@
         mesCarrega(true); desenha('manter');
       });
     }
+    function limpaServ(l) { return (l || []).map(function (x) { return String(x || '').replace(/^[\s•·*\-–]+/, '').replace(/[\s;.,]+$/, '').replace(/\s+/g, ' ').trim(); }).filter(Boolean); }
     function mesLimpa(d) {
+      if (d.textos) { d.textos.servicos = limpaServ(d.textos.servicos); ['ambiental', 'oae'].forEach(function (k) { if (d.textos[k] != null) d.textos[k] = String(d.textos[k]).trim(); }); }
       if (d.equipe) {
         d.equipe.pessoas = (d.equipe.pessoas || []).map(function (p) { return { nome: String(p.nome || '').trim().replace(/\s+/g, ' '), frente: p.frente || '', funcao: String(p.funcao || '').trim() }; }).filter(function (p) { return p.nome; });
         d.equipe.equip = (d.equipe.equip || []).map(function (q) { return { nome: String(q.nome || '').trim(), frente: String(q.frente || '').trim(), qtd: q.qtd }; }).filter(function (q) { return q.nome; });
@@ -690,6 +744,11 @@
       } else if (t.hasAttribute('data-mn')) { var k = t.getAttribute('data-mn'); d.aval[k] = d.aval[k] || {}; d.aval[k][t.getAttribute('data-c')] = t.value; }
       else if (t.hasAttribute('data-mk')) { var cp = d[t.getAttribute('data-mkp') || 'check']; if (!cp) return; cp.itens = cp.itens || {}; cp.itens[t.getAttribute('data-mk')] = t.value; }
       else if (t.hasAttribute('data-mc')) { var p = d[t.getAttribute('data-mc')]; if (p) p.conf = t.checked; }
+      else if (t.hasAttribute('data-mt')) {
+        if (!d.textos) return; var mk = t.getAttribute('data-mt');
+        if (mk === 'servicos') d.textos.servicos = t.value.split('\n'); else d.textos[mk] = t.value;
+        var pv = f.querySelector('.sup-txt-prev'); if (pv && mk === 'servicos') pv.innerHTML = '<b>Produto ' + (TEM_OAE[pg.slice(4)] ? '05B' : '05A') + ' · Serviços executados</b>' + txtPrev(pg.slice(4), { servicos: limpaServ(d.textos.servicos) }, mesSel);
+      }
       else return;
       mesSujo = true;
       var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';
@@ -709,7 +768,8 @@
       var d = mesR; if (!d) return;
       if (a === 'mes-parte') {
         var k = b.dataset.k, r0 = mesRow(cid, mesSoma(mesSel, -1)), base = r0 && r0.dados && r0.dados[k];
-        d[k] = base ? JSON.parse(JSON.stringify(base)) : k === 'equipe' ? { pessoas: [], equip: [] } : k === 'aval' ? { cond: {}, serv: {} } : { itens: {} };   // check, dren e amb: { itens }
+        if (k === 'textos') d[k] = base ? trocaMes(base, mesSoma(mesSel, -1), mesSel) : { servicos: [], ambiental: TXT_AMB, oae: TEM_OAE[cid] ? 'No mês de ' + MES_UP(mesSel) + ', não foi executado o serviço de reforma de ponte.' : '' };
+        else d[k] = base ? JSON.parse(JSON.stringify(base)) : k === 'equipe' ? { pessoas: [], equip: [] } : k === 'aval' ? { cond: {}, serv: {} } : { itens: {} };   // check, dren e amb: { itens }
         d[k].conf = true; delete d[k].fonte;
       } else if (a === 'mes-add') { if (b.dataset.l === 'pes') d.equipe.pessoas.push({ nome: '', frente: 'CAMPO', funcao: '' }); else d.equipe.equip.push({ nome: '', frente: 'CAMPO', qtd: 1 }); }
       else if (a === 'mes-rm') { (b.dataset.l === 'pes' ? d.equipe.pessoas : d.equipe.equip).splice(Number(b.dataset.i), 1); }
@@ -793,7 +853,7 @@
       });
       f.addEventListener('input', function (e) {
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
-        if (e.target.hasAttribute('data-me') && e.target.tagName === 'INPUT') { mesCampo(e.target); return; }
+        if (e.target.hasAttribute('data-me') && e.target.tagName === 'INPUT' || e.target.hasAttribute('data-mt')) { mesCampo(e.target); return; }
         if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd')) {
           sujo = true;
           var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';
@@ -805,6 +865,6 @@
       });
     }
     return { abrir: abrir, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo && !eqR && !mesR) desenha('manter'); },
-      _t: { kmTexto: kmTexto, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual, mediaNota: mediaNota, mesMed: mesMed, copiaDe: copiaDe } };
+      _t: { kmTexto: kmTexto, introTxt: introTxt, trocaMes: trocaMes, limpaServ: limpaServ, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual, mediaNota: mediaNota, mesMed: mesMed, copiaDe: copiaDe } };
   };
 })();
