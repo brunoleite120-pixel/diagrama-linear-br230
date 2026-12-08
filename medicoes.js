@@ -396,6 +396,8 @@
         (rs.length ? rs.map(function (x) { var r = x.r; return '<div class="md-resultado"><b>' + esc([nome(x.c), String(r.s.cod || '').trim(), r.s.nome].filter(Boolean).join(' · ')) + '</b><span>' + esc(fmtN(r.q)) + ' ' + esc(op.unTxt(r.s.un)) + ' · ' + esc(dinheiro(r.v)) + ' (PI)</span><div class="md-links">' + r.ns.map(function (n) { return botao('abrir', esc(op.medTxt(x.d.an, n)), ' data-cid="' + esc(x.c.id) + '" data-n="' + esc(n) + '"'); }).join('') + '</div></div>'; }).join('') : vazio('Nenhum serviço encontrado nos contratos carregados.')) + '</section>';
     }
     function normal(s) { return String(s || '').toLowerCase().replace(/[áàâãä]/g, 'a').replace(/[éêèë]/g, 'e').replace(/[íìîï]/g, 'i').replace(/[óòôõö]/g, 'o').replace(/[úùûü]/g, 'u').replace(/ç/g, 'c'); }
+    // o tipo do grupo, sem o número e sem "PONTO 01 - KM 873,89 AO 874,49 - " (planilhas por ponto, como a do 315)
+    function grupoTipo(g) { return nomeGrupo(String(g || '').replace(/^[\d,.]+\s*-\s*/, '').replace(/^ponto\s*\d+\s*-\s*km\s*[\d.,]+\s*(ao|a|-)\s*(km\s*)?[\d.,]+\s*-\s*/i, '')); }
     function nomeGrupo(s) {
       s = String(s || '').replace(/^[\d,.]+\s*-\s*/, '').trim().toLowerCase();
       return s.replace(/[a-záàâãäéêèëíìîïóòôõöúùûüç]/, function (letra) { return letra.toUpperCase(); });
@@ -1217,7 +1219,7 @@
           { v: ss.length, e: E.centro }, { v: v, e: E.rs }, { v: '', e: E.centro, aba: aba }]);
       });
       var rt = linhasR.length;
-      linhasR.push([{ v: 'Total nas ' + (c.tipo === 'oae' ? 'OAEs' : c.tipo === 'conserva' ? 'segmentos' : 'pontos'), e: E.totTxt }, { e: E.tot }, { e: E.tot }, { e: E.tot }, { e: E.tot }, { f: 'SUM(F' + r0 + ':F' + rt + ')', v: tot, e: E.totRs }, { e: E.tot }]);
+      linhasR.push([{ v: 'Total ' + (c.tipo === 'oae' ? 'nas OAEs' : c.tipo === 'conserva' ? 'nos segmentos' : 'nos pontos'), e: E.totTxt }, { e: E.tot }, { e: E.tot }, { e: E.tot }, { e: E.tot }, { f: 'SUM(F' + r0 + ':F' + rt + ')', v: tot, e: E.totRs }, { e: E.tot }]);
       linhasR.push([]);
       var tm = valor(m.total);
       linhasR.push([{ v: 'Total da medição (PI)', e: E.sub }, null, null, null, null, { v: tm, e: E.rs }]);
@@ -1322,16 +1324,21 @@
     function servAte(c, d, m) {
       var ns = ateMed(d, m), cs = consol(d.an), ord = {}, ix = {}, ls = [];
       (cs ? cs.servicos : []).forEach(function (s, i) { var k = String(s.id || s.cod); if (ord[k] == null) ord[k] = i; });
+      // v323: o serviço entra uma vez só, somando todas as linhas da planilha com o mesmo nome e unidade (no 315 a planilha tem
+      // as linhas de cada ponto e o mesmo serviço aparece em vários pontos e grupos); os grupos viram o tipo (sem "PONTO 01 - KM ...")
+      var chave = function (r) { var i = servInfo(c, r.s); return [String(i.nome || '').toUpperCase().replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(), String(i.un || '').toLowerCase().replace(/[³3]$/, '3').replace(/[²2]$/, '2')].join('|'); };
       ns.forEach(function (n) {
         linhas(d, n).rows.forEach(function (r) {
           if (r.semPonte || !(valor(r.q) || valor(r.v))) return;
-          var x = ix[r.id];
-          if (!x) { x = ix[r.id] = { id: r.id, s: r.s, ant: 0, mes: 0, o: ord[r.id] != null ? ord[r.id] : 1e6 + ls.length }; ls.push(x); }
-          if (String(n) === String(m.n)) x.mes += valor(r.q); else x.ant += valor(r.q);
+          var k = chave(r), x = ix[k], o = ord[r.id] != null ? ord[r.id] : 1e6 + ls.length;
+          if (!x) { x = ix[k] = { id: r.id, s: r.s, ant: 0, mes: 0, o: o, gs: [] }; ls.push(x); }
+          if (o < x.o) x.o = o;
+          var g = r.s.grupo ? grupoTipo(r.s.grupo) : '';
+          if (String(n) === String(m.n)) { x.mes += valor(r.q); if (g && valor(r.q) && x.gs.indexOf(g) < 0) x.gs.push(g); } else x.ant += valor(r.q);
         });
       });
       ls.sort(function (a, b) { return a.o - b.o; });
-      ls.forEach(function (x) { x.i = servInfo(c, x.s); x.g = x.s.grupo ? nomeGrupo(x.s.grupo) : ''; });
+      ls.forEach(function (x) { x.i = servInfo(c, x.s); x.g = x.gs[0] || (x.s.grupo ? grupoTipo(x.s.grupo) : ''); });
       return ls;
     }
     function abaRel14(P, c, d, m) {
@@ -1358,16 +1365,17 @@
       it('Período líquido: ' + (sm.inicio && sm.fim ? dataTxt(sm.inicio) + ' a ' + dataTxt(sm.fim) : '—') + '.');
       t('6.1.2  SERVIÇOS EXECUTADOS POR PONTO LOCALIZADO', E.n1);
       var gs = [];
-      ls.forEach(function (x) { if (x.mes && x.g && gs.indexOf(x.g) < 0) gs.push(x.g); });
-      if (gs.length) gs.forEach(function (g) { it(g + ';'); }); else it('—');
+      ls.forEach(function (x) { if (x.mes) x.gs.forEach(function (g) { if (gs.indexOf(g) < 0) gs.push(g); }); });
+      var tc = function (g) { return String(g).toLowerCase().split(' ').map(function (w, i) { return i && /^(de|da|do|das|dos|e|em|a|o|com)$/.test(w) ? w : w.replace(/^./, function (l) { return l.toUpperCase(); }); }).join(' '); };
+      if (gs.length) gs.forEach(function (g) { it(tc(g) + ';'); }); else it('—');
       t('6.1.3  ORÇAMENTO FÍSICO-FINANCEIRO', E.n1);
       it('Planejamento Inicial');
       sub('Orçamento de ' + (pi0 != null ? dinheiro(pi0) : '—') + ';');
       sub('Prazo de Execução: ' + (dias != null ? dias + ' dias' : '—') + '.');
       t('6.1.4  QUANTITATIVOS EXECUTADOS', E.n1);
       ls.forEach(function (x) {
-        var u = x.i.un ? ' ' + x.i.un : '';
-        it(String(x.i.nome).toUpperCase());
+        var u = x.i.un ? ' ' + String(x.i.un).replace(/^m3$/i, 'm³').replace(/^m2$/i, 'm²') : '';   // como no Produto 14E
+        it(String(x.i.nome).toUpperCase().replace(/^"(.*)"$/, '$1'));
         sub('Acumulado até o mês anterior: ' + qTxt(x.ant) + u);
         sub('No mês: ' + qTxt(x.mes) + u);
         sub('Acumulado até o mês: ' + qTxt(x.ant + x.mes) + u);
