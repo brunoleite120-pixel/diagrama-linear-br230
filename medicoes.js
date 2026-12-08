@@ -1419,126 +1419,162 @@
     }
     function mesCurto(ref) { var x = /^(\d{4})-(\d{2})/.exec(ref || ''); return x ? meses[Number(x[2]) - 1] + '/' + x[1].slice(2) : ''; }
     function faixa(E, t, n, e) { var l = [{ v: t, e: e }], k; for (k = 1; k < n; k++) l.push({ e: e }); return l; }
+    // v320 (08/12/2026): cada quadro copia o do produto enviado ao SEI (46ª, maio/26): Informações administrativas como a Tabela 3 do
+    // P01 (faixas azuis, rótulos em cinza), financeiro como a Tabela 4 do P01 e a 17 do P02, empenho como a Tabela 5 do P01, BDP como o
+    // quadro do P01, Curva S como a do P02 (previsto azul, realizado vermelho, "Prazos e tendências") e pluviometria como o formulário
+    // do DNIT que vai no P02 (cabeçalho do ministério, dados do contrato, DIA × manhã/tarde/noite e a convenção). Tudo com borda preta.
     function abaAdm(P, c, d, m) {
-      var E = P.E, fx = (d.an.siac && d.an.siac.ficha) || {}, s = sMed(d, m.n) || {}, cz = E.cz != null ? E.cz : E.cab, rot = E.czR != null ? E.czR : E.sCab, L = [], mg = [];
-      var lin = function (a, b) { L.push([{ v: a, e: rot }, { v: b == null || b === '' ? '—' : b, e: E.sTxt }, { e: E.sTxt }, { e: E.sTxt }]); mg.push('B' + L.length + ':D' + L.length); };
-      var band = function (t) { L.push(faixa(E, t, 4, cz)); mg.push('A' + L.length + ':D' + L.length); };
-      var dt = function (iso) { return iso ? dataTxt(String(iso).slice(0, 10)) : ''; };
-      band('Informações Administrativas');
-      lin('Processo Nº', (d.an.siac && d.an.siac.processo_base) || '');
-      lin('Mês do Relatório', mesCurto(m.ref));
-      band('Dados da Supervisora');
-      lin('Contrato', '02 00393/2022'); lin('Empresa', 'CONSÓRCIO MAGNA/ENECON');
-      band('Dados da Executora');
-      lin('Contrato', String(c.numero || nome(c)).replace(/^CT\s*/i, '')); lin('Intervenção', tipo(c)); lin('Empresa', String(c.executora || '').toUpperCase());
-      lin('Objeto', c.objeto || '');
-      lin('Início Vigência', dt(prazoCt(c, 'ini'))); lin('Término Vigência', dt(prazoCt(c, 'vig') || fx.termino_vigencia));
-      lin('Início Serviços', dt(prazoCt(c, 'ini'))); lin('Término Serviços', dt(prazoCt(c, 'exec') || fx.termino_execucao));
-      lin('Rodovias', 'BR-230/PA');
+      var E = P.E, fx = (d.an.siac && d.an.siac.ficha) || {}, s = sMed(d, m.n) || {}, L = [], mg = [], R = function () { return L.length; };
+      var dt = function (iso) { return iso ? dataTxt(String(iso).slice(0, 10)) : '—'; }, vz = function (v) { return v == null || v === '' ? '—' : v; };
+      var band = function (t) { L.push(faixa(E, t, 6, E.az)); mg.push('A' + R() + ':F' + R()); };
+      var largo = function (a, b) { L.push([{ v: a, e: E.bc }, { v: vz(b), e: E.bT }, { e: E.bT }, { e: E.bT }, { e: E.bT }, { e: E.bT }]); mg.push('B' + R() + ':F' + R()); };
       var ki = numero(c.kmIniContrato != null ? c.kmIniContrato : c.kmIni), kf = numero(c.kmFimContrato != null ? c.kmFimContrato : c.kmFim);
-      lin('Trecho', ki != null && kf != null ? 'km ' + decimal(Math.min(ki, kf), 2) + ' ao km ' + decimal(Math.max(ki, kf), 2) : '');
-      lin('Extensão', numero(c.extensaoContrato) != null ? decimal(numero(c.extensaoContrato), 2) + ' km' : ki != null && kf != null ? decimal(Math.abs(kf - ki), 2) + ' km' : '');
-      lin('Fiscal do Contrato', fichaV(c, 'fiscal'));
-      L.push([{ v: 'Valor PI + Aditivo', e: rot }, { v: numero(fx.pi_vigente), e: E.rs }, { v: 'Valor Reajuste', e: rot }, { v: numero(fx.total_reajuste), e: E.rs }]);
-      L.push([{ v: '(PI + R)', e: rot }, { v: numero(fx.total_pi_r), e: E.rs }, { e: E.sTxt }, { e: E.sTxt }]); mg.push('B' + L.length + ':D' + L.length);
-      L.push([{ v: 'Última Medição', e: rot }, { v: m.n + 'ª · ' + mesCurto(m.ref), e: E.sTxt }, { v: 'Valor (PI + R)', e: rot }, { v: numero(s.total) != null ? numero(s.total) : valor(m.total), e: E.rs }]);
+      var ext = numero(c.extensaoContrato) != null ? numero(c.extensaoContrato) : ki != null && kf != null ? Math.abs(kf - ki) : null;
+      band('Informações Administrativas');
+      L.push([{ v: 'Processo Nº', e: E.bc }, { v: vz((d.an.siac && d.an.siac.processo_base) || ''), e: E.b }, { e: E.b }, { v: 'Mês do Relatório', e: E.bc }, { v: mesCurto(m.ref), e: E.b }, { e: E.b }]);
+      mg.push('B' + R() + ':C' + R(), 'E' + R() + ':F' + R());
+      band('Dados da Executora');
+      L.push([{ v: 'Contrato', e: E.bc }, { v: String(c.numero || nome(c)).replace(/^CT\s*/i, ''), e: E.b }, { v: 'Empresa', e: E.bc }, { v: String(c.executora || '—').toUpperCase(), e: E.b }, { v: 'Data de início', e: E.bc }, { v: dt(prazoCt(c, 'ini')), e: E.b }]);
+      largo('Objeto', c.objeto || tipo(c));
+      L.push(['Início Vigência', 'Término Vigência', '', 'Início Serviços', 'Término Serviços', ''].map(function (t) { return { v: t, e: E.bc }; }));
+      mg.push('B' + R() + ':C' + R(), 'E' + R() + ':F' + R());
+      L.push([{ v: dt(prazoCt(c, 'ini')), e: E.b }, { v: dt(prazoCt(c, 'vig') || fx.termino_vigencia), e: E.b }, { e: E.b }, { v: dt(prazoCt(c, 'ini')), e: E.b }, { v: dt(prazoCt(c, 'exec') || fx.termino_execucao), e: E.b }, { e: E.b }]);
+      mg.push('B' + R() + ':C' + R(), 'E' + R() + ':F' + R());
+      largo('Rodovias', 'BR-230/PA');
+      largo('Trecho', ki != null && kf != null ? 'km ' + decimal(Math.min(ki, kf), 2) + ' ao km ' + decimal(Math.max(ki, kf), 2) : '');
+      largo('Extensão', ext != null ? decimal(ext, 2) + ' Km' : '');
+      largo('Fiscal do Contrato', fichaV(c, 'fiscal'));
+      L.push(['Data Base', 'Valor PI+Aditivo', '', 'Valor Reajuste', '(PI+R)', ''].map(function (t) { return { v: t, e: E.bc }; }));
+      mg.push('B' + R() + ':C' + R(), 'E' + R() + ':F' + R());
+      L.push([{ v: vz(fichaV(c, 'dataBase')), e: E.b }, { v: numero(fx.pi_vigente), e: E.bRs }, { e: E.b }, { v: numero(fx.total_reajuste), e: E.bRs }, { v: numero(fx.total_pi_r), e: E.bRs }, { e: E.b }]);
+      mg.push('B' + R() + ':C' + R(), 'E' + R() + ':F' + R());
+      L.push([{ v: 'Última Medição', e: E.bc }, { v: 'Número', e: E.bc }, { e: E.bc }, { v: 'Mês/Ano', e: E.bc }, { v: 'Medição Valor (PI+R)', e: E.bc }, { e: E.bc }]);
+      var r1 = R();
+      L.push([{ e: E.bc }, { v: m.n, e: E.b }, { e: E.b }, { v: mesCurto(m.ref), e: E.b }, { v: numero(s.total) != null ? numero(s.total) : valor(m.total), e: E.bRs }, { e: E.b }]);
+      mg.push('A' + r1 + ':A' + R(), 'B' + r1 + ':C' + r1, 'E' + r1 + ':F' + r1, 'B' + R() + ':C' + R(), 'E' + R() + ':F' + R());
       L.push([]);
-      L.push([{ v: 'Observação: estas são as informações disponíveis no SIAC até o fechamento do presente relatório' + (d.an.siac && d.an.siac.consulta ? ' (consulta de ' + dataTxt(String(d.an.siac.consulta).slice(0, 10)) + ').' : '.'), e: E.sub }]);
-      return { nome: 'Informações adm.', cols: [24, 46, 20, 22], linhas: L, mesclar: mg };
+      L.push([{ v: 'Observação: Estas são as informações disponíveis no SIAC até fechamento do presente relatório.', e: E.txt }]);
+      return { nome: 'Informações adm.', cols: [20, 18, 18, 22, 18, 18], linhas: L, mesclar: mg };
     }
     function abaFin(P, c, d, m, fl) {
-      var E = P.E, ls = fl.ls, cz = E.cz != null ? E.cz : E.cab, cc = E.czC != null ? E.czC : E.sCab, pi = c.id === 'ct-393' ? '(PREÇO INICIAL)' : '(PI)';
-      var L = [faixa(E, tituloCt(c), 11, cz), faixa(E, 'ACOMPANHAMENTO FINANCEIRO CONTRATUAL', 11, cc)];
-      L.push([{ v: 'MEDIÇÃO Nº', e: cc }, { v: 'PERÍODO', e: cc }, { v: 'VALORES PREVISTOS ' + pi, e: cc }, { e: cc }, { v: 'VALORES EXECUTADOS ' + pi, e: cc }, { e: cc }, { v: 'REAJUSTAMENTO', e: cc }, { e: cc }, { e: cc }, { v: 'TOTAL', e: cc }, { v: 'TOTAL ACUMULADO', e: cc }]);
-      L.push([{ e: cc }, { e: cc }].concat(['PREVISTO', 'PREVISTO ACUMULADO', 'EXECUTADO', 'EXECUTADO ACUMULADO', 'MÊS', 'AJUSTE CONTRATUAL', 'ACUMULADO'].map(function (t) { return { v: t, e: cc }; }), [{ e: cc }, { e: cc }]));
+      var E = P.E, ls = fl.ls, pi = c.id === 'ct-393' ? '(PREÇO INICIAL)' : '(PI)';
+      var L = [faixa(E, tituloCt(c), 11, E.cz), faixa(E, 'ACOMPANHAMENTO FINANCEIRO CONTRATUAL', 11, E.czE)];
+      L.push([{ v: 'MEDIÇÃO Nº', e: E.czE }, { v: 'PERÍODO', e: E.czE }, { v: 'VALORES PREVISTOS ' + pi, e: E.czE }, { e: E.czE }, { v: 'VALORES EXECUTADOS ' + pi, e: E.czE }, { e: E.czE }, { v: 'REAJUSTAMENTO', e: E.czE }, { e: E.czE }, { e: E.czE }, { v: 'TOTAL', e: E.czE }, { v: 'TOTAL ACUMULADO', e: E.czE }]);
+      L.push([{ e: E.czE }, { e: E.czE }].concat(['PREVISTO', 'PREVISTO ACUMULADO', 'EXECUTADO', 'EXECUTADO ACUMULADO', 'MÊS', 'AJUSTE CONTRATUAL', 'ACUMULADO'].map(function (t) { return { v: t, e: E.czE }; }), [{ e: E.czE }, { e: E.czE }]));
       ls.forEach(function (x) {
-        L.push([{ v: x.n, e: E.centro }, { v: mesCurto(x.ref), e: E.centro }, { v: x.prev, e: E.rs }, { v: x.acP, e: E.rs }, { v: x.e, e: E.rs }, { v: x.acE, e: E.rs }, { v: x.rj, e: E.rs }, { v: x.aj, e: E.rs }, { v: x.acR, e: E.rs }, { v: x.t, e: E.rs }, { v: x.acT, e: E.rsB }]);
+        L.push([{ v: x.n, e: E.b }, { v: mesCurto(x.ref), e: E.b }, { v: x.prev, e: E.bRs }, { v: x.acP, e: E.bRs }, { v: x.e, e: E.bRs }, { v: x.acE, e: E.bRs }, { v: x.rj, e: E.bRs }, { v: x.aj, e: E.bRs }, { v: x.acR, e: E.bRs }, { v: x.t, e: E.bRs }, { v: x.acT, e: E.bRs }]);
       });
       L.push([]);
-      L.push([{ v: 'Previsto do mês = PI ' + (fl.p.pi ? dinheiro(fl.p.pi) : '—') + ' ÷ ' + (fl.p.m || '—') + ' meses. Executado, reajuste e ajuste: SIAC.', e: E.sub }]);
-      return { nome: 'Acomp. financeiro', cols: [11, 10, 16, 19, 16, 19, 15, 16, 17, 16, 19], linhas: L, paisagem: true,
+      L.push([{ v: 'Observação: Estas são as informações disponíveis no SIAC até fechamento do presente relatório.', e: E.txt }]);
+      L.push([{ v: 'Previsto do mês = PI ' + (fl.p.pi ? dinheiro(fl.p.pi) : '—') + ' ÷ ' + (fl.p.m || '—') + ' meses (como na tela "Previsto e realizado"). Executado, reajuste e ajuste: SIAC.', e: E.sub }]);
+      return { nome: 'Acomp. financeiro', cols: [10, 9, 16, 18, 16, 19, 15, 14, 16, 16, 18], linhas: L, paisagem: true,
         mesclar: ['A1:K1', 'A2:K2', 'A3:A4', 'B3:B4', 'C3:D3', 'E3:F3', 'G3:I3', 'J3:J4', 'K3:K4'] };
     }
-    // a Curva S: o previsto até o fim do prazo e o executado até a medição baixada, com o gráfico de linhas do Excel
+    // a Curva S do P02: "Curva de faturamento acumulado", previsto (azul) até o fim do prazo e realizado (vermelho) até a medição
     function abaCurva(P, c, d, m, fl) {
-      var E = P.E, p = fl.p, ls = fl.ls, cz = E.cz != null ? E.cz : E.cab, cc = E.czC != null ? E.czC : E.sCab, n = Math.max(p.m || 0, ls.length), L = [], k;
+      var E = P.E, p = fl.p, ls = fl.ls, n = Math.max(p.m || 0, ls.length), L = [], k;
       // os meses depois da última medição seguem dela, um a um (sem medição, conta do início do prazo)
       var ul = ls.length && /^(\d{4})-(\d{2})/.exec(ls[ls.length - 1].ref), x0 = /^(\d{4})-(\d{2})/.exec(p.ini || ''), refDe = function (i) {
         if (ls[i]) return ls[i].ref; var b = ul || x0, t; if (!b) return '';
         t = Number(b[1]) * 12 + Number(b[2]) - 1 + (ul ? i - ls.length + 1 : i); return Math.floor(t / 12) + '-' + ('0' + (t % 12 + 1)).slice(-2); };
-      L.push(faixa(E, tituloCt(c), 8, cz)); L.push(faixa(E, 'CURVA S · PREVISTO × EXECUTADO ACUMULADOS (PI)', 8, cc));
-      L.push(['MÊS', 'MEDIÇÃO', 'PREVISTO NO MÊS', 'PREVISTO ACUMULADO', 'EXECUTADO NO MÊS', 'EXECUTADO ACUMULADO', '% PREVISTO ACUM.', '% EXECUTADO ACUM.'].map(function (t) { return { v: t, e: cc }; }));
+      L.push(faixa(E, tituloCt(c), 8, E.cz)); L.push(faixa(E, 'CURVA DE FATURAMENTO ACUMULADO (PI)', 8, E.czE));
+      L.push(['MÊS', 'MEDIÇÃO', 'PREVISTO NO MÊS', 'PREVISTO ACUMULADO', 'REALIZADO NO MÊS', 'REALIZADO ACUMULADO', '% PREVISTO ACUM.', '% REALIZADO ACUM.'].map(function (t) { return { v: t, e: E.czE }; }));
       var r0 = L.length + 1, ac = 0;
       for (k = 0; k < n; k++) {
         var x = ls[k], pv = p.mensal != null && k < p.m ? p.mensal : 0; ac = Math.round((ac + pv) * 100) / 100;
-        L.push([{ v: mesCurto(refDe(k)), e: E.centro }, { v: x ? x.n : '', e: E.centro }, { v: pv, e: E.rs }, { v: ac, e: E.rs }, x ? { v: x.e, e: E.rs } : { v: '', e: E.centro }, x ? { v: x.acE, e: E.rsB } : { v: '', e: E.centro },
-          { v: p.pi ? ac / p.pi : 0, e: E.pct }, x && p.pi ? { v: x.acE / p.pi, e: E.pct } : { v: '', e: E.centro }]);
+        L.push([{ v: mesCurto(refDe(k)), e: E.b }, { v: x ? x.n : '', e: E.b }, { v: pv, e: E.bRs }, { v: ac, e: E.bRs }, x ? { v: x.e, e: E.bRs } : { v: '', e: E.b }, x ? { v: x.acE, e: E.bRs } : { v: '', e: E.b },
+          { v: p.pi ? ac / p.pi : 0, e: E.bPct }, x && p.pi ? { v: x.acE / p.pi, e: E.bPct } : { v: '', e: E.b }]);
       }
-      var r1 = L.length;
+      var r1 = L.length, ini = p.ini ? String(p.ini).slice(0, 10) : '', fim = p.fim ? String(p.fim).slice(0, 10) : '', t0 = Date.parse(ini), t1 = Date.parse(fim);
       L.push([]);
-      L.push([{ v: 'Previsto: PI ÷ prazo em meses, até o fim do prazo (' + (p.fim ? dataTxt(String(p.fim).slice(0, 10)) : '—') + '). Executado: SIAC, da 1ª até a ' + m.n + 'ª medição.', e: E.sub }]);
+      L.push([{ v: 'PRAZOS E TENDÊNCIAS', e: E.czE }, { e: E.czE }]);
+      var rp = L.length;
+      L.push([{ v: 'DATA DE INÍCIO', e: E.bT }, { v: ini ? dataTxt(ini) : '—', e: E.b }]);
+      L.push([{ v: 'DATA DE TÉRMINO', e: E.bT }, { v: fim ? dataTxt(fim) : '—', e: E.b }]);
+      L.push([{ v: 'PRAZO', e: E.bT }, { v: isFinite(t0) && isFinite(t1) && t1 > t0 ? Math.round((t1 - t0) / 864e5) + ' DIAS' : '—', e: E.b }]);
+      L.push([]);
+      L.push([{ v: 'Observação: Estas são as informações disponíveis no SIAC até fechamento do presente relatório.', e: E.txt }]);
+      L.push([{ v: 'Previsto: PI ÷ prazo em meses, até o fim do prazo. Realizado: SIAC, da 1ª até a ' + m.n + 'ª medição.', e: E.sub }]);
       var nl = Math.max(1, Math.min(r1, r0 - 1 + ls.length));
-      return { nome: 'Curva S', cols: [10, 10, 17, 19, 17, 20, 15, 16], linhas: L, mesclar: ['A1:H1', 'A2:H2'], congelar: 'A4',
-        graficos: n ? [{ titulo: 'Curva S · ' + String(c.numero || nome(c)), tipo: 'linha', categorias: 'A' + r0 + ':A' + r1,
-          series: [{ nome: 'Previsto acumulado', ref: 'D' + r0 + ':D' + r1, cor: '8A93A0', tracejado: true }, { nome: 'Executado acumulado', ref: 'F' + r0 + ':F' + nl, cor: '223264' }],
-          de: { col: 9, lin: 2 }, ate: { col: 21, lin: 26 }, eixoY: '"R$" #,##0' }] : [] };
+      return { nome: 'Curva S', cols: [16, 10, 17, 19, 17, 20, 15, 16], linhas: L, mesclar: ['A1:H1', 'A2:H2', 'A' + rp + ':B' + rp], congelar: 'A4',
+        graficos: n ? [{ titulo: 'CURVA DE FATURAMENTO ACUMULADO', tipo: 'linha', categorias: 'A' + r0 + ':A' + r1,
+          series: [{ nome: 'PREVISTO', ref: 'D' + r0 + ':D' + r1, cor: '4472C4' }, { nome: 'REALIZADO', ref: 'F' + r0 + ':F' + nl, cor: 'C0504D' }],
+          de: { col: 9, lin: 2 }, ate: { col: 21, lin: 26 }, eixoY: 'R$ #,##0' }] : [] };
     }
+    // Tabela 5 do P01: as notas de empenho com UG, número e valores, e o total. O SIAC lido pelo site traz o total e só as notas com saldo
     function abaEmp(P, c, d) {
-      var E = P.E, e = d.an.siac && d.an.siac.empenho, cz = E.cz != null ? E.cz : E.cab, cc = E.czC != null ? E.czC : E.sCab;
+      var E = P.E, e = d.an.siac && d.an.siac.empenho;
       if (!e) return null;
-      var L = [faixa(E, tituloCt(c), 4, cz), faixa(E, 'ACOMPANHAMENTO EMPENHO CONTRATUAL', 4, cc)];
-      L.push(['VALOR EMPENHADO', 'AJUSTES', 'CONSUMIDO', 'SALDO'].map(function (t) { return { v: t, e: cc }; }));
-      L.push([{ v: numero(e.empenhado), e: E.rs }, { v: numero(e.ajustes), e: E.rs }, { v: numero(e.consumido), e: E.rs }, { v: numero(e.saldo), e: E.rsB }]);
-      if (Array.isArray(e.notas) && e.notas.length) {
-        L.push([]); L.push(faixa(E, 'NOTAS DE EMPENHO COM SALDO', 4, cc));
-        L.push([{ v: 'UNIDADE GESTORA', e: cc }, { v: 'NÚMERO DO DOCUMENTO', e: cc }, { v: 'SALDO', e: cc }, { e: cc }]);
-        e.notas.forEach(function (x) { L.push([{ v: '393003', e: E.centro }, { v: x.ne || '', e: E.centro }, { v: numero(x.saldo), e: E.rs }, { e: E.centro }]); });
-      }
+      var L = [faixa(E, tituloCt(c), 6, E.czC), faixa(E, 'ACOMPANHAMENTO EMPENHO CONTRATUAL', 6, E.czC)];
+      L.push(['UnidadeGestora', 'Número doDocumento', 'Valor doEmpenho', 'ValorAjustes', 'ValorConsumido', 'Saldo'].map(function (t) { return { v: t, e: E.bc }; }));
+      (Array.isArray(e.notas) ? e.notas : []).forEach(function (x) { L.push([{ v: '393003', e: E.b }, { v: x.ne || '', e: E.b }, { v: '—', e: E.b }, { v: '—', e: E.b }, { v: '—', e: E.b }, { v: numero(x.saldo), e: E.bRs }]); });
+      var rt = L.length + 1;
+      L.push([{ v: 'TOTAL', e: E.czC }, { e: E.czC }, { v: numero(e.empenhado), e: E.czRs }, { v: numero(e.ajustes), e: E.czRs }, { v: numero(e.consumido), e: E.czRs }, { v: numero(e.saldo), e: E.czRs }]);
       L.push([]);
-      L.push([{ v: 'Observação: informações do SIAC' + (e.atualizado ? ' atualizadas em ' + dataTxt(String(e.atualizado).slice(0, 10)) : '') + (e.consulta ? ' (consulta de ' + dataTxt(String(e.consulta).slice(0, 10)) + ').' : '.'), e: E.sub }]);
-      return { nome: 'Empenho', cols: [22, 24, 20, 20], linhas: L, mesclar: ['A1:D1', 'A2:D2'] };
+      L.push([{ v: 'Observação: Estas são as informações disponíveis no SIAC até fechamento do presente relatório.', e: E.txt }]);
+      L.push([{ v: 'O site lê do SIAC o total e as notas que ainda têm saldo' + (e.atualizado ? ' (atualizado em ' + dataTxt(String(e.atualizado).slice(0, 10)) + ')' : '') + '; as notas já zeradas não aparecem nas linhas, mas estão no total.', e: E.sub }]);
+      return { nome: 'Empenho', cols: [16, 22, 18, 18, 18, 18], linhas: L, mesclar: ['A1:F1', 'A2:F2', 'A' + rt + ':B' + rt] };
     }
     function abaBdp(P, c, d, m) {
-      var E = P.E, cz = E.cz != null ? E.cz : E.cab, cc = E.czC != null ? E.czC : E.sCab, i = d.ms.indexOf(m), l = [];
+      var E = P.E, i = d.ms.indexOf(m), l = [];
       (i < 0 ? d.ms : d.ms.slice(0, i + 1)).forEach(function (x) { var b = (sMed(d, x.n) || {}).bdp; if (b && typeof b.nota === 'number') l.push({ n: x.n, ref: String(x.ref || '').slice(0, 7), b: b }); });
       l = l.slice(-6);
       if (!l.length) return null;
-      var L = [faixa(E, tituloCt(c), 4, cz), faixa(E, 'BOLETIM DE DESEMPENHO PARCIAL - SEIS ÚLTIMAS MEDIÇÕES PROCESSADAS NO SIAC', 4, cc)];
-      L.push(['MÊS', 'MEDIÇÃO Nº', 'NOTA (BDP)', 'BOLETIM DE DESEMPENHO PARCIAL SEI Nº'].map(function (t) { return { v: t, e: cc }; }));
+      var L = [faixa(E, tituloCt(c), 4, E.cz), faixa(E, 'BOLETIM DE DESEMPENHO PARCIAL - SEIS ÚLTIMAS MEDIÇÕES PROCESSADAS NO SIAC', 4, E.czC)];
+      L.push(['MÊS', 'MEDIÇÃO Nº', 'NOTA (BDP)', 'BOLETIM DE DESEMPENHO PARCIAL SEI Nº'].map(function (t) { return { v: t, e: E.bc }; }));
       var r0 = L.length + 1;
-      l.forEach(function (x) { L.push([{ v: mesCurto(x.ref), e: E.centro }, { v: x.n + 'ª', e: E.centro }, { v: x.b.nota, e: E.qtd }, { v: String(x.b.sei || x.b.sei_fiscal || ''), e: E.centro }]); });
+      l.forEach(function (x) { L.push([{ v: mesCurto(x.ref), e: E.b }, { v: x.n + 'ª', e: E.b }, { v: x.b.nota, e: E.bN2 }, { v: String(x.b.sei || x.b.sei_fiscal || ''), e: E.b }]); });
       var r1 = L.length, med = l.reduce(function (a, x) { return a + x.b.nota; }, 0) / l.length;
-      L.push([{ v: 'NOTA MÉDIA', e: cc }, { e: cc }, { f: 'AVERAGE(C' + r0 + ':C' + r1 + ')', v: Math.round(med * 100) / 100, e: E.qtdB }, { e: cc }]);
+      L.push([{ v: 'NOTA MÉDIA', e: E.czC }, { e: E.czC }, { f: 'AVERAGE(C' + r0 + ':C' + r1 + ')', v: Math.round(med * 100) / 100, e: E.bN2B }, { e: E.czC }]);
       L.push([]); L.push([{ v: 'Nota e SEI do BDP processado no SIAC (2ª via). Sem o SEI do processado, vai o da ficha do fiscal.', e: E.sub }]);
-      return { nome: 'BDP', cols: [12, 13, 13, 40], linhas: L, mesclar: ['A1:D1', 'A2:D2', 'A' + (r1 + 1) + ':B' + (r1 + 1)] };
+      return { nome: 'BDP', cols: [14, 14, 14, 40], linhas: L, mesclar: ['A1:D1', 'A2:D2', 'A' + (r1 + 1) + ':B' + (r1 + 1)] };
     }
-    // pluviometria do SIAC do mês da medição (sup_mes.dados.chuva): o quadro manhã, tarde e noite de cada dia, como no Produto 02
-    function abaChuva(P, c, m, ch) {
+    // o formulário "PLUVIOMETRIA" do DNIT (P02): cabeçalho do ministério, dados do contrato, DIA × manhã, tarde e noite, e a convenção
+    function abaChuva(P, c, d, m, ch) {
       if (!ch || !(ch.m || ch.t || ch.n)) return null;
-      var E = P.E, cz = E.cz != null ? E.cz : E.cab, cc = E.czC != null ? E.czC : E.sCab, k, dias = 0, cB = 0, cC = 0, cI = 0, lc = [];
+      var E = P.E, k, dias = 0, cB = 0, cC = 0, cI = 0, lc = [], L = [], mg = [], R = function () { return L.length; }, vazia = function (n) { var l = [], j; for (j = 0; j < n; j++) l.push({ e: E.normal }); return l; };
       for (k = 0; k < 31; k++) {
         var x = [ch.m, ch.t, ch.n].map(function (s) { return (s || '')[k] || '-'; });
         if (x.every(function (v) { return v === '-'; })) continue;
         dias++;
         if (x.indexOf('I') >= 0) cI++; else if (x.indexOf('C') >= 0) { cC++; lc.push(k + 1); } else cB++;
       }
-      var L = [faixa(E, tituloCt(c), 32, cz), faixa(E, 'CONTROLE PLUVIOMÉTRICO · ' + mesCurto(m.ref).toUpperCase() + ' · ' + m.n + 'ª MEDIÇÃO', 32, cc)];
-      var cab = [{ v: 'PERÍODO', e: cc }]; for (k = 1; k <= 31; k++) cab.push({ v: k, e: cc }); L.push(cab);
+      ['MINISTÉRIO DOS TRANSPORTES', 'DEPARTAMENTO NACIONAL DE INFRA-ESTRUTURA DE TRANSPORTES', 'SUPERINTENDÊNCIA REGIONAL NO ESTADO DO PARÁ', 'UNIDADE LOCAL DE ALTAMIRA'].forEach(function (t) {
+        L.push([{ v: t, e: E.n1c }]); mg.push('A' + R() + ':AF' + R());
+      });
+      L.push(faixa(E, 'PLUVIOMETRIA', 32, E.czC)); mg.push('A' + R() + ':AF' + R());
+      var s = sMed(d, m.n) || {}, ki = numero(c.kmIniContrato != null ? c.kmIniContrato : c.kmIni), kf = numero(c.kmFimContrato != null ? c.kmFimContrato : c.kmFim);
+      var ini = s.inicio ? dataTxt(String(s.inicio).slice(0, 10)) : '', fim = s.fim ? dataTxt(String(s.fim).slice(0, 10)) : '';
+      var esq = [['Contrato:', String(c.numero || nome(c)).replace(/^CT\s*/i, '')], ['Rodovia:', 'BR-230/PA'], ['Trecho:', c.trecho || ''], ['Subtrecho:', c.subtrecho || ''],
+        ['Segmento:', ki != null && kf != null ? 'KM ' + decimal(Math.min(ki, kf), 1) + ' - KM ' + decimal(Math.max(ki, kf), 1) : '']];
+      var dir = [['Empresa:', String(c.executora || '').toUpperCase()], ['Ordem de Serviço:', prazoCt(c, 'ini') ? dataTxt(String(prazoCt(c, 'ini')).slice(0, 10)) : ''], ['Data:', ''],
+        ['Medição:', m.n + 'ª MEDIÇÃO'], ['Período:', ini && fim ? ini + ' A ' + fim : mesCurto(m.ref)]];
+      esq.forEach(function (a, i) {
+        var l = vazia(32); l[0] = { v: a[0], e: E.normal }; l[2] = { v: a[1], e: E.n1 }; l[15] = { v: dir[i][0], e: E.normal }; l[20] = { v: dir[i][1], e: E.n1 };
+        L.push(l); mg.push('A' + R() + ':B' + R(), 'C' + R() + ':N' + R(), 'P' + R() + ':T' + R(), 'U' + R() + ':AF' + R());
+      });
+      var cab = [{ v: 'DIA', e: E.bc }]; for (k = 1; k <= 31; k++) cab.push({ v: k, e: E.bc }); L.push(cab);
       [['MANHÃ', ch.m], ['TARDE', ch.t], ['NOITE', ch.n]].forEach(function (r) {
-        var l = [{ v: r[0], e: cc }]; for (k = 0; k < 31; k++) { var v = (r[1] || '')[k]; l.push({ v: v && v !== '-' ? v : '', e: E.centro }); } L.push(l);
+        var l = [{ v: r[0], e: E.bc }]; for (k = 0; k < 31; k++) { var v = (r[1] || '')[k]; l.push({ v: v && v !== '-' ? v : '', e: E.b }); } L.push(l);
       });
       L.push([]);
-      L.push([{ v: 'B = tempo bom · C = chuva · I = impraticável', e: E.sub }]);
+      L.push([{ v: 'CONVENÇÃO:', e: E.n1 }]);
+      var cv = function (a, b, ea, eb) { var l = [{ v: a, e: ea }, { e: ea }, { e: ea }, { v: b, e: eb }], j; for (j = 0; j < 6; j++) l.push({ e: eb }); L.push(l); mg.push('A' + R() + ':C' + R(), 'D' + R() + ':J' + R()); };
+      cv('TEMPO', 'LEGENDA - LETRA:', E.bc, E.bc);
+      [['BOM', '"B"'], ['CHUVA', '"C"'], ['IMPRATICÁVEL', '"I"']].forEach(function (a) {
+        cv(a[0], a[1], E.bT, E.b);
+      });
+      L.push([]);
       L.push([{ v: 'No mês, ' + cB + (cB === 1 ? ' dia' : ' dias') + ' de tempo bom, ' + cC + (cC === 1 ? ' dia' : ' dias') + ' com chuva' + (lc.length ? ' (' + lc.join(', ') + ')' : '') + ' e ' + cI + (cI === 1 ? ' dia impraticável' : ' dias impraticáveis') + ', em ' + dias + ' dias com registro.', e: E.txt }]);
-      L.push([{ v: 'Fonte: ' + (ch.fonte || 'SIAC') + (ch.arquivo ? ' · ' + ch.arquivo : ''), e: E.sub }]);
-      var cols = [12]; for (k = 0; k < 31; k++) cols.push(4);
-      return { nome: 'Pluviometria', cols: cols, linhas: L, mesclar: ['A1:AF1', 'A2:AF2'], paisagem: true };
+      L.push([{ v: 'Fonte: ' + (ch.fonte || 'SIAC') + (ch.arquivo ? ' · ' + ch.arquivo : '') + '. As assinaturas e a marca do DNIT ficam no formulário original.', e: E.sub }]);
+      var cols = [9]; for (k = 0; k < 31; k++) cols.push(3.6);
+      return { nome: 'Pluviometria', cols: cols, linhas: L, mesclar: mg, paisagem: true };
     }
     function abasProdutos(P, c, d, m, sup) {
       var fl = finLinhas(c, d, m), r = [];
       try { r.push(abaAdm(P, c, d, m)); } catch (e) { /* segue sem a aba */ }
       if (fl.ls.length) { r.push(abaFin(P, c, d, m, fl)); r.push(abaCurva(P, c, d, m, fl)); }
-      r.push(abaEmp(P, c, d), abaBdp(P, c, d, m), abaChuva(P, c, m, sup && sup.chuva));
+      r.push(abaEmp(P, c, d), abaBdp(P, c, d, m), abaChuva(P, c, d, m, sup && sup.chuva));
       return r.filter(Boolean);
     }
     // conservação: por serviço do contrato inteiro, com a mesma lista da aba da medição (sem a linha "sem ponte")

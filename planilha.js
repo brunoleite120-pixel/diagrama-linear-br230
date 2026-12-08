@@ -21,13 +21,17 @@
     normal: 0, titulo: 1, sub: 2, cab: 3, txt: 4, qtd: 5, rs: 6, centro: 7, grupo: 8, totTxt: 9, totRs: 10, pct: 11,
     sCab: 12, sTxt: 13, sCentro: 14, sQtd: 15, sTitulo: 16, tot: 17, rsB: 18, qtdB: 19, ordinal: 20, totQtd: 21, txtQ: 22,
     n1: 23, i1: 24, i2: 25,  // v317: texto corrido do relatório (título em negrito, item e subitem recuados)
-    cz: 26, czC: 27, czR: 28 // v319: faixas cinzas dos quadros dos produtos (P01: título #ADAAAA, cabeçalho e rótulo #D9D9D9, borda preta)
+    cz: 26, czC: 27, czR: 28, // v319: faixas cinzas dos quadros dos produtos (P01: título #ADAAAA, cabeçalho e rótulo #D9D9D9, borda preta)
+    // v320: o resto dos quadros dos produtos enviados ao SEI, todos com borda preta fina: faixa azul do P01 (#2144A3, letra branca),
+    // cabeçalho em negrito sem fundo, corpo centrado ou à esquerda, R$, cabeçalho #E7E6E6 do financeiro, nota com 2 casas, %
+    az: 29, bc: 30, b: 31, bT: 32, bRs: 33, bRsB: 34, czE: 35, bN2: 36, bN2B: 37, bPct: 38, czRs: 39, n1c: 40
   };
   var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
-    '<numFmts count="5"><numFmt numFmtId="164" formatCode="#,##0.00#;-#,##0.00#;&quot;–&quot;"/>' +
+    '<numFmts count="6"><numFmt numFmtId="164" formatCode="#,##0.00#;-#,##0.00#;&quot;–&quot;"/>' +
     '<numFmt numFmtId="165" formatCode="&quot;R$&quot; #,##0.00;-&quot;R$&quot; #,##0.00;&quot;–&quot;"/>' +
-    '<numFmt numFmtId="166" formatCode="0.0%"/><numFmt numFmtId="167" formatCode="#,##0.000"/><numFmt numFmtId="168" formatCode="0&quot;ª&quot;"/></numFmts>' +
+    '<numFmt numFmtId="166" formatCode="0.0%"/><numFmt numFmtId="167" formatCode="#,##0.000"/><numFmt numFmtId="168" formatCode="0&quot;ª&quot;"/>' +
+    '<numFmt numFmtId="169" formatCode="&quot;R$&quot; #,##0.00;-&quot;R$&quot; #,##0.00"/></numFmts>' +
     '<fonts count="7"><font><sz val="10"/><name val="Arial"/></font>' +
     '<font><b/><sz val="14"/><color rgb="FF1E4E8C"/><name val="Arial"/></font>' +
     '<font><sz val="10"/><color rgb="FF5B6670"/><name val="Arial"/></font>' +
@@ -35,19 +39,21 @@
     '<font><b/><sz val="10"/><name val="Arial"/></font>' +
     '<font><b/><sz val="10"/><color rgb="FF1E4E8C"/><name val="Arial"/></font>' +
     '<font><b/><sz val="11"/><name val="Arial"/></font></fonts>' +
-    '<fills count="8"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+    '<fills count="10"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FF1E4E8C"/><bgColor indexed="64"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF6"/><bgColor indexed="64"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F4F3"/><bgColor indexed="64"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FFEEF3F8"/><bgColor indexed="64"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FFADAAAA"/><bgColor indexed="64"/></patternFill></fill>' +
-    '<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FF2144A3"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/><bgColor indexed="64"/></patternFill></fill></fills>' +
     '<borders count="5"><border><left/><right/><top/><bottom/><diagonal/></border>' +
     '<border><left/><right/><top/><bottom style="thin"><color rgb="FFC9D0CC"/></bottom><diagonal/></border>' +
     '<border><left/><right/><top style="thin"><color rgb="FF5B6670"/></top><bottom/><diagonal/></border>' +
     '<border><left style="thin"><color rgb="FFBFC6CC"/></left><right style="thin"><color rgb="FFBFC6CC"/></right><top style="thin"><color rgb="FFBFC6CC"/></top><bottom style="thin"><color rgb="FFBFC6CC"/></bottom><diagonal/></border>' +
     '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders>' +
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="29">' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="41">' +
     [
       [0, 0, 0, 0, ''],                                                     // normal
       [0, 1, 0, 0, ''],                                                     // titulo
@@ -77,7 +83,19 @@
       [0, 0, 0, 0, '<alignment horizontal="left" vertical="top" wrapText="1" indent="4"/>'],  // i2: subitem
       [0, 4, 6, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // cz: título cinza do quadro (v319)
       [0, 4, 7, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // czC: cabeçalho cinza claro
-      [0, 4, 7, 4, '<alignment horizontal="left" vertical="center" wrapText="1"/>']      // czR: rótulo da linha
+      [0, 4, 7, 4, '<alignment horizontal="left" vertical="center" wrapText="1"/>'],     // czR: rótulo da linha
+      [0, 3, 8, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // az: faixa azul (v320)
+      [0, 4, 0, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // bc: cabeçalho em negrito, sem fundo
+      [0, 0, 0, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // b: corpo centrado
+      [0, 0, 0, 4, '<alignment horizontal="left" vertical="center" wrapText="1"/>'],     // bT: corpo à esquerda
+      [169, 0, 0, 4, '<alignment vertical="center"/>'],                                  // bRs (zero sai R$ 0,00, como nos produtos)
+      [169, 4, 0, 4, '<alignment vertical="center"/>'],                                  // bRsB
+      [0, 4, 9, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // czE: cabeçalho #E7E6E6
+      [2, 0, 0, 4, '<alignment horizontal="center" vertical="center"/>'],                // bN2: 0,00
+      [2, 4, 7, 4, '<alignment horizontal="center" vertical="center"/>'],                // bN2B: 0,00 em negrito no cinza
+      [166, 0, 0, 4, '<alignment horizontal="center" vertical="center"/>'],              // bPct
+      [169, 4, 7, 4, '<alignment vertical="center"/>'],                                  // czRs: R$ em negrito no cinza (total)
+      [0, 4, 0, 0, '<alignment horizontal="center" vertical="center"/>']                 // n1c: negrito centrado, sem borda (cabeçalho do DNIT)
     ].map(function (x) {
       return '<xf numFmtId="' + x[0] + '" fontId="' + x[1] + '" fillId="' + x[2] + '" borderId="' + x[3] + '" xfId="0"' +
         (x[0] ? ' applyNumberFormat="1"' : '') + (x[1] ? ' applyFont="1"' : '') + (x[2] ? ' applyFill="1"' : '') + (x[3] ? ' applyBorder="1"' : '') +
