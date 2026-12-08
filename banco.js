@@ -191,6 +191,10 @@
     pushRegistrar: function (cred, token, plataforma) { return rpc('push_registrar', { p_cred: cred, p_token: token, p_plataforma: plataforma }); },
     pushPrefs: function (cred, token, prefs) { return rpc('push_prefs', { p_cred: cred, p_token: token, p_prefs: prefs }); },
     pushTeste: function (cred, token) { return rpc('push_teste', { p_cred: cred, p_token: token }); },
-    pushSair: function (token) { return rpc('push_sair', { p_token: token }); }
+    pushSair: function (token) { return rpc('push_sair', { p_token: token }); },
+    // assinaturas da equipe da supervisora (migração 32, v306): a imagem só o Administrador lê e troca
+    supAssinLista: function (cred) { return rpc('sup_assin_lista', { p_cred: cred }).then(function (r) { return r || []; }); },
+    supAssinLer: function (cred, pessoas) { return rpc('sup_assin_ler', { p_cred: cred, p_pessoas: pessoas || null }).then(function (r) { return r || []; }); },
+    supAssinGravar: function (cred, pessoa, nome, img) { return rpc('sup_assin_gravar', { p_cred: cred, p_pessoa: pessoa, p_nome: nome || '', p_img: img || null }); }
   };
 })();

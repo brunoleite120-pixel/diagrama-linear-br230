@@ -6594,6 +6594,7 @@
   // ------------------------------------------------------------------ medições (medicoes.js); só na tela, sem alterar as folhas
   var medicoes = null, medicoesOn = false;
   // (v173: a Supervisora entra nas Medições, numa seção própria, para quem tem parte(c, 'med') nela)
+  // v306: página Equipe e DIPs (equipe em ct-393.dados.equipeSup, gravada por supGrava; assinaturas na tabela sup_assinaturas, migração 32, só o Administrador)
   // v305 (proposta de 08/12/2026, Sup 5 e Sup 6): a Supervisão 393 numa tela própria (supervisora.js): fichas dos contratos com
   // histórico, km nos relatórios e lista mestra. Veem: Administrador, engenheiro, auxiliar e analista; editam do auxiliar para cima
   var supv = null;
@@ -6609,9 +6610,28 @@
         var c = (banco.sup || []).filter(function (x) { return parte(x, 'med'); })[0];
         return c && temMedicoes() ? function () { if (medObj() && medicoes.irPara) medicoes.irPara(c.id); abrirMedicoes(); } : null;
       },
-      copiar: function (t) { return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject(new Error('sem área de transferência')); }
+      copiar: function (t) { return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject(new Error('sem área de transferência')); },
+      // v306: o 393 fica fora de state.contracts, então o campo vai direto para a fila (applyOps o reaplica até subir)
+      sup393: function () { return (banco.sup || []).filter(function (x) { return x.id === 'ct-393'; })[0] || (banco.sup || [])[0] || null; },
+      gravarSup: function (campo, v) { return supGrava(campo, v); },
+      admin: function () { return isAdmin() && !readOnly(); },
+      assinLista: function () { return window.Banco.supAssinLista(banco.login.codigo); },
+      assinLer: function (ids) { return window.Banco.supAssinLer(banco.login.codigo, ids); },
+      assinGravar: function (id, nome, img) { return window.Banco.supAssinGravar(banco.login.codigo, id, nome, img); }
     });
     return supv;
+  }
+  function supGrava(campo, v) {
+    var c = (banco.sup || []).filter(function (x) { return x.id === 'ct-393'; })[0];
+    if (!c || !banco.on || !banco.login || nivel() < 2 || readOnly()) return false;
+    var a = {}, b = {}; a[campo] = c[campo]; b[campo] = v;
+    var cf = fieldDiff(a, b, false, new Date().toISOString());
+    if (!cf) return true;
+    c[campo] = clone(v);
+    enqueue([{ t: 'contrato_campos', id: c.id, nome: ctNome(c), campos: cf }]);
+    keepSync();
+    scheduleFlush(300);
+    return true;
   }
   function supAbre(p) { if (!supVe() || $('modal')) return; closeMenu(); if (supObj()) supv.abrir(p); }
   function ctsMedicoes() { return state.contracts.concat(banco.sup || []); }

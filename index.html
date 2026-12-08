@@ -302,6 +302,26 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .sup-pe{position:sticky;bottom:-24px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 -20px -24px;padding:10px 20px 14px;background:var(--panel);border-top:1px solid var(--line)}
 .sup-pe .sup-st{flex:1;font-size:13px;color:var(--atencao-2)}
 .sup-mestra table{font-size:11.5px}.sup-mestra td.vaz{background:var(--atencao-bg)}
+/* v306: equipe da supervisora, assinaturas e DIPs */
+.sup-eq td{vertical-align:middle}.sup-eq.ed td{vertical-align:top}
+.sup-eq input[type=text],.sup-eq select,.sup-tab input[type=text]{width:100%;min-width:120px;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px;background:var(--panel)}
+.sup-eq.ed td:nth-child(4) input[type=text]{margin-top:4px}.sup-tab input.qtd{min-width:56px;width:70px;text-align:right}
+.sup-cel{display:none}
+.sup-ck{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--ink-2);white-space:nowrap}
+.sup-prods{display:flex;flex-wrap:wrap;gap:4px 8px;min-width:170px}.sup-prods label{display:inline-flex;align-items:center;gap:3px;font-size:12.5px;white-space:nowrap}
+.sup-as{display:inline-flex;flex-wrap:wrap;gap:4px;margin-left:8px;vertical-align:middle}.sup-as .btn{cursor:pointer}
+.sup-dipcfg{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;font-size:13px;color:var(--ink-2)}
+.sup-dipcfg label{display:inline-flex;align-items:center;gap:6px}.sup-dipcfg input{min-height:36px;padding:3px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px}
+.sup-dipcfg input[data-dc=n]{width:54px;text-align:right}
+.sup-dips{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+.sup-dipg{display:flex;flex-direction:column;gap:4px;padding:10px 12px;border:1px solid var(--line-2);border-radius:9px;background:var(--panel)}
+.sup-dipg > b{font-size:13px;color:var(--dnit)}.sup-dipg > span{font-size:11.5px;line-height:1.35;color:var(--ink-3)}.sup-dipg > div{display:flex;flex-wrap:wrap;gap:4px;margin-top:4px}
+.sup-dipb{min-height:32px;padding:3px 10px;border:1px solid var(--line);border-radius:999px;background:var(--panel);font:inherit;font-size:12.5px;color:var(--ink)}
+.sup-dipb:hover,.sup-dipb.on{border-color:var(--dnit);background:var(--dnit-suave);color:var(--dnit)}.sup-sem{font-style:normal;color:var(--atencao-2)}
+.sup-dipv{border:1px solid var(--line);border-radius:10px;background:#E9ECF1;padding:10px}
+.sup-dipv-h{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;font-size:13px}
+.sup-dipv-pg{overflow:auto;max-width:100%}.sup-dipv-esc{width:calc(210mm * .72);height:calc(297mm * .72);margin:0 auto}
+.sup-dipv-esc .dip{transform:scale(.72);transform-origin:0 0;box-shadow:0 2px 10px rgba(0,0,0,.18)}
 .cn .cn-sup .cn-q{background:#fff;box-shadow:0 0 0 1.5px rgba(255,255,255,.55);border-radius:3px}
 .cts-sup{border-color:var(--dnit)!important}
 @media (max-width:700px){
@@ -312,6 +332,8 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
   .sup-nav button{flex:none;min-height:40px;white-space:nowrap}
   .sup-pg{padding:12px 12px 20px}
   .sup-fichas th:nth-child(2),.sup-fichas td:nth-child(2),.sup-fichas th:nth-child(5),.sup-fichas td:nth-child(5){display:none}
+  .sup-eq:not(.ed) th:nth-child(1),.sup-eq:not(.ed) td:nth-child(1),.sup-eq:not(.ed) th:nth-child(3),.sup-eq:not(.ed) td:nth-child(3){display:none}
+  .sup-eq .sup-cel{display:block}.sup-as{margin:4px 0 0}.sup-dipv-esc{width:calc(210mm * .42);height:calc(297mm * .42)}.sup-dipv-esc .dip{transform:scale(.42)}
   .sup-pe{bottom:-20px;margin:0 -12px -20px;padding:10px 12px 14px}
 }
 /* v211 (itens 48 a 50): a lista de não conformidades de todos os contratos */
@@ -3240,6 +3262,7 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 <script src="medicoes.js"></script>
 <script src="medmp.js"></script>
 <script src="avisos.js"></script>
+<script src="sup-dip-logos.js"></script>
 <script src="supervisora.js"></script>
 <script src="app.js"></script>
 <script src="aviso-endereco.js"></script>

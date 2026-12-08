@@ -73,7 +73,7 @@
     function tipoTxt(c) { return api.conserva(c) ? (c.rotuloTipo === 'sinal' ? 'Sinalização' : 'Conservação') : c.tipo === 'oae' ? 'OAEs (Proarte)' : 'Pontos críticos'; }
 
     // ---------------- desenho
-    var NAV = [['geral', 'Visão geral'], ['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra']];
+    var NAV = [['geral', 'Visão geral'], ['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra'], ['equipe', 'Equipe e DIPs']];
     function html() {
       var on = pg.indexOf('ficha:') === 0 ? 'fichas' : pg;
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022 · Consórcio Magna/Enecon · fichas e cadastros para a nossa medição</small></div>' +
@@ -87,6 +87,7 @@
       if (pg.indexOf('ficha:') === 0) return ficha(ct(pg.slice(6)));
       if (pg === 'km') return kmRel();
       if (pg === 'mestra') return mestra();
+      if (pg === 'equipe') return equipe();
       return geral();
     }
     function tit(t, d, bts) { return '<div class="sup-h"><div><h3>' + esc(t) + '</h3>' + (d ? '<p>' + d + '</p>' : '') + '</div>' + (bts || '') + '</div>'; }
@@ -101,8 +102,9 @@
         '<div class="sup-cards">' +
         cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal', 'fichas') +
         cartao('Km nos relatórios', kmOk + ' de ' + cons.length, 'conservação: a série que os relatórios enviados usam', 'km') +
-        cartao('Lista mestra', cs.length + ' contratos', 'a tabela do Produto 01, feita das fichas', 'mestra') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Equipe da supervisora, assinaturas e DIPs</li><li>Equipes das construtoras, avaliações, check lists e textos, mês a mês (o mês começa igual ao anterior)</li>' +
+        cartao('Lista mestra', cs.length + ' contratos', 'a tabela do Produto 01, feita das fichas', 'mestra') +
+        cartao('Equipe e DIPs', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') + '</div>' +
+        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Equipes das construtoras, avaliações, check lists e textos, mês a mês (o mês começa igual ao anterior)</li>' +
         '<li>ICM (planilha do ICMWeb), chuva e previsto (SIAC e cronograma de cada contrato)</li><li>Fotos com fase, serviço medido, sinalização e estrutura</li><li>A medição da supervisora e os 12 relatórios</li></ul></div>';
     }
     function fichas() {
@@ -184,6 +186,235 @@
         }).join('') + '</tbody></table></div><p class="sup-nota">Copiar leva a tabela para colar no Word ou no Excel. O término é o fim da execução confirmado no site (com os aditivos), e não o do contrato original.</p>';
     }
 
+    // ---------------- equipe da supervisora, assinaturas e DIPs (v306, Sup 7)
+    // ct-393.dados.equipeSup = { pessoas: [{id, nome, empresa: magna|enecon, local, funcao, campo}], dips: [{p, prod}] (na ordem do relatório),
+    //   produtos: {cód: título}, empresas: {magna|enecon: {nome, cnpj, end}}, equip: [{nome, qtd}], local, fonte, por, em }
+    // A imagem da assinatura fica à parte (tabela sup_assinaturas): só o Administrador vê e troca.
+    var eqR = null, eqSujo = false, assin = null, assinErr = '', assinVai = false, imgs = {}, dipVer = null, dipCfg = null;
+    var OBJETO = 'EXECUÇÃO DE SERVIÇOS TÉCNICOS ESPECIALIZADOS DE SUPERVISÃO E APOIO À FISCALIZAÇÃO NA EXECUÇÃO DAS AÇÕES DE MANUTENÇÃO E RESTAURAÇÃO RODOVIÁRIA, SOB A JURISDIÇÃO DA SUPERINTENDENCIA REGIONAL DO DNIT NO ESTADO DO PARÁ.';
+    function eqVazia() { return { pessoas: [], dips: [], produtos: {}, empresas: {}, equip: [] }; }
+    function eqAtual() {
+      var c = api.sup393 && api.sup393(), e = c && c.equipeSup && typeof c.equipeSup === 'object' ? c.equipeSup : null;
+      if (!e) return eqVazia();
+      return { pessoas: Array.isArray(e.pessoas) ? e.pessoas : [], dips: Array.isArray(e.dips) ? e.dips : [], produtos: e.produtos || {}, empresas: e.empresas || {},
+        equip: Array.isArray(e.equip) ? e.equip : [], ultima: e.ultima || null, local: e.local || 'Altamira – Pará', fonte: e.fonte || '', por: e.por || '', em: e.em || '' };
+    }
+    function eqT() { return eqR || eqAtual(); }
+    function pessoa(e, id) { return e.pessoas.filter(function (p) { return p.id === id; })[0] || null; }
+    function prodsDe(e, id) { return e.dips.filter(function (d) { return d.p === id; }).map(function (d) { return d.prod; }); }
+    function codigos(e) { return Object.keys(e.produtos).sort(function (a, b) { return a.localeCompare(b, 'pt', { numeric: true }); }); }
+    function empNome(e, k) { var x = e.empresas[k]; return x ? x.nome : ''; }
+    // a medição do mês anterior (46ª = maio/2026), o período e a data (dia 1 do mês seguinte), editáveis na tela
+    var MES_EXT = MESES;
+    // a seguinte à última enviada (equipeSup.ultima = {n, ini}; na falta, a 46ª de maio/2026): mês seguinte, data no dia 1 do outro
+    function cfgPadrao() {
+      var u = eqAtual().ultima || {}, un = Number(u.n) || 46, um = /^(\d{4})-(\d{2})/.exec(u.ini || '') || [0, '2026', '05'];
+      var py = Number(um[1]), pm = Number(um[2]) + 1; if (pm > 12) { pm = 1; py++; }
+      var fim = new Date(py, pm, 0).getDate(), dy = pm === 12 ? py + 1 : py, dm = pm === 12 ? 1 : pm + 1;
+      return { n: String(un + 1), ini: py + '-' + String(pm).padStart(2, '0') + '-01', fim: py + '-' + String(pm).padStart(2, '0') + '-' + String(fim).padStart(2, '0'),
+        data: dy + '-' + String(dm).padStart(2, '0') + '-01' };
+    }
+    function dataExt(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + ' de ' + MES_EXT[Number(m[2]) - 1] + ' de ' + m[1] : ''; }
+    function carregaAssin(forca) {
+      if (assinVai || (assin && !forca) || !api.assinLista) return;
+      assinVai = true;
+      api.assinLista().then(function (r) {
+        assin = {}; (r || []).forEach(function (x) { assin[x.pessoa] = x; }); assinErr = '';
+      }, function (e) { assin = assin || {}; assinErr = 'Não deu para ler as assinaturas agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
+        .then(function () { assinVai = false; if (pg === 'equipe') desenha('manter'); });
+    }
+    function assinSel(id) {
+      if (!assin) return '<span class="sup-cinza">…</span>';
+      return assin[id] ? '<span class="sup-sel ok">com imagem</span>' : '<span class="sup-sel lar">sem imagem</span>';
+    }
+    function equipe() {
+      var e = eqT(), ed = !!eqR, adm = api.admin && api.admin(), cods = codigos(e);
+      if (!dipCfg) dipCfg = cfgPadrao();
+      carregaAssin();
+      var nComImg = assin ? e.pessoas.filter(function (p) { return assin[p.id]; }).length : null;
+      var bts = ed ? '' : (api.pode() ? '<button type="button" class="btn" data-s="eq-ed">Editar a equipe</button>' : '');
+      var linha = function (p, i) {
+        var pr = prodsDe(e, p.id);
+        if (!ed) {
+          var emp = p.empresa === 'enecon' ? 'Enecon' : p.empresa === 'magna' ? 'Magna' : '';
+          return '<tr><td class="n">' + (i + 1) + '</td><td><b>' + esc(p.nome) + '</b>' + (p.campo ? '<small>' + esc([p.local, p.funcao].filter(Boolean).join(' · ')) + '</small>' : '') + (emp ? '<small class="sup-cel">' + esc(emp) + '</small>' : '') + '</td>' +
+            '<td>' + esc(p.empresa === 'enecon' ? 'Enecon' : p.empresa === 'magna' ? 'Magna' : '—') + '</td><td>' + (pr.length ? esc(pr.join(', ')) : '<span class="sup-cinza">nenhuma</span>') + '</td>' +
+            '<td>' + assinSel(p.id) + (adm ? '<span class="sup-as"><label class="btn small">Enviar<input type="file" accept="image/png,image/jpeg" data-assin-up="' + esc(p.id) + '" hidden></label>' +
+              (assin && assin[p.id] ? '<button type="button" class="btn small" data-s="as-ver" data-p="' + esc(p.id) + '">Ver</button><button type="button" class="btn small" data-s="as-rm" data-p="' + esc(p.id) + '">Apagar</button>' : '') + '</span>' : '') + '</td></tr>';
+        }
+        return '<tr><td class="n">' + (i + 1) + '</td><td><input type="text" data-eq="nome" data-i="' + i + '" value="' + esc(p.nome) + '" aria-label="Nome"></td>' +
+          '<td><select data-eq="empresa" data-i="' + i + '" aria-label="Empresa"><option value="magna"' + (p.empresa === 'magna' ? ' selected' : '') + '>Magna</option><option value="enecon"' + (p.empresa === 'enecon' ? ' selected' : '') + '>Enecon</option></select></td>' +
+          '<td><label class="sup-ck"><input type="checkbox" data-eq="campo" data-i="' + i + '"' + (p.campo ? ' checked' : '') + '> equipe de campo</label>' +
+          '<input type="text" data-eq="local" data-i="' + i + '" value="' + esc(p.local || '') + '" placeholder="Local (Campo, Escritório…)" aria-label="Local"><input type="text" data-eq="funcao" data-i="' + i + '" value="' + esc(p.funcao || '') + '" placeholder="Função" aria-label="Função"></td>' +
+          '<td><div class="sup-prods">' + cods.map(function (k) { return '<label><input type="checkbox" data-eqp="' + esc(k) + '" data-i="' + i + '"' + (pr.indexOf(k) >= 0 ? ' checked' : '') + '>' + esc(k) + '</label>'; }).join('') + '</div></td>' +
+          '<td><button type="button" class="btn small" data-s="eq-rm" data-i="' + i + '">Tirar</button></td></tr>';
+      };
+      var tabela = function (l, off) { return '<div class="sup-tab sup-eq"><table><thead><tr><th class="n">Nº</th><th>Nome</th><th>Empresa</th><th>' + (ed ? 'Equipe de campo' : 'DIPs (produtos)') + '</th>' + (ed ? '<th>DIPs (produtos)</th>' : '') + '<th>' + (ed ? '' : 'Assinatura') + '</th></tr></thead><tbody>' + l.map(function (p, i) { return linha(p, off + i); }).join('') + '</tbody></table></div>'; };
+      // fora da edição, a equipe de campo primeiro
+      var corpoP = ed ? '' :
+        '<h4 class="sup-sub">Equipe de campo (Produto 01, item 2.4)</h4>' + tabela(e.pessoas.filter(function (p) { return p.campo; }), 0) +
+        '<h4 class="sup-sub">Outras pessoas que assinam DIP</h4>' + tabela(e.pessoas.filter(function (p) { return !p.campo; }), e.pessoas.filter(function (p) { return p.campo; }).length);
+      if (ed) {   // na edição a tabela é uma só: a linha i é e.pessoas[i]
+        corpoP = '<div class="sup-tab sup-eq ed"><table><thead><tr><th class="n">Nº</th><th>Nome</th><th>Empresa</th><th>Equipe de campo</th><th>DIPs (produtos)</th><th></th></tr></thead><tbody>' +
+          e.pessoas.map(function (p, i) { return linha(p, i); }).join('') + '</tbody></table></div><div><button type="button" class="btn" data-s="eq-add">+ Pessoa</button></div>';
+      }
+      var eqp = '<div class="sup-tab"><table><thead><tr><th>Equipamento</th><th class="n">Qtd.</th>' + (ed ? '<th></th>' : '') + '</tr></thead><tbody>' + e.equip.map(function (x, i) {
+        return ed ? '<tr><td><input type="text" data-eqq="nome" data-i="' + i + '" value="' + esc(x.nome) + '" aria-label="Equipamento"></td><td class="n"><input type="text" inputmode="numeric" class="qtd" data-eqq="qtd" data-i="' + i + '" value="' + esc(String(x.qtd == null ? '' : x.qtd)) + '" aria-label="Quantidade"></td><td><button type="button" class="btn small" data-s="eqq-rm" data-i="' + i + '">Tirar</button></td></tr>'
+          : '<tr><td>' + esc(x.nome) + '</td><td class="n">' + esc(String(x.qtd == null ? '' : x.qtd)) + '</td></tr>';
+      }).join('') + '</tbody></table></div>' + (ed ? '<div><button type="button" class="btn" data-s="eqq-add">+ Equipamento</button></div>' : '');
+      var dips = ed ? '' : '<h4 class="sup-sub">DIPs do mês (' + e.dips.length + ')</h4>' +
+        '<div class="sup-dipcfg"><label>Medição <input type="text" inputmode="numeric" data-dc="n" value="' + esc(dipCfg.n) + '">ª</label><label>de <input type="date" data-dc="ini" value="' + esc(dipCfg.ini) + '"></label>' +
+        '<label>a <input type="date" data-dc="fim" value="' + esc(dipCfg.fim) + '"></label><label>Data <input type="date" data-dc="data" value="' + esc(dipCfg.data) + '"></label>' +
+        (adm ? '<button type="button" class="btn primary" data-s="dip-imp">Abrir as ' + e.dips.length + ' DIPs para imprimir</button>' : '') + '</div>' +
+        '<p class="sup-nota">O texto é o das DIPs enviadas na 46ª; o site troca a medição, o período, a data, o produto e a pessoa. ' + (adm ? 'A assinatura entra pela imagem guardada de cada pessoa.' : 'A imagem da assinatura só o Administrador vê; aqui a DIP aparece sem ela.') + '</p>' +
+        '<div class="sup-dips">' + cods.map(function (k) {
+          var l = e.dips.filter(function (d) { return d.prod === k; });
+          if (!l.length) return '';
+          return '<div class="sup-dipg"><b>' + esc(k) + '</b><span>' + esc(e.produtos[k]) + '</span><div>' + l.map(function (d) {
+            var p = pessoa(e, d.p); return p ? '<button type="button" class="sup-dipb' + (dipVer && dipVer.p === d.p && dipVer.prod === k ? ' on' : '') + '" data-s="dip" data-p="' + esc(d.p) + '" data-prod="' + esc(k) + '">' + esc(p.nome) + (assin && !assin[d.p] ? ' <i class="sup-sem" title="sem imagem da assinatura">•</i>' : '') + '</button>' : '';
+          }).join('') + '</div></div>';
+        }).join('') + '</div>' +
+        (dipVer && pessoa(e, dipVer.p) ? '<div class="sup-dipv"><div class="sup-dipv-h"><b>DIP · ' + esc(pessoa(e, dipVer.p).nome) + ' · ' + esc(dipVer.prod) + '</b><button type="button" class="btn small" data-s="dip-x">Fechar</button></div>' +
+          '<style>' + DIP_CSS + '</style><div class="sup-dipv-pg"><div class="sup-dipv-esc">' + dipHtml(e, pessoa(e, dipVer.p), dipVer.prod, adm ? imgs[dipVer.p] : null) + '</div></div></div>' : '');
+      return tit('Equipe e DIPs', 'As pessoas do contrato 393, a empresa de cada uma e em que produtos assinam a Declaração Individual de Participação. ' +
+          (e.fonte ? 'Base: ' + esc(e.fonte) + '. ' : '') + (nComImg != null ? nComImg + ' de ' + e.pessoas.length + ' com a imagem da assinatura.' : ''), bts) +
+        (assinErr ? '<p class="sup-nota sup-falta">' + esc(assinErr) + '</p>' : '') +
+        (!e.pessoas.length && !ed ? '<p class="sup-nota">Nenhuma pessoa cadastrada ainda.</p>' : corpoP) +
+        '<h4 class="sup-sub">Equipamentos da supervisora</h4>' + eqp + dips +
+        (ed ? '<div class="sup-pe"><span class="sup-st" role="status">' + (eqSujo ? 'Mudanças não salvas' : '') + '</span><button type="button" class="btn" data-s="eq-cancela">Cancelar</button><button type="button" class="btn primary" data-s="eq-grava">Salvar a equipe</button></div>' : '');
+    }
+    // uma DIP como sai no relatório (formato do Produto 01 da 46ª)
+    function dipHtml(e, p, prod, img) {
+      var L = window.SUP_DIP_LOGOS || {}, emp = e.empresas[p.empresa] || {}, nome = String(p.nome || '').toUpperCase(), c = dipCfg || cfgPadrao();
+      return '<div class="dip">' + (L.cab ? '<img class="dip-cab" src="' + L.cab + '" alt="">' : '') + '<hr class="dip-l">' +
+        (L.cons ? '<img class="dip-cons" src="' + L.cons + '" alt="">' : '') +
+        '<p class="dip-t">DECLARAÇÃO INDIVIDUAL DE PARTICIPAÇÃO</p>' +
+        '<p class="dip-eu">Eu, &nbsp;<b>' + esc(nome) + '</b></p>' +
+        '<p class="dip-j">Venho pelo presente DECLARAR ter trabalhado no decorrente mês na empresa ' + esc(emp.nome || '') + ', inscrita no CNPJ sob número ' + esc(emp.cnpj || '') + ', localizada na ' + esc(emp.end || '') + ', e atesto os serviços por mim realizados.</p>' +
+        '<p>Contrato nº 02 00393/2022</p><p class="dip-j">Objeto: ' + esc(OBJETO) + '</p>' +
+        '<p class="dip-pr"><b>' + esc(e.produtos[prod] || prod) + '</b></p>' +
+        '<table class="dip-m"><tr><td>Medição:</td><td><b>' + esc(c.n) + 'ª</b> &nbsp;&nbsp;&nbsp; <b>Medição Parcial</b></td></tr><tr><td>Período:</td><td><b>' + esc(dBr(c.ini) + ' a ' + dBr(c.fim)) + '</b></td></tr></table>' +
+        '<p class="dip-d">' + esc((e.local || 'Altamira – Pará') + ',  ' + dataExt(c.data)) + '</p>' +
+        '<div class="dip-as">' + (img ? '<img src="' + img + '" alt="">' : '') + '<div class="dip-as-l"><b>' + esc(nome) + '</b><span>' + esc(emp.nome || '') + '</span></div></div>' +
+        '<div class="dip-rod">Supervisão e Apoio à Fiscalização na Execução das Ações de Manutenção e Restauração Rodoviária, sob a jurisdição da Superintendência Regional no Estado do Pará.<br>Direitos Autorais - Lei nº 9.610/98 - Art. 7º, Itens X e XI.</div></div>';
+    }
+    var DIP_CSS = '.dip{position:relative;box-sizing:border-box;width:210mm;height:297mm;padding:12mm 47mm 16mm 46mm;background:#fff;color:#111;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:10pt;line-height:1.35}' +
+      '.dip-cab{display:block;width:164mm;max-width:none;height:auto;margin-left:-15mm}.dip-l{border:0;border-top:1px solid #999;margin:2mm 0 0 -22mm;width:174mm}.dip-cons{display:block;width:40mm;margin:24mm -5mm 0 auto}' +
+      '.dip-t{text-align:center;font-weight:700;text-decoration:underline;margin:2mm 0 9mm}.dip p{margin:0 0 3.2mm}.dip-j{text-align:justify}.dip-pr{margin-top:5mm!important}' +
+      '.dip-m{border-collapse:collapse;margin:5mm 0 8mm}.dip-m td{padding:0 6mm 1mm 0}.dip-d{margin-bottom:12mm!important}' +
+      '.dip-as{position:relative;width:82mm;margin:0 auto;text-align:center}.dip-as img{position:absolute;left:50%;bottom:7.5mm;transform:translateX(-50%);max-width:90mm;max-height:24mm}' +
+      '.dip-as-l{border-top:1px solid #111;padding-top:1mm;margin-top:24mm;display:flex;flex-direction:column}.dip-as-l span{font-size:9.5pt}' +
+      '.dip-rod{position:absolute;left:24mm;right:12mm;bottom:10mm;border-top:1px solid #999;padding-top:2mm;text-align:center;font-family:"Times New Roman",serif;font-size:8pt;color:#444}';
+    function dipImprimir() {
+      var e = eqT(), ids = e.dips.map(function (d) { return d.p; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
+      var w = window.open('', '_blank');
+      if (!w) { api.toast('O navegador bloqueou a janela nova. Libere as janelas deste site e tente de novo.', 6000); return; }
+      w.document.write('<!doctype html><meta charset="utf-8"><title>DIPs</title><p style="font:16px sans-serif;padding:20px">Montando as DIPs…</p>');
+      api.assinLer(ids).then(function (r) {
+        (r || []).forEach(function (x) { imgs[x.pessoa] = x.img; });
+        var pags = e.dips.map(function (d) { var p = pessoa(e, d.p); return p ? dipHtml(e, p, d.prod, imgs[d.p]) : ''; }).join('');
+        var sem = ids.filter(function (id) { return !imgs[id]; }).length;
+        w.document.open();
+        w.document.write('<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>DIPs · ' + esc((dipCfg || cfgPadrao()).n) + 'ª medição</title><style>@page{size:A4;margin:0}body{margin:0;background:#888}' + DIP_CSS +
+          '.dip{margin:0 auto 6mm;page-break-after:always}@media print{body{background:#fff}.dip{margin:0}.av{display:none}}.av{font:14px sans-serif;background:#FFF4D6;padding:10px 14px}</style></head><body>' +
+          (sem ? '<div class="av">' + sem + ' pessoa' + (sem > 1 ? 's' : '') + ' ainda sem a imagem da assinatura: a DIP sai com a linha em branco.</div>' : '') + pags + '</body></html>');
+        w.document.close();
+        setTimeout(function () { try { w.focus(); w.print(); } catch (x) { /* a pessoa imprime pelo menu */ } }, 600);
+      }, function (er) { w.close(); api.toast('Não deu para ler as assinaturas: ' + (er && er.message ? er.message : 'sem conexão') + '.', 6000); });
+    }
+    // a imagem enviada vira PNG com fundo transparente (o branco some), no máximo 900 × 300
+    function prepAssin(file) {
+      return new Promise(function (ok, falha) {
+        var rd = new FileReader();
+        rd.onerror = function () { falha(new Error('não deu para ler o arquivo')); };
+        rd.onload = function () {
+          var im = new Image();
+          im.onerror = function () { falha(new Error('o arquivo não é uma imagem')); };
+          im.onload = function () {
+            var esc2 = Math.min(1, 900 / im.width, 300 / im.height), w = Math.max(1, Math.round(im.width * esc2)), h = Math.max(1, Math.round(im.height * esc2));
+            var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+            var cx = cv.getContext('2d'); cx.drawImage(im, 0, 0, w, h);
+            var d = cx.getImageData(0, 0, w, h), a = d.data;
+            for (var i = 0; i < a.length; i += 4) { var lum = (a[i] + a[i + 1] + a[i + 2]) / 3; if (lum > 225) a[i + 3] = 0; else if (lum > 180) a[i + 3] = Math.round(a[i + 3] * (225 - lum) / 45); }
+            cx.putImageData(d, 0, 0);
+            var url = cv.toDataURL('image/png');
+            if (url.length > 390000) { var c2 = document.createElement('canvas'); c2.width = Math.round(w / 2); c2.height = Math.round(h / 2); c2.getContext('2d').drawImage(cv, 0, 0, c2.width, c2.height); url = c2.toDataURL('image/png'); }
+            if (url.length > 390000) { falha(new Error('a imagem ficou grande demais')); return; }
+            ok(url);
+          };
+          im.src = rd.result;
+        };
+        rd.readAsDataURL(file);
+      });
+    }
+    function assinEnviar(id, file) {
+      var p = pessoa(eqT(), id); if (!p || !file) return;
+      api.toast('Enviando a assinatura de ' + p.nome + '…');
+      prepAssin(file).then(function (url) {
+        return api.assinGravar(id, p.nome, url).then(function () { imgs[id] = url; api.toast('Assinatura de ' + p.nome + ' guardada.'); carregaAssin(true); });
+      }).catch(function (er) { api.toast('Não deu para guardar a assinatura: ' + (er && er.message ? er.message : 'erro') + '.', 6000); });
+    }
+    function assinVer(id, prod) {
+      var p = pessoa(eqT(), id); if (!p) return;
+      var mostra = function () { dipVer = { p: id, prod: prod || prodsDe(eqT(), id)[0] || codigos(eqT())[0] || '01' }; desenha('manter'); var v = f && f.querySelector('.sup-dipv'); if (v) v.scrollIntoView({ block: 'nearest' }); };
+      if (imgs[id] || !api.assinLer) { mostra(); return; }
+      api.assinLer([id]).then(function (r) { (r || []).forEach(function (x) { imgs[x.pessoa] = x.img; }); mostra(); }, function () { mostra(); });
+    }
+    function assinApagar(id) {
+      var p = pessoa(eqT(), id); if (!p || !window.confirm('Apagar a imagem da assinatura de ' + p.nome + '?')) return;
+      api.assinGravar(id, p.nome, null).then(function () { delete imgs[id]; api.toast('Assinatura apagada.'); carregaAssin(true); }, function (er) { api.toast('Não deu para apagar: ' + (er && er.message ? er.message : 'erro') + '.', 6000); });
+    }
+    function eqEdita() { eqR = JSON.parse(JSON.stringify(eqAtual())); eqSujo = false; dipVer = null; desenha('manter'); }
+    function eqGrava() {
+      var e = eqR; if (!e) return;
+      var st = f.querySelector('.sup-st'), vaz = e.pessoas.filter(function (p) { return !String(p.nome || '').trim(); }).length;
+      if (vaz) { if (st) st.textContent = vaz + (vaz > 1 ? ' pessoas sem nome.' : ' pessoa sem nome.'); return; }
+      e.pessoas.forEach(function (p) { p.nome = String(p.nome).trim().replace(/\s+/g, ' '); });
+      e.equip = e.equip.filter(function (x) { return String(x.nome || '').trim(); });
+      e.por = api.nome(); e.em = new Date().toISOString();
+      if (!api.gravarSup('equipeSup', e)) { if (st) st.textContent = 'Não foi possível salvar (sem permissão, ou o site está só para consulta nesta aba).'; return; }
+      eqR = null; eqSujo = false;
+      api.toast('Equipe da supervisora salva.');
+      desenha('manter');
+    }
+    function eqCampo(t) {
+      var e = eqR, i = Number(t.getAttribute('data-i'));
+      if (!e) return;
+      if (t.hasAttribute('data-eq')) {
+        var k = t.getAttribute('data-eq'), p = e.pessoas[i]; if (!p) return;
+        p[k] = t.type === 'checkbox' ? t.checked : t.value;
+      } else if (t.hasAttribute('data-eqp')) {
+        var pr = t.getAttribute('data-eqp'), pid = e.pessoas[i] && e.pessoas[i].id; if (!pid) return;
+        var j = -1; e.dips.forEach(function (d, n) { if (d.p === pid && d.prod === pr) j = n; });
+        if (t.checked && j < 0) { var ult = -1; e.dips.forEach(function (d, n) { if (d.prod === pr) ult = n; }); e.dips.splice(ult < 0 ? e.dips.length : ult + 1, 0, { p: pid, prod: pr }); }
+        if (!t.checked && j >= 0) e.dips.splice(j, 1);
+      } else if (t.hasAttribute('data-eqq')) {
+        var q = e.equip[i]; if (!q) return;
+        if (t.getAttribute('data-eqq') === 'qtd') { var n = parseInt(t.value, 10); q.qtd = isFinite(n) ? n : null; } else q.nome = t.value;
+      } else return;
+      eqSujo = true;
+      var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';
+    }
+    function eqAcao(a, b) {
+      var e = eqR, i = Number(b.dataset.i);
+      if (a === 'eq-ed') { eqEdita(); return; }
+      if (a === 'eq-cancela') { if (eqSujo && !window.confirm('Descartar as mudanças na equipe?')) return; eqR = null; eqSujo = false; desenha('manter'); return; }
+      if (a === 'eq-grava') { eqGrava(); return; }
+      if (a === 'dip') { if (api.admin && api.admin()) assinVer(b.dataset.p, b.dataset.prod); else { dipVer = { p: b.dataset.p, prod: b.dataset.prod }; desenha('manter'); } return; }
+      if (a === 'dip-x') { dipVer = null; desenha('manter'); return; }
+      if (a === 'dip-imp') { dipImprimir(); return; }
+      if (a === 'as-ver') { assinVer(b.dataset.p); return; }
+      if (a === 'as-rm') { assinApagar(b.dataset.p); return; }
+      if (!e) return;
+      if (a === 'eq-add') e.pessoas.push({ id: 'ps-' + Date.now().toString(36), nome: '', empresa: 'magna', local: '', funcao: '', campo: false });
+      else if (a === 'eq-rm') { var p = e.pessoas[i]; if (!p) return; e.pessoas.splice(i, 1); e.dips = e.dips.filter(function (d) { return d.p !== p.id; }); }
+      else if (a === 'eqq-add') e.equip.push({ nome: '', qtd: 1 });
+      else if (a === 'eqq-rm') e.equip.splice(i, 1);
+      else return;
+      eqSujo = true; desenha('manter');
+      if (a === 'eq-add') { var ins = f.querySelectorAll('[data-eq="nome"]'); if (ins.length) ins[ins.length - 1].focus(); }
+    }
+
     // ---------------- ações
     function desenha(foco) {
       if (!f || !f.isConnected) return;
@@ -195,6 +426,8 @@
     }
     function ir(v) {
       if (sujo && pg.indexOf('ficha:') === 0 && v !== pg && !window.confirm('A ficha tem mudanças não salvas. Sair sem salvar?')) return;
+      if (eqR && eqSujo && v !== pg && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return;
+      if (v !== pg) { eqR = null; eqSujo = false; dipVer = null; }
       sujo = false; pg = v; desenha();
       var h = f && f.querySelector('.sup-pg h3'); if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
     }
@@ -227,7 +460,7 @@
       api.copiar(t).then(function () { api.toast('Lista mestra copiada: cole no Word ou no Excel.', 4000); }, function () { api.toast('Não foi possível copiar neste aparelho.', 5000); });
     }
     function abrir(v) {
-      pg = v || 'geral'; sujo = false;
+      pg = v || 'geral'; sujo = false; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       f = api.modal(html(), null, 'sup-box', function () { f = null; });
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
@@ -237,12 +470,20 @@
         else if (a === 'gravar') gravar(b.dataset.cid);
         else if (a === 'copiar') copiar();
         else if (a === 'med') { var md = api.medicoes(); if (md) api.closeModal(md); }
+        else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
+      });
+      f.addEventListener('change', function (e) {
+        var t = e.target;
+        if (t.hasAttribute && t.hasAttribute('data-assin-up')) { var fl = t.files && t.files[0]; assinEnviar(t.getAttribute('data-assin-up'), fl); t.value = ''; return; }
+        if (t.hasAttribute && (t.hasAttribute('data-eq') || t.hasAttribute('data-eqp'))) eqCampo(t);
+        if (t.hasAttribute && t.hasAttribute('data-dc')) { dipCfg = dipCfg || cfgPadrao(); dipCfg[t.getAttribute('data-dc')] = t.value; if (dipVer) desenha('manter'); }
       });
       f.addEventListener('keydown', function (e) {
         var r = e.target.closest && e.target.closest('tr[data-s]');
         if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ir(r.dataset.v); }
       });
       f.addEventListener('input', function (e) {
+        if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
         if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd')) {
           sujo = true;
           var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';
@@ -253,7 +494,7 @@
         }
       });
     }
-    return { abrir: abrir, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo) desenha('manter'); },
-      _t: { kmTexto: kmTexto, prazo: prazo, mestraLinhas: mestraLinhas } };
+    return { abrir: abrir, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo && !eqR) desenha('manter'); },
+      _t: { kmTexto: kmTexto, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual } };
   };
 })();
