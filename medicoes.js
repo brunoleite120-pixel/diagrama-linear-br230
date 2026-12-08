@@ -1238,7 +1238,7 @@
     // site); embaixo, separado, o que já tinha sido medido antes e não entrou nesta. Pontos críticos e OAEs: ponto (OAE) ×
     // serviço, com o valor (PI) como no resumo, e o total por serviço. Conservação: o contrato inteiro (v240), por serviço,
     // só a quantidade, como a aba da medição
-    var XLS_ACUM = 'uma aba com o acumulado de cada item medido, da 1ª medição até esta, e as abas dos produtos (informações administrativas, acompanhamento financeiro, Curva S, empenho, BDP, pluviometria, avaliações, check lists, equipe e textos do mês)';
+    var XLS_ACUM = 'uma aba com o acumulado por serviço (todos os pontos somados), da 1ª medição até esta, e as abas dos produtos (informações administrativas, acompanhamento financeiro, Curva S, empenho, BDP, pluviometria, avaliações, check lists, equipe e textos do mês)';
     function ateMed(d, m) {   // os números das medições da 1ª até m, inclusive, sem repetir
       var i = d.ms.indexOf(m), ns = [];
       (i < 0 ? [m] : d.ms.slice(0, i + 1)).forEach(function (x) { if (ns.indexOf(String(x.n)) < 0) ns.push(String(x.n)); });
@@ -1267,54 +1267,34 @@
       if (!agora.length) return null;
       var ord = function (a, b) { return a.ip - b.ip || cmpTxt(a.i.cod || '￿', b.i.cod || '￿') || cmpTxt(a.i.nome, b.i.nome); };
       agora.sort(ord); antes.sort(ord);
-      var nm = m.n + 'ª', cab = [rot, 'km inicial', 'km final', 'Código', 'Serviço', 'Un', 'Qtd na ' + nm, 'Qtd acumulada', 'Valor (PI) na ' + nm, 'Valor (PI) acumulado'];
-      var L = [[{ v: tituloAcum(c, m), e: E.sTitulo }],
-        [{ v: tipo(c) + ' · quantidade e valor (PI, sem reajuste) nesta medição e somados ' + deAteTxt(m, ns), e: E.sub }], []];
-      function linha(r) {
-        return [{ v: r.pt.nome + (r.pt.cod ? ' (' + r.pt.cod + ')' : ''), e: E.txt }, { v: r.pt.k ? decimal(r.pt.k[0], 3) : '—', e: E.centro }, { v: r.pt.k ? decimal(r.pt.k[1], 3) : '—', e: E.centro },
-          { v: codXls(r.i.cod), e: E.centro }, { v: r.i.nome, e: E.txtQ }, { v: r.i.un, e: E.centro }, { v: r.qm, e: E.qtd }, { v: r.qa, e: E.qtdB }, { v: r.vm, e: E.rs }, { v: r.va, e: E.rsB }];
-      }
-      function bloco(rs, totTxt) {   // cabeçalho, linhas e o total em fórmula (SUBTOTAL, para valer com o filtro)
-        L.push(cab.map(function (t) { return { v: t, e: E.cab }; }));
-        var r0 = L.length + 1, tm = 0, ta = 0;
-        rs.forEach(function (r) { L.push(linha(r)); tm += r.vm; ta += r.va; });
-        var r1 = L.length;
-        L.push([{ v: totTxt, e: E.totTxt }, { e: E.tot }, { e: E.tot }, { e: E.tot }, { e: E.tot }, { e: E.tot }, { e: E.tot }, { e: E.tot },
-          { f: 'SUBTOTAL(9,I' + r0 + ':I' + r1 + ')', v: arrV(tm), e: E.totRs }, { f: 'SUBTOTAL(9,J' + r0 + ':J' + r1 + ')', v: arrV(ta), e: E.totRs }]);
-        return [r0 - 1, r1];
-      }
-      var faixa = bloco(agora, 'Total dos itens medidos na ' + nm);
-      // total por serviço dos itens medidos nesta medição (o mesmo serviço em vários pontos)
-      var porS = {}, lsS = [];
-      agora.forEach(function (r) {
-        var k = [r.i.cod, r.i.nome, r.i.un].join('|'), x = porS[k];
-        if (!x) { x = porS[k] = { i: r.i, n: 0, qm: 0, qa: 0, vm: 0, va: 0 }; lsS.push(x); }
-        x.n++; x.qm += r.qm; x.qa += r.qa; x.vm += r.vm; x.va += r.va;
+      // v324 (pedido de 08/12/2026): a aba fica só com o total por serviço, somando todos os pontos (sem a lista ponto × serviço).
+      // Entram os serviços medidos da 1ª até esta, também os que não tiveram nada nesta (com zero na coluna do mês), como na 14E
+      var nm = m.n + 'ª', porS = {}, lsS = [];
+      agora.concat(antes).forEach(function (r) {
+        var k = [String(r.i.nome || '').toUpperCase().replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(), String(r.i.un || '').toLowerCase()].join('|'), x = porS[k];
+        if (!x) { x = porS[k] = { i: r.i, pts: [], qm: 0, qa: 0, vm: 0, va: 0 }; lsS.push(x); }
+        if (x.pts.indexOf(r.pt.nome) < 0) x.pts.push(r.pt.nome);
+        x.qm += r.qm; x.qa += r.qa; x.vm += r.vm; x.va += r.va;
       });
-      // v322: o acumulado do serviço soma todos os pontos, também os que tiveram o serviço antes e não nesta medição
-      antes.forEach(function (r) { var x = porS[[r.i.cod, r.i.nome, r.i.un].join('|')]; if (x) { x.qa += r.qa; x.va += r.va; x.nAnt = (x.nAnt || 0) + 1; } });
-      lsS.sort(function (a, b) { return cmpTxt(a.i.cod || '￿', b.i.cod || '￿') || cmpTxt(a.i.nome, b.i.nome); });
-      L.push([]);
-      var g = [{ v: 'Total por serviço · itens medidos na ' + nm + ' · acumulado somando todos os ' + rots, e: E.grupo }], k;
-      for (k = 1; k < 10; k++) g.push({ e: E.grupo });
-      L.push(g);
-      L.push(['Nº de ' + rots, '', ''].concat(cab.slice(3)).map(function (t) { return { v: t, e: E.cab }; }));
+      lsS.sort(function (a, b) { return (b.qm ? 1 : 0) - (a.qm ? 1 : 0) || cmpTxt(a.i.cod || '￿', b.i.cod || '￿') || cmpTxt(a.i.nome, b.i.nome); });
+      var L = [[{ v: tituloAcum(c, m), e: E.sTitulo }],
+        [{ v: tipo(c) + ' · total por serviço, somando ' + (oae ? 'todas as OAEs' : 'todos os pontos') + ': quantidade e valor (PI, sem reajuste) nesta medição e somados ' + deAteTxt(m, ns), e: E.sub }], []];
+      L.push(['Código', 'Serviço', 'Un', 'Nº de ' + rots, 'Qtd na ' + nm, 'Qtd acumulada', 'Valor (PI) na ' + nm, 'Valor (PI) acumulado'].map(function (t) { return { v: t, e: E.cab }; }));
+      var r0 = L.length + 1, tm = 0, ta = 0;
       lsS.forEach(function (x) {
-        L.push([{ v: x.n, e: E.centro }, { e: E.txt }, { e: E.txt }, { v: codXls(x.i.cod), e: E.centro }, { v: x.i.nome, e: E.txtQ }, { v: x.i.un, e: E.centro },
+        tm += x.vm; ta += x.va;
+        L.push([{ v: codXls(x.i.cod), e: E.centro }, { v: x.i.nome, e: E.txtQ }, { v: x.i.un, e: E.centro }, { v: x.pts.length, e: E.centro },
           { v: arrQ(x.qm), e: E.qtd }, { v: arrQ(x.qa), e: E.qtdB }, { v: arrV(x.vm), e: E.rs }, { v: arrV(x.va), e: E.rsB }]);
       });
-      if (antes.length) {
-        L.push([]);
-        g = [{ v: 'Medidos antes, sem serviço na ' + nm + ' (fora do total da ' + nm + '; o acumulado deles já entra no total por serviço acima)', e: E.grupo }];
-        for (k = 1; k < 10; k++) g.push({ e: E.grupo });
-        L.push(g);
-        bloco(antes, 'Total do que não entrou na ' + nm);
-      }
+      var r1 = L.length;
+      L.push([{ v: oae ? 'Total nas OAEs' : 'Total nos pontos', e: E.totTxt }, { e: E.tot }, { e: E.tot }, { e: E.tot }, { e: E.tot }, { e: E.tot },
+        { f: 'SUBTOTAL(9,G' + r0 + ':G' + r1 + ')', v: arrV(tm), e: E.totRs }, { f: 'SUBTOTAL(9,H' + r0 + ':H' + r1 + ')', v: arrV(ta), e: E.totRs }]);
       L.push([]);
       var semNada = ordem.filter(function (id) { return !comAlgo[id]; }).length;
-      if (semNada) L.push([{ v: (semNada === 1 ? '1 ' + rot.toLowerCase() + ' do contrato não tem serviço medido ' : semNada + ' ' + rots + ' do contrato não têm serviço medido ') + deAteTxt(m, ns).replace(/ \(.*\)$/, '') + ' e não aparece' + (semNada === 1 ? '' : 'm') + ' aqui.', e: E.sub }]);
+      if (semNada) L.push([{ v: (semNada === 1 ? '1 ' + rot.toLowerCase() + ' do contrato não tem serviço medido ' : semNada + ' ' + rots + ' do contrato não têm serviço medido ') + deAteTxt(m, ns).replace(/ \(.*\)$/, '') + '.', e: E.sub }]);
+      L.push([{ v: 'Fora daqui ficam administração local, mobilização e canteiro, que a memória não localiza em ' + (oae ? 'OAE' : 'ponto') + (oae ? ' (estão no total da medição).' : ' (estão na aba Serviços (14E) e no total da medição).'), e: E.sub }]);
       L.push([{ v: 'Medição registra quantidade e valor; não comprova execução.', e: E.sub }]);
-      return { nome: 'Acumulado', cols: [34, 11, 11, 10, 56, 6, 12, 13, 15, 17], linhas: L, congelar: 'A5', filtro: 'A' + faixa[0] + ':J' + faixa[1], paisagem: true };
+      return { nome: 'Acumulado', cols: [10, 62, 6, 10, 14, 15, 16, 18], linhas: L, congelar: 'A5', filtro: 'A' + (r0 - 1) + ':H' + r1, paisagem: true };
     }
     // v317 (pedido de 08/12/2026): "6. SERVIÇOS EXECUTADOS" do Produto 14E em texto, pronto para colar no Word: identificação,
     // grupos de serviço da medição, orçamento inicial e, para cada serviço já medido até ela (na ordem da planilha do contrato),
