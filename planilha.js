@@ -2,6 +2,17 @@
  *   Planilha.xlsx(abas) -> Blob
  *   aba = { nome, cols: [larguras], linhas: [[célula, ...], ...], mesclar: ['A1:D1'], congelar: 'A2', filtro: 'A1:L9', paisagem: true }
  *   célula = null | texto | número | { v: valor, f: 'fórmula sem =', e: estilo }   (a fórmula leva o valor já calculado em v)
+ *   v319a: aba.graficos (opcional) = gráfico de linhas nativo do Excel, ex. a Curva S:
+ *     [{ titulo: 'Curva S', tipo: 'linha', categorias: 'A6:A44',
+ *        series: [{ nome: 'Previsto acumulado', ref: 'D6:D44', cor: '8A93A0', tracejado: true }, { nome: 'Executado acumulado', ref: 'F6:F44', cor: '223264' }],
+ *        de: { col: 12, lin: 2 }, ate: { col: 24, lin: 28 }, eixoY: 'R$ #,##0' }]
+ *     - refs da própria aba (sem o nome dela; a fórmula sai 'Nome da aba'!$A$6:$A$44); uma coluna ou uma linha;
+ *     - o gráfico guarda o cache com o v de cada célula das linhas (aparece sem recalcular); célula vazia ou não numérica = falha na linha;
+ *     - categorias numéricas viram numRef, senão strRef (texto como 'jan/26'); sem categorias, o eixo X numera 1, 2, 3...;
+ *     - de/ate: coluna e linha (base 0) dos cantos do desenho; sem eles, ao lado das colunas, 10 colunas × 20 linhas;
+ *     - eixoY: código de formato do Excel ('R$' no começo vira '"R$"'); série: cor hex sem #, tracejado, espessura em pt (2,25);
+ *     - só há tipo 'linha'; legenda embaixo; sem titulo, sem título. Várias abas e vários gráficos por aba podem.
+ *   Aba sem graficos sai igual à de antes (nenhuma parte nova no .zip).
  * Estilos (E.*) fixos, em Arial. O .zip vai sem compressão, como o das fotos da galeria.
  */
 (function () {
@@ -100,7 +111,87 @@
     }).join('') + '</sheetData>';
     if (a.filtro) h += '<autoFilter ref="' + a.filtro + '"/>';
     if (a.mesclar && a.mesclar.length) h += '<mergeCells count="' + a.mesclar.length + '">' + a.mesclar.map(function (x) { return '<mergeCell ref="' + x + '"/>'; }).join('') + '</mergeCells>';
-    return h + '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="' + (a.paisagem ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/></worksheet>';
+    return h + '<pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="' + (a.paisagem ? 'landscape' : 'portrait') + '" fitToWidth="1" fitToHeight="0"/>' +
+      (temGrafico(a) ? '<drawing r:id="rId1"/>' : '') + '</worksheet>';
+  }
+
+  // ---- v319a: gráfico de linhas nativo (desenho + gráfico em DrawingML, com o cache dos valores para aparecer sem recalcular)
+  var NS_C = 'http://schemas.openxmlformats.org/drawingml/2006/chart', NS_A = 'http://schemas.openxmlformats.org/drawingml/2006/main',
+    NS_R = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  function temGrafico(a) { return !!(a.graficos && a.graficos.length); }
+  function colNum(s) { var n = 0; for (var i = 0; i < s.length; i++) n = n * 26 + s.charCodeAt(i) - 64; return n - 1; }
+  function faixa(ref) {   // 'A6:A44' -> { c1, l1, c2, l2 } (base 0)
+    var m = /^\$?([A-Z]+)\$?(\d+)(?::\$?([A-Z]+)\$?(\d+))?$/.exec(String(ref).toUpperCase().replace(/\s/g, ''));
+    if (!m) throw new Error('Planilha: referência inválida no gráfico: ' + ref);
+    var c1 = colNum(m[1]), l1 = Number(m[2]) - 1, c2 = m[3] ? colNum(m[3]) : c1, l2 = m[4] ? Number(m[4]) - 1 : l1;
+    return { c1: Math.min(c1, c2), l1: Math.min(l1, l2), c2: Math.max(c1, c2), l2: Math.max(l1, l2) };
+  }
+  function formula(a, ref) {
+    var f = faixa(ref), p1 = '$' + col(f.c1) + '$' + (f.l1 + 1), p2 = '$' + col(f.c2) + '$' + (f.l2 + 1);
+    return '\'' + a.nome.replace(/'/g, "''") + '\'!' + p1 + (p1 === p2 ? '' : ':' + p2);
+  }
+  function valores(a, ref) {   // valores já calculados (o v de cada célula), linha a linha
+    var f = faixa(ref), out = [];
+    for (var r = f.l1; r <= f.l2; r++) for (var c = f.c1; c <= f.c2; c++) {
+      var x = (a.linhas[r] || [])[c];
+      out.push(x != null && typeof x === 'object' ? x.v : x);
+    }
+    return out;
+  }
+  function num(v) { return typeof v === 'number' && isFinite(v); }
+  function cache(vs, numerico) {
+    var pts = vs.map(function (v, i) {
+      if (numerico ? !num(v) : (v == null || v === '')) return '';
+      return '<c:pt idx="' + i + '"><c:v>' + xml(numerico ? v : String(v)) + '</c:v></c:pt>';
+    }).join('');
+    return numerico ? '<c:numCache><c:formatCode>General</c:formatCode><c:ptCount val="' + vs.length + '"/>' + pts + '</c:numCache>'
+      : '<c:strCache><c:ptCount val="' + vs.length + '"/>' + pts + '</c:strCache>';
+  }
+  function fmtEixo(s) { return String(s).replace(/^R\$/, '"R$"'); }   // 'R$ #,##0' vira '"R$" #,##0' (código de formato do Excel)
+  function rich(txt, sz) {
+    return '<c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="' + sz + '" b="1"/></a:pPr><a:r><a:rPr lang="pt-BR" sz="' + sz + '" b="1"/><a:t>' + xml(txt) + '</a:t></a:r></a:p></c:rich></c:tx>';
+  }
+  function grafico(a, g) {
+    var cats = g.categorias ? valores(a, g.categorias) : null,
+      catNum = cats && cats.length && cats.every(function (v) { return num(v) || v == null || v === ''; }) && cats.some(num);
+    var ser = (g.series || []).map(function (s, i) {
+      var cor = s.cor ? String(s.cor).replace(/^#/, '').toUpperCase() : '';
+      return '<c:ser><c:idx val="' + i + '"/><c:order val="' + i + '"/><c:tx><c:v>' + xml(s.nome == null ? 'Série ' + (i + 1) : s.nome) + '</c:v></c:tx>' +
+        '<c:spPr><a:ln w="' + Math.round((s.espessura || 2.25) * 12700) + '" cap="rnd">' + (cor ? '<a:solidFill><a:srgbClr val="' + cor + '"/></a:solidFill>' : '') +
+        (s.tracejado ? '<a:prstDash val="dash"/>' : '') + '<a:round/></a:ln></c:spPr><c:marker><c:symbol val="none"/></c:marker>' +
+        (cats ? '<c:cat>' + (catNum ? '<c:numRef><c:f>' + xml(formula(a, g.categorias)) + '</c:f>' + cache(cats, true) + '</c:numRef>'
+          : '<c:strRef><c:f>' + xml(formula(a, g.categorias)) + '</c:f>' + cache(cats, false) + '</c:strRef>') + '</c:cat>' : '') +
+        '<c:val><c:numRef><c:f>' + xml(formula(a, s.ref)) + '</c:f>' + cache(valores(a, s.ref), true) + '</c:numRef></c:val><c:smooth val="0"/></c:ser>';
+    }).join('');
+    var eixo = '<c:scaling><c:orientation val="minMax"/></c:scaling><c:delete val="0"/>', tick = '<c:majorTickMark val="out"/><c:minorTickMark val="none"/><c:tickLblPos val="nextTo"/>',
+      linhaEixo = '<c:spPr><a:ln w="9525"><a:solidFill><a:srgbClr val="BFC6CC"/></a:solidFill></a:ln></c:spPr>';
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><c:chartSpace xmlns:c="' + NS_C + '" xmlns:a="' + NS_A + '" xmlns:r="' + NS_R + '">' +
+      '<c:date1904 val="0"/><c:lang val="pt-BR"/><c:roundedCorners val="0"/><c:chart>' +
+      (g.titulo ? '<c:title>' + rich(g.titulo, 1200) + '<c:overlay val="0"/></c:title><c:autoTitleDeleted val="0"/>' : '<c:autoTitleDeleted val="1"/>') +
+      '<c:plotArea><c:layout/><c:lineChart><c:grouping val="standard"/><c:varyColors val="0"/>' + ser +
+      '<c:marker val="1"/><c:axId val="510001"/><c:axId val="510002"/></c:lineChart>' +
+      '<c:catAx><c:axId val="510001"/>' + eixo + '<c:axPos val="b"/><c:numFmt formatCode="General" sourceLinked="1"/>' + tick + linhaEixo +
+      '<c:crossAx val="510002"/><c:crosses val="autoZero"/><c:auto val="1"/><c:lblAlgn val="ctr"/><c:lblOffset val="100"/><c:noMultiLvlLbl val="0"/></c:catAx>' +
+      '<c:valAx><c:axId val="510002"/>' + eixo + '<c:axPos val="l"/><c:majorGridlines><c:spPr><a:ln w="6350"><a:solidFill><a:srgbClr val="E3E7EA"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>' +
+      '<c:numFmt formatCode="' + xml(g.eixoY ? fmtEixo(g.eixoY) : 'General') + '" sourceLinked="' + (g.eixoY ? 0 : 1) + '"/>' + tick + linhaEixo +
+      '<c:crossAx val="510001"/><c:crosses val="autoZero"/><c:crossBetween val="between"/></c:valAx></c:plotArea>' +
+      '<c:legend><c:legendPos val="b"/><c:overlay val="0"/></c:legend><c:plotVisOnly val="1"/><c:dispBlanksAs val="gap"/></c:chart>' +
+      '<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz="900"><a:latin typeface="Arial"/><a:cs typeface="Arial"/></a:defRPr></a:pPr><a:endParaRPr lang="pt-BR"/></a:p></c:txPr></c:chartSpace>';
+  }
+  function desenho(a, n0) {   // n0: número do primeiro gráfico desta aba (os números seguem por todo o arquivo)
+    var pos = function (p) { return '<xdr:col>' + (p.col | 0) + '</xdr:col><xdr:colOff>0</xdr:colOff><xdr:row>' + (p.lin | 0) + '</xdr:row><xdr:rowOff>0</xdr:rowOff>'; };
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="' + NS_A + '">' +
+      a.graficos.map(function (g, k) {
+        var de = g.de || { col: (a.cols ? a.cols.length : 6) + 1, lin: 1 }, ate = g.ate || { col: de.col + 10, lin: de.lin + 20 };
+        return '<xdr:twoCellAnchor editAs="oneCell"><xdr:from>' + pos(de) + '</xdr:from><xdr:to>' + pos(ate) + '</xdr:to>' +
+          '<xdr:graphicFrame macro=""><xdr:nvGraphicFramePr><xdr:cNvPr id="' + (k + 2) + '" name="' + xml('Gráfico ' + (n0 + k)) + '"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>' +
+          '<xdr:xfrm><a:off x="0" y="0"/><a:ext cx="0" cy="0"/></xdr:xfrm><a:graphic><a:graphicData uri="' + NS_C + '">' +
+          '<c:chart xmlns:c="' + NS_C + '" xmlns:r="' + NS_R + '" r:id="rId' + (k + 1) + '"/></a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/></xdr:twoCellAnchor>';
+      }).join('') + '</xdr:wsDr>';
+  }
+  function rels(lista) {   // [[tipo, alvo]] -> .rels com rId1, rId2...
+    return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      lista.map(function (x, i) { return '<Relationship Id="rId' + (i + 1) + '" Type="' + NS_R + '/' + x[0] + '" Target="' + x[1] + '"/>'; }).join('') + '</Relationships>';
   }
 
   var CRC_T = null;
@@ -149,12 +240,27 @@
   }
   function xlsx(abas) {
     nomes(abas);
+    var extra = [], tipos = '', nd = 0, ng = 0;   // v319a: desenhos e gráficos (só aparecem quando alguma aba tem graficos)
+    abas.forEach(function (a, i) {
+      if (!temGrafico(a)) return;
+      nd++;
+      var n0 = ng + 1;
+      extra.push(['xl/worksheets/_rels/sheet' + (i + 1) + '.xml.rels', rels([['drawing', '../drawings/drawing' + nd + '.xml']])],
+        ['xl/drawings/drawing' + nd + '.xml', desenho(a, n0)],
+        ['xl/drawings/_rels/drawing' + nd + '.xml.rels', rels(a.graficos.map(function (g, k) { return ['chart', '../charts/chart' + (n0 + k) + '.xml']; }))]);
+      tipos += '<Override PartName="/xl/drawings/drawing' + nd + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawing+xml"/>';
+      a.graficos.forEach(function (g) {
+        ng++;
+        extra.push(['xl/charts/chart' + ng + '.xml', grafico(a, g)]);
+        tipos += '<Override PartName="/xl/charts/chart' + ng + '.xml" ContentType="application/vnd.openxmlformats-officedocument.drawingml.chart+xml"/>';
+      });
+    });
     var arqs = [
       ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
         '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
         '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
         '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
-        abas.map(function (a, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + '</Types>'],
+        abas.map(function (a, i) { return '<Override PartName="/xl/worksheets/sheet' + (i + 1) + '.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>'; }).join('') + tipos + '</Types>'],
       ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
         '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
       ['xl/workbook.xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
@@ -169,7 +275,7 @@
       ['xl/styles.xml', STYLES]
     ];
     abas.forEach(function (a, i) { arqs.push(['xl/worksheets/sheet' + (i + 1) + '.xml', folha(a)]); });
-    return zip(arqs);
+    return zip(arqs.concat(extra));
   }
 
   window.Planilha = { xlsx: xlsx, E: E, col: col, nomeAba: nomeAba, nomes: nomes, link: link, zip: function (arqs) { return zip(arqs, 'application/zip'); } };
