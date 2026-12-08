@@ -75,14 +75,28 @@
     function tipoTxt(c) { return api.conserva(c) ? (c.rotuloTipo === 'sinal' ? 'Sinalização' : 'Conservação') : c.tipo === 'oae' ? 'OAEs (Proarte)' : 'Pontos críticos'; }
 
     // ---------------- desenho
-    var NAV = [['geral', 'Visão geral'], ['medsup', 'Nossa medição'], ['prev', 'Previsto e realizado'], ['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra'], ['mes', 'Construtoras no mês'], ['icm', 'ICM'], ['equipe', 'Equipe e DIPs']];
+    // v318 (pedido de 08/12/2026, como na proposta do canvas): a Supervisão abre como página (no computador, ao lado da coluna azul,
+    // sem escurecer o resto). Em cima, a barra do contrato com as abas Visão geral · Medições · Medição da supervisora; dentro da
+    // Medição da supervisora, a coluna Montagem / Cadastros
+    var NAV_G = [['Montagem', [['medsup', 'Nossa medição'], ['prev', 'Previsto e realizado']]],
+      ['Cadastros', [['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra'], ['equipe', 'Equipe e DIPs'], ['mes', 'Construtoras no mês'], ['icm', 'ICM']]]];
     function html() {
-      var on = pg.indexOf('ficha:') === 0 ? 'fichas' : pg.indexOf('mes:') === 0 ? 'mes' : pg.indexOf('prev:') === 0 ? 'prev' : pg;
-      return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022 · Consórcio Magna/Enecon · fichas e cadastros para a nossa medição</small></div>' +
+      var on = pg.indexOf('ficha:') === 0 ? 'fichas' : pg.indexOf('mes:') === 0 ? 'mes' : pg.indexOf('prev:') === 0 ? 'prev' : pg, ge = on === 'geral';
+      var r = msRasc(), u = msUlt(), nm = r ? r.n : u ? u.n + 1 : null, md = api.medicoes();
+      var aba = function (rot, attr, cur) { return '<button type="button" ' + attr + (cur ? ' aria-current="page"' : '') + '>' + rot + '</button>'; };
+      return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022</small></div>' +
+        '<nav class="sup-abas" aria-label="Partes do contrato 393">' + aba('Visão geral', 'data-s="pg" data-v="geral"', ge) +
+        (md ? aba('Medições', 'data-s="med"', false) : '') +
+        aba('Medição da supervisora' + (nm ? ' <small>' + nm + 'ª</small>' : ''), 'data-s="pg" data-v="medsup"', !ge) + '</nav>' +
+        '<span class="sup-km">km 301,1 a 999,8 · Consórcio Magna/Enecon</span>' +
         '<button type="button" class="esc-x" data-close aria-label="Fechar">×</button></div>' +
-        '<div class="sup-corpo"><nav class="sup-nav" aria-label="Partes da Supervisão">' + NAV.map(function (x) {
-          return '<button type="button" data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + esc(x[1]) + '</button>';
-        }).join('') + '</nav><div class="sup-pg">' + corpo() + '</div></div>';
+        '<div class="sup-corpo' + (ge ? ' sup-ge' : '') + '">' + (ge ? '' : '<nav class="sup-nav" aria-label="Montagem e cadastros da medição">' + NAV_G.map(function (g) {
+          return '<span class="sup-cap">' + esc(g[0]) + '</span>' + g[1].map(function (x) {
+            var rot = x[0] === 'medsup' && nm ? x[1] + ' <small>' + nm + 'ª' + (r ? ' · rascunho' : '') + '</small>' : esc(x[1]);
+            return '<button type="button" data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + rot + '</button>';
+          }).join('');
+        }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
+        '<div class="sup-pg">' + corpo() + '</div></div>';
     }
     function corpo() {
       if (pg === 'fichas') return fichas();
@@ -1715,7 +1729,14 @@
         }
       });
     }
-    return { abrir: abrir, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo) desenha('manter'); },
+    function podeSair() {
+      if (sujo && pg.indexOf('ficha:') === 0 && !window.confirm('A ficha tem mudanças não salvas. Sair sem salvar?')) return false;
+      if (eqR && eqSujo && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return false;
+      if (!mesSai()) return false;
+      if (pg === 'medsup' && !msSai()) return false;
+      return true;
+    }
+    return { abrir: abrir, podeSair: podeSair, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo) desenha('manter'); },
       _t: { chuvaDaPlanilha: chuvaDaPlanilha, chuvaConta: chuvaConta, kmTexto: kmTexto, introTxt: introTxt, trocaMes: trocaMes, limpaServ: limpaServ, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual, mediaNota: mediaNota, mesMed: mesMed, copiaDe: copiaDe, extenso: extenso, msConta: msConta, valorItem: valorItem, pvParam: pvParam, pvLinhas: pvLinhas, pvMeses: pvMeses } };
   };
 })();

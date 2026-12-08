@@ -11055,6 +11055,15 @@
     $('btnFoto').addEventListener('click', function () { openFoto(''); });
     if (!window.FotoCarimbo || !window.SNV_BR230) $('btnFoto').hidden = true;
     $('btnPdfPg').addEventListener('click', exportPdf);
+    // v318: a Supervisão 393 abre como página ao lado da coluna; um toque na coluna fecha a Supervisão e faz o que foi tocado
+    $('colNav').addEventListener('click', function (e) {
+      var m = $('modal'), b = e.target.closest && e.target.closest('button, a, [data-col]');
+      if (!m || !m.querySelector('.sup-box') || !b) return;
+      e.preventDefault(); e.stopPropagation();
+      if (b.closest('[data-col="sup"]') || b.matches('[data-col="sup"]')) return;   // já está na Supervisão
+      if (supv && supv.podeSair && !supv.podeSair()) return;
+      closeModal(function () { b.click(); });
+    }, true);
     $('colNav').addEventListener('click', colClique);   // v290
     if ($('ctBar')) $('ctBar').addEventListener('click', colClique);   // v303: a barra do contrato
     $('colNav').addEventListener('mousemove', colRgMouse);   // v302: a régua da rodovia

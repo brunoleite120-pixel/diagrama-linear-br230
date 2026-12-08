@@ -267,6 +267,18 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .sup-nav button:hover{background:var(--line-2)}
 .sup-nav button[aria-current]{background:var(--dnit-suave);color:var(--dnit);font-weight:700}
 .sup-pg{flex:1;min-width:0;overflow:auto;padding:16px 20px 24px;display:flex;flex-direction:column;gap:12px}
+.sup-abas{flex:none;display:flex;gap:4px;padding:4px;margin-left:8px;border-radius:10px;background:#EEF1F6;overflow-x:auto}
+.sup-abas button{flex:none;min-height:36px;padding:0 14px;border:0;border-radius:8px;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--ink-2);white-space:nowrap}
+.sup-abas button:hover{background:rgba(255,255,255,.6)}.sup-abas button[aria-current]{background:#fff;color:var(--dnit);font-weight:700;box-shadow:0 1px 2px rgba(20,30,60,.12)}
+.sup-abas small,.sup-nav small{margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--dnit-suave);color:var(--dnit);font-size:11.5px;font-weight:700}
+.sup-km{flex:none;margin-left:auto;font-size:12.5px;color:var(--ink-3);white-space:nowrap}
+.sup-nav .sup-cap{padding:12px 12px 4px;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
+.sup-nav .sup-ed{margin:14px 4px 0;padding:10px 12px;border-radius:8px;background:#FFF6DB;font-size:12px;line-height:1.4;color:#6B5400}
+@media (min-width:701px){
+  .modal:has(.sup-box){left:var(--col-w);padding:0;background:rgba(23,32,28,.18)}
+  .modal-box.sup-box{max-width:none;height:100%;border-radius:0;box-shadow:none}
+}
+@media (max-width:1100px){.sup-km{display:none}.sup-tt{flex:none}}
 .sup-pg > *{flex-shrink:0}
 .sup-h{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 14px}.sup-h > div{flex:1 1 320px;min-width:0}
 .sup-h h3{font-size:19px}.sup-h p{margin-top:3px;font-size:13.5px;line-height:1.45;color:var(--ink-2)}
@@ -370,6 +382,8 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
   .sup-corpo{flex-direction:column}
   .sup-nav{width:auto;flex-direction:row;overflow-x:auto;padding:8px;border-right:0;border-bottom:1px solid var(--line-2)}
   .sup-nav button{flex:none;min-height:40px;white-space:nowrap}
+  .sup-nav .sup-cap,.sup-nav .sup-ed{display:none}
+  .sup-top{flex-wrap:wrap;row-gap:6px}.sup-top .sup-tt{flex:1}.sup-abas{order:3;flex-basis:100%;margin:0 0 0 14px}
   .sup-pg{padding:12px 12px 20px}
   .sup-fichas th:nth-child(2),.sup-fichas td:nth-child(2),.sup-fichas th:nth-child(5),.sup-fichas td:nth-child(5){display:none}
   .sup-eq:not(.ed) th:nth-child(1),.sup-eq:not(.ed) td:nth-child(1),.sup-eq:not(.ed) th:nth-child(3),.sup-eq:not(.ed) td:nth-child(3){display:none}
