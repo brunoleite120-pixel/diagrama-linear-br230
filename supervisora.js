@@ -75,7 +75,7 @@
     function tipoTxt(c) { return api.conserva(c) ? (c.rotuloTipo === 'sinal' ? 'Sinalização' : 'Conservação') : c.tipo === 'oae' ? 'OAEs (Proarte)' : 'Pontos críticos'; }
 
     // ---------------- desenho
-    var NAV = [['geral', 'Visão geral'], ['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra'], ['mes', 'Construtoras no mês'], ['equipe', 'Equipe e DIPs']];
+    var NAV = [['geral', 'Visão geral'], ['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra'], ['mes', 'Construtoras no mês'], ['icm', 'ICM'], ['equipe', 'Equipe e DIPs']];
     function html() {
       var on = pg.indexOf('ficha:') === 0 ? 'fichas' : pg.indexOf('mes:') === 0 ? 'mes' : pg;
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022 · Consórcio Magna/Enecon · fichas e cadastros para a nossa medição</small></div>' +
@@ -91,6 +91,7 @@
       if (pg === 'mestra') return mestra();
       if (pg === 'equipe') return equipe();
       if (pg === 'mes') return mesPg();
+      if (pg === 'icm') return icmPg();
       if (pg.indexOf('mes:') === 0) return mesCt(pg.slice(4));
       return geral();
     }
@@ -108,8 +109,9 @@
         cartao('Km nos relatórios', kmOk + ' de ' + cons.length, 'conservação: a série que os relatórios enviados usam', 'km') +
         cartao('Lista mestra', cs.length + ' contratos', 'a tabela do Produto 01, feita das fichas', 'mestra') +
         cartao('Construtoras no mês', mesNome(mesSel), mesResumo(), 'mes') +
+        cartao('ICM', mesNome(mesSel), icmResumo(), 'icm') +
         cartao('Equipe e DIPs', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>ICM (planilha do ICMWeb), chuva e previsto (SIAC e cronograma de cada contrato)</li><li>Fotos com fase, serviço medido, sinalização e estrutura</li><li>A medição da supervisora e os 12 relatórios</li></ul></div>';
+        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Chuva e previsto (SIAC e cronograma de cada contrato)</li><li>Fotos com fase, serviço medido, sinalização e estrutura</li><li>A medição da supervisora e os 12 relatórios</li></ul></div>';
     }
     function mesResumo() {
       mesCarrega();
@@ -778,6 +780,161 @@
       if (a === 'mes-add') { var ins = f.querySelectorAll('[data-me="' + b.dataset.l + '"][data-f="nome"]'); if (ins.length) ins[ins.length - 1].focus(); }
     }
 
+
+    // ---------------- v310: ICM do mês, importado da planilha do ICMWeb (tabela sup_icm, migração 34)
+    var ICM_TIPO = { pav: { nome: 'Pavimentado', prod: '08A', ind: 'ICM' }, npav: { nome: 'Não pavimentado', prod: '08B', ind: 'ICMNP' } };
+    var ICM_CL = [[30, 'b', 'Bom'], [50, 'r', 'Regular'], [70, 'u', 'Ruim'], [Infinity, 'p', 'Péssimo']];
+    var icmLista = null, icmMes = {}, icmVai = {}, icmErr = '', icmCt = '', icmGrav = false, leP = null;
+    function icmClasse(v) { for (var i = 0; i < ICM_CL.length; i++) if (v < ICM_CL[i][0]) return ICM_CL[i]; return ICM_CL[3]; }
+    function n1(v) { return typeof v === 'number' && isFinite(v) ? v.toFixed(1).replace('.', ',') : '—'; }
+    function icmCarregaLista(forca) {
+      if (!api.icmLer || (icmLista && !forca) || icmVai.lista) return;
+      icmVai.lista = true;
+      api.icmLer(null).then(function (r) { icmLista = r || []; icmErr = ''; }, function (e) { icmLista = icmLista || []; icmErr = 'Não deu para ler o ICM agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
+        .then(function () { icmVai.lista = false; if (pg === 'icm' || pg === 'geral') desenha('manter'); });
+    }
+    function icmCarregaMes(iso, forca) {
+      if (!api.icmLer || (icmMes[iso] && !forca) || icmVai[iso]) return;
+      icmVai[iso] = true;
+      api.icmLer(iso).then(function (r) { var m = {}; (r || []).forEach(function (x) { m[x.tipo] = x; }); icmMes[iso] = m; }, function (e) { icmErr = 'Não deu para ler o ICM de ' + mesNome(iso) + ' (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
+        .then(function () { icmVai[iso] = false; if (pg === 'icm') desenha('manter'); });
+    }
+    function icmTem(iso, tipo) { return (icmLista || []).filter(function (x) { return String(x.mes).slice(0, 10) === iso && x.tipo === tipo; })[0] || null; }
+    function icmResumo() {
+      icmCarregaLista();
+      if (!icmLista) return 'lendo…';
+      var t = ['pav', 'npav'].map(function (k) { return (icmTem(mesSel, k) ? '✓ ' : 'falta ') + ICM_TIPO[k].nome.toLowerCase(); });
+      return t.join(' · ') + (icmLista.length ? '<br><small>' + icmLista.length + ' levantamentos guardados</small>' : '');
+    }
+    // os contratos de cada tipo: pavimentado = conservação com pista pavimentada; não pavimentado = conservação sem superfície (437, 438)
+    function icmCts(tipo) {
+      return lista().filter(function (c) { return api.conserva(c) && (tipo === 'pav' ? c.superficie === 'pavimentada' : !c.superficie); });
+    }
+    function icmFaixa(c) {
+      var a = kmN(val(c, 'kmRelIni')), b = kmN(val(c, 'kmRelFim'));
+      if (a == null || b == null || !isFinite(a) || !isFinite(b)) { a = c.kmIni; b = c.kmFim; }
+      return [a, b];
+    }
+    function icmLo(l) { return Math.min(l[1], l[2]); }
+    function icmHi(l) { return Math.max(l[1], l[2]); }
+    // cada km vai para o contrato onde fica o meio dele (no decrescente o km inicial é o maior: 384 a 383)
+    function icmDoCt(linhas, c) { var f = icmFaixa(c); return linhas.filter(function (l) { var m = (l[1] + l[2]) / 2; return m >= f[0] && m < f[1]; }); }
+    function icmMedia(l, i) { var v = l.map(function (x) { return x[i]; }).filter(function (x) { return typeof x === 'number' && isFinite(x); }); return v.length ? v.reduce(function (a, b) { return a + b; }, 0) / v.length : null; }
+    function icmFaixaSvg(l, tipo) {
+      if (!l.length) return '';
+      var k0 = Math.floor(Math.min.apply(null, l.map(icmLo))), k1 = Math.ceil(Math.max.apply(null, l.map(icmHi)));
+      var W = 1000, H = 62, sx = W / Math.max(1, k1 - k0), sents = ['C', 'D'].filter(function (s) { return l.some(function (x) { return x[0] === s; }); });
+      var bar = function (s, y) {
+        return '<text x="0" y="' + (y + 11) + '" class="sup-icm-t">' + (s === 'C' ? 'crescente' : 'decrescente') + '</text>' + l.filter(function (x) { return x[0] === s; }).map(function (x) {
+          var cl = icmClasse(x[4]);
+          return '<rect x="' + (80 + (icmLo(x) - k0) * sx * (W - 80) / W).toFixed(1) + '" y="' + y + '" width="' + Math.max(1, (icmHi(x) - icmLo(x)) * sx * (W - 80) / W - 1).toFixed(1) + '" height="16" class="sup-icm-r ' + cl[1] + '"><title>km ' + esc(String(icmLo(x)).replace('.', ',')) + ' a ' + esc(String(icmHi(x)).replace('.', ',')) + ' · ' + ICM_TIPO[tipo].ind + ' ' + n1(x[4]) + ' (' + cl[2] + ')</title></rect>';
+        }).join('');
+      };
+      var h = sents.length * 22 + 16;
+      return '<svg class="sup-icm-svg" viewBox="0 0 ' + W + ' ' + h + '" role="img" aria-label="' + ICM_TIPO[tipo].ind + ' km a km">' + sents.map(function (s, i) { return bar(s, i * 22); }).join('') +
+        '<text x="80" y="' + (h - 2) + '" class="sup-icm-t">km ' + k0 + '</text><text x="' + W + '" y="' + (h - 2) + '" text-anchor="end" class="sup-icm-t">km ' + k1 + '</text></svg>';
+    }
+    function icmBloco(tipo, reg) {
+      var T = ICM_TIPO[tipo], cts = icmCts(tipo);
+      if (!reg) {
+        var nomes = cts.map(function (c) { return api.ctNumero(c).replace(/^CT\s*/i, '').replace(/^02 00/, '').split('/')[0]; }).join(', ').replace(/, ([^,]*)$/, ' e $1');
+        return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + T.nome + ' · ' + T.ind + ' (Produto ' + T.prod + ')</h4><span class="sup-sel lar">falta a planilha</span></div>' +
+          '<p class="sup-nota">Não há levantamento ' + (tipo === 'pav' ? 'do pavimentado' : 'do não pavimentado') + ' em ' + esc(mesNome(mesSel)) + (nomes ? ' (' + esc(nomes) + ')' : '') + '. O site não inventa: importe a planilha do ICMWeb quando ela chegar.</p></section>';
+      }
+      var d = reg.dados || {}, li = d.linhas || [], usadas = {};
+      var lin = cts.map(function (c) {
+        var l = icmDoCt(li, c); l.forEach(function (x) { usadas[li.indexOf(x)] = 1; });
+        if (!l.length) return '<tr><td><span class="sup-ct"><i style="background:' + api.ctCor(c) + '"></i><b>' + esc(api.ctNumero(c)) + '</b></span></td><td colspan="' + (tipo === 'pav' ? 6 : 4) + '" class="sup-cinza">sem levantamento neste mês</td></tr>';
+        var m = icmMedia(l, 4), cl = icmClasse(m), ext = l.reduce(function (a, x) { return a + (Number(x[3]) || 0); }, 0);
+        var ds = l.map(function (x) { return x[8]; }).filter(Boolean).sort(), dt = ds.length ? (ds[0] === ds[ds.length - 1] ? dBr(ds[0]).slice(0, 5) : dBr(ds[0]).slice(0, 5) + ' a ' + dBr(ds[ds.length - 1]).slice(0, 5)) : '';
+        return '<tr data-s="icm-ct" data-cid="' + esc(c.id) + '" tabindex="0"' + (icmCt === c.id ? ' class="on"' : '') + '><td><span class="sup-ct"><i style="background:' + api.ctCor(c) + '"></i><b>' + esc(api.ctNumero(c)) + '</b></span></td><td>' + esc(String(Math.round(ext * 100) / 100).replace('.', ',')) + ' km</td>' +
+          (tipo === 'pav' ? '<td class="n">' + n1(icmMedia(l, 5)) + '</td><td class="n">' + n1(icmMedia(l, 6)) + '</td>' : '') +
+          '<td class="n"><b>' + n1(m) + '</b></td><td><span class="sup-icm-cl ' + cl[1] + '">' + cl[2] + '</span></td><td>' + esc(dt) + '</td></tr>';
+      }).join('');
+      var fora = li.filter(function (x, i) { return !usadas[i]; });
+      var sel = cts.filter(function (c) { return c.id === icmCt; })[0] || cts.filter(function (c) { return icmDoCt(li, c).length; })[0];
+      var lsel = sel ? icmDoCt(li, sel) : [];
+      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + T.nome + ' · ' + T.ind + ' (Produto ' + T.prod + ')</h4><span class="sup-sel ok">' + li.length + ' km lidos</span></div>' +
+        '<p class="sup-nota">' + esc(d.arquivo || 'planilha do ICMWeb') + (reg.por ? ' · importada por ' + esc(reg.por) + (reg.em ? ' em ' + esc(dBr(String(reg.em))) : '') : '') + '</p>' +
+        '<div class="sup-tab sup-icm-tab' + (tipo === 'pav' ? ' sup-icm-pav' : '') + '"><table><thead><tr><th>Contrato</th><th>Levantado</th>' + (tipo === 'pav' ? '<th class="n">IC</th><th class="n">IP</th>' : '') + '<th class="n">' + T.ind + '</th><th>Classe</th><th>Data</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        (fora.length ? '<p class="sup-nota">' + fora.length + ' km fora dos contratos (km ' + esc(String(Math.min.apply(null, fora.map(icmLo))).replace('.', ',')) + ' a ' + esc(String(Math.max.apply(null, fora.map(icmHi))).replace('.', ',')) + '): entram no relatório geral, não na média de um contrato.</p>' : '') +
+        (sel && lsel.length ? '<h5 class="sup-mes-h5">' + esc(api.ctNumero(sel)) + ' · ' + T.ind + ' km a km</h5>' + icmFaixaSvg(lsel, tipo) : '') +
+        '<p class="sup-nota">Média dos km do contrato, nos dois sentidos. ' + (tipo === 'pav' ? 'ICM = 30% do IC + 70% do IP (como na planilha). ' : '') + 'Classes: <span class="sup-icm-cl b">Bom</span> abaixo de 30 · <span class="sup-icm-cl r">Regular</span> de 30 a 50 · <span class="sup-icm-cl u">Ruim</span> de 50 a 70 · <span class="sup-icm-cl p">Péssimo</span> 70 ou mais. Toque num contrato para ver os km.</p></section>';
+    }
+    function icmPg() {
+      icmCarregaLista(); icmCarregaMes(mesSel);
+      var pode = api.pode();
+      var cab = tit('ICM do mês', 'A planilha do ICMWeb, do jeito que ela vem (aba "ICM - Levantamentos"). O site lê cada km, faz o resumo por contrato e guarda para os Produtos 08A e 08B e para os relatórios da conservação.',
+        pode ? '<label class="btn primary sup-up"' + (icmGrav ? ' aria-disabled="true"' : '') + '>' + (icmGrav ? 'Importando…' : 'Importar planilha do ICMWeb') + '<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-icm-up' + (icmGrav ? ' disabled' : '') + '></label>' : '');
+      var m = icmMes[mesSel];
+      var guard = (icmLista || []).map(function (x) { return mesNome(String(x.mes).slice(0, 10), true) + ' ' + (x.tipo === 'pav' ? 'pavimentado' : 'não pavimentado'); });
+      return cab + mesNav() + (icmErr ? '<p class="sup-nota sup-falta">' + esc(icmErr) + '</p>' : '') +
+        (!m ? '<p class="sup-nota">Lendo…</p>' : icmBloco('pav', m.pav) + icmBloco('npav', m.npav)) +
+        (guard.length ? '<p class="sup-nota">Guardados: ' + esc(guard.join(', ')) + '.</p>' : '');
+    }
+    function comLeitor() {
+      if (window.LeXlsx) return Promise.resolve(window.LeXlsx);
+      if (leP) return leP;
+      leP = new Promise(function (ok, no) {
+        var sc = document.createElement('script'); sc.src = 'le-xlsx.js';
+        sc.onload = function () { if (window.LeXlsx) ok(window.LeXlsx); else no(new Error('leitor incompleto')); };
+        sc.onerror = function () { leP = null; sc.remove(); no(new Error('sem sinal para carregar o leitor de planilha')); };
+        document.head.appendChild(sc);
+      });
+      return leP;
+    }
+    // a planilha do ICMWeb: três linhas de cabeçalho (nomes, grupos das condições, Bom/Regular/Ruim/Péssimo) e um km por linha
+    function icmDaPlanilha(L, abas, nomeArq) {
+      var achou = null;
+      abas.forEach(function (a) {
+        if (achou) return;
+        for (var i = 0; i < Math.min(15, a.linhas.length); i++) {
+          var r = a.linhas[i] || [], nm = r.map(function (x) { return String(x == null ? '' : x).trim().toLowerCase(); });
+          if (nm.indexOf('sentido') >= 0 && nm.indexOf('km inicial') >= 0) { achou = { a: a, h: i, nm: nm }; return; }
+        }
+      });
+      if (!achou) throw new Error('não achei a aba do ICMWeb (com as colunas Sentido e km inicial)');
+      var nm = achou.nm, col = function (n) { return nm.indexOf(n); }, L0 = achou.a.linhas;
+      var cS = col('sentido'), cI = col('km inicial'), cF = col('km final'), cE = nm.findIndex(function (x) { return /^extens/.test(x); }), cD = col('data'),
+        cLa = col('latitude'), cLo = col('longitude'), cIC = col('ic'), cIP = col('ip'), cICM = col('icm'), cNP = col('icmnp'), cO = nm.findIndex(function (x) { return /^observa/.test(x); });
+      if (cI < 0 || cF < 0 || (cICM < 0 && cNP < 0 && (cIC < 0 || cIP < 0))) throw new Error('a planilha não tem as colunas do ICM');
+      var tipo = cNP >= 0 ? 'npav' : 'pav', gr = L0[achou.h + 1] || [], grupos = [], gcols = [];
+      for (var c = 0; c < gr.length; c++) if (gr[c] != null && String(gr[c]).trim()) { grupos.push(String(gr[c]).trim()); gcols.push(c); }
+      var linhas = [], meses = {};
+      for (var i = achou.h + 3; i < L0.length; i++) {
+        var r = L0[i] || [], ki = Number(r[cI]), kf = Number(r[cF]);
+        if (r[cI] == null || r[cI] === '' || !isFinite(ki) || !isFinite(kf)) continue;
+        var ic = cIC >= 0 ? Number(r[cIC]) : null, ip = cIP >= 0 ? Number(r[cIP]) : null;
+        var ind = tipo === 'npav' ? Number(r[cNP]) : cICM >= 0 && r[cICM] !== '' && r[cICM] != null ? Number(r[cICM]) : 0.3 * ic + 0.7 * ip;
+        var cond = gcols.map(function (g) { for (var k = 0; k < 4; k++) if (String(r[g + k] == null ? '' : r[g + k]).trim()) return 'bruP'[k].toLowerCase(); return '-'; }).join('');
+        var dt = cD >= 0 ? L.data(r[cD]) : '';
+        if (dt) meses[dt.slice(0, 7)] = (meses[dt.slice(0, 7)] || 0) + 1;
+        var rd = function (v, n) { v = Number(v); return isFinite(v) ? Math.round(v * Math.pow(10, n)) / Math.pow(10, n) : null; };
+        linhas.push([/^d/i.test(String(r[cS] || '')) ? 'D' : 'C', ki, kf, rd(cE >= 0 ? r[cE] : kf - ki, 3), rd(ind, 2), tipo === 'pav' ? rd(ic, 2) : null, tipo === 'pav' ? rd(ip, 2) : null, cond, dt,
+          rd(cLa >= 0 ? r[cLa] : null, 6), rd(cLo >= 0 ? r[cLo] : null, 6), cO >= 0 && r[cO] ? String(r[cO]).slice(0, 200) : '']);
+      }
+      if (!linhas.length) throw new Error('a planilha não tem nenhum km');
+      var mes = Object.keys(meses).sort(function (a, b) { return meses[b] - meses[a]; })[0];
+      if (!mes) throw new Error('a planilha não tem a data dos levantamentos');
+      return { mes: mes + '-01', tipo: tipo, dados: { arquivo: String(nomeArq || '').slice(0, 120), grupos: grupos, linhas: linhas }, outros: Object.keys(meses).length - 1 };
+    }
+    function icmImporta(file) {
+      if (!file || icmGrav || !api.pode()) return;
+      icmGrav = true; desenha('manter');
+      var fim = function (msg, t) { icmGrav = false; if (msg) api.toast(msg, t || 6000); desenha('manter'); };
+      comLeitor().then(function (L) { return L.ler(file).then(function (x) { return icmDaPlanilha(L, x.abas, file.name); }); }).then(function (r) {
+        var existe = icmTem(r.mes, r.tipo), T = ICM_TIPO[r.tipo];
+        var pergunta = (r.mes !== mesSel ? 'A planilha é de ' + mesNome(r.mes) + ' (não de ' + mesNome(mesSel) + '). ' : '') +
+          (existe ? 'Já há o ' + T.ind + ' de ' + mesNome(r.mes) + ' (' + existe.n + ' km, ' + (existe.arquivo || 'sem nome') + '). Trocar pelo desta planilha (' + r.dados.linhas.length + ' km)?' : '');
+        if (pergunta && existe && !window.confirm(pergunta)) return fim('');
+        if (r.mes !== mesSel) mesSel = r.mes;
+        return api.icmGravar(r.mes, r.tipo, r.dados).then(function () {
+          delete icmMes[r.mes]; icmCarregaLista(true); icmCarregaMes(r.mes, true);
+          fim(T.ind + ' de ' + mesNome(r.mes) + ' importado: ' + r.dados.linhas.length + ' km' + (r.outros > 0 ? ' (a planilha tem datas de outro mês também; ficou no mês da maioria)' : '') + '.', 5000);
+        });
+      }).catch(function (e) { fim('Não deu para importar: ' + (e && e.message ? e.message : 'erro') + '.', 7000); });
+    }
+
     // ---------------- ações
     function desenha(foco) {
       if (!f || !f.isConnected) return;
@@ -827,7 +984,7 @@
     }
     function abrir(v) {
       pg = v || 'geral'; sujo = false; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
-      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; if (!mesSel) mesSel = cfgPadrao().ini.slice(0, 7) + '-01';
+      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; if (!mesSel) mesSel = cfgPadrao().ini.slice(0, 7) + '-01';
       f = api.modal(html(), null, 'sup-box', function () { f = null; });
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
@@ -839,9 +996,11 @@
         else if (a === 'med') { var md = api.medicoes(); if (md) api.closeModal(md); }
         else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
         else if (/^mes-/.test(a)) mesAcao(a, b);
+        else if (a === 'icm-ct') { icmCt = b.dataset.cid; desenha('manter'); }
       });
       f.addEventListener('change', function (e) {
         var t = e.target;
+        if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }
         if (t.hasAttribute && t.hasAttribute('data-assin-up')) { var fl = t.files && t.files[0]; assinEnviar(t.getAttribute('data-assin-up'), fl); t.value = ''; return; }
         if (t.hasAttribute && (t.hasAttribute('data-eq') || t.hasAttribute('data-eqp'))) eqCampo(t);
         if (t.hasAttribute && (t.hasAttribute('data-mn') || t.hasAttribute('data-mk') || t.hasAttribute('data-mc') || (t.hasAttribute('data-me') && t.tagName === 'SELECT'))) mesCampo(t);
@@ -849,7 +1008,7 @@
       });
       f.addEventListener('keydown', function (e) {
         var r = e.target.closest && e.target.closest('tr[data-s]');
-        if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); ir(r.dataset.v); }
+        if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (r.dataset.s === 'icm-ct') { icmCt = r.dataset.cid; desenha('manter'); } else ir(r.dataset.v); }
       });
       f.addEventListener('input', function (e) {
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }

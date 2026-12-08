@@ -198,6 +198,8 @@
     supAssinGravar: function (cred, pessoa, nome, img) { return rpc('sup_assin_gravar', { p_cred: cred, p_pessoa: pessoa, p_nome: nome || '', p_img: img || null }); },
     // construtoras no mês (migração 33, v307): uma linha por contrato e mês; quem grava manda a versão que leu ('conflito' se outra pessoa gravou antes)
     supMesLer: function (cred, de, ate) { return rpc('sup_mes_ler', { p_cred: cred, p_de: de || null, p_ate: ate || null }).then(function (r) { return r || []; }); },
-    supMesGravar: function (cred, contrato, mes, dados, versao) { return rpc('sup_mes_gravar', { p_cred: cred, p_contrato: contrato, p_mes: mes, p_dados: dados, p_versao: versao || 0 }); }
+    supMesGravar: function (cred, contrato, mes, dados, versao) { return rpc('sup_mes_gravar', { p_cred: cred, p_contrato: contrato, p_mes: mes, p_dados: dados, p_versao: versao || 0 }); },
+    supIcmLer: function (cred, mes) { return rpc('sup_icm_ler', { p_cred: cred, p_mes: mes || null }).then(function (r) { return r || []; }); },
+    supIcmGravar: function (cred, mes, tipo, dados) { return rpc('sup_icm_gravar', { p_cred: cred, p_mes: mes, p_tipo: tipo, p_dados: dados }); }
   };
 })();

@@ -6621,7 +6621,9 @@
       assinGravar: function (id, nome, img) { return window.Banco.supAssinGravar(banco.login.codigo, id, nome, img); },
       // v307: construtoras no mês (tabela sup_mes, migração 33)
       mesLer: function () { return window.Banco.supMesLer(banco.login.codigo, null, null); },
-      mesGravar: function (cid, mes, dados, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supMesGravar(banco.login.codigo, cid, mes, dados, versao); }
+      mesGravar: function (cid, mes, dados, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supMesGravar(banco.login.codigo, cid, mes, dados, versao); },
+      icmLer: function (mes) { return window.Banco.supIcmLer(banco.login.codigo, mes); },
+      icmGravar: function (mes, tipo, dados) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supIcmGravar(banco.login.codigo, mes, tipo, dados); }
     });
     return supv;
   }
