@@ -1270,9 +1270,10 @@
       // v324 (pedido de 08/12/2026): a aba fica só com o total por serviço, somando todos os pontos (sem a lista ponto × serviço).
       // Entram os serviços medidos da 1ª até esta, também os que não tiveram nada nesta (com zero na coluna do mês), como na 14E
       var nm = m.n + 'ª', porS = {}, lsS = [];
+      var semNota = function (t) { return String(t || '').replace(/\s*\([^()]*\)\s*$/, ''); };   // "(pedra do enrocamento)": nota do site no ponto, o item da planilha é um só
       agora.concat(antes).forEach(function (r) {
-        var k = [String(r.i.nome || '').toUpperCase().replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(), String(r.i.un || '').toLowerCase()].join('|'), x = porS[k];
-        if (!x) { x = porS[k] = { i: r.i, pts: [], qm: 0, qa: 0, vm: 0, va: 0 }; lsS.push(x); }
+        var k = [semNota(r.i.nome).toUpperCase().replace(/["“”]/g, '').replace(/\s+/g, ' ').trim(), String(r.i.un || '').toLowerCase()].join('|'), x = porS[k];
+        if (!x) { x = porS[k] = { i: { cod: r.i.cod, nome: semNota(r.i.nome), un: r.i.un }, pts: [], qm: 0, qa: 0, vm: 0, va: 0 }; lsS.push(x); }
         if (x.pts.indexOf(r.pt.nome) < 0) x.pts.push(r.pt.nome);
         x.qm += r.qm; x.qa += r.qa; x.vm += r.vm; x.va += r.va;
       });
