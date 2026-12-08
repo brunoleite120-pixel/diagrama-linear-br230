@@ -1183,8 +1183,8 @@
       return { nome: arquivoXls(c, pt, 'servicos_' + hoje.getFullYear() + '-' + dois(hoje.getMonth() + 1) + '-' + dois(hoje.getDate())), abas: [
         { nome: 'Resumo', cols: [24, 13, 8, 24, 26, 18, 15], linhas: res, paisagem: true },
       ].concat(ms.map(function (m) { return abaMed(P, c, pt, m, m.n + 'ª · ' + mesTxt(idx(m.ref)).replace('/', '-')); }).filter(Boolean), [
-        { nome: 'Serviços × medições', cols: cm, linhas: mx, mesclar: mes, congelar: 'E6', paisagem: true },
-        { nome: 'Lançamentos', cols: [9, 12, 7, 20, 10, 60, 6, 12, 15, 17, 23, 22], linhas: lan, congelar: 'A2', filtro: 'A1:L' + nl, paisagem: true }
+        { nome: 'Serviços × medições', cols: cm, linhas: mx, mesclar: mes, paisagem: true },
+        { nome: 'Lançamentos', cols: [9, 12, 7, 20, 10, 60, 6, 12, 15, 17, 23, 22], linhas: lan, filtro: 'A1:L' + nl, paisagem: true }
       ]) };
     }
     var planilhaP = null;
@@ -1229,6 +1229,7 @@
       var acum = abaAcum(P, c, d, m);   // v315b: a aba do acumulado logo depois do resumo
       var r14 = c.tipo !== 'oae' && c.tipo !== 'conserva' && P.E.i2 != null ? abaRel14(P, c, d, m) : null;   // v317: a relação de serviços no texto do Produto 14E
       var todasAbas = [{ nome: 'Resumo', cols: [34, 10, 11, 11, 10, 17, 24], linhas: linhasR, paisagem: true }].concat(acum ? [acum] : [], r14 ? [r14] : [], abasProdutos(P, c, d, m, sup), abas);   // v319: as abas dos produtos antes das dos pontos
+      comProduto(c, todasAbas);
       P.nomes(todasAbas);   // nomes finais das abas (sem repetir), para a coluna "Aba" do resumo
       linhasR.forEach(function (l) { l.forEach(function (x) { if (x && x.aba) { var lk = P.link(x.aba.nome); x.f = lk.f; x.v = lk.v; delete x.aba; } }); });
       return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : ''), c.tipo === 'oae' ? 'OAEs' : c.tipo === 'conserva' ? 'segmentos' : 'pontos'].join('_') + '.xlsx', abas: todasAbas };
@@ -1238,7 +1239,7 @@
     // site); embaixo, separado, o que já tinha sido medido antes e não entrou nesta. Pontos críticos e OAEs: ponto (OAE) ×
     // serviço, com o valor (PI) como no resumo, e o total por serviço. Conservação: o contrato inteiro (v240), por serviço,
     // só a quantidade, como a aba da medição
-    var XLS_ACUM = 'uma aba com o acumulado por serviço (todos os pontos somados), da 1ª medição até esta, e as abas dos produtos (informações administrativas, acompanhamento financeiro, Curva S, empenho, BDP, pluviometria, avaliações, check lists, equipe e textos do mês)';
+    var XLS_ACUM = 'uma aba com o acumulado por serviço (todos os pontos somados), da 1ª medição até esta, e as abas dos produtos (informações administrativas, acompanhamento financeiro, Curva S, empenho, BDP, pluviometria, avaliações, check lists, equipe e textos do mês), cada uma com o produto no nome (P01, P02, P05, P07, P14)';
     function ateMed(d, m) {   // os números das medições da 1ª até m, inclusive, sem repetir
       var i = d.ms.indexOf(m), ns = [];
       (i < 0 ? [m] : d.ms.slice(0, i + 1)).forEach(function (x) { if (ns.indexOf(String(x.n)) < 0) ns.push(String(x.n)); });
@@ -1293,9 +1294,9 @@
       L.push([]);
       var semNada = ordem.filter(function (id) { return !comAlgo[id]; }).length;
       if (semNada) L.push([{ v: (semNada === 1 ? '1 ' + rot.toLowerCase() + ' do contrato não tem serviço medido ' : semNada + ' ' + rots + ' do contrato não têm serviço medido ') + deAteTxt(m, ns).replace(/ \(.*\)$/, '') + '.', e: E.sub }]);
-      L.push([{ v: 'Fora daqui ficam administração local, mobilização e canteiro, que a memória não localiza em ' + (oae ? 'OAE' : 'ponto') + (oae ? ' (estão no total da medição).' : ' (estão na aba Serviços (14E) e no total da medição).'), e: E.sub }]);
+      L.push([{ v: 'Fora daqui ficam administração local, mobilização e canteiro, que a memória não localiza em ' + (oae ? 'OAE' : 'ponto') + (oae ? ' (estão no total da medição).' : ' (estão na aba ' + nomeAba14(c) + ' e no total da medição).'), e: E.sub }]);
       L.push([{ v: 'Medição registra quantidade e valor; não comprova execução.', e: E.sub }]);
-      return { nome: 'Acumulado', cols: [10, 62, 6, 10, 14, 15, 16, 18], linhas: L, congelar: 'A5', filtro: 'A' + (r0 - 1) + ':H' + r1, paisagem: true };
+      return { nome: 'Acumulado', cols: [10, 62, 6, 10, 14, 15, 16, 18], linhas: L, filtro: 'A' + (r0 - 1) + ':H' + r1, paisagem: true };
     }
     // v317 (pedido de 08/12/2026): "6. SERVIÇOS EXECUTADOS" do Produto 14E em texto, pronto para colar no Word: identificação,
     // grupos de serviço da medição, orçamento inicial e, para cada serviço já medido até ela (na ordem da planilha do contrato),
@@ -1363,7 +1364,7 @@
       });
       L.push([]);
       t('Feito pelo site com as medições carregadas: serviços medidos da 1ª até a ' + m.n + 'ª, na ordem da planilha do contrato. Medição registra quantidade; não comprova execução.', E.sub);
-      return { nome: 'Serviços (14E)', cols: [110], linhas: L };
+      return { nome: 'Serviços', cols: [110], linhas: L };
     }
     // ---------------- v319 (pedido de 08/12/2026): as abas dos nossos produtos no Excel da medição, no padrão dos relatórios
     // enviados ao SEI: Informações administrativas (P01), Acompanhamento financeiro contratual e Curva S (P01/P02, previsto =
@@ -1487,7 +1488,7 @@
       L.push([{ v: 'Observação: Estas são as informações disponíveis no SIAC até fechamento do presente relatório.', e: E.txt }]);
       L.push([{ v: 'Previsto: PI ÷ prazo em meses, até o fim do prazo. Realizado: SIAC, da 1ª até a ' + m.n + 'ª medição.', e: E.sub }]);
       var nl = Math.max(1, Math.min(r1, r0 - 1 + ls.length));
-      return { nome: 'Curva S', cols: [16, 10, 17, 19, 17, 20, 15, 16], linhas: L, mesclar: ['A1:H1', 'A2:H2', 'A' + rp + ':B' + rp], congelar: 'A4',
+      return { nome: 'Curva S', cols: [16, 10, 17, 19, 17, 20, 15, 16], linhas: L, mesclar: ['A1:H1', 'A2:H2', 'A' + rp + ':B' + rp],
         graficos: n ? [{ titulo: 'CURVA DE FATURAMENTO ACUMULADO', tipo: 'linha', categorias: 'A' + r0 + ':A' + r1,
           series: [{ nome: 'PREVISTO', ref: 'D' + r0 + ':D' + r1, cor: '4472C4' }, { nome: 'REALIZADO', ref: 'F' + r0 + ':F' + nl, cor: 'C0504D' }],
           de: { col: 9, lin: 2 }, ate: { col: 21, lin: 26 }, eixoY: 'R$ #,##0' }] : [] };
@@ -1561,6 +1562,22 @@
       var cols = [9]; for (k = 0; k < 31; k++) cols.push(3.6);
       return { nome: 'Pluviometria', cols: cols, linhas: L, mesclar: mg, paisagem: true };
     }
+    // v326 (pedido de 08/12/2026): o nome da aba diz também em que produto ela entra (P01 e P02 da conservação, P05 dos serviços,
+    // P07 das OAEs, P14C/D/E dos pontos críticos), como nos relatórios enviados ao SEI da 46ª; sem produto conhecido, fica só o nome
+    function prodsDe(c) {
+      var p14 = { 'ct-267': 'P14D', 'ct-061': 'P14C' }[c.id] || 'P14E';
+      if (c.tipo === 'oae') return { 'Acumulado': 'P07' };
+      if (c.tipo === 'conserva' && sinal(c)) return { 'Informações adm.': 'P01', 'Acomp. financeiro': 'P01', 'Empenho': 'P01', 'Equipe': 'P01' };
+      if (c.tipo === 'conserva') return { 'Informações adm.': 'P01', 'Acomp. financeiro': 'P01 e P02', 'Curva S': 'P02', 'Empenho': 'P01', 'BDP': 'P01 e P02', 'Pluviometria': 'P02',
+        'Avaliações': 'P02', 'Check list geral': 'P02', 'Check list drenagem': 'P02', 'Check list ambiental': 'P02', 'Equipe': 'P01', 'Textos do mês': 'P02 e P05' };
+      return { 'Informações adm.': p14, 'Serviços': p14, 'Acumulado': p14, 'Pluviometria': p14, 'Equipe': p14 };
+    }
+    function comProduto(c, abas) {
+      var pr = prodsDe(c);
+      abas.forEach(function (a) { if (a && pr[a.nome]) a.nome = a.nome + ' (' + pr[a.nome] + ')'; });
+      return abas;
+    }
+    function nomeAba14(c) { var p = prodsDe(c)['Serviços']; return 'Serviços' + (p ? ' (' + p + ')' : ''); }
     function abasProdutos(P, c, d, m, sup) {
       var fl = finLinhas(c, d, m), r = [];
       try { r.push(abaAdm(P, c, d, m)); } catch (e) { /* segue sem a aba */ }
@@ -1693,7 +1710,7 @@
         bloco(antes);
       }
       L.push([], [{ v: 'Medição registra quantidade; não comprova execução.', e: E.sub }]);
-      return { nome: 'Acumulado', cols: [10, 62, 10, 14, 16], linhas: L, mesclar: ['A1:E1'], congelar: 'A5', filtro: 'A4:E' + fim };
+      return { nome: 'Acumulado', cols: [10, 62, 10, 14, 16], linhas: L, mesclar: ['A1:E1'], filtro: 'A4:E' + fim };
     }
     // v240 (pedido de 30/11/2026): conservação. Os segmentos são uma divisão feita no site; a medição é do contrato. O Excel
     // da medição traz a lista completa dela (a mesma de "Grupos e serviços", com o que a memória não localiza em segmento),
@@ -1709,7 +1726,7 @@
       var linhasX = [[{ v: [nome(c), tipo(c), m.n + 'ª medição', mesTxt(idx(m.ref))].join(' · '), e: E.sTitulo }], [], ['Código', 'Serviço', 'Unidade', 'Quantidade'].map(function (t) { return { v: t, e: E.sCab }; })];
       rows.forEach(function (r) { linhasX.push([{ v: codXls(r.i.cod), e: E.sCentro }, { v: r.i.nome, e: E.sTxt }, { v: r.i.un, e: E.sCentro }, { v: r.q, e: E.sQtd }]); });
       var ref = String(m.ref || '').slice(0, 7), num = /(\d+)/.exec(nome(c));
-      return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : '')].join('_') + '.xlsx', abas: [{ nome: m.n + 'ª medição', cols: [10, 62, 10, 14], linhas: linhasX, mesclar: ['A1:D1'] }].concat(abaAcumCto(P, c, d, m) || [], abasProdutos(P, c, d, m, sup)) };
+      return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : '')].join('_') + '.xlsx', abas: [{ nome: m.n + 'ª medição', cols: [10, 62, 10, 14], linhas: linhasX, mesclar: ['A1:D1'] }].concat(comProduto(c, [abaAcumCto(P, c, d, m)].filter(Boolean).concat(abasProdutos(P, c, d, m, sup)))) };
     }
     function baixarXls(c, d, pid, m, todas) {
       // v319: a pluviometria do mês da medição vem do banco (sup_mes); se não vier, a planilha sai sem essa aba

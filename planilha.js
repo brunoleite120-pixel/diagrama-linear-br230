@@ -1,6 +1,6 @@
 /* Planilha .xlsx feita no próprio aparelho, sem biblioteca de fora (v220). Carregada só quando alguém pede um Excel.
  *   Planilha.xlsx(abas) -> Blob
- *   aba = { nome, cols: [larguras], linhas: [[célula, ...], ...], mesclar: ['A1:D1'], congelar: 'A2', filtro: 'A1:L9', paisagem: true }
+ *   aba = { nome, cols: [larguras], linhas: [[célula, ...], ...], mesclar: ['A1:D1'], filtro: 'A1:L9', paisagem: true }   (sem congelar: v326)
  *   célula = null | texto | número | { v: valor, f: 'fórmula sem =', e: estilo }   (a fórmula leva o valor já calculado em v)
  *   v319a: aba.graficos (opcional) = gráfico de linhas nativo do Excel, ex. a Curva S:
  *     [{ titulo: 'Curva S', tipo: 'linha', categorias: 'A6:A44',
@@ -139,12 +139,7 @@
   function folha(a) {
     var h = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
       '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView workbookViewId="0" showGridLines="0"' + (a.ativa ? ' tabSelected="1"' : '') + '>';
-    if (a.congelar) {
-      var m = /^([A-Z]+)(\d+)$/.exec(a.congelar), cx = 0;
-      for (var i = 0; i < m[1].length; i++) cx = cx * 26 + m[1].charCodeAt(i) - 64;
-      var xs = cx - 1, ys = Number(m[2]) - 1, pane = xs && ys ? 'bottomRight' : ys ? 'bottomLeft' : 'topRight';
-      h += '<pane' + (xs ? ' xSplit="' + xs + '"' : '') + (ys ? ' ySplit="' + ys + '"' : '') + ' topLeftCell="' + a.congelar + '" activePane="' + pane + '" state="frozen"/>';
-    }
+    // v326 (pedido de 08/12/2026): nenhuma linha ou coluna congelada nos Excel do site (aba.congelar é ignorado)
     h += '</sheetView></sheetViews><sheetFormatPr defaultRowHeight="13.2"/>';
     if (a.cols && a.cols.length) h += '<cols>' + a.cols.map(function (w, i) { return '<col min="' + (i + 1) + '" max="' + (i + 1) + '" width="' + w + '" customWidth="1"/>'; }).join('') + '</cols>';
     h += '<sheetData>' + a.linhas.map(function (l, r) {
