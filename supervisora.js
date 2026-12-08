@@ -51,6 +51,64 @@
     'ct-709': 'SUPERVISÃO - LOTE ÚNICO - DNIT/PA - SINALISA SEGURANÇA VIÁRIA LTDA - CONTRATO 02 00709/2021'
   };
 
+  // v321: as listas das avaliações e dos check lists ficam fora da tela, para o Excel da medição (medicoes.js) usar as mesmas
+    var AV_COND = [['servicos', 'Serviços e prazos'], ['equipe', 'Equipe técnica'], ['equipamentos', 'Equipamentos'], ['qualidade', 'Controle de Qualidade'],
+      ['seguranca', 'Segurança do Trabalho'], ['ambiente', 'Meio Ambiente'], ['atendimento', 'Atendimento à Supervisora']];
+    var AV_SERV = [['terrapleno', 'Terrapleno'], ['pavimento', 'Pavimento'], ['drenagem', 'Drenagem e OAC'], ['oae', 'OAE'], ['sinalizacao', 'Sinalização e Segurança'], ['ambiente', 'Meio Ambiente']];
+    var NOTA_TXT = { '3': 'bom', '2': 'satisfatório', '1': 'insatisfatório', '0': 'péssimo', 'x': 'não se aplica' };
+    var CHECK = ['Existem placas de identificação da obra/contrato e do Órgão Contratante?',
+      'Existem marcos de identificação dos segmentos rodoviários Pavimentados e não Pavimentados, integrantes deste Instrumento Contratual?',
+      'Os Pontos Críticos identificados na malha Pavimentada e não Pavimentada estão devidamente sinalizados?',
+      'As revisões/alterações no projeto foram discutidas com a Supervisora?',
+      'As jazidas exploradas são as indicadas no projeto ou na revisão de projeto?',
+      'O canteiro de obras apresenta boas condições operacionais, de higiene e segurança?',
+      'Foram disponibilizados banheiros químicos aos colaboradores das frentes de serviço?',
+      'Os equipamentos e veículos da empresa estão fazendo uso de elementos de identificação da empresa e do órgão contratante',
+      'O diário de obra está disponível no canteiro de obras devidamente preenchido?',
+      'Os caminhos de serviço e desvios estão bem sinalizados e com boa trafegabilidade?',
+      'A disposição do material de bota-fora está sendo feita adequadamente?',
+      'Estão sendo controladas as taxas do material aplicado pelo espargidor?',
+      'Os resultados dos ensaios estão organizadamente arquivados?',
+      'O controle dos parâmetros do CBUQ está sendo executado, inclusive com coleta de amostras?'];
+    var CK_OP = [['s', 'Sim', '✓'], ['n', 'Não', '✗'], ['na', 'Não se aplica', '!']];
+    // v308: check list de elementos de drenagem superficial (bom, regular, ruim) e check list ambiental (itens 23 a 52, como no Produto 02)
+    var DR_OP = [['b', 'Bom', '✓'], ['r', 'Regular', '—'], ['u', 'Ruim', '✗'], ['na', 'Não se aplica', '!']];
+    var DREN = ['Os Meios fios sem sarjeta estão em boas condições e limpos?', 'Os Meios fios com sarjeta estão em boas condições e limpos?',
+      'As entradas de descidas d’água estão em boas condições e limpos?', 'As saídas d’água estão em boas condições e limpos?',
+      'As descidas d’água em degraus estão em boas condições e limpos?', 'Os dissipadores de Energia estão em boas condições e limpos?',
+      'As sarjetas (trapezoidal, retangular ou triangular) estão em boas condições e limpos?', 'As valetas de proteção de corte estão em boas condições e limpos?',
+      'As valetas de proteção de aterro estão em boas condições e limpos?'];
+    var AMB = ['A atuação da empresa permite a minimização da influência da execução das obras, nas rotinas das comunidades locais?',
+      'Há no local de execução das obras, técnico responsável pelas atividades ambientais?',
+      'As supressões de vegetação estão sendo estritamente necessárias, e somente após o recebimento das autorizações de supressão de vegetação - ASV?',
+      'Está sendo informado ao DNIT qualquer tipo de problema provocado por terceiros verificado na faixa de domínio?',
+      'A empresa está obedecendo à NORMA DNIT 070/2006-PRO: Condicionantes ambientais das áreas de uso de obras – Procedimento?',
+      'A empresa está obedecendo à NORMA DNIT 078/2006-PRO: Condicionantes ambientais pertinentes à segurança rodoviária na fase de obras – Procedimento?',
+      'A cópia da Autorização de Supressão Vegetal (ASV) está no local de trabalho durante a supressão vegetal?',
+      'Antes do início das atividades de supressão estão sendo identificadas e marcadas as espécies protegidas por lei?',
+      'A lista das espécies identificadas está no local de supressão?', 'As placas de sinalização estão colocadas durante a execução do trabalho?',
+      'Há técnico florestal identificador de espécies na área de supressão?', 'A documentação da motosserra está disponível enquanto está operando nesse trabalho?',
+      'A lenha está sendo empilhada no acostamento da rodovia?', 'Há canteiro de recebimento de lenha em lugar plano dentro da faixa de domínio?',
+      'Está sendo baldeado para o canteiro de recebimento a lenha suprimida?',
+      'As plântulas de espécies arbóreas protegidas por lei estão sendo identificadas e transplantadas, com registro fotográfico antes e depois da operação do transplante, em área onde não sofrerá supressão?',
+      'As espécies das famílias Bromeliaceae e Cactaceae terrestres estão sendo preparadas para serem transplantadas em lugares que tenham o mesmo ambiente de origem?',
+      'O material orgânico gerado da supressão está sendo armazenado em locais planos na faixa de domínio para a utilização como camada orgânica no processo de revegetação de área degradada?',
+      'Há funcionário preparado para eventual afugentamento de fauna que venha aparecer no local de supressão?',
+      'Está sendo apresentado ao órgão emissor da ASV, mensalmente, a quantificação da matéria prima suprimida?',
+      'Comunicou-se ao DNIT o início da atividade de supressão da vegetação com 15 dias de antecedência?',
+      'Foi apresentado o Programa de Prevenção de Riscos Ambientais (PPRA) acompanhado das respectivas Anotações de Responsabilidade Técnica?',
+      'Foi apresentado o Programa de Condições e Meio Ambiente de Trabalho (PCMAT) acompanhado das respectivas Anotações de Responsabilidade Técnica?',
+      'Foi apresentado o Programa de Controle Médico de Saúde Ocupacional (PCMSO) acompanhado das respectivas Anotações de Responsabilidade Técnica?',
+      'Há técnico em segurança do trabalho disponível para o PCMAT?', 'Há técnico em segurança do trabalho disponível para o PCMSO?',
+      'As atividades do PCMAT estão sendo relatadas no livro Diário de Obras?', 'As atividades do PCMSO estão sendo relatadas no livro Diário de Obras?',
+      'As empresas estão fornecendo banheiros químicos em quantidade suficiente a atender os colaboradores das frentes de serviço?',
+      'A manutenção e limpeza dos banheiros químicos são frequentes?'];
+    var CKS = {
+      check: { nome: 'Check list geral', itens: CHECK, n0: 1, ops: CK_OP, ano: true, leg: '✓ sim · ✗ não · ! não se aplica' },
+      dren: { nome: 'Check list de elementos de drenagem', itens: DREN, n0: 1, ops: DR_OP, ano: true, leg: '✓ bom · — regular · ✗ ruim · ! não se aplica' },
+      amb: { nome: 'Check list ambiental', itens: AMB, n0: 23, ops: CK_OP, ano: false, leg: '✓ sim · ✗ não · ! não se aplica (numeração como no Produto 02)' }
+    };
+  window.SUP_QUADROS = { AV_COND: AV_COND, AV_SERV: AV_SERV, NOTA_TXT: NOTA_TXT, CHECK: CHECK, DREN: DREN, AMB: AMB, CKS: CKS };
   window.Supervisora = function (api) {
     var esc = api.esc, f = null, pg = 'geral', cidAb = '', sujo = false;
 
@@ -468,62 +526,6 @@
     // Semente: a 46ª (mai/2026): avaliações de jun/25 a mai/26, check list de jan a mai/26, equipes de mai/26.
     var SUP_CTS = ['ct-558', 'ct-310', 'ct-419', 'ct-264', 'ct-731', 'ct-665', 'ct-437', 'ct-438', 'ct-709'];   // os do Produto 01 da 46ª
     var SEM_P02 = { 'ct-709': 1 };   // sinalização: sem avaliação nem check list no Produto 02 da 46ª
-    var AV_COND = [['servicos', 'Serviços e prazos'], ['equipe', 'Equipe técnica'], ['equipamentos', 'Equipamentos'], ['qualidade', 'Controle de Qualidade'],
-      ['seguranca', 'Segurança do Trabalho'], ['ambiente', 'Meio Ambiente'], ['atendimento', 'Atendimento à Supervisora']];
-    var AV_SERV = [['terrapleno', 'Terrapleno'], ['pavimento', 'Pavimento'], ['drenagem', 'Drenagem e OAC'], ['oae', 'OAE'], ['sinalizacao', 'Sinalização e Segurança'], ['ambiente', 'Meio Ambiente']];
-    var NOTA_TXT = { '3': 'bom', '2': 'satisfatório', '1': 'insatisfatório', '0': 'péssimo', 'x': 'não se aplica' };
-    var CHECK = ['Existem placas de identificação da obra/contrato e do Órgão Contratante?',
-      'Existem marcos de identificação dos segmentos rodoviários Pavimentados e não Pavimentados, integrantes deste Instrumento Contratual?',
-      'Os Pontos Críticos identificados na malha Pavimentada e não Pavimentada estão devidamente sinalizados?',
-      'As revisões/alterações no projeto foram discutidas com a Supervisora?',
-      'As jazidas exploradas são as indicadas no projeto ou na revisão de projeto?',
-      'O canteiro de obras apresenta boas condições operacionais, de higiene e segurança?',
-      'Foram disponibilizados banheiros químicos aos colaboradores das frentes de serviço?',
-      'Os equipamentos e veículos da empresa estão fazendo uso de elementos de identificação da empresa e do órgão contratante',
-      'O diário de obra está disponível no canteiro de obras devidamente preenchido?',
-      'Os caminhos de serviço e desvios estão bem sinalizados e com boa trafegabilidade?',
-      'A disposição do material de bota-fora está sendo feita adequadamente?',
-      'Estão sendo controladas as taxas do material aplicado pelo espargidor?',
-      'Os resultados dos ensaios estão organizadamente arquivados?',
-      'O controle dos parâmetros do CBUQ está sendo executado, inclusive com coleta de amostras?'];
-    var CK_OP = [['s', 'Sim', '✓'], ['n', 'Não', '✗'], ['na', 'Não se aplica', '!']];
-    // v308: check list de elementos de drenagem superficial (bom, regular, ruim) e check list ambiental (itens 23 a 52, como no Produto 02)
-    var DR_OP = [['b', 'Bom', '✓'], ['r', 'Regular', '—'], ['u', 'Ruim', '✗'], ['na', 'Não se aplica', '!']];
-    var DREN = ['Os Meios fios sem sarjeta estão em boas condições e limpos?', 'Os Meios fios com sarjeta estão em boas condições e limpos?',
-      'As entradas de descidas d’água estão em boas condições e limpos?', 'As saídas d’água estão em boas condições e limpos?',
-      'As descidas d’água em degraus estão em boas condições e limpos?', 'Os dissipadores de Energia estão em boas condições e limpos?',
-      'As sarjetas (trapezoidal, retangular ou triangular) estão em boas condições e limpos?', 'As valetas de proteção de corte estão em boas condições e limpos?',
-      'As valetas de proteção de aterro estão em boas condições e limpos?'];
-    var AMB = ['A atuação da empresa permite a minimização da influência da execução das obras, nas rotinas das comunidades locais?',
-      'Há no local de execução das obras, técnico responsável pelas atividades ambientais?',
-      'As supressões de vegetação estão sendo estritamente necessárias, e somente após o recebimento das autorizações de supressão de vegetação - ASV?',
-      'Está sendo informado ao DNIT qualquer tipo de problema provocado por terceiros verificado na faixa de domínio?',
-      'A empresa está obedecendo à NORMA DNIT 070/2006-PRO: Condicionantes ambientais das áreas de uso de obras – Procedimento?',
-      'A empresa está obedecendo à NORMA DNIT 078/2006-PRO: Condicionantes ambientais pertinentes à segurança rodoviária na fase de obras – Procedimento?',
-      'A cópia da Autorização de Supressão Vegetal (ASV) está no local de trabalho durante a supressão vegetal?',
-      'Antes do início das atividades de supressão estão sendo identificadas e marcadas as espécies protegidas por lei?',
-      'A lista das espécies identificadas está no local de supressão?', 'As placas de sinalização estão colocadas durante a execução do trabalho?',
-      'Há técnico florestal identificador de espécies na área de supressão?', 'A documentação da motosserra está disponível enquanto está operando nesse trabalho?',
-      'A lenha está sendo empilhada no acostamento da rodovia?', 'Há canteiro de recebimento de lenha em lugar plano dentro da faixa de domínio?',
-      'Está sendo baldeado para o canteiro de recebimento a lenha suprimida?',
-      'As plântulas de espécies arbóreas protegidas por lei estão sendo identificadas e transplantadas, com registro fotográfico antes e depois da operação do transplante, em área onde não sofrerá supressão?',
-      'As espécies das famílias Bromeliaceae e Cactaceae terrestres estão sendo preparadas para serem transplantadas em lugares que tenham o mesmo ambiente de origem?',
-      'O material orgânico gerado da supressão está sendo armazenado em locais planos na faixa de domínio para a utilização como camada orgânica no processo de revegetação de área degradada?',
-      'Há funcionário preparado para eventual afugentamento de fauna que venha aparecer no local de supressão?',
-      'Está sendo apresentado ao órgão emissor da ASV, mensalmente, a quantificação da matéria prima suprimida?',
-      'Comunicou-se ao DNIT o início da atividade de supressão da vegetação com 15 dias de antecedência?',
-      'Foi apresentado o Programa de Prevenção de Riscos Ambientais (PPRA) acompanhado das respectivas Anotações de Responsabilidade Técnica?',
-      'Foi apresentado o Programa de Condições e Meio Ambiente de Trabalho (PCMAT) acompanhado das respectivas Anotações de Responsabilidade Técnica?',
-      'Foi apresentado o Programa de Controle Médico de Saúde Ocupacional (PCMSO) acompanhado das respectivas Anotações de Responsabilidade Técnica?',
-      'Há técnico em segurança do trabalho disponível para o PCMAT?', 'Há técnico em segurança do trabalho disponível para o PCMSO?',
-      'As atividades do PCMAT estão sendo relatadas no livro Diário de Obras?', 'As atividades do PCMSO estão sendo relatadas no livro Diário de Obras?',
-      'As empresas estão fornecendo banheiros químicos em quantidade suficiente a atender os colaboradores das frentes de serviço?',
-      'A manutenção e limpeza dos banheiros químicos são frequentes?'];
-    var CKS = {
-      check: { nome: 'Check list geral', itens: CHECK, n0: 1, ops: CK_OP, ano: true, leg: '✓ sim · ✗ não · ! não se aplica' },
-      dren: { nome: 'Check list de elementos de drenagem', itens: DREN, n0: 1, ops: DR_OP, ano: true, leg: '✓ bom · — regular · ✗ ruim · ! não se aplica' },
-      amb: { nome: 'Check list ambiental', itens: AMB, n0: 23, ops: CK_OP, ano: false, leg: '✓ sim · ✗ não · ! não se aplica (numeração como no Produto 02)' }
-    };
     var FRENTES = ['CAMPO', 'ESCRITÓRIO', 'ESCRITÓRIO/CAMPO'];
     var PARTE_NOME = { equipe: 'equipe', aval: 'avaliação', check: 'check list geral', dren: 'drenagem', amb: 'ambiental', textos: 'textos' };
     // v309: os textos do mês ("os dois"): o parágrafo de abertura sai da ficha; a lista de serviços, o componente ambiental e a OAE vêm do mês anterior e se editam

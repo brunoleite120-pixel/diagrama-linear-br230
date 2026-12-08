@@ -1236,7 +1236,7 @@
     // site); embaixo, separado, o que já tinha sido medido antes e não entrou nesta. Pontos críticos e OAEs: ponto (OAE) ×
     // serviço, com o valor (PI) como no resumo, e o total por serviço. Conservação: o contrato inteiro (v240), por serviço,
     // só a quantidade, como a aba da medição
-    var XLS_ACUM = 'uma aba com o acumulado de cada item medido, da 1ª medição até esta, e as abas dos produtos (informações administrativas, acompanhamento financeiro, Curva S, empenho, BDP e pluviometria)';
+    var XLS_ACUM = 'uma aba com o acumulado de cada item medido, da 1ª medição até esta, e as abas dos produtos (informações administrativas, acompanhamento financeiro, Curva S, empenho, BDP, pluviometria, avaliações, check lists, equipe e textos do mês)';
     function ateMed(d, m) {   // os números das medições da 1ª até m, inclusive, sem repetir
       var i = d.ms.indexOf(m), ns = [];
       (i < 0 ? [m] : d.ms.slice(0, i + 1)).forEach(function (x) { if (ns.indexOf(String(x.n)) < 0) ns.push(String(x.n)); });
@@ -1574,8 +1574,103 @@
       var fl = finLinhas(c, d, m), r = [];
       try { r.push(abaAdm(P, c, d, m)); } catch (e) { /* segue sem a aba */ }
       if (fl.ls.length) { r.push(abaFin(P, c, d, m, fl)); r.push(abaCurva(P, c, d, m, fl)); }
-      r.push(abaEmp(P, c, d), abaBdp(P, c, d, m), abaChuva(P, c, d, m, sup && sup.chuva));
+      r.push(abaEmp(P, c, d), abaBdp(P, c, d, m), abaChuva(P, c, d, m, sup && sup.mes && sup.mes.chuva));
+      [function () { return abaAval(P, c, m, sup); }, function () { return abaCk(P, c, m, sup, 'check'); }, function () { return abaCk(P, c, m, sup, 'dren'); },
+        function () { return abaCk(P, c, m, sup, 'amb'); }, function () { return abaEquipe(P, c, m, sup); }, function () { return abaTextos(P, c, m, sup); }]
+        .forEach(function (f) { try { r.push(f()); } catch (e) { /* segue sem a aba */ } });
       return r.filter(Boolean);
+    }
+    // ---------------- v321 (08/12/2026): o que a supervisora lança no mês (Supervisão › Construtoras no mês, tabela sup_mes) no padrão
+    // dos produtos: Avaliações (Tabela 19 do P02, ano do contrato, nota colorida e média), Check list geral, de drenagem e ambiental
+    // (Tabelas 20 a 22 do P02, janeiro a dezembro, marca colorida), Equipe e equipamentos (Quadros 5 e 6 do P01) e os textos do mês.
+    // sup = { mes: dados do mês da medição, meses: { 'AAAA-MM': dados } }. As listas vêm de window.SUP_QUADROS (supervisora.js).
+    function mesMais(ym, n) { var t = Number(ym.slice(0, 4)) * 12 + Number(ym.slice(5, 7)) - 1 + n; return Math.floor(t / 12) + '-' + ('0' + (t % 12 + 1)).slice(-2); }
+    function empresaCt(c) { return String(c.executora || '').toUpperCase(); }
+    function numCt(c) { return String(c.numero || nome(c)).replace(/^CT\s*/i, ''); }
+    var NOTA_E = { '3': 'vAz', '2': 'vOu', '1': 'vVm', '0': 'b', 'x': 'b' }, MEDIA_E = { '3': 'mAz', '2': 'mOu', '1': 'mVm' };
+    function abaAval(P, c, m, sup) {
+      var Q = window.SUP_QUADROS, E = P.E, ym = String(m.ref || '').slice(0, 7);
+      if (!Q || !sup || !/^\d{4}-\d{2}$/.test(ym)) return null;
+      var ini = String(prazoCt(c, 'ini') || '').slice(0, 7), de = /^\d{4}-\d{2}$/.test(ini) ? ini : ym.slice(0, 4) + '-01';
+      while (de > ym) de = mesMais(de, -12);
+      while (mesMais(de, 12) <= ym) de = mesMais(de, 12);   // o ano do contrato que contém o mês da medição
+      var ms = []; for (var k = 0; k < 12; k++) ms.push(mesMais(de, k));
+      var av = function (x) { var d = sup.meses[x]; return x <= ym && d && d.aval || null; };
+      if (!ms.some(av)) return null;
+      var L = [], mg = [], R = function () { return L.length; };
+      var bloco = function (tit, lista, chave) {
+        L.push(faixa(E, tit, 13, E.czA)); mg.push('A' + R() + ':M' + R());
+        L.push(faixa(E, (empresaCt(c).split(' ')[0] + ' (' + numCt(c) + ')').trim(), 13, E.czA)); mg.push('A' + R() + ':M' + R());
+        L.push([{ v: 'Empresa Executora', e: E.bL }].concat(ms.map(function (x) { return { v: mesCurto(x), e: E.bc }; })));
+        lista.forEach(function (it) {
+          L.push([{ v: it[1], e: E.bL }].concat(ms.map(function (x) { var a = av(x), v = a && a[chave] ? a[chave][it[0]] : null; v = v == null ? '' : String(v); return { v: v, e: E[NOTA_E[v] || 'b'] }; })));
+        });
+        L.push([{ v: 'AVALIAÇÃO MÉDIA', e: E.czAL }].concat(ms.map(function (x) {
+          var a = av(x), ns = a && a[chave] ? lista.map(function (it) { return Number(a[chave][it[0]]); }).filter(function (n) { return isFinite(n); }) : [];
+          var md = ns.length ? String(Math.round(ns.reduce(function (s, n) { return s + n; }, 0) / ns.length)) : '';
+          return { v: md, e: E[MEDIA_E[md] || 'czA'] };
+        })));
+        L.push([]);
+      };
+      bloco('AVALIAÇÃO DAS CONDIÇÕES TÉCNICAS E OPERACIONAIS', Q.AV_COND, 'cond');
+      bloco('AVALIAÇÃO DOS SERVIÇOS EXECUTADOS', Q.AV_SERV, 'serv');
+      L.push([{ v: 'LEGENDA', e: E.czC }, { e: E.czC }, { e: E.czC }, { e: E.czC }, { e: E.czC }]); mg.push('A' + R() + ':E' + R());
+      L.push([{ v: 'NOTA', e: E.bc }, { v: 'CONDIÇÃO', e: E.bc }, { e: E.bc }, { e: E.bc }, { e: E.bc }]); mg.push('B' + R() + ':E' + R());
+      [['x', 'NÃO SE APLICA'], ['0', 'PÉSSIMO'], ['1', 'INSATISFATÓRIO'], ['2', 'SATISFATÓRIO'], ['3', 'BOM']].forEach(function (a) { L.push([{ v: a[0], e: E[NOTA_E[a[0]]] }, { v: a[1], e: E.b }, { e: E.b }, { e: E.b }, { e: E.b }]); mg.push('B' + R() + ':E' + R()); });
+      var fonte = ms.map(av).filter(Boolean).map(function (a) { return a.fonte; }).filter(Boolean).pop();
+      L.push([]); L.push([{ v: 'Lançado em Supervisão › Construtoras no mês' + (fonte ? ' (o último veio de: ' + fonte + ')' : '') + '. Meses depois da ' + m.n + 'ª medição ficam em branco.', e: E.sub }]);
+      return { nome: 'Avaliações', cols: [30, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9], linhas: L, mesclar: mg, paisagem: true };
+    }
+    var CK_MARCA = { s: ['✓', 'vVd'], n: ['✗', 'vVm'], na: ['!', 'vAm'], b: ['✓', 'vVd'], r: ['—', 'vMa'], u: ['✗', 'vVm'] };
+    function abaCk(P, c, m, sup, k) {
+      var Q = window.SUP_QUADROS, E = P.E, ym = String(m.ref || '').slice(0, 7), ck = Q && Q.CKS[k];
+      if (!ck || !sup || !/^\d{4}-\d{2}$/.test(ym)) return null;
+      var ms = []; for (var j = 1; j <= 12; j++) ms.push(ym.slice(0, 4) + '-' + ('0' + j).slice(-2));
+      var dd = function (x) { var d = sup.meses[x]; return x <= ym && d && d[k] && d[k].itens || null; };
+      if (!ms.some(dd)) return null;
+      var tit = { check: 'CHECK LIST', dren: 'ELEMENTOS DE DRENAGEM SUPERFICIAL', amb: 'CHECK LIST' }[k];
+      var L = [], mg = [], R = function () { return L.length; };
+      L.push([{ v: 'ITEM', e: E.czA }, { v: tit, e: E.czA }, { v: ('CONTRATO ' + numCt(c) + ' - ' + empresaCt(c).split(' ')[0]).replace(/ - $/, ''), e: E.czA }].concat(ms.slice(1).map(function () { return { e: E.czA }; })));
+      mg.push('A1:A2', 'B1:B2', 'C1:N1');
+      L.push([{ e: E.czA }, { e: E.czA }].concat(ms.map(function (x) { return { v: mesCurto(x), e: E.czA }; })));
+      ck.itens.forEach(function (t, i) {
+        var n = ck.n0 + i;
+        L.push([{ v: n, e: E.b }, { v: t, e: E.bT }].concat(ms.map(function (x) { var d = dd(x), v = d ? d[String(n)] : null, mk = v && CK_MARCA[v]; return mk ? { v: mk[0], e: E[mk[1]] } : { v: '', e: E.b }; })));
+      });
+      L.push([]);
+      L.push([{ v: 'LEGENDA', e: E.czA }, { e: E.czA }]); mg.push('A' + R() + ':B' + R());
+      L.push([{ v: 'CONDIÇÃO', e: E.czA }, { e: E.czA }]); mg.push('A' + R() + ':B' + R());
+      (k === 'dren' ? [['b', 'BOM'], ['r', 'REGULAR'], ['u', 'RUIM'], ['na', 'NÃO SE APLICA']] : [['na', 'NÃO SE APLICA'], ['s', 'SIM'], ['n', 'NÃO']]).forEach(function (a) {
+        L.push([{ v: CK_MARCA[a[0]][0], e: E[CK_MARCA[a[0]][1]] }, { v: a[1], e: E.b }]);
+      });
+      L.push([]); L.push([{ v: 'Lançado em Supervisão › Construtoras no mês. Meses depois da ' + m.n + 'ª medição ficam em branco.', e: E.sub }]);
+      return { nome: { check: 'Check list geral', dren: 'Check list drenagem', amb: 'Check list ambiental' }[k], cols: [7, 46, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7], linhas: L, mesclar: mg, paisagem: true };
+    }
+    function abaEquipe(P, c, m, sup) {
+      var E = P.E, q = sup && sup.mes && sup.mes.equipe;
+      if (!q || !((q.pessoas || []).length || (q.equip || []).length)) return null;
+      var L = [], mg = [], R = function () { return L.length; }, cab = 'DA CONSTRUTORA - ' + (empresaCt(c) ? empresaCt(c) + ' - ' : '') + 'CT ' + numCt(c).replace(/^02\s*/, '');
+      var quadro = function (tit, cols, rows) {
+        L.push(faixa(E, tit + ' ' + cab, 4, E.bc)); mg.push('A' + R() + ':D' + R());
+        L.push(cols.map(function (t) { return { v: t, e: E.b }; }));
+        rows.forEach(function (r, i) { L.push([{ v: i + 1, e: E.b }].concat(r.map(function (v) { return { v: v == null ? '' : v, e: E.b }; }))); });
+        L.push([]);
+      };
+      if ((q.pessoas || []).length) quadro('QUADRO RESUMO DA EQUIPE', ['Nº', 'NOME', 'FRENTE DE SERVIÇO', 'FUNÇÃO'], q.pessoas.map(function (p) { return [p.nome, p.frente, p.funcao]; }));
+      if ((q.equip || []).length) quadro('QUADRO RESUMO DOS EQUIPAMENTOS', ['Nº', 'ALUGUEL DE EQUIPAMENTOS', 'FRENTE DE SERVIÇO', 'QUANTIDADE'], q.equip.map(function (x) { return [x.nome, x.frente, numero(x.qtd)]; }));
+      L.push([{ v: 'Equipe e equipamentos de ' + mesCurto(m.ref) + ', lançados em Supervisão › Construtoras no mês.', e: E.sub }]);
+      return { nome: 'Equipe', cols: [7, 44, 22, 30], linhas: L, mesclar: mg };
+    }
+    function abaTextos(P, c, m, sup) {
+      var E = P.E, t = sup && sup.mes && sup.mes.textos;
+      if (!t || !(t.intro46 || (t.servicos || []).length || t.ambiental || t.oae)) return null;
+      var L = [[{ v: [nome(c), m.n + 'ª medição', mesTxt(idx(m.ref)), 'textos do mês para os relatórios'].join(' · '), e: E.sTitulo }], []];
+      if (t.intro46) { L.push([{ v: 'Abertura', e: E.n1 }]); L.push([{ v: t.intro46, e: E.i1 }]); L.push([]); }
+      if ((t.servicos || []).length) { L.push([{ v: 'Serviços executados no mês', e: E.n1 }]); t.servicos.forEach(function (s) { L.push([{ v: '• ' + s, e: E.i2 }]); }); L.push([]); }
+      if (t.ambiental) { L.push([{ v: 'Componente ambiental', e: E.n1 }]); L.push([{ v: t.ambiental, e: E.i1 }]); L.push([]); }
+      if (t.oae) { L.push([{ v: 'OAE', e: E.n1 }]); L.push([{ v: t.oae, e: E.i1 }]); L.push([]); }
+      L.push([{ v: 'Lançados em Supervisão › Construtoras no mês' + (t.fonte ? ' (' + t.fonte + ')' : '') + '. Prontos para colar no Word.', e: E.sub }]);
+      return { nome: 'Textos do mês', cols: [110], linhas: L };
     }
     // conservação: por serviço do contrato inteiro, com a mesma lista da aba da medição (sem a linha "sem ponte")
     function abaAcumCto(P, c, d, m) {
@@ -1628,7 +1723,12 @@
     function baixarXls(c, d, pid, m, todas) {
       // v319: a pluviometria do mês da medição vem do banco (sup_mes); se não vier, a planilha sai sem essa aba
       var mes = /^\d{4}-\d{2}/.test(String(m && m.ref || '')) ? String(m.ref).slice(0, 7) + '-01' : null;
-      var sup = todas === 'med' && mes && op.supMes ? op.supMes(mes, mes).then(function (l) { var x = (l || []).filter(function (r) { return (r.contrato || r.contrato_id) === c.id; })[0]; return x && x.dados || null; }, function () { return null; }) : Promise.resolve(null);
+      // v321: os 24 meses até a medição (avaliações e check lists mostram o ano inteiro)
+      var sup = todas === 'med' && mes && op.supMes ? op.supMes(mesMais(mes.slice(0, 7), -23) + '-01', mes).then(function (l) {
+        var o = { mes: null, meses: {} };
+        (l || []).forEach(function (r) { if ((r.contrato || r.contrato_id) === c.id && r.dados) o.meses[String(r.mes).slice(0, 7)] = r.dados; });
+        o.mes = o.meses[mes.slice(0, 7)] || null; return o;
+      }, function () { return null; }) : Promise.resolve(null);
       return Promise.all([comPlanilha(), sup]).then(function (rr) {
         var P = rr[0], sd = rr[1];
         var x = todas === 'med' ? (c.tipo === 'conserva' ? xlsContrato(P, c, d, m, sd) : xlsMedTodas(P, c, d, m, sd)) : todas ? xlsTodas(P, c, d, pid) : xlsMed(P, c, d, pid, m);

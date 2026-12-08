@@ -24,7 +24,10 @@
     cz: 26, czC: 27, czR: 28, // v319: faixas cinzas dos quadros dos produtos (P01: título #ADAAAA, cabeçalho e rótulo #D9D9D9, borda preta)
     // v320: o resto dos quadros dos produtos enviados ao SEI, todos com borda preta fina: faixa azul do P01 (#2144A3, letra branca),
     // cabeçalho em negrito sem fundo, corpo centrado ou à esquerda, R$, cabeçalho #E7E6E6 do financeiro, nota com 2 casas, %
-    az: 29, bc: 30, b: 31, bT: 32, bRs: 33, bRsB: 34, czE: 35, bN2: 36, bN2B: 37, bPct: 38, czRs: 39, n1c: 40
+    az: 29, bc: 30, b: 31, bT: 32, bRs: 33, bRsB: 34, czE: 35, bN2: 36, bN2B: 37, bPct: 38, czRs: 39, n1c: 40,
+    // v321: avaliações e check lists do P02: nota e marca coloridas (azul 3/✓ bom, ouro 2, vermelho 1/✗, verde ✓, marinho — regular, âmbar !),
+    // faixa cinza #A6A6A6 e a média no cinza com a cor da nota
+    vAz: 41, vOu: 42, vVm: 43, vVd: 44, vMa: 45, vAm: 46, czA: 47, czAL: 48, mAz: 49, mOu: 50, mVm: 51, bL: 52
   };
   var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
@@ -32,14 +35,15 @@
     '<numFmt numFmtId="165" formatCode="&quot;R$&quot; #,##0.00;-&quot;R$&quot; #,##0.00;&quot;–&quot;"/>' +
     '<numFmt numFmtId="166" formatCode="0.0%"/><numFmt numFmtId="167" formatCode="#,##0.000"/><numFmt numFmtId="168" formatCode="0&quot;ª&quot;"/>' +
     '<numFmt numFmtId="169" formatCode="&quot;R$&quot; #,##0.00;-&quot;R$&quot; #,##0.00"/></numFmts>' +
-    '<fonts count="7"><font><sz val="10"/><name val="Arial"/></font>' +
+    '<fonts count="13"><font><sz val="10"/><name val="Arial"/></font>' +
     '<font><b/><sz val="14"/><color rgb="FF1E4E8C"/><name val="Arial"/></font>' +
     '<font><sz val="10"/><color rgb="FF5B6670"/><name val="Arial"/></font>' +
     '<font><b/><sz val="10"/><color rgb="FFFFFFFF"/><name val="Arial"/></font>' +
     '<font><b/><sz val="10"/><name val="Arial"/></font>' +
     '<font><b/><sz val="10"/><color rgb="FF1E4E8C"/><name val="Arial"/></font>' +
-    '<font><b/><sz val="11"/><name val="Arial"/></font></fonts>' +
-    '<fills count="10"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
+    '<font><b/><sz val="11"/><name val="Arial"/></font>' +
+    '<font><b/><sz val="10"/><color rgb="FF0070C0"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFBF8F00"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFF0000"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FF00B050"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FF1F4E79"/><name val="Arial"/></font><font><b/><sz val="10"/><color rgb="FFFFC000"/><name val="Arial"/></font></fonts>' +
+    '<fills count="11"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FF1E4E8C"/><bgColor indexed="64"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FFE8EEF6"/><bgColor indexed="64"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FFF2F4F3"/><bgColor indexed="64"/></patternFill></fill>' +
@@ -47,13 +51,14 @@
     '<fill><patternFill patternType="solid"><fgColor rgb="FFADAAAA"/><bgColor indexed="64"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FFD9D9D9"/><bgColor indexed="64"/></patternFill></fill>' +
     '<fill><patternFill patternType="solid"><fgColor rgb="FF2144A3"/><bgColor indexed="64"/></patternFill></fill>' +
-    '<fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/><bgColor indexed="64"/></patternFill></fill></fills>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/><bgColor indexed="64"/></patternFill></fill>' +
+    '<fill><patternFill patternType="solid"><fgColor rgb="FFA6A6A6"/><bgColor indexed="64"/></patternFill></fill></fills>' +
     '<borders count="5"><border><left/><right/><top/><bottom/><diagonal/></border>' +
     '<border><left/><right/><top/><bottom style="thin"><color rgb="FFC9D0CC"/></bottom><diagonal/></border>' +
     '<border><left/><right/><top style="thin"><color rgb="FF5B6670"/></top><bottom/><diagonal/></border>' +
     '<border><left style="thin"><color rgb="FFBFC6CC"/></left><right style="thin"><color rgb="FFBFC6CC"/></right><top style="thin"><color rgb="FFBFC6CC"/></top><bottom style="thin"><color rgb="FFBFC6CC"/></bottom><diagonal/></border>' +
     '<border><left style="thin"><color rgb="FF000000"/></left><right style="thin"><color rgb="FF000000"/></right><top style="thin"><color rgb="FF000000"/></top><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border></borders>' +
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="41">' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="53">' +
     [
       [0, 0, 0, 0, ''],                                                     // normal
       [0, 1, 0, 0, ''],                                                     // titulo
@@ -95,7 +100,19 @@
       [2, 4, 7, 4, '<alignment horizontal="center" vertical="center"/>'],                // bN2B: 0,00 em negrito no cinza
       [166, 0, 0, 4, '<alignment horizontal="center" vertical="center"/>'],              // bPct
       [169, 4, 7, 4, '<alignment vertical="center"/>'],                                  // czRs: R$ em negrito no cinza (total)
-      [0, 4, 0, 0, '<alignment horizontal="center" vertical="center"/>']                 // n1c: negrito centrado, sem borda (cabeçalho do DNIT)
+      [0, 4, 0, 0, '<alignment horizontal="center" vertical="center"/>'],                // n1c: negrito centrado, sem borda (cabeçalho do DNIT)
+      [0, 7, 0, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // vAz
+      [0, 8, 0, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // vOu
+      [0, 9, 0, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // vVm
+      [0, 10, 0, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // vVd
+      [0, 11, 0, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // vMa
+      [0, 12, 0, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // vAm
+      [0, 4, 10, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // czA
+      [0, 4, 10, 4, '<alignment horizontal="left" vertical="center" wrapText="1"/>'],   // czAL
+      [0, 7, 10, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // mAz
+      [0, 8, 10, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // mOu
+      [0, 9, 10, 4, '<alignment horizontal="center" vertical="center" wrapText="1"/>'],   // mVm
+      [0, 4, 0, 4, '<alignment horizontal="left" vertical="center" wrapText="1"/>']      // bL: rótulo em negrito à esquerda
     ].map(function (x) {
       return '<xf numFmtId="' + x[0] + '" fontId="' + x[1] + '" fillId="' + x[2] + '" borderId="' + x[3] + '" xfId="0"' +
         (x[0] ? ' applyNumberFormat="1"' : '') + (x[1] ? ' applyFont="1"' : '') + (x[2] ? ' applyFill="1"' : '') + (x[3] ? ' applyBorder="1"' : '') +
