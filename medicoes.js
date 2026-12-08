@@ -787,7 +787,7 @@
         return valor(x.meses && x.meses[m.n]) !== 0 && (x.servicos || []).some(function (sv) { return temQv(sv, m.n); });
       }).length;
       if (!n) return '';
-      var dica = 'Uma aba para ' + (oae ? 'cada OAE' : cons ? 'cada segmento' : 'cada ponto') + ' com serviço nesta medição (' + n + '), com código, serviço, unidade e quantidade, um resumo na frente e ' + XLS_ACUM + '.';
+      var dica = 'Uma aba para ' + (oae ? 'cada OAE' : cons ? 'cada segmento' : 'cada ponto') + ' com serviço nesta medição (' + n + '), com código, serviço, unidade e quantidade, um resumo na frente e ' + XLS_ACUM + (oae || cons ? '' : ', e a relação de serviços do Produto 14E') + '.';
       return bt('Baixar Excel da ' + m.n + 'ª · ' + (oae ? 'por OAE' : cons ? 'por segmento' : 'por ponto'), dica);
     }
     function medicaoHtml(c, d, m) {
@@ -988,7 +988,7 @@
       var nCto = op.salvar && cons ? xlsCtoN(d, m) : 0;
       if (nCto) h += '<div class="md-seg-xls">' + botao('seg-xls', 'Baixar Excel da ' + esc(m.n + 'ª'), ' data-n="' + esc(m.n) + '"', 'small') + '<small>' + esc(xlsCtoDica(nCto)) + '</small></div>';
       if (nXls) h +='<div class="md-seg-xls">' + botao('seg-xls', 'Baixar Excel da ' + esc(m.n + 'ª') + ' · ' + (oae ? 'todas as OAEs' : cons ? 'todos os segmentos' : 'todos os pontos'), ' data-n="' + esc(m.n) + '"', 'small') +
-        '<small>' + esc('Uma aba para ' + (oae ? 'cada OAE' : cons ? 'cada segmento' : 'cada ponto') + ' com serviço nesta medição (' + nXls + '), com código, serviço, unidade e quantidade, um resumo na frente e ' + XLS_ACUM + '.') + '</small></div>';
+        '<small>' + esc('Uma aba para ' + (oae ? 'cada OAE' : cons ? 'cada segmento' : 'cada ponto') + ' com serviço nesta medição (' + nXls + '), com código, serviço, unidade e quantidade, um resumo na frente e ' + XLS_ACUM + (oae || cons ? '' : ', e a relação de serviços do Produto 14E') + '.') + '</small></div>';
       h += '<div class="md-segs md-segmentos' + (segAberto ? ' aberto' : '') + '">';
       lista.forEach(function (pid) {
         var k = kms(pid), v = vm(pid, m.n), on = segAberto === pid, nm = nMeds(pid);
@@ -1225,7 +1225,8 @@
       linhasR.push([{ v: 'Medição registra quantidade e valor; não comprova execução.', e: E.sub }]);
       var ref = String(m.ref || '').slice(0, 7), num = /(\d+)/.exec(nome(c));
       var acum = abaAcum(P, c, d, m);   // v315b: a aba do acumulado logo depois do resumo
-      var todasAbas = [{ nome: 'Resumo', cols: [34, 10, 11, 11, 10, 17, 24], linhas: linhasR, paisagem: true }].concat(acum ? [acum] : [], abas);
+      var r14 = c.tipo !== 'oae' && c.tipo !== 'conserva' && P.E.i2 != null ? abaRel14(P, c, d, m) : null;   // v317: a relação de serviços no texto do Produto 14E
+      var todasAbas = [{ nome: 'Resumo', cols: [34, 10, 11, 11, 10, 17, 24], linhas: linhasR, paisagem: true }].concat(acum ? [acum] : [], r14 ? [r14] : [], abas);
       P.nomes(todasAbas);   // nomes finais das abas (sem repetir), para a coluna "Aba" do resumo
       linhasR.forEach(function (l) { l.forEach(function (x) { if (x && x.aba) { var lk = P.link(x.aba.nome); x.f = lk.f; x.v = lk.v; delete x.aba; } }); });
       return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : ''), c.tipo === 'oae' ? 'OAEs' : c.tipo === 'conserva' ? 'segmentos' : 'pontos'].join('_') + '.xlsx', abas: todasAbas };
@@ -1310,6 +1311,68 @@
       if (semNada) L.push([{ v: (semNada === 1 ? '1 ' + rot.toLowerCase() + ' do contrato não tem serviço medido ' : semNada + ' ' + rots + ' do contrato não têm serviço medido ') + deAteTxt(m, ns).replace(/ \(.*\)$/, '') + ' e não aparece' + (semNada === 1 ? '' : 'm') + ' aqui.', e: E.sub }]);
       L.push([{ v: 'Medição registra quantidade e valor; não comprova execução.', e: E.sub }]);
       return { nome: 'Acumulado', cols: [34, 11, 11, 10, 56, 6, 12, 13, 15, 17], linhas: L, congelar: 'A5', filtro: 'A' + faixa[0] + ':J' + faixa[1], paisagem: true };
+    }
+    // v317 (pedido de 08/12/2026): "6. SERVIÇOS EXECUTADOS" do Produto 14E em texto, pronto para colar no Word: identificação,
+    // grupos de serviço da medição, orçamento inicial e, para cada serviço já medido até ela (na ordem da planilha do contrato),
+    // o acumulado até o mês anterior, o do mês e o acumulado até o mês, com a unidade
+    var MESES_G = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+    function qTxt(v) { var n = Math.round(valor(v) * 1000) / 1000; return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 }); }
+    function servAte(c, d, m) {
+      var ns = ateMed(d, m), cs = consol(d.an), ord = {}, ix = {}, ls = [];
+      (cs ? cs.servicos : []).forEach(function (s, i) { var k = String(s.id || s.cod); if (ord[k] == null) ord[k] = i; });
+      ns.forEach(function (n) {
+        linhas(d, n).rows.forEach(function (r) {
+          if (r.semPonte || !(valor(r.q) || valor(r.v))) return;
+          var x = ix[r.id];
+          if (!x) { x = ix[r.id] = { id: r.id, s: r.s, ant: 0, mes: 0, o: ord[r.id] != null ? ord[r.id] : 1e6 + ls.length }; ls.push(x); }
+          if (String(n) === String(m.n)) x.mes += valor(r.q); else x.ant += valor(r.q);
+        });
+      });
+      ls.sort(function (a, b) { return a.o - b.o; });
+      ls.forEach(function (x) { x.i = servInfo(c, x.s); x.g = x.s.grupo ? nomeGrupo(x.s.grupo) : ''; });
+      return ls;
+    }
+    function abaRel14(P, c, d, m) {
+      var E = P.E, ls = servAte(c, d, m);
+      if (!ls.some(function (x) { return x.mes; })) return null;
+      var sm = sMed(d, m.n) || {}, fx = (d.an.siac && d.an.siac.ficha) || {}, L = [];
+      var pz = (Array.isArray(c.prazos) ? c.prazos : []).filter(function (x) { return x && x.sit === 'conf' && x.data; });
+      var ini = (pz.filter(function (x) { return !x.fim && /in[ií]cio/i.test(x.rotulo || ''); })[0] || {}).data || (sMed(d, d.ms[0] && d.ms[0].n) || {}).inicio || '';
+      var fe = pz.filter(function (x) { return x.fim === 'exec' || x.fim === 'ambos'; }).map(function (x) { return x; }).pop() || null;
+      var dd = fe && /(\d+)\s*dias/.exec(fe.nota || ''), dias = dd ? Number(dd[1]) : null;
+      if (dias == null && ini && (fe || fx.termino_execucao)) { var t0 = Date.parse(String(ini).slice(0, 10)), t1 = Date.parse(String(fe ? fe.data : fx.termino_execucao).slice(0, 10)); if (isFinite(t0) && isFinite(t1)) dias = Math.round((t1 - t0) / 864e5) + 1; }
+      var pi0 = numero(fx.pi_inicial);
+      if (pi0 == null) (Array.isArray(c.valores) ? c.valores : []).forEach(function (x) { if (pi0 == null && x && typeof x.valor === 'number' && /PI\s*inicial/i.test(x.rotulo || '')) pi0 = x.valor; });
+      var ki = numero(c.kmIniContrato != null ? c.kmIniContrato : c.kmIni), kf = numero(c.kmFimContrato != null ? c.kmFimContrato : c.kmFim);
+      var ref = /^(\d{4})-(\d{2})/.exec(String(m.ref || '')), mesG = ref ? MESES_G[Number(ref[2]) - 1] + '/' + ref[1] : '';
+      var t = function (v, e) { L.push([{ v: v, e: e }]); }, it = function (v) { t('•  ' + v, E.i1); }, sub = function (v) { t('o  ' + v, E.i2); };
+      t('6.  SERVIÇOS EXECUTADOS', E.n1); t('6.1  RESUMO DOS SERVIÇOS EXECUTADOS', E.n1);
+      t('6.1.1  IDENTIFICAÇÃO DO PROJETO', E.n1);
+      it('Título: Serviços de Solução dos Pontos Localizados – BR-230/PA' + (ki != null && kf != null ? ' (Km ' + decimal(Math.min(ki, kf), 2) + ' ao ' + decimal(Math.max(ki, kf), 2) + ')' : ''));
+      it('Contrato: ' + String(c.numero || nome(c)).replace(/^CT\s*/i, '') + '.');
+      it('Contratada: ' + String(c.executora || '').toUpperCase());
+      it('Início dos serviços: ' + (ini ? dataTxt(String(ini).slice(0, 10)) : '—'));
+      it('Medição: ' + m.n + 'ª MP - ' + mesG + '.');
+      it('Período líquido: ' + (sm.inicio && sm.fim ? dataTxt(sm.inicio) + ' a ' + dataTxt(sm.fim) : '—') + '.');
+      t('6.1.2  SERVIÇOS EXECUTADOS POR PONTO LOCALIZADO', E.n1);
+      var gs = [];
+      ls.forEach(function (x) { if (x.mes && x.g && gs.indexOf(x.g) < 0) gs.push(x.g); });
+      if (gs.length) gs.forEach(function (g) { it(g + ';'); }); else it('—');
+      t('6.1.3  ORÇAMENTO FÍSICO-FINANCEIRO', E.n1);
+      it('Planejamento Inicial');
+      sub('Orçamento de ' + (pi0 != null ? dinheiro(pi0) : '—') + ';');
+      sub('Prazo de Execução: ' + (dias != null ? dias + ' dias' : '—') + '.');
+      t('6.1.4  QUANTITATIVOS EXECUTADOS', E.n1);
+      ls.forEach(function (x) {
+        var u = x.i.un ? ' ' + x.i.un : '';
+        it(String(x.i.nome).toUpperCase());
+        sub('Acumulado até o mês anterior: ' + qTxt(x.ant) + u);
+        sub('No mês: ' + qTxt(x.mes) + u);
+        sub('Acumulado até o mês: ' + qTxt(x.ant + x.mes) + u);
+      });
+      L.push([]);
+      t('Feito pelo site com as medições carregadas: serviços medidos da 1ª até a ' + m.n + 'ª, na ordem da planilha do contrato. Medição registra quantidade; não comprova execução.', E.sub);
+      return { nome: 'Serviços (14E)', cols: [110], linhas: L };
     }
     // conservação: por serviço do contrato inteiro, com a mesma lista da aba da medição (sem a linha "sem ponte")
     function abaAcumCto(P, c, d, m) {
@@ -1454,7 +1517,7 @@
     }
     function arquivosHtml(c, d, m, sm, als) {
       var h = '<div class="md-arq">', site = [], dd = d.an.desempenho && d.an.desempenho[m.n], k = docsKey(c, m), x;
-      if (xlsTopoHtml(c, d, m)) site.push(linhaArq('XLS', 'Planilha da ' + esc(m.n) + 'ª medição', esc(c.tipo === 'conserva' ? xlsCtoDica(xlsCtoN(d, m)) : 'Uma aba para cada ' + (c.tipo === 'oae' ? 'OAE' : 'ponto') + ' com serviço nesta medição, um resumo na frente e ' + XLS_ACUM + '.'), botao('seg-xls', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));
+      if (xlsTopoHtml(c, d, m)) site.push(linhaArq('XLS', 'Planilha da ' + esc(m.n) + 'ª medição', esc(c.tipo === 'conserva' ? xlsCtoDica(xlsCtoN(d, m)) : 'Uma aba para cada ' + (c.tipo === 'oae' ? 'OAE' : 'ponto') + ' com serviço nesta medição, um resumo na frente e ' + XLS_ACUM + (c.tipo === 'oae' ? '' : ', e a relação de serviços do Produto 14E') + '.'), botao('seg-xls', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));
       if (op.salvar && c.tipo === 'conserva' && op.ocorr && !soSiac(d)) site.push(linhaArq('XLS', 'Ocorrências km a km', 'Onde cada serviço foi medido: serviço, km inicial e final, lado, quantidade e página da memória.', botao('arq-ocorr', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));
       if (op.salvar && als.length) site.push(linhaArq('XLS', 'Avisos da conferência', esc(als.length + (als.length === 1 ? ' aviso' : ' avisos') + ' desta medição, com o tipo e o código do serviço.'), botao('arq-avisos', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));
       if (op.salvar && dd && dd.ind) site.push(linhaArq('XLS', 'Desempenho da ' + esc(m.n) + 'ª', esc('Extensão ' + fmtN(dd.ext) + ' km' + (dd.atendida != null ? ' · atendida ' + fmtN(dd.atendida) + ' km' : '') + ', por indicador (coeficiente, peso e fator).'), botao('arq-desemp', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));

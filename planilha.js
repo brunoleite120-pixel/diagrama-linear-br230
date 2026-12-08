@@ -8,7 +8,8 @@
   'use strict';
   var E = {
     normal: 0, titulo: 1, sub: 2, cab: 3, txt: 4, qtd: 5, rs: 6, centro: 7, grupo: 8, totTxt: 9, totRs: 10, pct: 11,
-    sCab: 12, sTxt: 13, sCentro: 14, sQtd: 15, sTitulo: 16, tot: 17, rsB: 18, qtdB: 19, ordinal: 20, totQtd: 21, txtQ: 22
+    sCab: 12, sTxt: 13, sCentro: 14, sQtd: 15, sTitulo: 16, tot: 17, rsB: 18, qtdB: 19, ordinal: 20, totQtd: 21, txtQ: 22,
+    n1: 23, i1: 24, i2: 25   // v317: texto corrido do relatório (título em negrito, item e subitem recuados)
   };
   var STYLES = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
     '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
@@ -31,7 +32,7 @@
     '<border><left/><right/><top/><bottom style="thin"><color rgb="FFC9D0CC"/></bottom><diagonal/></border>' +
     '<border><left/><right/><top style="thin"><color rgb="FF5B6670"/></top><bottom/><diagonal/></border>' +
     '<border><left style="thin"><color rgb="FFBFC6CC"/></left><right style="thin"><color rgb="FFBFC6CC"/></right><top style="thin"><color rgb="FFBFC6CC"/></top><bottom style="thin"><color rgb="FFBFC6CC"/></bottom><diagonal/></border></borders>' +
-    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="23">' +
+    '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="26">' +
     [
       [0, 0, 0, 0, ''],                                                     // normal
       [0, 1, 0, 0, ''],                                                     // titulo
@@ -55,7 +56,10 @@
       [164, 4, 0, 1, '<alignment vertical="center"/>'],                     // qtdB
       [168, 0, 0, 1, '<alignment horizontal="center" vertical="center"/>'], // ordinal
       [164, 4, 4, 2, ''],                                                   // totQtd
-      [0, 0, 0, 1, '<alignment vertical="center" wrapText="1"/>']           // txtQ: texto que quebra a linha (nomes longos)
+      [0, 0, 0, 1, '<alignment vertical="center" wrapText="1"/>'],          // txtQ: texto que quebra a linha (nomes longos)
+      [0, 4, 0, 0, '<alignment vertical="top"/>'],                          // n1: título do relatório (v317)
+      [0, 0, 0, 0, '<alignment horizontal="left" vertical="top" wrapText="1" indent="1"/>'],  // i1: item
+      [0, 0, 0, 0, '<alignment horizontal="left" vertical="top" wrapText="1" indent="4"/>']   // i2: subitem
     ].map(function (x) {
       return '<xf numFmtId="' + x[0] + '" fontId="' + x[1] + '" fillId="' + x[2] + '" borderId="' + x[3] + '" xfId="0"' +
         (x[0] ? ' applyNumberFormat="1"' : '') + (x[1] ? ' applyFont="1"' : '') + (x[2] ? ' applyFill="1"' : '') + (x[3] ? ' applyBorder="1"' : '') +
