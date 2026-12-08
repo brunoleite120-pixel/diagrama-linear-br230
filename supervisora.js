@@ -150,10 +150,20 @@
     // v318 (pedido de 08/12/2026, como na proposta do canvas): a Supervisão abre como página (no computador, ao lado da coluna azul,
     // sem escurecer o resto). Em cima, a barra do contrato com as abas Visão geral · Medições · Medição da supervisora; dentro da
     // Medição da supervisora, a coluna Montagem / Cadastros
+    // v327 (08/12/2026): o menu volta a ser o das pranchas Sup 5 a Sup 10 aprovadas (na v307–v311 eu tinha juntado tudo em
+    // "Construtoras no mês" sem perguntar). Km nos relatórios e lista mestra ficam dentro de Fichas, como na Sup 6
     var NAV_G = [['Montagem', [['medsup', 'Nossa medição'], ['prev', 'Previsto e realizado']]],
-      ['Cadastros', [['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra'], ['equipe', 'Equipe e DIPs'], ['mes', 'Construtoras no mês'], ['icm', 'ICM']]]];
+      ['Cadastros', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe da supervisora'], ['constr', 'Equipes das construtoras'], ['aval', 'Avaliações e check lists'],
+        ['icm', 'ICM'], ['siac', 'Chuva e previsto (SIAC)'], ['textos', 'Textos-modelo']]]];
+    function navNum(k) {
+      if (k === 'fichas') return String(lista().length);
+      if (k === 'equipe') return String(eqAtual().pessoas.length);
+      if (k === 'constr') return String(SUP_CTS.length);
+      if (k === 'icm') return mesSel ? mesNome(mesSel, true) : '';
+      return '';
+    }
     function html() {
-      var on = pg.indexOf('ficha:') === 0 ? 'fichas' : pg.indexOf('mes:') === 0 ? 'mes' : pg.indexOf('prev:') === 0 ? 'prev' : pg, ge = on === 'geral';
+      var on = pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 ? 'constr' : pg.indexOf('prev:') === 0 ? 'prev' : pg, ge = on === 'geral';
       var r = msRasc(), u = msUlt(), nm = r ? r.n : u ? u.n + 1 : null, md = api.medicoes();
       var aba = function (rot, attr, cur) { return '<button type="button" ' + attr + (cur ? ' aria-current="page"' : '') + '>' + rot + '</button>'; };
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022</small></div>' +
@@ -164,7 +174,8 @@
         '<button type="button" class="esc-x" data-close aria-label="Fechar">×</button></div>' +
         '<div class="sup-corpo' + (ge ? ' sup-ge' : '') + '">' + (ge ? '' : '<nav class="sup-nav" aria-label="Montagem e cadastros da medição">' + NAV_G.map(function (g) {
           return '<span class="sup-cap">' + esc(g[0]) + '</span>' + g[1].map(function (x) {
-            var rot = x[0] === 'medsup' && nm ? x[1] + ' <small>' + nm + 'ª' + (r ? ' · rascunho' : '') + '</small>' : esc(x[1]);
+            var nn = x[0] === 'medsup' ? '' : navNum(x[0]);
+            var rot = x[0] === 'medsup' && nm ? x[1] + ' <small>' + nm + 'ª' + (r ? ' · rascunho' : '') + '</small>' : esc(x[1]) + (nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');
             return '<button type="button" data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + rot + '</button>';
           }).join('');
         }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
@@ -176,7 +187,8 @@
       if (pg === 'km') return kmRel();
       if (pg === 'mestra') return mestra();
       if (pg === 'equipe') return equipe();
-      if (pg === 'mes') return mesPg();
+      if (pg === 'mes' || pg === 'constr') return partePg('constr');
+      if (pg === 'aval' || pg === 'siac' || pg === 'textos') return partePg(pg);
       if (pg === 'icm') return icmPg();
       if (pg === 'medsup') return msPg();
       if (pg === 'prev') return prevPg();
@@ -196,12 +208,13 @@
         '<div class="sup-cards">' +
         cartao('Nossa medição', msD && msUlt() ? 'Boletim do mês' : 'medição da supervisora', msResumo(), 'medsup') +
         cartao('Previsto e realizado', PV_TODOS.length + ' contratos', 'acompanhamento financeiro, BDP e Curva S · até a medição que escolher', 'prev') +
-        cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal', 'fichas') +
-        cartao('Km nos relatórios', kmOk + ' de ' + cons.length, 'conservação: a série que os relatórios enviados usam', 'km') +
-        cartao('Lista mestra', cs.length + ' contratos', 'a tabela do Produto 01, feita das fichas', 'mestra') +
-        cartao('Construtoras no mês', mesNome(mesSel), mesResumo(), 'mes') +
+        cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', (semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal') + ' · km nos relatórios: ' + kmOk + ' de ' + cons.length + ' · lista mestra', 'fichas') +
+        cartao('Equipe da supervisora', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') +
+        cartao('Equipes das construtoras', mesNome(mesSel), mesResumo(), 'constr') +
+        cartao('Avaliações e check lists', mesNome(mesSel), 'notas de 0 a 3 e os check lists geral, de drenagem e ambiental (Produto 02)', 'aval') +
         cartao('ICM', mesNome(mesSel), icmResumo(), 'icm') +
-        cartao('Equipe e DIPs', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') + '</div>' +
+        cartao('Chuva e previsto (SIAC)', mesNome(mesSel), 'pluviometria de cada contrato e o previsto da Curva S', 'siac') +
+        cartao('Textos-modelo', mesNome(mesSel), 'serviços executados, componente ambiental e OAE, a partir do mês anterior', 'textos') + '</div>' +
         '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Os 12 relatórios, com o RDO e o relatório fotográfico das construtoras da aba Arquivos</li></ul></div>';
     }
     function mesResumo() {
@@ -218,8 +231,10 @@
           '<td>' + esc(c.executora || '') + '</td><td>' + (fz ? esc(fz) : '<em class="sup-falta">a preencher</em>') + '</td><td>' + (rs ? esc(rs) : '<em class="sup-falta">a preencher</em>') + '</td>' +
           '<td class="n">' + esc(dBr(prazo(c, 'exec'))) + '</td><td class="n"><span class="sup-sel' + (x.n === x.t ? ' ok' : '') + '">' + x.n + ' de ' + x.t + '</span></td></tr>';
       }).join('');
-      return tit('Fichas dos contratos', 'Uma por contrato. O que vem do SIAC continua vindo do SIAC (prazos e valores); o resto é cadastrado uma vez e cada troca fica guardada. Toque num contrato para abrir a ficha.') +
-        '<div class="sup-tab sup-fichas"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Fiscal</th><th>Responsável técnico</th><th class="n">Término (SIAC)</th><th class="n">Ficha</th></tr></thead><tbody>' + lin + '</tbody></table></div>';
+      return tit('Fichas dos contratos', 'Uma por contrato. O que vem do SIAC continua vindo do SIAC (prazos e valores); o resto é cadastrado uma vez e cada troca fica guardada. Toque num contrato para abrir a ficha.',
+          '<button type="button" class="btn primary" data-s="pg" data-v="mestra">Gerar a lista mestra</button>') +
+        '<div class="sup-tab sup-fichas"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Fiscal</th><th>Responsável técnico</th><th class="n">Término (SIAC)</th><th class="n">Ficha</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<div class="sup-sub">' + kmRel() + '</div>';
     }
     function siacHtml(c) {
       var xs = [['Nº do contrato', c.numero || ''], ['Empresa executora', c.executora || ''], ['Km do contrato', c.kmIniContrato != null ? km(c.kmIniContrato) + ' a ' + km(c.kmFimContrato) : c.kmIni != null ? km(c.kmIni) + ' a ' + km(c.kmFim) : ''],
@@ -283,7 +298,7 @@
       var d = new Date(), mes = MESES[d.getMonth()] + ' de ' + d.getFullYear();
       return tit('Lista mestra', 'A tabela "Identificação dos contratos supervisionados" do Produto 01, feita das fichas e dos prazos confirmados do site (' + esc(mes) + '). ' +
         (falta ? '<b>' + falta + ' contrato' + (falta > 1 ? 's' : '') + ' com dado faltando</b> (em âmbar).' : 'Nada faltando.'),
-        '<button type="button" class="btn" data-s="copiar">Copiar a tabela</button>') +
+        '<button type="button" class="btn" data-s="pg" data-v="fichas">‹ Fichas</button><button type="button" class="btn" data-s="copiar">Copiar a tabela</button>') +
         '<div class="sup-tab sup-mestra"><table><thead><tr>' + COLS.map(function (x) { return '<th>' + esc(x) + '</th>'; }).join('') + '</tr></thead><tbody>' + l.map(function (r) {
           return '<tr>' + r.map(function (x, i) { return '<td' + (!x && i >= 7 ? ' class="vaz"' : '') + '>' + esc(x || '—') + '</td>'; }).join('') + '</tr>';
         }).join('') + '</tbody></table></div><p class="sup-nota">Copiar leva a tabela para colar no Word ou no Excel. O término é o fim da execução confirmado no site (com os aditivos), e não o do contrato original.</p>';
@@ -589,7 +604,7 @@
       api.mesLer().then(function (r) {
         var m = {}; (r || []).forEach(function (x) { m[x.contrato + '|' + String(x.mes).slice(0, 10)] = x; }); mesRows = m; mesErr = '';
       }, function (e) { mesRows = mesRows || {}; mesErr = 'Não deu para ler os meses agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { mesVai = false; if (/^mes/.test(pg) || pg === 'geral') desenha('manter'); });
+        .then(function () { mesVai = false; if (/^(mes|constr|aval|siac|textos)/.test(pg) || pg === 'geral') desenha('manter'); });
     }
     function mesNav() {
       return '<div class="sup-mesnav"><button type="button" class="btn small" data-s="mes-ir" data-v="' + mesSoma(mesSel, -1) + '" aria-label="Mês anterior">‹</button>' +
@@ -625,7 +640,7 @@
         (p && cop && !ed && api.pode() ? '<button type="button" class="btn small" data-s="mes-conf" data-k="' + k + '" data-cid="' + esc(cid) + '">Marcar como conferido</button>' : '') +
         '</div>' + inner + '</section>';
     }
-    function mesEquipe(d) {
+    function mesEquipe(d, solto) {
       var e = d && d.equipe, ed = !!mesR;
       if (!e) return ed ? '<button type="button" class="btn" data-s="mes-parte" data-k="equipe">+ Começar a equipe deste mês</button>' : '<p class="sup-nota">Sem equipe neste mês.</p>';
       var ps = e.pessoas || [], qs = e.equip || [];
@@ -642,6 +657,8 @@
       }).join('') + '</tbody></table></div>' + (ed ? '<div><button type="button" class="btn" data-s="mes-add" data-l="eqp">+ Equipamento</button></div>' : '');
       // fechada quando já conferida (a lista do 665 passa de 80 nomes); aberta na edição e quando falta conferir
       var aberto = ed || !e.conf;
+      // v327: na tela Equipes das construtoras (Sup 7), pessoas e equipamentos abertos, lado a lado
+      if (solto) return '<div class="sup-eq2"><div><h5 class="sup-mes-h5">Pessoas · ' + ps.length + '</h5>' + tp + '</div><div><h5 class="sup-mes-h5">Equipamentos · ' + qs.length + '</h5>' + tq + '</div></div>';
       return '<details class="sup-mes-det"' + (aberto ? ' open' : '') + '><summary>' + ps.length + ' pessoas · ' + qs.length + ' equipamentos' + (aberto ? '' : ' · ver a lista') + '</summary><div>' +
         tp + '<h5 class="sup-mes-h5">Equipamentos</h5>' + tq + '</div></details>';
     }
@@ -718,6 +735,94 @@
         (ed ? '<div class="sup-pe"><span class="sup-st" role="status">' + esc(mesMsg || (mesSujo ? 'Mudanças não salvas' : '')) + '</span><button type="button" class="btn" data-s="mes-cancela">Cancelar</button><button type="button" class="btn primary" data-s="mes-grava" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Salvar ' + esc(mesNome(mesSel, true)) + '</button></div>' : '');
     }
 
+    // ---------------- v327: as telas da Sup 7, 8 e 9 (Equipes das construtoras, Avaliações e check lists, Chuva e previsto) e os
+    // Textos-modelo (Sup 10): a mesma linha contrato × mês (sup_mes), cada tela mostrando a parte dela, com os contratos em fichas no alto
+    var mesCid = 'ct-558', avTab = 'aval';
+    var PARTE_PG = {
+      constr: ['Equipes das construtoras', 'Cada construtora, cada mês: pessoas e equipamentos (Produto 01, quadro de equipe e equipamentos). O mês novo começa igual ao anterior; o que veio copiado fica com contorno azul até alguém conferir.'],
+      aval: ['Avaliações e check lists', 'As notas de 0 a 3 de cada construtora e os check lists geral, de drenagem e ambiental (Produto 02). O mês novo começa com as notas do anterior, para conferir.'],
+      siac: ['Chuva e previsto', 'Do SIAC: a pluviometria de cada contrato (importando o arquivo que o SIAC baixa) e o previsto da Curva S do Produto 02.'],
+      textos: ['Textos-modelo', 'O texto do mês anterior é o modelo: o site troca mês, contrato, km, SNV, extensão e empresa; vocês editam o resto (Produtos 05A, 05B, 02 e 07).']
+    };
+    var AV_TABS = [['aval', 'Avaliação'], ['check', 'Check list geral'], ['dren', 'Drenagem'], ['amb', 'Ambiental']];
+    function cidAt() { return pg.indexOf('mes:') === 0 ? pg.slice(4) : mesCid; }
+    function ctsPg(tipo) {
+      if (tipo !== 'siac') return SUP_CTS;
+      return SUP_CTS.concat(lista().map(function (c) { return c.id; }).filter(function (id) { return SUP_CTS.indexOf(id) < 0 && id !== 'ct-393'; }));
+    }
+    function partesPg(tipo, cid) {
+      if (tipo === 'constr') return ['equipe'];
+      if (tipo === 'siac' || SEM_P02[cid]) return [];
+      return tipo === 'aval' ? [avTab] : ['textos'];
+    }
+    function chips(tipo) {
+      var cs = ctsPg(tipo);
+      if (cs.indexOf(mesCid) < 0) mesCid = cs[0];
+      return '<div class="sup-chips" role="tablist" aria-label="Contrato">' + cs.map(function (cid) {
+        var r = mesRow(cid, mesSel), d = r && r.dados, ks = tipo === 'aval' ? (SEM_P02[cid] ? [] : ['aval', 'check', 'dren', 'amb']) : partesPg(tipo, cid);
+        var st = tipo === 'siac' ? (d && d.chuva ? 'ok' : '') : !d || !ks.length ? '' : ks.some(function (k) { return d[k] && !d[k].conf; }) ? 'az' : ks.every(function (k) { return d[k]; }) ? 'ok' : '';
+        var tt = st === 'ok' ? (tipo === 'siac' ? 'com a chuva do mês' : 'conferido') : st === 'az' ? 'falta conferir' : 'sem dados no mês';
+        return '<button type="button" role="tab" data-s="mes-ct" data-cid="' + esc(cid) + '" class="' + st + '" aria-selected="' + (cid === mesCid) + '" title="' + esc(ctRot(cid) + ' · ' + tt) + '">' +
+          '<i style="background:' + ctCorDe(cid) + '"></i>' + esc(cid.replace(/^ct-/, '')) + '</button>';
+      }).join('') + '</div>';
+    }
+    function partePg(tipo) {
+      mesCarrega();
+      var cid = mesCid, pode = api.pode(), ant = mesSoma(mesSel, -1), info = PARTE_PG[tipo];
+      var lst = chips(tipo); cid = mesCid;
+      var r = mesRow(cid, mesSel), ed = !!mesR, d = ed ? mesR : r ? r.dados || {} : null, c = ct(cid), ks = partesPg(tipo, cid);
+      var bts = '';
+      if (tipo !== 'siac' && pode && mesRows && SUP_CTS.some(function (x) { return !mesRow(x, mesSel) && mesRow(x, ant); }))
+        bts += '<button type="button" class="btn" data-s="mes-comeca"' + (mesGrav ? ' disabled' : '') + '>Começar ' + esc(mesNome(mesSel)) + ' (copia ' + esc(mesNome(ant, true)) + ')</button>';
+      if (tipo === 'constr' && !ed && pode && d && d.equipe && !d.equipe.conf) bts += '<button type="button" class="btn primary" data-s="mes-conf" data-k="equipe" data-cid="' + esc(cid) + '">Sem mudança neste mês</button>';
+      if (tipo !== 'siac' && !ed && pode && r && ks.length) bts += '<button type="button" class="btn' + (tipo === 'constr' && d && d.equipe && !d.equipe.conf ? '' : ' primary') + '" data-s="mes-ed" data-cid="' + esc(cid) + '">Editar</button>';
+      if (tipo === 'siac' && pode && !ed) bts += '<label class="btn primary sup-up"' + (chGrav ? ' aria-disabled="true"' : '') + '>' + (chGrav ? 'Importando…' : 'Importar arquivo do SIAC') +
+        '<input type="file" multiple accept=".xlsx" data-chuva-up="' + esc(cid) + '"' + (chGrav ? ' disabled' : '') + '></label>';
+      var cab = tit(info[0] + ' · ' + mesNome(mesSel), info[1], bts) + mesNav() + lst;
+      if (!mesRows) return cab + '<p class="sup-nota">Lendo os meses…</p>';
+      var sub = '<div class="sup-ctsub"><b>' + esc(ctRot(cid)) + '</b><span>' + esc([c ? String(c.executora || '').split(' (')[0] : '', mesMed(mesSel) + 'ª medição'].filter(Boolean).join(' · ')) +
+        (r && r.por ? ' · salvo por ' + esc(r.por) + (r.em ? ' em ' + esc(dBr(String(r.em))) : '') : '') + '</span></div>';
+      var corpoP = '';
+      if (tipo === 'siac') corpoP = chuvaSecao(cid, d, true) + prevSecao(cid) + siacArqs();
+      else if (!ks.length) corpoP = '<p class="sup-nota">' + esc(ctRot(cid)) + ' (sinalização) não tem avaliação, check list nem texto de serviços no Produto 02 da 46ª.</p>';
+      else if (!d) corpoP = '<p class="sup-nota">Este mês ainda não começou para este contrato.</p>' + (pode ? '<div class="sup-mesbts">' +
+          (mesRow(cid, ant) ? '<button type="button" class="btn primary" data-s="mes-comeca1" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Começar copiando ' + esc(mesNome(ant)) + '</button>' : '') +
+          '<button type="button" class="btn" data-s="mes-novo">Começar em branco</button></div>' : '');
+      else {
+        if (tipo === 'aval') corpoP += '<div class="sup-seg" role="group" aria-label="Avaliação ou check list">' + AV_TABS.map(function (x) {
+          var p = d[x[0]], m = p && !p.conf ? ' <small>conferir</small>' : '';
+          return '<button type="button" data-s="av-tab" data-v="' + x[0] + '" aria-pressed="' + (avTab === x[0]) + '">' + esc(x[1]) + m + '</button>';
+        }).join('') + '</div><p class="sup-leg"><b>3</b> bom · <b>2</b> satisfatório · <b>1</b> insatisfatório · <b>0</b> péssimo · <b>x</b> não se aplica · <span class="sup-leg-az">contorno azul</span> = copiado, ainda não conferido</p>';
+        corpoP += ks.map(function (k) {
+          var t = k === 'equipe' ? 'Equipe e equipamentos da construtora' : k === 'aval' ? 'Avaliação da construtora' : k === 'textos' ? 'Textos do mês' : CKS[k].nome;
+          var inner = k === 'equipe' ? mesEquipe(d, true) : k === 'aval' ? mesAval(cid, d) : k === 'textos' ? mesTextos(cid, d) : mesCheck(cid, d, k);
+          return mesSecao(cid, k, t, d, inner);
+        }).join('');
+      }
+      return cab + (mesErr ? '<p class="sup-nota sup-falta">' + esc(mesErr) + '</p>' : '') + sub + corpoP +
+        (ed ? '<div class="sup-pe"><span class="sup-st" role="status">' + esc(mesMsg || (mesSujo ? 'Mudanças não salvas' : '')) + '</span><button type="button" class="btn" data-s="mes-cancela">Cancelar</button><button type="button" class="btn primary" data-s="mes-grava" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Salvar ' + esc(mesNome(mesSel, true)) + '</button></div>' : '');
+    }
+    // o previsto da curva do Produto 02 (a mesma conta de Previsto e realizado: PI ÷ prazo em meses, decisão de 08/12/2026)
+    function prevSecao(cid) {
+      var cs = PV_TODOS.map(ctX).filter(Boolean);
+      if (!pvDados['ct-393'] && !pvErr['ct-393']) pvCarrega('ct-393');   // o 393 não tem PI nem prazo no cadastro (como em Previsto e realizado)
+      var lin = cs.map(function (c) {
+        var p = pvParam(c, pvDados[c.id]);
+        return '<tr data-s="pg" data-v="prev:' + esc(c.id) + '" tabindex="0"' + (c.id === cid ? ' class="on"' : '') + '><td><span class="sup-ct"><i style="background:' + api.ctCor(c) + '"></i><b>' + esc(api.ctNumero(c)) + '</b></span></td>' +
+          '<td class="n">' + (p.pi ? dinheiro(p.pi) : '<em class="sup-falta">sem PI</em>') + '</td><td>' + (p.m ? p.m + ' meses' : '<em class="sup-falta">sem prazo</em>') + '<small>' + esc(dBr(p.ini)) + ' a ' + esc(dBr(p.fim)) + '</small></td>' +
+          '<td class="n"><b>' + (p.mensal != null ? dinheiro(p.mensal) : '—') + '</b></td></tr>';
+      }).join('');
+      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Previsto para a curva do Produto 02</h4><span class="sup-cinza">PI ÷ prazo em meses, como na 46ª · toque num contrato para abrir em Previsto e realizado</span></div>' +
+        '<div class="sup-tab sup-prevt"><table><thead><tr><th>Contrato</th><th class="n">PI (SIAC)</th><th>Prazo</th><th class="n">Previsto no mês</th></tr></thead><tbody>' + lin + '</tbody></table></div></section>';
+    }
+    function siacArqs() {
+      var l = [['Medicao_NN_....xlsx (pluviometria)', 'grade de 31 dias × manhã, tarde e noite', '<span class="sup-sel ok">o site lê</span>'],
+        ['Avanço físico (PDF por contrato)', 'avanço do mês e acumulado', '<span class="sup-sel">ainda não lê</span>'],
+        ['Previsão físico-financeira (PDF)', 'total previsto por contrato', '<span class="sup-cinza">não precisa: o previsto é PI ÷ prazo</span>']];
+      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Os arquivos do SIAC que o site entende</h4><span class="sup-cinza">para quando a consulta ao SIAC não trouxer</span></div>' +
+        '<div class="sup-tab"><table><tbody>' + l.map(function (x) { return '<tr><td><b>' + esc(x[0]) + '</b></td><td>' + esc(x[1]) + '</td><td>' + x[2] + '</td></tr>'; }).join('') + '</tbody></table></div></section>';
+    }
+
     // ---------------- v311: chuva do mês (pluviometria do SIAC), como no quadro do Produto 02: manhã, tarde e noite de cada dia
     var CH_TXT = { B: 'tempo bom', C: 'chuva', I: 'impraticável' }, chGrav = false;
     function chuvaConta(ch) {
@@ -734,8 +839,8 @@
       return 'Em ' + mesNome(iso) + ', ' + n(r.b, 'dia de tempo bom', 'dias de tempo bom') + ', ' + n(r.c, 'dia com chuva', 'dias com chuva') + ' e ' + n(r.i, 'dia impraticável', 'dias impraticáveis') +
         ' (pluviometria do SIAC' + (ch.med ? ', ' + ch.med + 'ª medição da construtora' : '') + ').';
     }
-    function chuvaSecao(cid, d) {
-      var ch = d && d.chuva, pode = api.pode() && !mesR;
+    function chuvaSecao(cid, d, semBt) {
+      var ch = d && d.chuva, pode = api.pode() && !mesR && !semBt;
       var bt = pode ? '<label class="btn small sup-up"' + (chGrav ? ' aria-disabled="true"' : '') + '>' + (chGrav ? 'Importando…' : ch ? 'Trocar pelo arquivo do SIAC' : 'Importar o arquivo do SIAC') +
         '<input type="file" multiple accept=".xlsx" data-chuva-up="' + esc(cid) + '"' + (chGrav ? ' disabled' : '') + '></label>' : '';
       var cab = '<div class="sup-mes-sh"><h4>Chuva (pluviometria do SIAC)</h4>' + (ch ? '<span class="sup-sel ok">' + esc(dBr(ch.ini).slice(0, 5) + ' a ' + dBr(ch.fim).slice(0, 5)) + '</span>' : '') + bt + '</div>';
@@ -860,7 +965,7 @@
       else if (t.hasAttribute('data-mt')) {
         if (!d.textos) return; var mk = t.getAttribute('data-mt');
         if (mk === 'servicos') d.textos.servicos = t.value.split('\n'); else d.textos[mk] = t.value;
-        var pv = f.querySelector('.sup-txt-prev'); if (pv && mk === 'servicos') pv.innerHTML = '<b>Produto ' + (TEM_OAE[pg.slice(4)] ? '05B' : '05A') + ' · Serviços executados</b>' + txtPrev(pg.slice(4), { servicos: limpaServ(d.textos.servicos) }, mesSel);
+        var pv = f.querySelector('.sup-txt-prev'), cx = cidAt(); if (pv && mk === 'servicos') pv.innerHTML = '<b>Produto ' + (TEM_OAE[cx] ? '05B' : '05A') + ' · Serviços executados</b>' + txtPrev(cx, { servicos: limpaServ(d.textos.servicos) }, mesSel);
       }
       else return;
       mesSujo = true;
@@ -869,7 +974,8 @@
     }
     function mesSai() { if (mesR && mesSujo && !window.confirm('Este mês tem mudanças não salvas. Sair sem salvar?')) return false; mesR = null; mesSujo = false; mesMsg = ''; return true; }
     function mesAcao(a, b) {
-      var cid = b.dataset.cid || (pg.indexOf('mes:') === 0 ? pg.slice(4) : '');
+      var cid = b.dataset.cid || cidAt();
+      if (a === 'mes-ct') { if (cid === mesCid || !mesSai()) return; mesCid = cid; desenha('manter'); return; }
       if (a === 'mes-ir') { if (!mesSai()) return; mesSel = b.dataset.v; desenha('manter'); return; }
       if (a === 'mes-comeca') { mesComeca(SUP_CTS); return; }
       if (a === 'mes-comeca1') { mesComeca([cid]); return; }
@@ -1450,7 +1556,7 @@
       if (pvDados[cid] || pvVai[cid] || !api.medLer) return;
       pvVai[cid] = true; pvErr[cid] = '';
       api.medLer(cid).then(function (r) { pvDados[cid] = r || { mps: [] }; }, function (e) { pvErr[cid] = String((e && e.message) || e || 'erro'); })
-        .then(function () { pvVai[cid] = false; if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev')) desenha('manter'); });
+        .then(function () { pvVai[cid] = false; if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac')) desenha('manter'); });
     }
     function pvMeses(ini, fim) { var d = Number(dias(ini, fim)); return d > 0 ? Math.max(1, Math.round(d / 30.4375)) : 0; }   // 558: 1.095 dias = 36 meses
     function pvNum(t) { var s = String(t == null ? '' : t).trim().replace(/R\$|\s/g, '').replace(/\./g, '').replace(',', '.'); if (!s) return null; var n = Number(s); return isFinite(n) ? n : NaN; }
@@ -1692,6 +1798,7 @@
         else if (a === 'med') { var md = api.medicoes(); if (md) api.closeModal(md); }
         else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
         else if (/^mes-/.test(a)) mesAcao(a, b);
+        else if (a === 'av-tab') { avTab = b.dataset.v; desenha('manter'); }
         else if (/^ms-/.test(a)) msAcao(a, b);
         else if (a === 'pv-salvar') pvSalvar(b.dataset.cid);
         else if (a === 'pv-copiar') pvCopiar(b.dataset.cid);
