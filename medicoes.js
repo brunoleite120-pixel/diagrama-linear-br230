@@ -1289,9 +1289,11 @@
         if (!x) { x = porS[k] = { i: r.i, n: 0, qm: 0, qa: 0, vm: 0, va: 0 }; lsS.push(x); }
         x.n++; x.qm += r.qm; x.qa += r.qa; x.vm += r.vm; x.va += r.va;
       });
+      // v322: o acumulado do serviço soma todos os pontos, também os que tiveram o serviço antes e não nesta medição
+      antes.forEach(function (r) { var x = porS[[r.i.cod, r.i.nome, r.i.un].join('|')]; if (x) { x.qa += r.qa; x.va += r.va; x.nAnt = (x.nAnt || 0) + 1; } });
       lsS.sort(function (a, b) { return cmpTxt(a.i.cod || '￿', b.i.cod || '￿') || cmpTxt(a.i.nome, b.i.nome); });
       L.push([]);
-      var g = [{ v: 'Total por serviço · itens medidos na ' + nm, e: E.grupo }], k;
+      var g = [{ v: 'Total por serviço · itens medidos na ' + nm + ' · acumulado somando todos os ' + rots, e: E.grupo }], k;
       for (k = 1; k < 10; k++) g.push({ e: E.grupo });
       L.push(g);
       L.push(['Nº de ' + rots, '', ''].concat(cab.slice(3)).map(function (t) { return { v: t, e: E.cab }; }));
@@ -1301,7 +1303,7 @@
       });
       if (antes.length) {
         L.push([]);
-        g = [{ v: 'Medidos antes, sem serviço na ' + nm + ' (fora dos totais acima)', e: E.grupo }];
+        g = [{ v: 'Medidos antes, sem serviço na ' + nm + ' (fora do total da ' + nm + '; o acumulado deles já entra no total por serviço acima)', e: E.grupo }];
         for (k = 1; k < 10; k++) g.push({ e: E.grupo });
         L.push(g);
         bloco(antes, 'Total do que não entrou na ' + nm);
