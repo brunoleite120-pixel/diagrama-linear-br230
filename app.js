@@ -6741,6 +6741,8 @@
       // 709 (kmSoContrato): o km das MPs (o do contrato pela régua) e o rótulo dele; nos outros, null (o km do site, como sempre)
       kmMp: function (c, k) { var r = kmSoContrato(c) ? kmDoContrato(c, k) : null; return r ? r.km : null; },
       kmRotulo: function (c) { return kmSoContrato(c) ? txtLimpo(c.rotuloKmContrato) : ''; }, pontos: sortedPoints, grupos: function (c) { return servicesOf(c).concat([MED_OUTROS, MED_ACESSO]); },
+      // v319: o mês da supervisora (pluviometria do SIAC) para as abas dos produtos no Excel da medição
+      supMes: function (de, ate) { return banco.on && banco.login && window.Banco && window.Banco.supMesLer ? window.Banco.supMesLer(banco.login.codigo, de, ate) : Promise.resolve([]); },
       esc: esc, fmtN: fmtN, dinheiro: function (v) { return v == null || !isFinite(v) ? '—' : 'R$ ' + fmt(v, 2); },
       medTxt: medTxt, etapaInfo: etapaInfo, unTxt: unTxt, semLocal: MED_SEMLOCAL, data: fmtIsoDate, toast: toast,
       // v220: Baixar Excel do painel da OAE (no computador baixa; no app e no iPhone, o compartilhar do sistema)

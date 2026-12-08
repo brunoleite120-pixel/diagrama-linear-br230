@@ -37,6 +37,20 @@
   var KMREL = [['kmRelIni', 'Km inicial nos relatórios'], ['kmRelFim', 'Km final nos relatórios']];
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 
+  // v319: os títulos das tabelas (faixa cinza) da 46ª, usados também pelo Excel da medição (medicoes.js)
+  window.SUP_TAB_TIT = {
+    'ct-393': 'SUPERVISÃO - LOTE ÚNICO - DNIT/PA - CONSÓRCIO MAGNA ENECON - CONTRATO 02 00393/2022',
+    'ct-558': 'CONSTRUÇÃO - LOTE 02 - DNIT/PA - ETHOS ENGENHARIA DE INFRAESTRUTURA - CONTRATO 02 00558/2025',
+    'ct-310': 'CONSTRUÇÃO - LOTE 02 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00310/2023',
+    'ct-419': 'CONSTRUÇÃO - LOTE 03 - DNIT/PA - VIA OESTE - CONTRATO 02 00419/2023',
+    'ct-264': 'CONSTRUÇÃO - LOTE 04 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00264/2023',
+    'ct-731': 'CONSTRUÇÃO - LOTE ÚNICO - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00731/2022',
+    'ct-665': 'CONSTRUÇÃO - LOTE 05 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00665/2024',
+    'ct-437': 'CONSTRUÇÃO - LOTE 01 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00437/2021',
+    'ct-438': 'CONSTRUÇÃO - LOTE 02 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00438/2021',
+    'ct-709': 'SUPERVISÃO - LOTE ÚNICO - DNIT/PA - SINALISA SEGURANÇA VIÁRIA LTDA - CONTRATO 02 00709/2021'
+  };
+
   window.Supervisora = function (api) {
     var esc = api.esc, f = null, pg = 'geral', cidAb = '', sujo = false;
 
@@ -1345,18 +1359,7 @@
     // v315: a tabela sai no formato das que a equipe cola no Produto 01 (imagem do Excel com a faixa cinza do contrato), até a medição escolhida,
     // e o BDP (as seis últimas notas processadas no SIAC, como no Volume 1). Os títulos são os da 46ª; quem edita troca na tela (ficha.tabTit)
     var PV_TODOS = ['ct-393'].concat(SUP_CTS), pvAte = {};
-    var TAB_TIT = {
-      'ct-393': 'SUPERVISÃO - LOTE ÚNICO - DNIT/PA - CONSÓRCIO MAGNA ENECON - CONTRATO 02 00393/2022',
-      'ct-558': 'CONSTRUÇÃO - LOTE 02 - DNIT/PA - ETHOS ENGENHARIA DE INFRAESTRUTURA - CONTRATO 02 00558/2025',
-      'ct-310': 'CONSTRUÇÃO - LOTE 02 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00310/2023',
-      'ct-419': 'CONSTRUÇÃO - LOTE 03 - DNIT/PA - VIA OESTE - CONTRATO 02 00419/2023',
-      'ct-264': 'CONSTRUÇÃO - LOTE 04 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00264/2023',
-      'ct-731': 'CONSTRUÇÃO - LOTE ÚNICO - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00731/2022',
-      'ct-665': 'CONSTRUÇÃO - LOTE 05 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00665/2024',
-      'ct-437': 'CONSTRUÇÃO - LOTE 01 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00437/2021',
-      'ct-438': 'CONSTRUÇÃO - LOTE 02 - DNIT/PA - LCM CONSTRUÇÃO E COMÉRCIO - CONTRATO 02 00438/2021',
-      'ct-709': 'SUPERVISÃO - LOTE ÚNICO - DNIT/PA - SINALISA SEGURANÇA VIÁRIA LTDA - CONTRATO 02 00709/2021'
-    };
+    var TAB_TIT = window.SUP_TAB_TIT;
     function ctX(id) { if (id === 'ct-393') return api.sup393 ? api.sup393() : null; return ct(id); }
     function pvTit(c) {
       var t = val(c, 'tabTit');
