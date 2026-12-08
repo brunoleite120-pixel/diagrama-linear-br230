@@ -109,7 +109,7 @@
         cartao('Lista mestra', cs.length + ' contratos', 'a tabela do Produto 01, feita das fichas', 'mestra') +
         cartao('Construtoras no mês', mesNome(mesSel), mesResumo(), 'mes') +
         cartao('Equipe e DIPs', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Check lists de drenagem e ambiental e os textos de cada mês (o mês começa igual ao anterior)</li>' +
+        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Os textos de cada mês (o mês começa igual ao anterior)</li>' +
         '<li>ICM (planilha do ICMWeb), chuva e previsto (SIAC e cronograma de cada contrato)</li><li>Fotos com fase, serviço medido, sinalização e estrutura</li><li>A medição da supervisora e os 12 relatórios</li></ul></div>';
     }
     function mesResumo() {
@@ -426,7 +426,7 @@
       if (a === 'eq-add') { var ins = f.querySelectorAll('[data-eq="nome"]'); if (ins.length) ins[ins.length - 1].focus(); }
     }
 
-    // ---------------- construtoras no mês (v307, Sup 8): equipe e equipamentos (Produto 01), avaliação e check list geral (Produto 02)
+    // ---------------- construtoras no mês (v307, Sup 8): equipe e equipamentos (Produto 01), avaliação e check list geral (Produto 02); v308: drenagem e ambiental
     // de cada contrato, mês a mês, na tabela sup_mes (migração 33): uma linha por contrato e mês (dia 1), com
     //   dados = { equipe: {pessoas: [{nome, frente, funcao}], equip: [{nome, frente, qtd}], conf}, aval: {cond: {...}, serv: {...}, conf},
     //             check: {itens: {'1': 's'|'n'|'na', ...}, conf}, copiadoDe: 'aaaa-mm-01' }
@@ -453,8 +453,45 @@
       'Os resultados dos ensaios estão organizadamente arquivados?',
       'O controle dos parâmetros do CBUQ está sendo executado, inclusive com coleta de amostras?'];
     var CK_OP = [['s', 'Sim', '✓'], ['n', 'Não', '✗'], ['na', 'Não se aplica', '!']];
+    // v308: check list de elementos de drenagem superficial (bom, regular, ruim) e check list ambiental (itens 23 a 52, como no Produto 02)
+    var DR_OP = [['b', 'Bom', '✓'], ['r', 'Regular', '—'], ['u', 'Ruim', '✗'], ['na', 'Não se aplica', '!']];
+    var DREN = ['Os Meios fios sem sarjeta estão em boas condições e limpos?', 'Os Meios fios com sarjeta estão em boas condições e limpos?',
+      'As entradas de descidas d’água estão em boas condições e limpos?', 'As saídas d’água estão em boas condições e limpos?',
+      'As descidas d’água em degraus estão em boas condições e limpos?', 'Os dissipadores de Energia estão em boas condições e limpos?',
+      'As sarjetas (trapezoidal, retangular ou triangular) estão em boas condições e limpos?', 'As valetas de proteção de corte estão em boas condições e limpos?',
+      'As valetas de proteção de aterro estão em boas condições e limpos?'];
+    var AMB = ['A atuação da empresa permite a minimização da influência da execução das obras, nas rotinas das comunidades locais?',
+      'Há no local de execução das obras, técnico responsável pelas atividades ambientais?',
+      'As supressões de vegetação estão sendo estritamente necessárias, e somente após o recebimento das autorizações de supressão de vegetação - ASV?',
+      'Está sendo informado ao DNIT qualquer tipo de problema provocado por terceiros verificado na faixa de domínio?',
+      'A empresa está obedecendo à NORMA DNIT 070/2006-PRO: Condicionantes ambientais das áreas de uso de obras – Procedimento?',
+      'A empresa está obedecendo à NORMA DNIT 078/2006-PRO: Condicionantes ambientais pertinentes à segurança rodoviária na fase de obras – Procedimento?',
+      'A cópia da Autorização de Supressão Vegetal (ASV) está no local de trabalho durante a supressão vegetal?',
+      'Antes do início das atividades de supressão estão sendo identificadas e marcadas as espécies protegidas por lei?',
+      'A lista das espécies identificadas está no local de supressão?', 'As placas de sinalização estão colocadas durante a execução do trabalho?',
+      'Há técnico florestal identificador de espécies na área de supressão?', 'A documentação da motosserra está disponível enquanto está operando nesse trabalho?',
+      'A lenha está sendo empilhada no acostamento da rodovia?', 'Há canteiro de recebimento de lenha em lugar plano dentro da faixa de domínio?',
+      'Está sendo baldeado para o canteiro de recebimento a lenha suprimida?',
+      'As plântulas de espécies arbóreas protegidas por lei estão sendo identificadas e transplantadas, com registro fotográfico antes e depois da operação do transplante, em área onde não sofrerá supressão?',
+      'As espécies das famílias Bromeliaceae e Cactaceae terrestres estão sendo preparadas para serem transplantadas em lugares que tenham o mesmo ambiente de origem?',
+      'O material orgânico gerado da supressão está sendo armazenado em locais planos na faixa de domínio para a utilização como camada orgânica no processo de revegetação de área degradada?',
+      'Há funcionário preparado para eventual afugentamento de fauna que venha aparecer no local de supressão?',
+      'Está sendo apresentado ao órgão emissor da ASV, mensalmente, a quantificação da matéria prima suprimida?',
+      'Comunicou-se ao DNIT o início da atividade de supressão da vegetação com 15 dias de antecedência?',
+      'Foi apresentado o Programa de Prevenção de Riscos Ambientais (PPRA) acompanhado das respectivas Anotações de Responsabilidade Técnica?',
+      'Foi apresentado o Programa de Condições e Meio Ambiente de Trabalho (PCMAT) acompanhado das respectivas Anotações de Responsabilidade Técnica?',
+      'Foi apresentado o Programa de Controle Médico de Saúde Ocupacional (PCMSO) acompanhado das respectivas Anotações de Responsabilidade Técnica?',
+      'Há técnico em segurança do trabalho disponível para o PCMAT?', 'Há técnico em segurança do trabalho disponível para o PCMSO?',
+      'As atividades do PCMAT estão sendo relatadas no livro Diário de Obras?', 'As atividades do PCMSO estão sendo relatadas no livro Diário de Obras?',
+      'As empresas estão fornecendo banheiros químicos em quantidade suficiente a atender os colaboradores das frentes de serviço?',
+      'A manutenção e limpeza dos banheiros químicos são frequentes?'];
+    var CKS = {
+      check: { nome: 'Check list geral', itens: CHECK, n0: 1, ops: CK_OP, ano: true, leg: '✓ sim · ✗ não · ! não se aplica' },
+      dren: { nome: 'Check list de elementos de drenagem', itens: DREN, n0: 1, ops: DR_OP, ano: true, leg: '✓ bom · — regular · ✗ ruim · ! não se aplica' },
+      amb: { nome: 'Check list ambiental', itens: AMB, n0: 23, ops: CK_OP, ano: false, leg: '✓ sim · ✗ não · ! não se aplica (numeração como no Produto 02)' }
+    };
     var FRENTES = ['CAMPO', 'ESCRITÓRIO', 'ESCRITÓRIO/CAMPO'];
-    var PARTE_NOME = { equipe: 'equipe', aval: 'avaliação', check: 'check list' };
+    var PARTE_NOME = { equipe: 'equipe', aval: 'avaliação', check: 'check list geral', dren: 'drenagem', amb: 'ambiental' };
     var mesSel = null, mesRows = null, mesVai = false, mesErr = '', mesR = null, mesSujo = false, mesGrav = false, mesMsg = '';
 
     function mesIso(y, m) { return y + '-' + String(m).padStart(2, '0') + '-01'; }
@@ -468,13 +505,14 @@
     function mesRow(cid, iso) { return (mesRows && mesRows[cid + '|' + iso]) || null; }
     function ctRot(cid) { var c = ct(cid); return c ? (api.ctNumero(c) || api.ctNome(c)) : cid.replace(/^ct-/, 'CT '); }
     function ctCorDe(cid) { var c = ct(cid); return c ? api.ctCor(c) : '#9AA3AF'; }
-    function partesDe(cid) { return SEM_P02[cid] ? ['equipe'] : ['equipe', 'aval', 'check']; }
+    function partesDe(cid) { return SEM_P02[cid] ? ['equipe'] : ['equipe', 'aval', 'check', 'dren', 'amb']; }
     function mediaNota(o, l) {
       var n = l.map(function (x) { return o && o[x[0]]; }).filter(function (v) { return v != null && v !== '' && v !== 'x'; }).map(Number);
       return n.length ? String(Math.floor(n.reduce(function (a, b) { return a + b; }, 0) / n.length + 0.5)) : (l.some(function (x) { return o && o[x[0]] === 'x'; }) ? 'x' : '');
     }
     function notaHtml(v) { v = v == null ? '' : String(v); return v ? '<span class="sup-nt n' + esc(v) + '" title="' + esc(NOTA_TXT[v] || '') + '">' + esc(v) + '</span>' : '<span class="sup-cinza">·</span>'; }
-    function ckHtml(v) { var o = CK_OP.filter(function (x) { return x[0] === v; })[0]; return o ? '<span class="sup-ckv ' + o[0] + '" title="' + o[1] + '">' + o[2] + '</span>' : '<span class="sup-cinza">·</span>'; }
+    function ckHtml(v, ops) { var o = (ops || CK_OP).filter(function (x) { return x[0] === v; })[0]; return o ? '<span class="sup-ckv ' + o[0] + '" title="' + o[1] + '">' + o[2] + '</span>' : '<span class="sup-cinza">·</span>'; }
+    function ckConta(p, cods) { var it = (p && p.itens) || {}; return Object.keys(it).filter(function (k) { return cods.indexOf(it[k]) >= 0; }).length; }
     function mesCarrega(forca) {
       if (mesVai || (mesRows && !forca) || !api.mesLer) return;
       mesVai = true;
@@ -492,7 +530,7 @@
     function mesPg() {
       mesCarrega();
       var ant = mesSoma(mesSel, -1), pode = api.pode();
-      var cab = tit('Construtoras no mês', 'Equipe e equipamentos (Produto 01), avaliação e check list geral (Produto 02) de cada contrato. O mês novo começa igual ao anterior; o que veio copiado fica com contorno azul até alguém conferir. Toque num contrato para ver e editar.',
+      var cab = tit('Construtoras no mês', 'Equipe e equipamentos (Produto 01), avaliação e check lists geral, de drenagem e ambiental (Produto 02) de cada contrato. O mês novo começa igual ao anterior; o que veio copiado fica com contorno azul até alguém conferir. Toque num contrato para ver e editar.',
         pode && mesRows && SUP_CTS.some(function (cid) { return !mesRow(cid, mesSel) && mesRow(cid, ant); }) ? '<button type="button" class="btn primary" data-s="mes-comeca"' + (mesGrav ? ' disabled' : '') + '>Começar ' + esc(mesNome(mesSel)) + ' (copia ' + esc(mesNome(ant, true)) + ')</button>' : '');
       if (!mesRows) return cab + mesNav() + '<p class="sup-nota">Lendo os meses…</p>';
       var lin = SUP_CTS.map(function (cid) {
@@ -502,11 +540,12 @@
         return '<tr data-s="pg" data-v="mes:' + esc(cid) + '" tabindex="0"><td><span class="sup-ct"><i style="background:' + ctCorDe(cid) + '"></i><b>' + esc(ctRot(cid)) + '</b></span><small>' + esc(c ? String(c.executora || '').split(' (')[0] : '') + '</small></td>' +
           '<td>' + (eq ? (eq.pessoas || []).length + ' pessoas<small>' + (eq.equip || []).length + ' equipamentos</small>' : '<span class="sup-cinza">—</span>') + '</td>' +
           '<td>' + (sp ? '<span class="sup-cinza">não entra</span>' : av ? 'condições ' + notaHtml(mediaNota(av.cond, AV_COND)) + ' · serviços ' + notaHtml(mediaNota(av.serv, AV_SERV)) : '<span class="sup-cinza">—</span>') + '</td>' +
-          '<td>' + (sp ? '<span class="sup-cinza">não entra</span>' : ck ? (nao ? nao + (nao > 1 ? ' itens "não"' : ' item "não"') : 'tudo sim') : '<span class="sup-cinza">—</span>') + '</td><td>' + sit + '</td></tr>';
+          '<td>' + (sp ? '<span class="sup-cinza">não entra</span>' : ck || d && (d.amb || d.dren) ? (ck ? 'geral: ' + (nao ? nao + ' "não"' : 'tudo sim') : '') +
+            (d.amb || d.dren ? '<small>' + [d.amb ? 'ambiental: ' + ckConta(d.amb, ['n']) + ' "não"' : '', d.dren ? 'drenagem: ' + ckConta(d.dren, ['r', 'u']) + ' regular ou ruim' : ''].filter(Boolean).join(' · ') + '</small>' : '') : '<span class="sup-cinza">—</span>') + '</td><td>' + sit + '</td></tr>';
       }).join('');
       return cab + mesNav() + (mesErr ? '<p class="sup-nota sup-falta">' + esc(mesErr) + '</p>' : '') +
-        '<div class="sup-tab sup-mes-tab"><table><thead><tr><th>Contrato</th><th>Equipe</th><th>Avaliação (média)</th><th>Check list</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
-        '<p class="sup-nota">Base: a 46ª medição (maio de 2026): avaliações de junho de 2025 em diante, check list de janeiro de 2026 em diante e as equipes de maio de 2026. O 709 (sinalização) não tem avaliação nem check list no Produto 02.</p>';
+        '<div class="sup-tab sup-mes-tab"><table><thead><tr><th>Contrato</th><th>Equipe</th><th>Avaliação (média)</th><th>Check lists</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<p class="sup-nota">Base: a 46ª medição (maio de 2026): avaliações de junho de 2025 em diante, check lists de janeiro de 2026 em diante (o ambiental do 558, de outubro de 2025) e as equipes de maio de 2026. O 709 (sinalização) não tem avaliação nem check list no Produto 02.</p>';
     }
     function mesSecao(cid, k, titulo, d, inner) {
       var p = d && d[k], cop = !!(p && !p.conf), ed = !!mesR;
@@ -556,19 +595,19 @@
       return bloco('cond', AV_COND, 'Condições técnicas e operacionais') + bloco('serv', AV_SERV, 'Serviços executados') +
         '<p class="sup-nota">3 bom · 2 satisfatório · 1 insatisfatório · 0 péssimo · x não se aplica. A média é a das notas, sem os "x", arredondada.</p>';
     }
-    // o check list geral como no Produto 02: janeiro até o mês escolhido
-    function mesCheck(cid, d) {
-      var c = d && d.check, ed = !!mesR;
-      if (!c) return ed ? '<button type="button" class="btn" data-s="mes-parte" data-k="check">+ Começar o check list deste mês</button>' : '<p class="sup-nota">Sem check list neste mês.</p>';
-      var ms = [], m0 = mesSel.slice(0, 4) + '-01-01';
-      for (var m = m0; m < mesSel; m = mesSoma(m, 1)) { var r = mesRow(cid, m); if (r && r.dados && r.dados.check) ms.push(m); }
+    // os check lists como no Produto 02: o geral e o de drenagem de janeiro até o mês escolhido; o ambiental, os 11 meses antes
+    function mesCheck(cid, d, k) {
+      var cf = CKS[k], c = d && d[k], ed = !!mesR;
+      if (!c) return ed ? '<button type="button" class="btn" data-s="mes-parte" data-k="' + k + '">+ Começar este check list no mês</button>' : '<p class="sup-nota">Sem este check list neste mês.</p>';
+      var ms = [], m0 = cf.ano ? mesSel.slice(0, 4) + '-01-01' : mesSoma(mesSel, -11);
+      for (var m = m0; m < mesSel; m = mesSoma(m, 1)) { var r = mesRow(cid, m); if (r && r.dados && r.dados[k]) ms.push(m); }
       var it = c.itens || {};
-      return '<div class="sup-tab sup-mes-g ck"><table><thead><tr><th class="n">Item</th><th>Check list</th>' + ms.map(function (x) { return '<th class="c">' + esc(mesNome(x, true)) + '</th>'; }).join('') + '<th class="c on">' + esc(mesNome(mesSel, true)) + '</th></tr></thead><tbody>' +
-        CHECK.map(function (q, i) {
-          var k = String(i + 1), v = it[k] || '';
-          return '<tr><td class="n">' + k + '</td><td>' + esc(q) + '</td>' + ms.map(function (x) { var o = mesRow(cid, x).dados.check.itens || {}; return '<td class="c">' + ckHtml(o[k]) + '</td>'; }).join('') +
-            '<td class="c on">' + (ed ? '<select data-mk="' + k + '" aria-label="Item ' + k + '"><option value=""></option>' + CK_OP.map(function (o) { return '<option value="' + o[0] + '"' + (v === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' : ckHtml(v)) + '</td></tr>';
-        }).join('') + '</tbody></table></div><p class="sup-nota">✓ sim · ✗ não · ! não se aplica</p>';
+      return '<div class="sup-tab sup-mes-g ck"><table><thead><tr><th class="n">Item</th><th>' + esc(cf.nome) + '</th>' + ms.map(function (x) { return '<th class="c">' + esc(mesNome(x, true)) + '</th>'; }).join('') + '<th class="c on">' + esc(mesNome(mesSel, true)) + '</th></tr></thead><tbody>' +
+        cf.itens.map(function (q, i) {
+          var n = String(i + cf.n0), v = it[n] || '';
+          return '<tr><td class="n">' + n + '</td><td>' + esc(q) + '</td>' + ms.map(function (x) { var o = mesRow(cid, x).dados[k].itens || {}; return '<td class="c">' + ckHtml(o[n], cf.ops) + '</td>'; }).join('') +
+            '<td class="c on">' + (ed ? '<select data-mk="' + n + '" data-mkp="' + k + '" aria-label="Item ' + n + '"><option value=""></option>' + cf.ops.map(function (o) { return '<option value="' + o[0] + '"' + (v === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' : ckHtml(v, cf.ops)) + '</td></tr>';
+        }).join('') + '</tbody></table></div><p class="sup-nota">' + esc(cf.leg) + '</p>';
     }
     function mesCt(cid) {
       mesCarrega();
@@ -583,7 +622,7 @@
           '<button type="button" class="btn" data-s="mes-novo">Começar em branco</button></div>' : '');
       }
       var corpoM = mesSecao(cid, 'equipe', 'Equipe e equipamentos da construtora', d, mesEquipe(d));
-      if (!SEM_P02[cid]) corpoM += mesSecao(cid, 'aval', 'Avaliação', d, mesAval(cid, d)) + mesSecao(cid, 'check', 'Check list geral', d, mesCheck(cid, d));
+      if (!SEM_P02[cid]) corpoM += mesSecao(cid, 'aval', 'Avaliação', d, mesAval(cid, d)) + ['check', 'dren', 'amb'].map(function (k) { return mesSecao(cid, k, CKS[k].nome, d, mesCheck(cid, d, k)); }).join('');
       else corpoM += '<p class="sup-nota">Este contrato não tem avaliação nem check list no Produto 02.</p>';
       return cab + (mesErr ? '<p class="sup-nota sup-falta">' + esc(mesErr) + '</p>' : '') + corpoM +
         (ed ? '<div class="sup-pe"><span class="sup-st" role="status">' + esc(mesMsg || (mesSujo ? 'Mudanças não salvas' : '')) + '</span><button type="button" class="btn" data-s="mes-cancela">Cancelar</button><button type="button" class="btn primary" data-s="mes-grava" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Salvar ' + esc(mesNome(mesSel, true)) + '</button></div>' : '');
@@ -621,7 +660,7 @@
         d.equipe.equip = (d.equipe.equip || []).map(function (q) { return { nome: String(q.nome || '').trim(), frente: String(q.frente || '').trim(), qtd: q.qtd }; }).filter(function (q) { return q.nome; });
       }
       ['cond', 'serv'].forEach(function (k) { if (d.aval && d.aval[k]) Object.keys(d.aval[k]).forEach(function (c) { var v = d.aval[k][c]; if (v === '' || v == null) delete d.aval[k][c]; else if (v !== 'x') d.aval[k][c] = Number(v); }); });
-      if (d.check && d.check.itens) Object.keys(d.check.itens).forEach(function (k) { if (!d.check.itens[k]) delete d.check.itens[k]; });
+      ['check', 'dren', 'amb'].forEach(function (p) { if (d[p] && d[p].itens) Object.keys(d[p].itens).forEach(function (k) { if (!d[p].itens[k]) delete d[p].itens[k]; }); });
       return d;
     }
     function mesGrava(cid) {
@@ -640,7 +679,7 @@
       var r = mesRow(cid, mesSel); if (!r || mesGrav) return;
       var d = JSON.parse(JSON.stringify(r.dados || {})); if (!d[k]) return;
       d[k].conf = true; mesGrav = true;
-      mesGuarda(cid, d, r.versao).then(function () { mesGrav = false; api.toast(PARTE_NOME[k].charAt(0).toUpperCase() + PARTE_NOME[k].slice(1) + ' de ' + ctRot(cid) + ' conferida.'); desenha('manter'); },
+      mesGuarda(cid, d, r.versao).then(function () { mesGrav = false; api.toast(PARTE_NOME[k].charAt(0).toUpperCase() + PARTE_NOME[k].slice(1) + ' de ' + ctRot(cid) + ': conferido.'); desenha('manter'); },
         function (e) { mesGrav = false; api.toast('Não deu para marcar: ' + erroTxt(e) + '.', 6000); mesCarrega(true); });
     }
     function mesCampo(t) {
@@ -649,7 +688,7 @@
         var l = t.getAttribute('data-me') === 'pes' ? d.equipe.pessoas : d.equipe.equip, o = l[Number(t.getAttribute('data-i'))], fk = t.getAttribute('data-f'); if (!o) return;
         if (fk === 'qtd') { var n = parseInt(t.value, 10); o.qtd = isFinite(n) ? n : null; } else o[fk] = t.value;
       } else if (t.hasAttribute('data-mn')) { var k = t.getAttribute('data-mn'); d.aval[k] = d.aval[k] || {}; d.aval[k][t.getAttribute('data-c')] = t.value; }
-      else if (t.hasAttribute('data-mk')) { d.check.itens = d.check.itens || {}; d.check.itens[t.getAttribute('data-mk')] = t.value; }
+      else if (t.hasAttribute('data-mk')) { var cp = d[t.getAttribute('data-mkp') || 'check']; if (!cp) return; cp.itens = cp.itens || {}; cp.itens[t.getAttribute('data-mk')] = t.value; }
       else if (t.hasAttribute('data-mc')) { var p = d[t.getAttribute('data-mc')]; if (p) p.conf = t.checked; }
       else return;
       mesSujo = true;
@@ -670,7 +709,7 @@
       var d = mesR; if (!d) return;
       if (a === 'mes-parte') {
         var k = b.dataset.k, r0 = mesRow(cid, mesSoma(mesSel, -1)), base = r0 && r0.dados && r0.dados[k];
-        d[k] = base ? JSON.parse(JSON.stringify(base)) : k === 'equipe' ? { pessoas: [], equip: [] } : k === 'aval' ? { cond: {}, serv: {} } : { itens: {} };
+        d[k] = base ? JSON.parse(JSON.stringify(base)) : k === 'equipe' ? { pessoas: [], equip: [] } : k === 'aval' ? { cond: {}, serv: {} } : { itens: {} };   // check, dren e amb: { itens }
         d[k].conf = true; delete d[k].fonte;
       } else if (a === 'mes-add') { if (b.dataset.l === 'pes') d.equipe.pessoas.push({ nome: '', frente: 'CAMPO', funcao: '' }); else d.equipe.equip.push({ nome: '', frente: 'CAMPO', qtd: 1 }); }
       else if (a === 'mes-rm') { (b.dataset.l === 'pes' ? d.equipe.pessoas : d.equipe.equip).splice(Number(b.dataset.i), 1); }
