@@ -6623,7 +6623,13 @@
       mesLer: function () { return window.Banco.supMesLer(banco.login.codigo, null, null); },
       mesGravar: function (cid, mes, dados, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supMesGravar(banco.login.codigo, cid, mes, dados, versao); },
       icmLer: function (mes) { return window.Banco.supIcmLer(banco.login.codigo, mes); },
-      icmGravar: function (mes, tipo, dados) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supIcmGravar(banco.login.codigo, mes, tipo, dados); }
+      icmGravar: function (mes, tipo, dados) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supIcmGravar(banco.login.codigo, mes, tipo, dados); },
+      // v312: a nossa medição (tabelas med_sup e med_sup_uso, migração 35)
+      medSupLer: function () { return window.Banco.medSupLer(banco.login.codigo); },
+      medSupGravar: function (n, ref, ini, fim, dados, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupGravar(banco.login.codigo, n, ref, ini, fim, dados, versao); },
+      medSupFechar: function (n, versao, dados, uso) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupFechar(banco.login.codigo, n, versao, dados, uso); },
+      medSupReabrir: function (n, motivo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupReabrir(banco.login.codigo, n, motivo); },
+      medSupDescartar: function (n, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupDescartar(banco.login.codigo, n, versao); }
     });
     return supv;
   }

@@ -75,7 +75,7 @@
     function tipoTxt(c) { return api.conserva(c) ? (c.rotuloTipo === 'sinal' ? 'Sinalização' : 'Conservação') : c.tipo === 'oae' ? 'OAEs (Proarte)' : 'Pontos críticos'; }
 
     // ---------------- desenho
-    var NAV = [['geral', 'Visão geral'], ['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra'], ['mes', 'Construtoras no mês'], ['icm', 'ICM'], ['equipe', 'Equipe e DIPs']];
+    var NAV = [['geral', 'Visão geral'], ['medsup', 'Nossa medição'], ['fichas', 'Fichas dos contratos'], ['km', 'Km nos relatórios'], ['mestra', 'Lista mestra'], ['mes', 'Construtoras no mês'], ['icm', 'ICM'], ['equipe', 'Equipe e DIPs']];
     function html() {
       var on = pg.indexOf('ficha:') === 0 ? 'fichas' : pg.indexOf('mes:') === 0 ? 'mes' : pg;
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022 · Consórcio Magna/Enecon · fichas e cadastros para a nossa medição</small></div>' +
@@ -92,6 +92,7 @@
       if (pg === 'equipe') return equipe();
       if (pg === 'mes') return mesPg();
       if (pg === 'icm') return icmPg();
+      if (pg === 'medsup') return msPg();
       if (pg.indexOf('mes:') === 0) return mesCt(pg.slice(4));
       return geral();
     }
@@ -105,13 +106,14 @@
       return tit('Visão geral', 'O que a supervisora já tem no site para montar a medição. ' + (api.pode() ? 'Você pode editar.' : 'Só leitura: quem edita é o Administrador, o engenheiro ou o auxiliar.'),
         md ? '<button type="button" class="btn" data-s="med">Medições do 393 ›</button>' : '') +
         '<div class="sup-cards">' +
+        cartao('Nossa medição', msD && msUlt() ? 'Boletim do mês' : 'medição da supervisora', msResumo(), 'medsup') +
         cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal', 'fichas') +
         cartao('Km nos relatórios', kmOk + ' de ' + cons.length, 'conservação: a série que os relatórios enviados usam', 'km') +
         cartao('Lista mestra', cs.length + ' contratos', 'a tabela do Produto 01, feita das fichas', 'mestra') +
         cartao('Construtoras no mês', mesNome(mesSel), mesResumo(), 'mes') +
         cartao('ICM', mesNome(mesSel), icmResumo(), 'icm') +
         cartao('Equipe e DIPs', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Chuva e previsto (SIAC e cronograma de cada contrato)</li><li>Fotos com fase, serviço medido, sinalização e estrutura</li><li>A medição da supervisora e os 12 relatórios</li></ul></div>';
+        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>A planilha da medição em Excel, feita a partir da do mês anterior</li><li>Previsto da curva (cronograma de cada contrato)</li><li>Os 12 relatórios, com o RDO e o relatório fotográfico das construtoras da aba Arquivos</li></ul></div>';
     }
     function mesResumo() {
       mesCarrega();
@@ -1011,6 +1013,267 @@
       }).catch(function (e) { fim('Não deu para importar: ' + (e && e.message ? e.message : 'erro') + '.', 7000); });
     }
 
+    // ---------------- v312: a nossa medição (CT 393), tabelas med_sup e med_sup_uso (migração 35)
+    // Quantidades de regra fixa (análise de 07/12): o km dos produtos é a tabela de trechos do contrato antigo, não o SNV;
+    // o 07 conta 1 mês quando a Plenus (424) tem medição entrando nesta. O resto é decisão do mês (à mão), copiado da anterior para conferir.
+    var KM05A = 451.92;
+    var MS_REGRA = [
+      ['PRODUTO 01 -4ª e 5ª ETAPA', function () { return 0.9672; }, '0,9672 do mês'],
+      ['PRODUTO 02 -4ª e 5ª ETAPA', function () { return 1; }, '1 mês'],
+      ['PRODUTO 05A -4ª e 5ª ETAPA', function () { return KM05A; }, 'km fixos: 180,10 + 174,30 + 82,30 + 15,22'],
+      ['PRODUTO 05B -4ª e 5ª ETAPA', function () { return 256; }, 'km fixos: 437 (123) + 438 (133)'],
+      ['PRODUTO 06 -2ª ADEQUAÇÃO', function () { return KM05A; }, 'km fixos: o mesmo do 05A'],
+      ['PRODUTO 07 -2ª ADEQUAÇÃO', function (sel) { return (sel['ct-424'] || []).length ? 1 : 0; }, '1 mês quando a medição da Plenus (424) entra nesta'],
+      ['PRODUTO 08A -4ª e 5ª ETAPA', function () { return 873.4; }, 'km fixos: (180,10 + 174,30 + 82,30) × 2'],
+      ['PRODUTO 08B -4ª e 5ª ETAPA', function () { return 256; }, 'km fixos: 437 + 438']
+    ];
+    var MS_EXT = { U: ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'],
+      D: ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'],
+      C: ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'] };
+    function ate999(n) {
+      if (n === 100) return 'cem';
+      var p = n >= 100 ? [MS_EXT.C[Math.floor(n / 100)]] : [], r = n % 100;
+      if (r) p.push(r < 20 ? MS_EXT.U[r] : MS_EXT.D[Math.floor(r / 10)] + (r % 10 ? ' e ' + MS_EXT.U[r % 10] : ''));
+      return p.join(' e ');
+    }
+    // o valor por extenso, como vai no Boletim (F150): "(Quinhentos e trinta e seis mil, seiscentos e cinquenta e seis reais e noventa e cinco centavos)."
+    function extenso(v) {
+      var c = Math.round(v * 100), reais = Math.floor(c / 100), cent = c % 100, gs = [];
+      var mi = Math.floor(reais / 1e6), mil = Math.floor(reais / 1000) % 1000, un = reais % 1000;
+      if (mi) gs.push({ t: ate999(mi) + (mi === 1 ? ' milhão' : ' milhões'), v: mi });
+      if (mil) gs.push({ t: (mil === 1 ? '' : ate999(mil) + ' ') + 'mil', v: mil });
+      if (un) gs.push({ t: ate999(un), v: un });
+      var t = gs.length ? gs[0].t : 'zero';
+      for (var i = 1; i < gs.length; i++) t += (i === gs.length - 1 && (gs[i].v < 100 || gs[i].v % 100 === 0) ? ' e ' : ', ') + gs[i].t;
+      if (mi && !mil && !un) t += ' de';
+      t += reais === 1 ? ' real' : ' reais';
+      if (cent) t += ' e ' + ate999(cent) + (cent === 1 ? ' centavo' : ' centavos');
+      if (!reais && cent) t = ate999(cent) + (cent === 1 ? ' centavo' : ' centavos');
+      return '(' + t.charAt(0).toUpperCase() + t.slice(1) + ').';
+    }
+    function p15(x) { return Number(Number(x).toPrecision(15)); }                     // o Excel arredonda a 15 dígitos antes de cortar
+    function valorItem(it, k) { return it.tr ? Math.trunc(p15(p15(k * it.p) * 100)) / 100 : k * it.p; }
+    function r2(v) { return Math.round(p15(v) * 100) / 100; }
+    function qtd(v) { return typeof v === 'number' && isFinite(v) ? String(Math.round(v * 10000) / 10000).replace('.', ',') : '—'; }
+    function ordinal(n) { return (n < 10 ? '0' : '') + n + 'ª'; }
+    var msD = null, msVai = false, msErr = '', msR = null, msSujo = false, msGrav = false, msTodos = false;
+    function msCarrega(forca) {
+      if (!api.medSupLer || (msD && !forca) || msVai) return;
+      msVai = true;
+      api.medSupLer().then(function (r) {
+        msD = r || { meds: [], uso: [], constr: [] }; msErr = '';
+        // o rascunho da tela saiu do banco (fechado, descartado) ou outra pessoa trocou: sem mudança na tela, relê
+        var rr = msRasc();
+        if (msR && !msR.novo && !msSujo && (!rr || rr.n !== msR.n || rr.versao !== msR.versao)) msR = null;
+      }, function (e) { msErr = 'Não deu para ler a medição agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
+        .then(function () { msVai = false; if (pg === 'medsup' || pg === 'geral') desenha('manter'); });
+    }
+    function msUlt() { var l = ((msD && msD.meds) || []).filter(function (m) { return m.estado === 'fechada'; }); return l.length ? l[l.length - 1] : null; }
+    function msRasc() { return ((msD && msD.meds) || []).filter(function (m) { return m.estado === 'rascunho'; })[0] || null; }
+    function msProx(u) {
+      var y = Number(u.ref.slice(0, 4)), m = Number(u.ref.slice(5, 7)) + 1;
+      if (m > 12) { m = 1; y++; }
+      var mm = String(m).padStart(2, '0'), fim = new Date(y, m, 0).getDate();
+      return { n: u.n + 1, ref: y + '-' + mm, ini: y + '-' + mm + '-01', fim: y + '-' + mm + '-' + String(fim).padStart(2, '0') };
+    }
+    function refNome(ref) { return ref ? MESES[Number(ref.slice(5, 7)) - 1] + '/' + ref.slice(0, 4) : ''; }
+    function msUsada(c, n) { return ((msD && msD.uso) || []).filter(function (u) { return u.c === c && u.n === n; })[0] || null; }
+    // as medições das construtoras que ainda podem entrar: depois da que a anterior citou e não usadas por nenhuma nossa
+    function msDisp(base, ref) {
+      var cit = (base && base.dados && base.dados.citadas) || {}, por = {};
+      ((msD && msD.constr) || []).forEach(function (m) {
+        // sem número na memória da anterior (os 14): o que é até a competência dela já foi coberto
+        if (cit[m.c] == null ? m.ref && base.ref && m.ref <= base.ref : m.n <= cit[m.c]) return;
+        if (msUsada(m.c, m.n)) return;
+        (por[m.c] = por[m.c] || []).push({ n: m.n, ref: m.ref || '', total: m.total, depois: !!(m.ref && ref && m.ref > ref) });
+      });
+      return por;
+    }
+    function msRegra(it) { for (var i = 0; i < MS_REGRA.length; i++) if (it.d.indexOf(MS_REGRA[i][0]) === 0) return MS_REGRA[i]; return null; }
+    // a conta do Boletim (a mesma da planilha): anterior = acumulado da medição fechada; mês = regra ou à mão; acumulado = anterior + mês
+    function msConta(base, rd) {
+      var sel = rd.sel || {}, cit = JSON.parse(JSON.stringify((base.dados && base.dados.citadas) || {})), av = [];
+      Object.keys(sel).forEach(function (c) { if (sel[c].length) cit[c] = Math.max.apply(null, sel[c].concat([cit[c] || 0])); });
+      (rd.mao || []).forEach(function (x) { cit[x.c] = Math.max(cit[x.c] || 0, x.n); });
+      var itens = (base.dados.itens || []).map(function (b) {
+        var rg = msRegra(b), k = rg ? rg[1](sel) : Number((rd.k || {})[b.l]) || 0, lv = valorItem(b, k);
+        var it = { l: b.l, it: b.it, d: b.d, g: b.g, un: b.un, qc: b.qc, p: b.p, tr: b.tr, ia: b.m, ja: b.n, k: k, lv: lv, m: p15(b.m + k), n: p15(b.n + lv) };
+        if (!rg && k) it.mao = 1;
+        if (!rg && (rd.cop || {})[b.l]) it.cop = 1;
+        if (b.qc > 0 && it.m > b.qc + 1e-9) av.push(b.d.slice(0, 60) + ': o acumulado (' + qtd(it.m) + ') passa da quantidade do contrato (' + qtd(b.qc) + ')');
+        return it;
+      });
+      var total = r2(itens.reduce(function (a, x) { return a + x.lv; }, 0)), acum = r2(itens.reduce(function (a, x) { return a + x.n; }, 0));
+      return { itens: itens, citadas: cit, total: total, acum: acum, extenso: extenso(total), avisos: av };
+    }
+    function msNovoRasc(u) {
+      var p = msProx(u), d = { k: {}, cop: {}, sel: {}, mao: [] }, disp = msDisp(u, p.ref);
+      (u.dados.itens || []).forEach(function (b) { if (!msRegra(b) && b.k) { d.k[b.l] = b.k; d.cop[b.l] = true; } });
+      Object.keys(disp).forEach(function (c) { var l = disp[c].filter(function (x) { return !x.depois; }).map(function (x) { return x.n; }); if (l.length) d.sel[c] = l; });
+      return { n: p.n, ref: p.ref, ini: p.ini, fim: p.fim, versao: 0, dados: d, novo: true };
+    }
+    function msEdita() {
+      if (msR) return msR;
+      var r = msRasc();
+      if (r) msR = { n: r.n, ref: r.ref, ini: String(r.ini || '').slice(0, 10), fim: String(r.fim || '').slice(0, 10), versao: r.versao,
+        dados: JSON.parse(JSON.stringify({ k: r.dados.k || {}, cop: r.dados.cop || {}, sel: r.dados.sel || {}, mao: r.dados.mao || [] })), motivo: r.motivo };
+      return msR;
+    }
+    function ctCurto(cid) { var c = ct(cid); return c ? (api.ctNumero(c) || api.ctNome(c)) : cid.replace(/^ct-/, 'CT '); }
+    function msPg() {
+      msCarrega();
+      var cab = tit('Nossa medição', 'A medição da supervisora (CT 393): o Boletim do mês, com o executado anterior vindo da medição fechada e cada medição de construtora entrando uma vez só (a que chegar depois de fechar vai para a próxima).');
+      if (msErr) return cab + '<p class="sup-nota sup-falta">' + esc(msErr) + '</p>';
+      if (!msD) return cab + '<p class="sup-nota">Lendo…</p>';
+      var u = msUlt(), r = msRasc(), pode = api.pode();
+      if (!u) return cab + '<p class="sup-nota">Ainda não há nenhuma medição nossa no banco (a carga da 46ª). Sem ela o site não sabe o executado anterior.</p>';
+      var hist = '<p class="sup-nota">Última fechada: <b>' + ordinal(u.n) + '</b> (' + esc(refNome(u.ref)) + ') · ' + dinheiro(u.dados.total) + ' no mês · acumulado ' + dinheiro(u.dados.acum) +
+        (u.fechada_por ? ' · fechada por ' + esc(u.fechada_por) + (u.fechada_em ? ' em ' + esc(dBr(String(u.fechada_em))) : '') : '') + '.</p>';
+      if (!r && !msR) {
+        var p = msProx(u);
+        return cab + hist + (pode ? '<div class="sup-ms-novo"><button type="button" class="btn primary" data-s="ms-novo">Começar a ' + ordinal(p.n) + ' (' + esc(refNome(p.ref)) + ')</button>' +
+          (api.admin() ? '<button type="button" class="btn" data-s="ms-reabrir">Reabrir a ' + ordinal(u.n) + '</button>' : '') + '</div>' +
+          '<p class="sup-nota">O site copia da ' + ordinal(u.n) + ' as quantidades que são decisão do mês (para você conferir), calcula as de regra fixa e lista as medições das construtoras que ainda não entraram.</p>' : '<p class="sup-nota">Nenhuma medição em andamento.</p>') +
+          msResumoItens(u.dados.itens, u.n);
+      }
+      var e = msEdita(), c = msConta(u, e.dados), disp = msDisp(u, e.ref);
+      return cab + hist + (e.motivo ? '<p class="sup-nota sup-falta">Reaberta: ' + esc(e.motivo) + '</p>' : '') +
+        '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(e.n) + ' medição · ' + esc(refNome(e.ref)) + '</h4><span class="sup-sel' + (e.novo ? ' lar">ainda não salva' : '">rascunho') + '</span></div>' +
+          '<p class="sup-nota">Período: ' + esc(dBr(e.ini)) + ' a ' + esc(dBr(e.fim)) + '.</p></section>' +
+        msFila(u, e, disp, pode) + msBoletim(u, e, c, pode) +
+        '<section class="sup-mes-sec sup-ms-tot"><div class="sup-ms-num"><span>Valor desta medição</span><strong>' + dinheiro(c.total) + '</strong><small>' + esc(c.extenso) + '</small></div>' +
+          '<div class="sup-ms-num"><span>Acumulado</span><strong>' + dinheiro(c.acum) + '</strong><small>' + ordinal(u.n) + ': ' + dinheiro(u.dados.acum) + '</small></div></section>' +
+        (c.avisos.length ? '<ul class="sup-ms-av">' + c.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') +
+        (pode ? '<div class="sup-pe"><span class="sup-st">' + (msGrav ? 'Gravando…' : msSujo ? 'Mudanças não salvas' : '') + '</span>' +
+          (!e.novo && !e.motivo ? '<button type="button" class="btn" data-s="ms-descartar">Descartar</button>' : '') +
+          '<button type="button" class="btn" data-s="ms-salvar"' + (msGrav ? ' disabled' : '') + '>Salvar rascunho</button>' +
+          '<button type="button" class="btn primary" data-s="ms-fechar"' + (msGrav ? ' disabled' : '') + '>Fechar a ' + ordinal(e.n) + '</button></div>' : '');
+    }
+    function msFila(u, e, disp, pode) {
+      var cit = (u.dados && u.dados.citadas) || {}, cs = {};
+      Object.keys(cit).forEach(function (k) { cs[k] = 1; }); Object.keys(disp).forEach(function (k) { cs[k] = 1; }); (e.dados.mao || []).forEach(function (x) { cs[x.c] = 1; });
+      var ord = lista().map(function (c) { return c.id; }).filter(function (id) { return cs[id]; }).concat(Object.keys(cs).filter(function (id) { return !ct(id); }).sort());
+      var lin = ord.map(function (cid) {
+        var l = disp[cid] || [], sel = e.dados.sel[cid] || [], mao = (e.dados.mao || []).filter(function (x) { return x.c === cid; });
+        var ent = sel.concat(mao.map(function (x) { return x.n; })), c0 = ct(cid);
+        var chips = l.map(function (m) {
+          var on = sel.indexOf(m.n) >= 0;
+          return '<label class="sup-ms-chip' + (on ? ' on' : '') + (m.depois ? ' dep' : '') + '"><input type="checkbox" data-mss="' + esc(cid) + '|' + m.n + '"' + (on ? ' checked' : '') + (pode ? '' : ' disabled') + '>' +
+            ordinal(m.n) + ' · ' + esc(refNome(m.ref)) + (m.depois ? ' (depois do mês)' : '') + '</label>';
+        }).join('') + mao.map(function (x) { return '<span class="sup-ms-chip on mao">' + ordinal(x.n) + ' · à mão' + (pode ? ' <button type="button" class="sup-x" data-s="ms-mao-del" data-c="' + esc(cid) + '" data-n="' + x.n + '" aria-label="Tirar">×</button>' : '') + '</span>'; }).join('');
+        var vai = ent.length ? 'cita a <b>' + ordinal(Math.max.apply(null, ent)) + '</b>' : '<span class="sup-cinza">sem medição nova: fica a ' + (cit[cid] ? ordinal(cit[cid]) : '—') + '</span>';
+        return '<tr><td><span class="sup-ct"><i style="background:' + (c0 ? api.ctCor(c0) : '#9aa5b1') + '"></i><b>' + esc(ctCurto(cid)) + '</b></span></td><td class="n">' + (cit[cid] ? ordinal(cit[cid]) : '—') + '</td>' +
+          '<td>' + (chips || '<span class="sup-cinza">nenhuma no banco</span>') + '</td><td>' + vai + '</td></tr>';
+      }).join('');
+      var opts = lista().map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(api.ctNumero(c) || api.ctNome(c)) + '</option>'; }).join('');
+      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Medições das construtoras</h4></div>' +
+        '<p class="sup-nota">As que estão no banco e ainda não entraram em nenhuma medição nossa. Marcadas, entram nesta; o número vai para as memórias. A que não estiver no banco você junta à mão.</p>' +
+        '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th class="n">Na ' + ordinal(u.n) + '</th><th>Disponíveis</th><th>Nesta</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        (pode ? '<div class="sup-ms-mao"><span>Juntar à mão:</span><select data-msm="c">' + opts + '</select><input data-msm="n" inputmode="numeric" placeholder="nº" aria-label="Número da medição"><button type="button" class="btn" data-s="ms-mao-add">Juntar</button></div>' : '') + '</section>';
+    }
+    function msBoletim(u, e, c, pode) {
+      var vis = c.itens.filter(function (it) { return msTodos || it.k || msRegra(it) || (e.dados.k || {})[it.l] != null; });
+      var lin = vis.map(function (it) {
+        var rg = msRegra(it), cop = (e.dados.cop || {})[it.l];
+        var q = rg ? '<b>' + qtd(it.k) + '</b><small>' + esc(rg[2]) + '</small>'
+          : pode ? '<input data-msk="' + it.l + '" inputmode="decimal" value="' + esc(it.k ? qtd(it.k) : '') + '" placeholder="0"' + (cop ? ' class="cop" title="Copiado da ' + ordinal(u.n) + ': confira"' : '') + '>' + (cop ? '<small class="sup-falta">copiado da ' + ordinal(u.n) + ': confira</small>' : '')
+          : qtd(it.k);
+        return '<tr' + (it.k ? '' : ' class="sup-cinza"') + '><td>' + esc(it.d) + '</td><td class="n">' + esc(it.un) + '</td><td class="n sup-ms-q">' + q + '</td>' +
+          '<td class="n">' + dinheiro(it.lv) + '</td><td class="n">' + qtd(it.m) + (it.qc ? ' <small>de ' + qtd(it.qc) + '</small>' : '') + '</td></tr>';
+      }).join('');
+      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Boletim do mês</h4><button type="button" class="btn" data-s="ms-todos">' + (msTodos ? 'Só os que mudam' : 'Todos os ' + c.itens.length + ' itens') + '</button></div>' +
+        '<div class="sup-tab sup-ms-bol"><table><thead><tr><th>Item</th><th class="n">Un.</th><th class="n">Quantidade do mês</th><th class="n">Valor do mês</th><th class="n">Acumulado</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<p class="sup-nota">Valor = quantidade × preço unitário, com os centavos cortados nos itens em que a planilha corta. Executado anterior = acumulado da ' + ordinal(u.n) + '.</p></section>';
+    }
+    function msResumoItens(itens, n) {
+      var l = (itens || []).filter(function (it) { return it.k; });
+      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(n) + ' · itens medidos</h4></div><div class="sup-tab sup-ms-bol"><table><thead><tr><th>Item</th><th class="n">Quantidade</th><th class="n">Valor</th></tr></thead><tbody>' +
+        l.map(function (it) { return '<tr><td>' + esc(it.d) + '</td><td class="n">' + qtd(it.k) + '</td><td class="n">' + dinheiro(it.lv) + '</td></tr>'; }).join('') + '</tbody></table></div></section>';
+    }
+    function msResumo() {
+      msCarrega();
+      if (!msD) return 'lendo…';
+      var u = msUlt(), r = msRasc();
+      if (!u) return 'falta a carga da 46ª';
+      return r ? ordinal(r.n) + ' em rascunho · ' + dinheiro(msConta(u, r.dados).total) : 'última fechada: ' + ordinal(u.n) + ' · ' + dinheiro(u.dados.total);
+    }
+    function msMsg(e) {
+      var m = e && e.message || '';
+      return /conflito/.test(m) ? 'outra pessoa salvou antes de você; a tela foi atualizada' : /ja_usada/.test(m) ? 'uma das medições das construtoras já entrou em outra medição nossa'
+        : /ja_ha_rascunho/.test(m) ? 'já há uma medição em andamento' : /fora_de_ordem/.test(m) ? 'a medição não é a próxima depois da última fechada'
+        : /sem_permissao/.test(m) ? 'sem permissão' : m || 'erro';
+    }
+    function msGrava(fechar) {
+      var e = msEdita(), u = msUlt();
+      if (!e || !u || msGrav || !api.pode()) return;
+      var c = msConta(u, e.dados);
+      if (fechar) {
+        if (!window.confirm('Fechar a ' + ordinal(e.n) + ' (' + refNome(e.ref) + ') com ' + dinheiro(c.total) + '?\n\nAs medições das construtoras marcadas ficam presas a ela (a que chegar depois entra na próxima). Só o Administrador ou o engenheiro reabre.')) return;
+        if (Object.keys(e.dados.cop || {}).some(function (l) { return e.dados.cop[l]; }) && !window.confirm('Há quantidades copiadas da ' + ordinal(u.n) + ' que ninguém conferiu (marcadas "confira"). Fechar assim mesmo?')) return;
+      }
+      var dados = { k: e.dados.k, cop: e.dados.cop, sel: e.dados.sel, mao: e.dados.mao, itens: c.itens, citadas: c.citadas, total: c.total, acum: c.acum, extenso: c.extenso };
+      var uso = [];
+      Object.keys(e.dados.sel).forEach(function (cid) { (e.dados.sel[cid] || []).forEach(function (n) { uso.push({ c: cid, n: n, origem: 'banco' }); }); });
+      (e.dados.mao || []).forEach(function (x) { uso.push({ c: x.c, n: x.n, origem: 'mao' }); });
+      msGrav = true; desenha('manter');
+      // grava primeiro (cria o rascunho ou troca pelo da tela) e, se for para fechar, fecha com a versão que acabou de gravar
+      api.medSupGravar(e.n, e.ref, e.ini, e.fim, dados, e.versao).then(function (r) {
+        e.versao = r.versao; e.novo = false;
+        return fechar ? api.medSupFechar(e.n, e.versao, dados, uso) : r;
+      }).then(function (r) {
+        msGrav = false; msSujo = false;
+        if (fechar) { msR = null; msD = null; api.toast(ordinal(e.n) + ' fechada: ' + dinheiro(c.total) + '.', 5000); }
+        else api.toast('Rascunho da ' + ordinal(e.n) + ' salvo.', 3000);
+        msCarrega(true); desenha('manter'); return r;
+      }).catch(function (er) {
+        msGrav = false;
+        if (/conflito/.test(er && er.message || '')) { msR = null; msSujo = false; msCarrega(true); }
+        api.toast('Não deu: ' + msMsg(er) + '.', 7000); desenha('manter');
+      });
+    }
+    function msAcao(a, b) {
+      var u = msUlt();
+      if (a === 'ms-todos') { msTodos = !msTodos; desenha('manter'); return; }
+      if (!api.pode()) return;
+      if (a === 'ms-novo' && u) { msR = msNovoRasc(u); msSujo = true; desenha('manter'); }
+      else if (a === 'ms-salvar') msGrava(false);
+      else if (a === 'ms-fechar') msGrava(true);
+      else if (a === 'ms-descartar') {
+        var e = msEdita();
+        if (!e || !window.confirm('Descartar o rascunho da ' + ordinal(e.n) + '? O que foi preenchido se perde.')) return;
+        api.medSupDescartar(e.n, e.versao).then(function () { msR = null; msSujo = false; msCarrega(true); api.toast('Rascunho descartado.'); }, function (er) { api.toast('Não deu: ' + msMsg(er) + '.', 6000); });
+      } else if (a === 'ms-reabrir' && u && api.admin()) {
+        var mot = window.prompt('Reabrir a ' + ordinal(u.n) + ' (' + refNome(u.ref) + '). Por quê? (fica registrado)');
+        if (!mot || !mot.trim()) return;
+        api.medSupReabrir(u.n, mot.trim()).then(function () { msR = null; msCarrega(true); api.toast(ordinal(u.n) + ' reaberta.'); }, function (er) { api.toast('Não deu: ' + msMsg(er) + '.', 6000); });
+      } else if (a === 'ms-mao-add') {
+        var e2 = msEdita(), cs = f.querySelector('[data-msm="c"]'), ns = f.querySelector('[data-msm="n"]'), n = Number(String(ns && ns.value || '').replace(/\D/g, ''));
+        if (!e2 || !cs || !(n > 0)) { api.toast('Escolha o contrato e o número da medição.', 4000); return; }
+        if (msUsada(cs.value, n)) { api.toast('Essa medição já entrou na ' + ordinal(msUsada(cs.value, n).sup) + '.', 5000); return; }
+        if ((e2.dados.sel[cs.value] || []).indexOf(n) >= 0 || (e2.dados.mao || []).some(function (x) { return x.c === cs.value && x.n === n; })) return;
+        (e2.dados.mao = e2.dados.mao || []).push({ c: cs.value, n: n }); msSujo = true; desenha('manter');
+      } else if (a === 'ms-mao-del') {
+        var e3 = msEdita(); e3.dados.mao = (e3.dados.mao || []).filter(function (x) { return !(x.c === b.dataset.c && x.n === Number(b.dataset.n)); }); msSujo = true; desenha('manter');
+      }
+    }
+    function msCampo(t) {
+      var e = msEdita();
+      if (!e || !api.pode()) return;
+      if (t.hasAttribute('data-mss')) {
+        var p = t.getAttribute('data-mss').split('|'), l = e.dados.sel[p[0]] = (e.dados.sel[p[0]] || []).filter(function (x) { return x !== Number(p[1]); });
+        if (t.checked) l.push(Number(p[1]));
+        l.sort(function (a, b) { return a - b; });
+        msSujo = true; desenha('manter'); return;
+      }
+      if (t.hasAttribute('data-msk')) {
+        var ln = t.getAttribute('data-msk'), v = kmN(t.value);
+        if (v != null && !isFinite(v)) return;
+        if (v == null || v === 0) delete e.dados.k[ln]; else e.dados.k[ln] = v;
+        delete e.dados.cop[ln]; msSujo = true;
+      }
+    }
+    function msSai() { return !msSujo || window.confirm('A medição tem mudanças não salvas. Sair sem salvar?'); }
+
     // ---------------- ações
     function desenha(foco) {
       if (!f || !f.isConnected) return;
@@ -1026,7 +1289,8 @@
       if (sujo && pg.indexOf('ficha:') === 0 && v !== pg && !window.confirm('A ficha tem mudanças não salvas. Sair sem salvar?')) return;
       if (eqR && eqSujo && v !== pg && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return;
       if (v !== pg && !mesSai()) return;
-      if (v !== pg) { eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; }
+      if (v !== pg && pg === 'medsup' && !msSai()) return;
+      if (v !== pg) { eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; if (pg === 'medsup') { msR = null; msSujo = false; } }
       sujo = false; pg = v; desenha();
       var h = f && f.querySelector('.sup-pg h3'); if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
     }
@@ -1060,7 +1324,7 @@
     }
     function abrir(v) {
       pg = v || 'geral'; sujo = false; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
-      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; if (!mesSel) mesSel = cfgPadrao().ini.slice(0, 7) + '-01';
+      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; if (!mesSel) mesSel = cfgPadrao().ini.slice(0, 7) + '-01';
       f = api.modal(html(), null, 'sup-box', function () { f = null; });
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
@@ -1072,11 +1336,14 @@
         else if (a === 'med') { var md = api.medicoes(); if (md) api.closeModal(md); }
         else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
         else if (/^mes-/.test(a)) mesAcao(a, b);
+        else if (/^ms-/.test(a)) msAcao(a, b);
         else if (a === 'icm-ct') { icmCt = b.dataset.cid; desenha('manter'); }
       });
       f.addEventListener('change', function (e) {
         var t = e.target;
         if (t.hasAttribute && t.hasAttribute('data-chuva-up')) { var fs = t.files; chuvaImporta(t.getAttribute('data-chuva-up'), fs); t.value = ''; return; }
+        if (t.hasAttribute && t.hasAttribute('data-mss')) { msCampo(t); return; }
+        if (t.hasAttribute && t.hasAttribute('data-msk')) { msCampo(t); desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }
         if (t.hasAttribute && t.hasAttribute('data-assin-up')) { var fl = t.files && t.files[0]; assinEnviar(t.getAttribute('data-assin-up'), fl); t.value = ''; return; }
         if (t.hasAttribute && (t.hasAttribute('data-eq') || t.hasAttribute('data-eqp'))) eqCampo(t);
@@ -1090,6 +1357,7 @@
       f.addEventListener('input', function (e) {
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
         if (e.target.hasAttribute('data-me') && e.target.tagName === 'INPUT' || e.target.hasAttribute('data-mt')) { mesCampo(e.target); return; }
+        if (e.target.hasAttribute('data-msk')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd')) {
           sujo = true;
           var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';
@@ -1100,7 +1368,7 @@
         }
       });
     }
-    return { abrir: abrir, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo && !eqR && !mesR) desenha('manter'); },
-      _t: { chuvaDaPlanilha: chuvaDaPlanilha, chuvaConta: chuvaConta, kmTexto: kmTexto, introTxt: introTxt, trocaMes: trocaMes, limpaServ: limpaServ, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual, mediaNota: mediaNota, mesMed: mesMed, copiaDe: copiaDe } };
+    return { abrir: abrir, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo) desenha('manter'); },
+      _t: { chuvaDaPlanilha: chuvaDaPlanilha, chuvaConta: chuvaConta, kmTexto: kmTexto, introTxt: introTxt, trocaMes: trocaMes, limpaServ: limpaServ, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual, mediaNota: mediaNota, mesMed: mesMed, copiaDe: copiaDe, extenso: extenso, msConta: msConta, valorItem: valorItem } };
   };
 })();

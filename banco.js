@@ -200,6 +200,12 @@
     supMesLer: function (cred, de, ate) { return rpc('sup_mes_ler', { p_cred: cred, p_de: de || null, p_ate: ate || null }).then(function (r) { return r || []; }); },
     supMesGravar: function (cred, contrato, mes, dados, versao) { return rpc('sup_mes_gravar', { p_cred: cred, p_contrato: contrato, p_mes: mes, p_dados: dados, p_versao: versao || 0 }); },
     supIcmLer: function (cred, mes) { return rpc('sup_icm_ler', { p_cred: cred, p_mes: mes || null }).then(function (r) { return r || []; }); },
-    supIcmGravar: function (cred, mes, tipo, dados) { return rpc('sup_icm_gravar', { p_cred: cred, p_mes: mes, p_tipo: tipo, p_dados: dados }); }
+    supIcmGravar: function (cred, mes, tipo, dados) { return rpc('sup_icm_gravar', { p_cred: cred, p_mes: mes, p_tipo: tipo, p_dados: dados }); },
+    // v312: a nossa medição (migração 35)
+    medSupLer: function (cred) { return rpc('med_sup_ler', { p_cred: cred }); },
+    medSupGravar: function (cred, n, ref, ini, fim, dados, versao) { return rpc('med_sup_gravar', { p_cred: cred, p_n: n, p_ref: ref, p_ini: ini, p_fim: fim, p_dados: dados, p_versao: versao || 0 }); },
+    medSupFechar: function (cred, n, versao, dados, uso) { return rpc('med_sup_fechar', { p_cred: cred, p_n: n, p_versao: versao, p_dados: dados, p_uso: uso }); },
+    medSupReabrir: function (cred, n, motivo) { return rpc('med_sup_reabrir', { p_cred: cred, p_n: n, p_motivo: motivo }); },
+    medSupDescartar: function (cred, n, versao) { return rpc('med_sup_descartar', { p_cred: cred, p_n: n, p_versao: versao }); }
   };
 })();
