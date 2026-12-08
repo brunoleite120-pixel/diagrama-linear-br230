@@ -672,14 +672,90 @@
       if (!d) {
         return cab + '<p class="sup-nota">Este mês ainda não começou para este contrato.</p>' + (pode ? '<div class="sup-mesbts">' +
           (mesRow(cid, ant) ? '<button type="button" class="btn primary" data-s="mes-comeca1" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Começar copiando ' + esc(mesNome(ant)) + '</button>' : '') +
-          '<button type="button" class="btn" data-s="mes-novo">Começar em branco</button></div>' : '');
+          '<button type="button" class="btn" data-s="mes-novo">Começar em branco</button></div>' : '') + chuvaSecao(cid, null);
       }
       var corpoM = mesSecao(cid, 'equipe', 'Equipe e equipamentos da construtora', d, mesEquipe(d));
       if (!SEM_P02[cid]) corpoM += mesSecao(cid, 'aval', 'Avaliação', d, mesAval(cid, d)) + ['check', 'dren', 'amb'].map(function (k) { return mesSecao(cid, k, CKS[k].nome, d, mesCheck(cid, d, k)); }).join('') +
           mesSecao(cid, 'textos', 'Textos do mês', d, mesTextos(cid, d));
       else corpoM += '<p class="sup-nota">Este contrato não tem avaliação nem check list no Produto 02.</p>';
+      corpoM += chuvaSecao(cid, d);
       return cab + (mesErr ? '<p class="sup-nota sup-falta">' + esc(mesErr) + '</p>' : '') + corpoM +
         (ed ? '<div class="sup-pe"><span class="sup-st" role="status">' + esc(mesMsg || (mesSujo ? 'Mudanças não salvas' : '')) + '</span><button type="button" class="btn" data-s="mes-cancela">Cancelar</button><button type="button" class="btn primary" data-s="mes-grava" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Salvar ' + esc(mesNome(mesSel, true)) + '</button></div>' : '');
+    }
+
+    // ---------------- v311: chuva do mês (pluviometria do SIAC), como no quadro do Produto 02: manhã, tarde e noite de cada dia
+    var CH_TXT = { B: 'tempo bom', C: 'chuva', I: 'impraticável' }, chGrav = false;
+    function chuvaConta(ch) {
+      var r = { b: 0, c: 0, i: 0 };
+      for (var k = 0; k < 31; k++) {
+        var x = [ch.m, ch.t, ch.n].map(function (s) { return (s || '')[k] || '-'; });
+        if (x.every(function (v) { return v === '-'; })) continue;
+        if (x.indexOf('I') >= 0) r.i++; else if (x.indexOf('C') >= 0) r.c++; else r.b++;
+      }
+      return r;
+    }
+    function chuvaFrase(ch, iso) {
+      var r = chuvaConta(ch), n = function (v, um, mais) { return v === 0 ? 'nenhum ' + um : v + ' ' + (v === 1 ? um : mais); };
+      return 'Em ' + mesNome(iso) + ', ' + n(r.b, 'dia de tempo bom', 'dias de tempo bom') + ', ' + n(r.c, 'dia com chuva', 'dias com chuva') + ' e ' + n(r.i, 'dia impraticável', 'dias impraticáveis') +
+        ' (pluviometria do SIAC' + (ch.med ? ', ' + ch.med + 'ª medição da construtora' : '') + ').';
+    }
+    function chuvaSecao(cid, d) {
+      var ch = d && d.chuva, pode = api.pode() && !mesR;
+      var bt = pode ? '<label class="btn small sup-up"' + (chGrav ? ' aria-disabled="true"' : '') + '>' + (chGrav ? 'Importando…' : ch ? 'Trocar pelo arquivo do SIAC' : 'Importar o arquivo do SIAC') +
+        '<input type="file" multiple accept=".xlsx" data-chuva-up="' + esc(cid) + '"' + (chGrav ? ' disabled' : '') + '></label>' : '';
+      var cab = '<div class="sup-mes-sh"><h4>Chuva (pluviometria do SIAC)</h4>' + (ch ? '<span class="sup-sel ok">' + esc(dBr(ch.ini).slice(0, 5) + ' a ' + dBr(ch.fim).slice(0, 5)) + '</span>' : '') + bt + '</div>';
+      if (!ch) return '<section class="sup-mes-sec">' + cab + '<p class="sup-nota">Sem a pluviometria deste mês. No SIAC, a medição da construtora › Pluviometria › exportar em Excel; depois importe o arquivo aqui (pode escolher vários meses de uma vez).</p></section>';
+      var d0 = Number(String(ch.ini).slice(8, 10)) || 1, d1 = Number(String(ch.fim).slice(8, 10)) || 31, dias = [], vaz = [];
+      for (var k = d0 - 1; k < d1; k++) { dias.push(k); if (![ch.m, ch.t, ch.n].some(function (s) { return (s || '')[k] && s[k] !== '-'; })) vaz.push(k + 1); }
+      var lin = function (nome, s) { return '<tr><th>' + nome + '</th>' + dias.map(function (k) { var v = (s || '')[k] || '-'; return '<td class="c"><span class="sup-ch ' + (v === '-' ? 'x' : v) + '" title="' + esc(CH_TXT[v] || 'sem lançamento') + '">' + (v === '-' ? '·' : v) + '</span></td>'; }).join('') + '</tr>'; };
+      return '<section class="sup-mes-sec">' + cab +
+        '<div class="sup-tab sup-mes-g sup-chuva"><table><thead><tr><th>Dia</th>' + dias.map(function (k) { return '<th class="c">' + (k + 1) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        lin('Manhã', ch.m) + lin('Tarde', ch.t) + lin('Noite', ch.n) + '</tbody></table></div>' +
+        '<p class="sup-txt-p">' + esc(chuvaFrase(ch, mesSel)) + '</p>' +
+        (vaz.length ? '<p class="sup-nota sup-falta">Sem lançamento no SIAC: dia' + (vaz.length > 1 ? 's ' : ' ') + vaz.join(', ').replace(/, (\d+)$/, ' e $1') + '.</p>' : '') +
+        '<p class="sup-nota">B tempo bom · C chuva · I impraticável. ' + esc(ch.arquivo || '') + '</p></section>';
+    }
+    // o arquivo que o SIAC exporta: "PLUVIÔMETRO – 01/05/2026 a 31/05/2026", a linha DIAS e as linhas MANHÃ, TARDE e NOITE
+    function chuvaDaPlanilha(abas, nome) {
+      var L = (abas[0] || {}).linhas || [], ini = '', fim = '', dias = null, g = {};
+      L.forEach(function (r) {
+        var a = String((r || [])[0] == null ? '' : r[0]).trim(), au = a.toUpperCase();
+        var m = /(\d{2})\/(\d{2})\/(\d{4})\s*a\s*(\d{2})\/(\d{2})\/(\d{4})/.exec(a);
+        if (/^PLUVI/.test(au) && m) { ini = m[3] + '-' + m[2] + '-' + m[1]; fim = m[6] + '-' + m[5] + '-' + m[4]; }
+        else if (au === 'DIAS') dias = r.slice(1);
+        else if (/^MANH/.test(au)) g.m = r.slice(1); else if (au === 'TARDE') g.t = r.slice(1); else if (au === 'NOITE') g.n = r.slice(1);
+      });
+      if (!ini || !dias || !g.m) throw new Error((nome || 'o arquivo') + ' não é a pluviometria exportada pelo SIAC');
+      var str = function (l) { var o = []; for (var k = 0; k < 31; k++) o.push('-'); dias.forEach(function (dd, i) { var n = Number(dd), v = String((l || [])[i] == null ? '' : l[i]).trim().toUpperCase(); if (n >= 1 && n <= 31) o[n - 1] = /^I/.test(v) ? 'I' : v === 'C' ? 'C' : v === 'B' ? 'B' : '-'; }); return o.join(''); };
+      var md = /Medicao_(\d+)/i.exec(nome || '');
+      return { mes: ini.slice(0, 7) + '-01', chuva: { ini: ini, fim: fim, m: str(g.m), t: str(g.t), n: str(g.n), med: md ? Number(md[1]) : null, arquivo: String(nome || '').slice(0, 120), fonte: 'SIAC (arquivo)' } };
+    }
+    function chuvaImporta(cid, files) {
+      files = Array.prototype.slice.call(files || []);
+      if (!files.length || chGrav || !api.pode() || mesR) return;
+      chGrav = true; desenha('manter');
+      var ok = [], er = [], ultimo = null;
+      comLeitor().then(function (L) {
+        return files.reduce(function (p, file) {
+          return p.then(function () {
+            return L.ler(file).then(function (x) { return chuvaDaPlanilha(x.abas, file.name); }).then(function (r) {
+              var row = mesRow(cid, r.mes), d = JSON.parse(JSON.stringify((row && row.dados) || {}));
+              if (!r.chuva.m.replace(/-/g, '') && !r.chuva.t.replace(/-/g, '')) { er.push(file.name + ': sem lançamento no SIAC'); return; }
+              d.chuva = r.chuva;
+              return api.mesGravar(cid, r.mes, d, row ? row.versao : 0).then(function (y) {
+                mesRows[cid + '|' + r.mes] = { contrato: cid, mes: r.mes, dados: d, versao: (y && y.versao) || (row ? row.versao + 1 : 1), por: api.nome(), em: new Date().toISOString() };
+                ok.push(mesNome(r.mes, true)); ultimo = r.mes;
+              });
+            }).catch(function (e) { er.push(file.name + ': ' + erroTxt(e)); });
+          });
+        }, Promise.resolve());
+      }).catch(function (e) { er.push(erroTxt(e)); }).then(function () {
+        chGrav = false;
+        if (ultimo && ok.length === 1) mesSel = ultimo;
+        if (ok.length) api.toast('Chuva de ' + ctRot(cid) + ' guardada: ' + ok.join(', ') + '.', 5000);
+        if (er.length) api.toast('Não deu: ' + er.join('; ') + '.', 8000);
+        desenha('manter');
+      });
     }
     function copiaDe(cid, d0, ant) {
       var d = { copiadoDe: ant };
@@ -1000,6 +1076,7 @@
       });
       f.addEventListener('change', function (e) {
         var t = e.target;
+        if (t.hasAttribute && t.hasAttribute('data-chuva-up')) { var fs = t.files; chuvaImporta(t.getAttribute('data-chuva-up'), fs); t.value = ''; return; }
         if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }
         if (t.hasAttribute && t.hasAttribute('data-assin-up')) { var fl = t.files && t.files[0]; assinEnviar(t.getAttribute('data-assin-up'), fl); t.value = ''; return; }
         if (t.hasAttribute && (t.hasAttribute('data-eq') || t.hasAttribute('data-eqp'))) eqCampo(t);
@@ -1024,6 +1101,6 @@
       });
     }
     return { abrir: abrir, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo && !eqR && !mesR) desenha('manter'); },
-      _t: { kmTexto: kmTexto, introTxt: introTxt, trocaMes: trocaMes, limpaServ: limpaServ, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual, mediaNota: mediaNota, mesMed: mesMed, copiaDe: copiaDe } };
+      _t: { chuvaDaPlanilha: chuvaDaPlanilha, chuvaConta: chuvaConta, kmTexto: kmTexto, introTxt: introTxt, trocaMes: trocaMes, limpaServ: limpaServ, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual, mediaNota: mediaNota, mesMed: mesMed, copiaDe: copiaDe } };
   };
 })();
