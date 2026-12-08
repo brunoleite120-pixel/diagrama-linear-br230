@@ -113,7 +113,7 @@
         cartao('Construtoras no mês', mesNome(mesSel), mesResumo(), 'mes') +
         cartao('ICM', mesNome(mesSel), icmResumo(), 'icm') +
         cartao('Equipe e DIPs', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>A planilha da medição em Excel, feita a partir da do mês anterior</li><li>Previsto da curva (cronograma de cada contrato)</li><li>Os 12 relatórios, com o RDO e o relatório fotográfico das construtoras da aba Arquivos</li></ul></div>';
+        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Previsto da curva (cronograma de cada contrato)</li><li>Os 12 relatórios, com o RDO e o relatório fotográfico das construtoras da aba Arquivos</li></ul></div>';
     }
     function mesResumo() {
       mesCarrega();
@@ -1056,7 +1056,7 @@
     function r2(v) { return Math.round(p15(v) * 100) / 100; }
     function qtd(v) { return typeof v === 'number' && isFinite(v) ? String(Math.round(v * 10000) / 10000).replace('.', ',') : '—'; }
     function ordinal(n) { return (n < 10 ? '0' : '') + n + 'ª'; }
-    var msD = null, msVai = false, msErr = '', msR = null, msSujo = false, msGrav = false, msTodos = false;
+    var msD = null, msVai = false, msErr = '', msR = null, msSujo = false, msGrav = false, msTodos = false, msXl = null, spP = null;
     function msCarrega(forca) {
       if (!api.medSupLer || (msD && !forca) || msVai) return;
       msVai = true;
@@ -1134,7 +1134,7 @@
         return cab + hist + (pode ? '<div class="sup-ms-novo"><button type="button" class="btn primary" data-s="ms-novo">Começar a ' + ordinal(p.n) + ' (' + esc(refNome(p.ref)) + ')</button>' +
           (api.admin() ? '<button type="button" class="btn" data-s="ms-reabrir">Reabrir a ' + ordinal(u.n) + '</button>' : '') + '</div>' +
           '<p class="sup-nota">O site copia da ' + ordinal(u.n) + ' as quantidades que são decisão do mês (para você conferir), calcula as de regra fixa e lista as medições das construtoras que ainda não entraram.</p>' : '<p class="sup-nota">Nenhuma medição em andamento.</p>') +
-          msResumoItens(u.dados.itens, u.n);
+          msExcelSec(u.n, true) + msResumoItens(u.dados.itens, u.n);
       }
       var e = msEdita(), c = msConta(u, e.dados), disp = msDisp(u, e.ref);
       return cab + hist + (e.motivo ? '<p class="sup-nota sup-falta">Reaberta: ' + esc(e.motivo) + '</p>' : '') +
@@ -1144,6 +1144,7 @@
         '<section class="sup-mes-sec sup-ms-tot"><div class="sup-ms-num"><span>Valor desta medição</span><strong>' + dinheiro(c.total) + '</strong><small>' + esc(c.extenso) + '</small></div>' +
           '<div class="sup-ms-num"><span>Acumulado</span><strong>' + dinheiro(c.acum) + '</strong><small>' + ordinal(u.n) + ': ' + dinheiro(u.dados.acum) + '</small></div></section>' +
         (c.avisos.length ? '<ul class="sup-ms-av">' + c.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') +
+        msExcelSec(e.n, false) +
         (pode ? '<div class="sup-pe"><span class="sup-st">' + (msGrav ? 'Gravando…' : msSujo ? 'Mudanças não salvas' : '') + '</span>' +
           (!e.novo && !e.motivo ? '<button type="button" class="btn" data-s="ms-descartar">Descartar</button>' : '') +
           '<button type="button" class="btn" data-s="ms-salvar"' + (msGrav ? ' disabled' : '') + '>Salvar rascunho</button>' +
@@ -1184,6 +1185,50 @@
       return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Boletim do mês</h4><button type="button" class="btn" data-s="ms-todos">' + (msTodos ? 'Só os que mudam' : 'Todos os ' + c.itens.length + ' itens') + '</button></div>' +
         '<div class="sup-tab sup-ms-bol"><table><thead><tr><th>Item</th><th class="n">Un.</th><th class="n">Quantidade do mês</th><th class="n">Valor do mês</th><th class="n">Acumulado</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         '<p class="sup-nota">Valor = quantidade × preço unitário, com os centavos cortados nos itens em que a planilha corta. Executado anterior = acumulado da ' + ordinal(u.n) + '.</p></section>';
+    }
+    // v313: o Excel da medição, a partir da planilha oficial da anterior (sup-planilha.js, carregado só aqui)
+    function msExcelSec(n, fechada) {
+      var x = msXl && msXl.n === n ? msXl : null;
+      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Planilha da ' + ordinal(n) + ' (Excel)</h4>' +
+        '<label class="btn' + (fechada ? '' : ' primary') + ' sup-up"' + (x && x.vai ? ' aria-disabled="true"' : '') + '>' + (x && x.vai ? 'Montando…' : 'Escolher a planilha da ' + ordinal(n - 1)) +
+        '<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-ms-xlsx="' + n + '"' + (x && x.vai ? ' disabled' : '') + '></label></div>' +
+        '<p class="sup-nota">Escolha a planilha oficial da ' + ordinal(n - 1) + ', do jeito que foi enviada. O site monta a da ' + ordinal(n) + ' trocando só o que muda de um mês para o outro: ' +
+        'capa, executado anterior e quantidade do mês no Boletim, valor por extenso, número da medição de cada construtora nas memórias e a casa do mês na Curva S. ' +
+        'O resto (fórmulas, abas, formatação) fica igual e o Excel recalcula ao abrir.' + (fechada ? '' : ' Vale o que está na tela, mesmo antes de salvar.') + '</p>' +
+        (x && x.err ? '<p class="sup-nota sup-falta">' + esc(x.err) + '</p>' : '') +
+        (x && x.res ? '<p class="sup-nota"><b>' + esc(x.res.nome) + '</b> · total ' + dinheiro(x.res.total) + '</p><ul class="sup-ms-feito">' + x.res.trocas.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+          (x.res.avisos.length ? '<ul class="sup-ms-av">' + x.res.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') : '') +
+        '</section>';
+    }
+    function comPlanilha() {
+      if (window.SupPlanilha) return Promise.resolve(window.SupPlanilha);
+      if (spP) return spP;
+      spP = new Promise(function (ok, no) {
+        var sc = document.createElement('script'); sc.src = 'sup-planilha.js';
+        sc.onload = function () { if (window.SupPlanilha) ok(window.SupPlanilha); else no(new Error('gerador incompleto')); };
+        sc.onerror = function () { spP = null; sc.remove(); no(new Error('sem sinal para carregar o gerador da planilha')); };
+        document.head.appendChild(sc);
+      });
+      return spP;
+    }
+    function msExcel(n, arq) {
+      if (!arq) return;
+      var u = msUlt(), med;
+      if (!u) return;
+      if (u.n === n && !(msR && msR.n === n)) {
+        var ant = ((msD && msD.meds) || []).filter(function (m) { return m.n === n - 1; })[0];
+        med = { n: u.n, ref: u.ref, ini: String(u.ini || '').slice(0, 10), fim: String(u.fim || '').slice(0, 10), itens: u.dados.itens || [], citadas: u.dados.citadas || {}, total: u.dados.total,
+          base: ant && ant.dados && ant.dados.itens ? ant.dados.itens : null };
+      } else {
+        var e = msEdita(); if (!e || e.n !== n) return;
+        var c = msConta(u, e.dados);
+        med = { n: e.n, ref: e.ref, ini: e.ini, fim: e.fim, itens: c.itens, citadas: c.citadas, total: c.total, base: u.dados.itens || [] };
+      }
+      msXl = { n: n, vai: true }; desenha('manter');
+      comPlanilha().then(function (SP) { return SP.gerar(arq, med); }).then(function (r) {
+        msXl = { n: n, res: r }; desenha('manter');
+        return api.salvarArq ? api.salvarArq(r.nome, new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'Planilha da ' + ordinal(n) + ' pronta: ' + r.nome) : null;
+      }).catch(function (er) { msXl = { n: n, err: 'Não deu para montar a planilha: ' + (er && er.message || er) + '.' }; desenha('manter'); });
     }
     function msResumoItens(itens, n) {
       var l = (itens || []).filter(function (it) { return it.k; });
@@ -1324,7 +1369,7 @@
     }
     function abrir(v) {
       pg = v || 'geral'; sujo = false; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
-      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; if (!mesSel) mesSel = cfgPadrao().ini.slice(0, 7) + '-01';
+      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; if (!mesSel) mesSel = cfgPadrao().ini.slice(0, 7) + '-01';
       f = api.modal(html(), null, 'sup-box', function () { f = null; });
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
@@ -1345,6 +1390,7 @@
         if (t.hasAttribute && t.hasAttribute('data-mss')) { msCampo(t); return; }
         if (t.hasAttribute && t.hasAttribute('data-msk')) { msCampo(t); desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }
+        if (t.hasAttribute && t.hasAttribute('data-ms-xlsx')) { var fx = t.files && t.files[0]; t.value = ''; msExcel(Number(t.getAttribute('data-ms-xlsx')), fx); return; }
         if (t.hasAttribute && t.hasAttribute('data-assin-up')) { var fl = t.files && t.files[0]; assinEnviar(t.getAttribute('data-assin-up'), fl); t.value = ''; return; }
         if (t.hasAttribute && (t.hasAttribute('data-eq') || t.hasAttribute('data-eqp'))) eqCampo(t);
         if (t.hasAttribute && (t.hasAttribute('data-mn') || t.hasAttribute('data-mk') || t.hasAttribute('data-mc') || (t.hasAttribute('data-me') && t.tagName === 'SELECT'))) mesCampo(t);

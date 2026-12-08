@@ -6607,6 +6607,7 @@
       contratos: function () { return ctOrdem(state.contracts); }, sup: function () { return banco.sup || []; },
       pode: function () { return nivel() >= 2 && !readOnly(); }, nome: function () { return (banco.login && banco.login.nome) || 'Equipe'; },
       salvar: function () { save(); }, ctNome: ctNome, ctNumero: ctNumeroCT, ctCor: ctCor, conserva: isConserva, semContrato: semContrato,
+      salvarArq: function (nomeArq, blob, msg) { return saveBlob(nomeArq, blob, msg); },   // v313: o Excel da medição
       medicoes: function () {
         var c = (banco.sup || []).filter(function (x) { return parte(x, 'med'); })[0];
         return c && temMedicoes() ? function () { if (medObj() && medicoes.irPara) medicoes.irPara(c.id); abrirMedicoes(); } : null;
