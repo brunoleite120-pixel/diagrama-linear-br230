@@ -256,6 +256,64 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .vg-ct-m{font-size:12.5px;font-weight:600;color:#17713F}
 .vg-ct-m.al{color:#B25000}
 .vg-ct-a{display:flex;flex-wrap:wrap;gap:6px}
+/* v305: a Supervisão 393 (supervisora.js): fichas dos contratos, km nos relatórios e lista mestra */
+.modal-box.sup-box{max-width:1280px;height:calc(100% - 24px);max-height:none;padding:0;gap:0;overflow:hidden}
+.sup-top{flex:none;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 0;border-bottom:1px solid var(--line)}
+.sup-cor{flex:none;align-self:stretch;width:6px;background:var(--dnit)}
+.sup-tt{flex:1;min-width:0}.sup-tt h2{font-size:18px}.sup-tt small{display:block;font-size:12.5px;color:var(--ink-3)}
+.sup-corpo{flex:1;min-height:0;display:flex}
+.sup-nav{flex:none;width:220px;display:flex;flex-direction:column;gap:2px;padding:12px 8px;border-right:1px solid var(--line-2);background:#F7F8FA;overflow:auto}
+.sup-nav button{min-height:40px;padding:0 12px;border:0;border-radius:8px;background:none;font:inherit;font-size:14px;font-weight:600;text-align:left;color:var(--ink-2)}
+.sup-nav button:hover{background:var(--line-2)}
+.sup-nav button[aria-current]{background:var(--dnit-suave);color:var(--dnit);font-weight:700}
+.sup-pg{flex:1;min-width:0;overflow:auto;padding:16px 20px 24px;display:flex;flex-direction:column;gap:12px}
+.sup-pg > *{flex-shrink:0}
+.sup-h{display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px 14px}.sup-h > div{flex:1 1 320px;min-width:0}
+.sup-h h3{font-size:19px}.sup-h p{margin-top:3px;font-size:13.5px;line-height:1.45;color:var(--ink-2)}
+.sup-sub{margin-top:6px;font-size:12px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-3)}
+.sup-nota{font-size:12.5px;line-height:1.45;color:var(--ink-3)}
+.sup-cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}
+.sup-card{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font:inherit;text-align:left;color:var(--ink)}
+.sup-card:hover{border-color:var(--dnit)}.sup-card b{font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-3)}
+.sup-card strong{font-size:21px}.sup-card span{font-size:12.5px;color:var(--ink-2)}
+.sup-prox{padding:12px 14px;border:1px dashed var(--line);border-radius:10px;font-size:13px;color:var(--ink-2)}.sup-prox ul{margin:6px 0 0 18px;line-height:1.6}
+.sup-tab{overflow:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+.sup-tab table{width:100%;border-collapse:collapse;font-size:13px}
+.sup-tab th{position:sticky;top:0;background:#F7F8FA;padding:8px 10px;font-size:12px;text-align:left;color:var(--ink-3);border-bottom:2px solid var(--line);white-space:nowrap}
+.sup-tab td{padding:8px 10px;border-bottom:1px solid var(--line-2);vertical-align:top}
+.sup-tab .n{text-align:right;font-variant-numeric:tabular-nums}
+.sup-tab tr[data-s]{cursor:pointer}.sup-tab tr[data-s]:hover td{background:var(--dnit-suave)}
+.sup-tab td small{display:block;font-size:11.5px;color:var(--ink-3)}
+.sup-ct{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.sup-ct i{width:9px;height:9px;border-radius:3px}
+.sup-falta{font-style:normal;font-weight:700;color:var(--atencao-2)}
+.sup-sel{display:inline-block;padding:1px 8px;border-radius:999px;background:var(--atencao-bg);color:var(--atencao-ink);font-size:11.5px;font-weight:700;white-space:nowrap}
+.sup-sel.ok{background:#DCFCE7;color:#166534}.sup-sel.lar{background:var(--atencao-bg);color:var(--atencao-ink)}
+.sup-cinza{color:var(--ink-3)}
+.sup-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:8px}
+.sup-f{display:flex;flex-direction:column;gap:4px;min-width:0;padding:9px 10px;border:1px solid var(--line-2);border-radius:9px;background:var(--panel)}
+.sup-f > span,.sup-f > label{font-size:12px;color:var(--ink-3)}.sup-f b{font-size:14px;overflow-wrap:anywhere}
+.sup-f input[type=text]{min-height:40px;padding:6px 9px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:14.5px}
+.sup-f.ro{background:#F7F8FA}
+.sup-desde label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--ink-3)}.sup-desde input{min-height:32px;padding:2px 6px;border:1px solid var(--line);border-radius:6px;font:inherit;font-size:13px}
+.sup-orig{font-size:11.5px;color:var(--ink-3)}.sup-orig.az{color:var(--dnit)}
+.sup-hist summary{font-size:12px;font-weight:600;color:var(--dnit);cursor:pointer}.sup-hist div{padding:3px 0;font-size:12.5px;border-top:1px solid var(--line-2)}.sup-hist small{color:var(--ink-3)}
+.sup-prev{padding:10px 12px;border:1px dashed var(--line);border-radius:9px;background:#F7F8FA}.sup-prev b{font-size:12.5px;color:var(--ink-3)}
+.sup-prev p{margin-top:4px;font-family:'Times New Roman',Times,serif;font-size:15px;line-height:1.5;color:#111}
+.sup-pe{position:sticky;bottom:-24px;display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:0 -20px -24px;padding:10px 20px 14px;background:var(--panel);border-top:1px solid var(--line)}
+.sup-pe .sup-st{flex:1;font-size:13px;color:var(--atencao-2)}
+.sup-mestra table{font-size:11.5px}.sup-mestra td.vaz{background:var(--atencao-bg)}
+.cn .cn-sup .cn-q{background:#fff;box-shadow:0 0 0 1.5px rgba(255,255,255,.55);border-radius:3px}
+.cts-sup{border-color:var(--dnit)!important}
+@media (max-width:700px){
+  .modal-box.sup-box{max-width:none;height:100%;border-radius:0}
+  .modal:has(.sup-box){padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+  .sup-corpo{flex-direction:column}
+  .sup-nav{width:auto;flex-direction:row;overflow-x:auto;padding:8px;border-right:0;border-bottom:1px solid var(--line-2)}
+  .sup-nav button{flex:none;min-height:40px;white-space:nowrap}
+  .sup-pg{padding:12px 12px 20px}
+  .sup-fichas th:nth-child(2),.sup-fichas td:nth-child(2),.sup-fichas th:nth-child(5),.sup-fichas td:nth-child(5){display:none}
+  .sup-pe{bottom:-20px;margin:0 -12px -20px;padding:10px 12px 14px}
+}
 /* v211 (itens 48 a 50): a lista de não conformidades de todos os contratos */
 .vg-lnc{min-height:34px;white-space:nowrap}
 .modal-box.lnc-box{max-width:1080px;gap:10px}
@@ -3182,6 +3240,7 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 <script src="medicoes.js"></script>
 <script src="medmp.js"></script>
 <script src="avisos.js"></script>
+<script src="supervisora.js"></script>
 <script src="app.js"></script>
 <script src="aviso-endereco.js"></script>
 <script>

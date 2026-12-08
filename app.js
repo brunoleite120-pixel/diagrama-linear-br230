@@ -3145,6 +3145,9 @@
     }
     var ult = lsGet(ULT_KEY), uc = !q ? cs.filter(function (c) { return c.id === ult; })[0] : null;
     var h = uc ? '<button type="button" class="cts-cont" data-cid="' + esc(uc.id) + '"><span><small>Continuar</small><b>' + esc(ctNome(uc)) + '</b></span><span aria-hidden="true">›</span></button>' : '';
+    // v305: a Supervisão 393 em primeiro (fichas e cadastros da nossa medição); some na busca que não a acha
+    if (supVe() && (!q || semAcento('supervisao 393 magna enecon').indexOf(semAcento(q)) >= 0))
+      h += '<section class="cts-g"><h3>Supervisão</h3><div class="cts-l"><button type="button" class="cts-i cts-sup" data-sup="1"><span><b>Supervisão 393</b><small>Consórcio Magna/Enecon · fichas e cadastros da nossa medição</small></span><span aria-hidden="true">›</span></button></div></section>';
     GRUPOS_MENU.forEach(function (g) {
       var xs = mostra.filter(function (c) { return ctGrupo(c) === g[0]; });
       if (!xs.length) return;
@@ -3278,7 +3281,8 @@
     var pgA = medicoesOn ? 'medicoes' : pgAtivo() ? (pg === 'diagrama' ? 'pontos' : pg) : '';
     h += '<div class="fct-cap">Toda a rodovia</div><div class="fct-rod">' +
       (window.VisaoGeral && $('visaoHost') ? '<button type="button" data-f="geral" aria-current="' + (visaoOn && !medicoesOn) + '"><b>Visão geral</b><small>Raias | Mapa</small></button>' : '') +
-      (temMedicoes() ? '<button type="button" data-f="med" aria-current="' + (medicoesOn && !mdAberto()) + '"><b>Medições</b><small>de todos os contratos</small></button>' : '') + '</div>';
+      (temMedicoes() ? '<button type="button" data-f="med" aria-current="' + (medicoesOn && !mdAberto()) + '"><b>Medições</b><small>de todos os contratos</small></button>' : '') + '</div>' +
+      (supVe() ? '<div class="fct-cap">Supervisão</div><div class="fct-rod"><button type="button" data-f="sup"><b>Supervisão 393</b><small>fichas e cadastros</small></button></div>' : '');   // v305
     GRUPOS_MENU.forEach(function (g) {
       var xs = cs.filter(function (c) { return ctGrupo(c) === g[0]; });
       if (!xs.length) return;
@@ -3358,6 +3362,7 @@
       }
       if (a === 'x') folhaCtFecha();
       else if (a === 'nc') folhaCtFecha(false, function () { listaNcAbre(); });
+      else if (a === 'sup') folhaCtFecha(false, function () { supAbre(); });   // v305
       else if (a === 'geral') folhaCtFecha(false, irInicio);
       else if (a === 'med') folhaCtFecha(false, irMedTodos);
       else if (a === 'novo') folhaCtFecha(false, function () { var n = document.querySelector('#ctmPop [data-act="new-contract"]'); if (n) n.click(); });
@@ -3414,7 +3419,8 @@
     h += '<div class="fct-cap">Toda a rodovia</div>' +
       (window.VisaoGeral && $('visaoHost') ? li('geral', '', 'Visão geral', 'Raias | Mapa de todos os contratos', '', visaoOn && !medicoesOn) : '') +
       (temMedicoes() ? li('med', '', 'Medições', 'de todos os contratos', '', medicoesOn && !mdAberto()) : '') +
-      (nc ? li('nc', '', 'Não conformidades', nc, '', false) : '');
+      (nc ? li('nc', '', 'Não conformidades', nc, '', false) : '') +
+      (supVe() ? '<div class="fct-cap">Supervisão</div>' + li('sup', '#223264', 'Supervisão 393', 'Consórcio Magna/Enecon · fichas e cadastros da nossa medição', '', false) : '');   // v305
     GRUPOS_MENU.forEach(function (g) {
       var xs = cs.filter(function (c) { return ctGrupo(c) === g[0]; });
       if (!xs.length) return;
@@ -3429,7 +3435,8 @@
     if (!c) {
       var t = k === 'geral' ? ['Visão geral', 'A rodovia inteira em raias ou no mapa, com todos os contratos.', 'Abrir a Visão geral']
         : k === 'med' ? ['Medições', 'As medições de todos os contratos, lado a lado.', 'Abrir Medições']
-        : k === 'nc' ? ['Não conformidades', 'A lista das não conformidades abertas e em correção, de todos os contratos.', 'Ver a lista'] : null;
+        : k === 'nc' ? ['Não conformidades', 'A lista das não conformidades abertas e em correção, de todos os contratos.', 'Ver a lista']
+        : k === 'sup' ? ['Supervisão 393', 'O nosso contrato (Consórcio Magna/Enecon): as fichas dos contratos, o km nos relatórios e a lista mestra, para montar a medição.', 'Abrir a Supervisão'] : null;
       return t ? '<h3>' + t[0] + '</h3><p>' + t[1] + '</p><div class="jct-dest"><button type="button" data-f="' + esc(k) + '">' + t[2] + '</button></div>' : '';
     }
     var atC = pgAtivo() ? active() : mdCt(), eu = !!atC && atC.id === c.id, pgA = medicoesOn ? 'medicoes' : pgAtivo() ? pg : '';
@@ -6587,6 +6594,26 @@
   // ------------------------------------------------------------------ medições (medicoes.js); só na tela, sem alterar as folhas
   var medicoes = null, medicoesOn = false;
   // (v173: a Supervisora entra nas Medições, numa seção própria, para quem tem parte(c, 'med') nela)
+  // v305 (proposta de 08/12/2026, Sup 5 e Sup 6): a Supervisão 393 numa tela própria (supervisora.js): fichas dos contratos com
+  // histórico, km nos relatórios e lista mestra. Veem: Administrador, engenheiro, auxiliar e analista; editam do auxiliar para cima
+  var supv = null;
+  function supVe() { return !!window.Supervisora && banco.on && !!banco.login && (nivel() >= 2 || isAnalista()); }
+  function supObj() {
+    if (supv || !window.Supervisora) return supv;
+    supv = window.Supervisora({
+      modal: modal, closeModal: closeModal, esc: esc, toast: toast,
+      contratos: function () { return ctOrdem(state.contracts); }, sup: function () { return banco.sup || []; },
+      pode: function () { return nivel() >= 2 && !readOnly(); }, nome: function () { return (banco.login && banco.login.nome) || 'Equipe'; },
+      salvar: function () { save(); }, ctNome: ctNome, ctNumero: ctNumeroCT, ctCor: ctCor, conserva: isConserva, semContrato: semContrato,
+      medicoes: function () {
+        var c = (banco.sup || []).filter(function (x) { return parte(x, 'med'); })[0];
+        return c && temMedicoes() ? function () { if (medObj() && medicoes.irPara) medicoes.irPara(c.id); abrirMedicoes(); } : null;
+      },
+      copiar: function (t) { return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject(new Error('sem área de transferência')); }
+    });
+    return supv;
+  }
+  function supAbre(p) { if (!supVe() || $('modal')) return; closeMenu(); if (supObj()) supv.abrir(p); }
   function ctsMedicoes() { return state.contracts.concat(banco.sup || []); }
   function temMedicoes() { return !!window.Medicoes && ctsMedicoes().some(function (c) { return parte(c, 'med'); }); }
   function hashMedicoes(on) {
@@ -8376,6 +8403,8 @@
       h += '<div class="cn-g"><span>Contratos</span><button type="button" class="cn-todos" data-col="cts" title="Todos os contratos, com a busca">Todos (' + lista.length + ')</button></div>';
       if (lista.length) h += colRegua(lista, uC);
       if (!lista.length) h += '<div class="cn-nada">Nenhum contrato liberado</div>';
+      // v305: a Supervisão 393, embaixo da régua (vale na rodovia toda, como o 61 e o 731 que ficam fora dela)
+      if (supVe()) h += '<div class="cn-rg-fora cn-sup-l"><button type="button" class="cn-rg-x cn-sup" data-col="sup" title="Supervisão 393: fichas e cadastros da nossa medição"><i class="cn-q"></i><span class="w">393 · Supervisão</span><span class="s">393</span></button></div>';
     }
     h += '</div><div class="cn-pe">';
     // o aviso: a outra aba (com o botão dela) ou o problema do envio, com o texto inteiro (o mesmo da faixa do celular)
@@ -8435,6 +8464,7 @@
     else if (a === 'med') irMedTodos();
     else if (a === 'gal') irGaleriaTodos();
     else if (a === 'nc') { if (!isPublico() && !$('modal')) listaNcAbre(); }   // v293
+    else if (a === 'sup') supAbre();   // v305
     else if (a === 'ct' && c) {
       colRgSai();
       // v292: o contrato que está aberto volta aos itens dele; outro abre pelo caminho de sempre da lista de contratos (fica na
@@ -8822,7 +8852,7 @@
     kmContrato: 'KM do contrato', kmConferir: 'KM a conferir', localRelatorio: 'local (relatório fotográfico)',
     kmLocal: 'km local (fora do eixo)', ramal: 'segmento do SNV do km local', estaca: 'km por estaca',
     kmIniContrato: 'KM inicial do contrato', kmFimContrato: 'KM final do contrato', snvContrato: 'SNV do contrato', snvVersao: 'versão do SNV do contrato', superficie: 'superfície da pista', rotuloTipo: 'nome do tipo na lista', rotuloKmContrato: 'rótulo do km do contrato', gruposExtras: 'grupos só deste contrato', kmFimMapa: 'fim do desenho no mapa', posEixo: 'posição no eixo', prazos: 'prazos', valores: 'valores (PI)',
-    obsFolha: 'observações da folha', trechos: 'limites dos trechos', descricao: 'descrição', classe: 'classe do item'
+    obsFolha: 'observações da folha', trechos: 'limites dos trechos', descricao: 'descrição', classe: 'classe do item', ficha: 'ficha dos relatórios'
   };
   // cid: o contrato do campo, quando se sabe. Na conservação, a mesma chave pode ter nome diferente na pista de revestimento
   // primário e na pavimentada (erosao: "Aterros e erosões" x "Aterros, erosões, barreiras"): vale o grupo do contrato
@@ -11039,6 +11069,7 @@
       if (vp && pgAtivo() && pg === vp.pg) voltaAplica(vp, true);
     });
     $('contratosHost').addEventListener('click', function (e) {
+      if (e.target.closest('[data-sup]')) { supAbre(); return; }   // v305: a Supervisão 393
       var x = e.target.closest('[data-cid]'), c = x ? state.contracts.filter(function (k) { return k.id === x.dataset.cid; })[0] : null;
       if (c) abrirDaVisao(c, null, false);
     });
