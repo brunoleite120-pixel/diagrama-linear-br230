@@ -30,6 +30,8 @@
     ['iniVig', 'Início da vigência', 'dd/mm/aaaa'],
     ['prevTerm', 'Prev. inicial do término', 'dd/mm/aaaa'],
     ['art', 'ART', ''],
+    ['artResp', 'Profissional da ART', 'engenheiro responsável'],
+    ['artTerm', 'Término previsto na ART', 'dd/mm/aaaa'],
     ['cat', 'CAT', ''],
     ['fiscal', 'Fiscal do contrato', 'titular / substituto'],
     ['resp', 'Responsável técnico', 'da construtora']
@@ -154,7 +156,7 @@
     // "Construtoras no mês" sem perguntar). Km nos relatórios e lista mestra ficam dentro de Fichas, como na Sup 6
     var NAV_G = [['Montagem', [['medsup', 'Nossa medição'], ['prev', 'Previsto e realizado']]],
       ['Cadastros', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe da supervisora'], ['constr', 'Equipes das construtoras'], ['aval', 'Avaliações e check lists'],
-        ['icm', 'ICM'], ['siac', 'Chuva e previsto (SIAC)'], ['textos', 'Textos-modelo']]]];
+        ['icm', 'ICM'], ['siac', 'Chuva e previsto (SIAC)'], ['textos', 'Textos-modelo'], ['art', 'ART e certidões']]]];
     function navNum(k) {
       if (k === 'fichas') return String(lista().length);
       if (k === 'equipe') return String(eqAtual().pessoas.length);
@@ -175,7 +177,7 @@
         '<div class="sup-corpo' + (ge ? ' sup-ge' : '') + '">' + (ge ? '' : '<nav class="sup-nav" aria-label="Montagem e cadastros da medição">' + NAV_G.map(function (g) {
           return '<span class="sup-cap">' + esc(g[0]) + '</span>' + g[1].map(function (x) {
             var nn = x[0] === 'medsup' ? '' : navNum(x[0]);
-            var rot = x[0] === 'medsup' && nm ? x[1] + ' <small>' + nm + 'ª' + (r ? ' · rascunho' : '') + '</small>' : esc(x[1]) + (nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');
+            var rot = x[0] === 'medsup' && nm ? x[1] + ' <small>' + nm + 'ª' + (r ? ' · rascunho' : '') + '</small>' : esc(x[1]) + (x[0] === 'art' ? ' <small class="sup-novo">novo</small>' : nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');
             return '<button type="button" data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + rot + '</button>';
           }).join('');
         }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
@@ -183,7 +185,8 @@
     }
     function corpo() {
       if (pg === 'fichas') return fichas();
-      if (pg.indexOf('ficha:') === 0) return ficha(ct(pg.slice(6)));
+      if (pg.indexOf('ficha:') === 0) return ficha(ctX(pg.slice(6)));
+      if (pg === 'art') return artPg();
       if (pg === 'km') return kmRel();
       if (pg === 'mestra') return mestra();
       if (pg === 'equipe') return equipe();
@@ -195,6 +198,80 @@
       if (pg.indexOf('prev:') === 0) return prevCt(pg.slice(5));
       if (pg.indexOf('mes:') === 0) return mesCt(pg.slice(4));
       return geral();
+    }
+    // v333 (etapa 1 da montagem dos relatórios, prancha Sup 21 aprovada em 09/12/2026): a ART de cada contrato com o término previsto,
+    // comparado com o mês da medição em montagem e com o término do contrato; e as certidões do mês da Magna e da Enecon com a
+    // validade. A ART mora na ficha (art, artResp, artTerm, com histórico); as certidões na ficha do 393 (cert_<tipo>: v = validade
+    // dd/mm/aaaa, desde = emissão), também com histórico mês a mês. Os PDFs vão para a aba Arquivos do 393, como os outros documentos.
+    var CERTS = [['cndMagna', 'CND Federal (Receita e PGFN)', 'Magna'], ['cndEnecon', 'CND Federal (Receita e PGFN)', 'Enecon'],
+      ['fgtsMagna', 'FGTS (CRF)', 'Magna'], ['fgtsEnecon', 'FGTS (CRF)', 'Enecon'], ['cndtMagna', 'Trabalhista (CNDT)', 'Magna'], ['cndtEnecon', 'Trabalhista (CNDT)', 'Enecon'],
+      ['estMagna', 'Estadual (Pará)', 'Magna'], ['estEnecon', 'Estadual (Pará)', 'Enecon'], ['munMagna', 'Municipal', 'Magna'], ['munEnecon', 'Municipal', 'Enecon']];
+    function isoDe(br) { var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(br || '').trim()); return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : ''; }
+    function artRef() {   // a medição da supervisora em montagem (rascunho) ou a seguinte à última fechada
+      var r = msRasc(); if (r && r.ref) { var y = Number(r.ref.slice(0, 4)), m = Number(r.ref.slice(5, 7)); return { n: r.n, ref: r.ref.slice(0, 7), fim: r.ref.slice(0, 7) + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0') }; }
+      var u = msUlt(); return u && u.ref ? msProx(u) : null;
+    }
+    function artSit(c, ref) {
+      var n = String(val(c, 'art') || '').trim(), t = isoDe(val(c, 'artTerm')), fim = prazo(c, 'exec'), h = hoje();
+      if (!n) return ['sem ART no cadastro', 'lar'];
+      if (!t) return ['falta o término da ART', 'lar'];
+      if (ref && t < ref.fim) return ['vencida antes da ' + ref.n + 'ª', 'lar'];
+      if (t < h) return [ref ? 'vence depois da ' + ref.n + 'ª; hoje vencida' : 'vencida', ref ? 'az' : 'lar'];
+      if (fim && t < fim) return ['vence antes do contrato', 'az'];
+      return ['em dia', 'ok'];
+    }
+    function certSit(k) {
+      var c = api.sup393 ? api.sup393() : null, at = c ? hist(c, 'cert_' + k).slice(-1)[0] : null, v = at ? isoDe(at.v) : '', h = hoje();
+      if (!v) return ['a preencher', 'lar'];
+      if (v < h) return ['vencida', 'lar'];
+      var d = Math.round((Date.parse(v) - Date.parse(h)) / 864e5);
+      return d <= 15 ? ['vence em ' + d + (d === 1 ? ' dia' : ' dias'), 'az'] : ['em dia', 'ok'];
+    }
+    function artPg() {
+      msCarrega();
+      var ref = artRef(), s393 = api.sup393 ? api.sup393() : null, cs = (s393 ? [s393] : []).concat(lista()), ed = api.pode();
+      var vencidas = cs.filter(function (c) { return artSit(c, ref)[1] === 'lar'; }).length;
+      var lin = cs.map(function (c) {
+        var sit = artSit(c, ref);
+        return '<tr data-s="pg" data-v="ficha:' + esc(c.id) + '" tabindex="0"><td><span class="sup-ct"><i style="background:' + (c.id === 'ct-393' ? 'var(--dnit)' : api.ctCor(c)) + '"></i><b>' + esc(api.ctNumero(c) || api.ctNome(c)) + '</b></span></td>' +
+          '<td>' + (val(c, 'art') ? esc(val(c, 'art')) : '—') + '</td><td>' + esc(val(c, 'artResp') || val(c, 'resp') || '—') + '</td><td>' + esc(val(c, 'artTerm') || '—') + '</td>' +
+          '<td>' + esc(dBr(prazo(c, 'exec')) || '—') + '</td><td><span class="sup-sel ' + sit[1] + '">' + esc(sit[0]) + '</span></td></tr>';
+      }).join('');
+      var s = s393, cert = CERTS.map(function (x) {
+        var at = s ? hist(s, 'cert_' + x[0]).slice(-1)[0] : null, sit = certSit(x[0]);
+        return '<tr><td>' + esc(x[1]) + '<small>' + esc(x[2]) + '</small></td>' +
+          (ed ? '<td><input type="date" data-ce="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '" aria-label="Emissão: ' + esc(x[1] + ' ' + x[2]) + '"></td><td><input type="date" data-cv="' + x[0] + '" value="' + esc(at ? isoDe(at.v) : '') + '" aria-label="Validade: ' + esc(x[1] + ' ' + x[2]) + '"></td>'
+            : '<td>' + esc(at && at.desde ? dBr(at.desde) : '—') + '</td><td>' + esc(at ? at.v : '—') + '</td>') +
+          '<td><span class="sup-sel ' + sit[1] + '">' + esc(sit[0]) + '</span></td></tr>';
+      }).join('');
+      return tit('ART e certidões', 'A ART de cada contrato com o término previsto' + (ref ? ', comparado com a ' + ref.n + 'ª medição (' + esc(mesNome(ref.ref)) + ')' : '') + ' e com o fim da execução. Toque num contrato para mudar a ART na ficha (a anterior fica no histórico).' +
+        (vencidas ? ' <b>' + vencidas + (vencidas === 1 ? ' contrato pede' : ' contratos pedem') + ' atenção.</b>' : '')) +
+        '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th>ART</th><th>Responsável</th><th>Término na ART</th><th>Fim da execução</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4><p class="sup-nota">Anexo do Produto 01. Escreva a emissão e a validade de cada certidão; o PDF vai para a aba Arquivos da medição do 393. Cada troca fica no histórico.</p>' +
+        '<div class="sup-tab"><table class="sup-cert"><thead><tr><th>Certidão</th><th>Emissão</th><th>Validade</th><th>Situação</th></tr></thead><tbody>' + cert + '</tbody></table></div>' +
+        '<div class="sup-pe"><span class="sup-st" role="status"></span>' + (api.medicoes() ? '<button type="button" class="btn" data-s="med">Arquivos do 393 ›</button>' : '') +
+        (ed ? '<button type="button" class="btn primary" data-s="cert-salvar">Salvar as certidões</button>' : '') + '</div>';
+    }
+    function certSalvar() {
+      var c = api.sup393 ? api.sup393() : null, st = f.querySelector('.sup-st');
+      if (!c || !api.pode()) return;
+      var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), mud = 0, err = '', em = new Date().toISOString(), por = api.nome();
+      CERTS.forEach(function (x) {
+        var ie = f.querySelector('[data-ce="' + x[0] + '"]'), iv = f.querySelector('[data-cv="' + x[0] + '"]');
+        if (!ie || !iv) return;
+        var e = ie.value, v = iv.value ? dBr(iv.value) : '', k = 'cert_' + x[0], h = Array.isArray(fi[k]) ? fi[k] : [], at = h.length ? h[h.length - 1] : null;
+        if (e && iv.value && iv.value < e) { err = x[1] + ' (' + x[2] + '): a validade vem antes da emissão.'; return; }
+        if (at ? at.v === v && (at.desde || '') === e : !v && !e) return;
+        if (at && (at.desde || '') === e) h[h.length - 1] = { v: v, desde: e, fonte: 'cadastro', por: por, em: em };
+        else h.push({ v: v, desde: e || hoje(), fonte: 'cadastro', por: por, em: em });
+        fi[k] = h; mud++;
+      });
+      if (err) { if (st) st.textContent = err; return; }
+      if (!mud) { if (st) st.textContent = 'Nada mudou.'; return; }
+      if (!api.gravarSup || !api.gravarSup('ficha', fi)) { if (st) st.textContent = 'Não foi possível salvar agora.'; return; }
+      sujo = false;
+      api.toast('Certidões salvas (' + mud + (mud === 1 ? ' certidão' : ' certidões') + ').');
+      desenha('manter');
     }
     function tit(t, d, bts) { return '<div class="sup-h"><div><h3>' + esc(t) + '</h3>' + (d ? '<p>' + d + '</p>' : '') + '</div>' + (bts || '') + '</div>'; }
     function geral() {
@@ -1763,7 +1840,7 @@
       var h = f && f.querySelector('.sup-pg h3'); if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
     }
     function gravar(cid) {
-      var c = ct(cid);
+      var c = ctX(cid);
       if (!c || !api.pode()) return;
       var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), mud = 0, err = '', em = new Date().toISOString(), por = api.nome();
       camposDe(c).forEach(function (x) {
@@ -1780,8 +1857,8 @@
       var st = f.querySelector('.sup-st');
       if (err) { if (st) st.textContent = err; return; }
       if (!mud) { if (st) st.textContent = 'Nada mudou.'; return; }
-      c.ficha = fi;
-      api.salvar(c);
+      if (c.id === 'ct-393') { if (!api.gravarSup || !api.gravarSup('ficha', fi)) { if (st) st.textContent = 'Não foi possível salvar agora.'; return; } }
+      else { c.ficha = fi; api.salvar(c); }
       sujo = false;
       api.toast('Ficha de ' + (api.ctNumero(c) || api.ctNome(c)) + ' salva (' + mud + (mud === 1 ? ' campo' : ' campos') + ').');
       desenha('manter');
@@ -1800,6 +1877,7 @@
         var a = b.dataset.s;
         if (a === 'pg') ir(b.dataset.v);
         else if (a === 'gravar') gravar(b.dataset.cid);
+        else if (a === 'cert-salvar') certSalvar();
         else if (a === 'copiar') copiar();
         else if (a === 'med') { var md = api.medicoes(); if (md) api.closeModal(md); }
         else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
@@ -1836,18 +1914,20 @@
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
         if (e.target.hasAttribute('data-me') && e.target.tagName === 'INPUT' || e.target.hasAttribute('data-mt')) { mesCampo(e.target); return; }
         if (e.target.hasAttribute('data-msk')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
+        if (e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv')) { sujo = true; var sc = f.querySelector('.sup-st'); if (sc) sc.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-pv')) { var sp = f.querySelector('.sup-st'); if (sp) sp.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd')) {
           sujo = true;
           var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';
           if (/^kmRel/.test(e.target.getAttribute('data-sf') || '')) {
-            var c = ct(pg.slice(6)), p = f.querySelector('.sup-prev p'), ki = f.querySelector('[data-sf="kmRelIni"]'), kf = f.querySelector('[data-sf="kmRelFim"]');
+            var c = ctX(pg.slice(6)), p = f.querySelector('.sup-prev p'), ki = f.querySelector('[data-sf="kmRelIni"]'), kf = f.querySelector('[data-sf="kmRelFim"]');
             if (c && p && ki && kf) p.textContent = kmTexto(c, ki.value, kf.value);
           }
         }
       });
     }
     function podeSair() {
+      if (sujo && pg === 'art' && !window.confirm('As certidões têm mudanças não salvas. Sair sem salvar?')) return false;
       if (sujo && pg.indexOf('ficha:') === 0 && !window.confirm('A ficha tem mudanças não salvas. Sair sem salvar?')) return false;
       if (eqR && eqSujo && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return false;
       if (!mesSai()) return false;
