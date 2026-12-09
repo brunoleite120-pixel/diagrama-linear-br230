@@ -165,7 +165,7 @@
       return '';
     }
     function html() {
-      var on = pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 ? 'constr' : pg.indexOf('prev:') === 0 ? 'prev' : pg, ge = on === 'geral';
+      var on = pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 ? 'constr' : pg.indexOf('prev:') === 0 ? 'prev' : pg.indexOf('rel:') === 0 ? 'rel' : pg, ge = on === 'geral';
       var r = msRasc(), u = msUlt(), nm = r ? r.n : u ? u.n + 1 : null, md = api.medicoes();
       var aba = function (rot, attr, cur) { return '<button type="button" ' + attr + (cur ? ' aria-current="page"' : '') + '>' + rot + '</button>'; };
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022</small></div>' +
@@ -188,6 +188,7 @@
       if (pg.indexOf('ficha:') === 0) return ficha(ctX(pg.slice(6)));
       if (pg === 'art') return artPg();
       if (pg === 'rel') return relPg();
+      if (pg.indexOf('rel:') === 0) return relProdPg(pg.slice(4));
       if (pg === 'km') return kmRel();
       if (pg === 'mestra') return mestra();
       if (pg === 'equipe') return equipe();
@@ -411,10 +412,11 @@
       var lin = RELS.map(function (x) {
         var id = x[3] || x[0], m = it.filter(function (i) { return i.prods.indexOf(id) >= 0; }), ne = m.filter(function (i) { return i.nv === 'erro'; }).length, na = m.filter(function (i) { return i.nv === 'aviso'; }).length;
         var sit = ne ? ['tem o que falta', 'lar'] : na ? ['falta conferir', 'az'] : ['dados completos', 'ok'];
-        return '<tr><td><b>P' + esc(x[0]) + '</b></td><td>' + esc(x[1]) + '</td><td class="sup-rel-pc sup-cinza" style="white-space:nowrap">etapa ' + x[2] + '</td>' +
+        var ab = x[2] === 3, irP = ab ? ' data-s="pg" data-v="rel:' + x[0] + '"' : ' disabled title="Chega na etapa ' + x[2] + '"';
+        return '<tr' + (ab ? ' class="sup-rel-ab"' : '') + '><td><b>P' + esc(x[0]) + '</b></td><td>' + esc(x[1]) + '</td><td class="sup-rel-pc sup-cinza" style="white-space:nowrap">' + (ab ? '<b class="sup-ok">pelo site</b>' : 'etapa ' + x[2]) + '</td>' +
           '<td class="n sup-rel-pc">' + (ne ? '<b class="sup-falta">' + ne + '</b>' : '—') + (na ? ' <small class="sup-cinza">+' + na + ' a conferir</small>' : '') + '</td><td class="n sup-rel-pc">—</td>' +
           '<td><span class="sup-sel ' + sit[1] + '">' + sit[0] + '</span></td>' +
-          '<td class="sup-rel-pc sup-rel-bt"><button type="button" class="btn small" disabled title="Chega na etapa ' + x[2] + '">Abrir</button> <button type="button" class="btn small" disabled title="Chega na etapa ' + x[2] + '">Word</button></td></tr>';
+          '<td class="sup-rel-pc sup-rel-bt"><button type="button" class="btn small"' + irP + '>Abrir</button> <button type="button" class="btn small"' + irP + '>Word</button></td></tr>';
       }).join('');
       var falta = G.map(function (g) {
         return '<div class="sup-rf-g">' + esc(g[0]) + '</div><ul class="sup-rf">' + g[1].map(function (i) {
@@ -442,6 +444,320 @@
         '<aside class="sup-rel-f sup-rel-pc"><h4>O que falta para a ' + ref.n + 'ª</h4><p class="sup-nota">O que o site sabe hoje. Âmbar trava o relatório; azul é para conferir. Cada linha leva ao cadastro.</p>' + falta + '</aside></div>' +
         aud + '<p class="sup-nota sup-rel-cel">No celular, só a situação. A conferência e a montagem são no computador.</p>';
     }
+    // ---------------- v336 (etapa 3, prancha Sup 19): o Produto 02 e o Produto 08B montados pelo site sobre o Word do mês anterior (sup-relatorios.js).
+    // A página do relatório aberto: os blocos de cada contrato à esquerda (de onde veio cada um), a prévia no meio e, na drenagem, o ICM ao lado.
+    // Saem duas versões do Word para avaliar: as tabelas desenhadas como imagem (como a equipe cola hoje) ou como tabela do próprio Word.
+    var REL_CTS = { '02': ['ct-558', 'ct-310', 'ct-419', 'ct-264', 'ct-731', 'ct-665', 'ct-437', 'ct-438'], '08B': ['ct-437', 'ct-438'] };
+    var REL_TIT = { '02': 'Acompanhamento técnico', '08B': 'ICM, revestimento primário' };
+    var relN = null, relModelo = {}, relSel = {}, relRes = {}, relGera = '', srP = null;
+    var COR_NT = { '3': '#0070C0', '2': '#BF8F00', '1': '#C00000', '0': '#C00000' };
+    var COR_CL = { b: '#2E75B6', r: '#FFD966', u: '#BF8F00', p: '#FF0000' };
+    var EST_REL = { auto: ['automático', 'ok'], copia: ['copiado, a conferir', 'az'], falta: ['falta', 'lar'], igual: ['fica como no mês anterior', 'cin'] };
+    function comRelatorios() {
+      if (window.SupRel) return Promise.resolve(window.SupRel);
+      if (srP) return srP;
+      srP = new Promise(function (ok, no) {
+        var sc = document.createElement('script'); sc.src = 'sup-relatorios.js';
+        sc.onload = function () { if (window.SupRel) ok(window.SupRel); else no(new Error('montador incompleto')); };
+        sc.onerror = function () { srP = null; sc.remove(); no(new Error('sem sinal para carregar o montador de relatórios')); };
+        document.head.appendChild(sc);
+      });
+      return srP;
+    }
+    function relRef() { var r = artRef(); if (!r) return null; var n = relN || r.n, iso = mesSoma(r.ref + '-01', n - r.n); return { n: n, iso: iso, ref: iso.slice(0, 7) }; }
+    function numCt(c) { return String(c.numero || api.ctNumero(c) || '').replace(/^CT\s*/i, '').trim(); }
+    function n3(c) { return (/(\d{3})\/\d{4}/.exec(numCt(c)) || [])[1] || ''; }
+    function emp(c) { return String(c.executora || api.ctNome(c) || '').toUpperCase(); }
+    function relParte(cid, iso, k) { var r = mesRow(cid, iso); return r && r.dados ? r.dados[k] || null : null; }
+    function relEst(p) { return !p ? 'falta' : p.conf ? 'auto' : 'copia'; }
+    function pc2(v) { return (Math.round(v * 100) / 100).toFixed(2).replace('.', ','); }
+    // altura da linha pelo texto mais comprido (a imagem e a tabela do Word quebram o texto em várias linhas)
+    function altura(cels, w, base) { var h = base || 18; cels.forEach(function (x) { var lg = 0, k; for (k = x.c; k < x.c + (x.cs || 1); k++) lg += w[k]; var l = Math.ceil(String(x.t || '').length * 6.4 / Math.max(20, lg - 8)); h = Math.max(h, l * 14 + 6); }); return h; }
+    function montaMod(w, linhas, fonte) {
+      var cel = [], h = [];
+      linhas.forEach(function (l, r) { l.cels.forEach(function (x) { x.r = r; cel.push(x); }); h.push(l.h || altura(l.cels.filter(function (x) { return x.al === 'l'; }), w, 18)); });
+      return { w: w, h: h, cel: cel, fonte: fonte };
+    }
+    // Produto 02 · resumo das avaliações (Tabela 19 da 46ª): 12 meses a partir do primeiro mês avaliado do contrato, os que ainda não chegaram em branco
+    function relAvalIni(cid, iso) {
+      var p = iso, k;
+      for (k = 1; k <= 60; k++) { var m = mesSoma(iso, -k); if (relParte(cid, m, 'aval')) p = m; }
+      var d = (Number(iso.slice(0, 4)) - Number(p.slice(0, 4))) * 12 + Number(iso.slice(5, 7)) - Number(p.slice(5, 7));
+      return mesSoma(p, Math.floor(d / 12) * 12);
+    }
+    function relModAval(c, iso) {
+      var ini = relAvalIni(c.id, iso), ms = [], i; for (i = 0; i < 12; i++) ms.push(mesSoma(ini, i));
+      var w = [190].concat(ms.map(function () { return 48; })), L = [], nome = emp(c) + ' (' + numCt(c) + ')';
+      [['AVALIAÇÃO DAS CONDIÇÕES TÉCNICAS E OPERACIONAIS', AV_COND, 'cond'], ['AVALIAÇÃO DOS SERVIÇOS EXECUTADOS', AV_SERV, 'serv']].forEach(function (b) {
+        L.push({ h: 36, cels: [{ c: 0, cs: 13, t: b[0] + '\n' + nome, b: 1, fill: '#BFBFBF' }] });
+        L.push({ cels: [{ c: 0, t: 'Empresa Executora', b: 1, al: 'l' }].concat(ms.map(function (m, j) { return { c: j + 1, t: mesNome(m, true), b: 1 }; })) });
+        b[1].forEach(function (x) {
+          L.push({ cels: [{ c: 0, t: x[1], b: 1, al: 'l' }].concat(ms.map(function (m, j) { var a = m <= iso ? relParte(c.id, m, 'aval') : null, v = a && a[b[2]] && a[b[2]][x[0]] != null ? String(a[b[2]][x[0]]) : ''; return { c: j + 1, t: v, b: 1, cor: COR_NT[v] }; })) });
+        });
+        L.push({ cels: [{ c: 0, t: 'AVALIAÇÃO MÉDIA', b: 1, al: 'l', fill: '#A6A6A6' }].concat(ms.map(function (m, j) { var a = m <= iso ? relParte(c.id, m, 'aval') : null, v = a ? mediaNota(a[b[2]], b[1]) : ''; return { c: j + 1, t: v, b: 1, fill: '#A6A6A6', cor: COR_NT[v] }; })) });
+      });
+      L.push({ cels: [{ c: 0, cs: 13, t: 'Legenda: 3 bom · 2 satisfatório · 1 insatisfatório · 0 péssimo · x não se aplica', al: 'l' }] });
+      return montaMod(w, L, 'Times New Roman');
+    }
+    // check lists (Tabelas 20 a 22): o geral e o de drenagem de janeiro a dezembro do ano; o ambiental, os 12 meses até o do relatório
+    function relModCk(c, iso, k) {
+      var cf = CKS[k], ms = [], i, m0 = cf.ano ? iso.slice(0, 4) + '-01-01' : mesSoma(iso, -11);
+      for (i = 0; i < 12; i++) ms.push(mesSoma(m0, i));
+      var w = [34, k === 'amb' ? 330 : 250].concat(ms.map(function () { return 40; })), L = [];
+      L.push({ h: 22, cels: [{ c: 0, rs: 2, t: 'ITEM', b: 1, fill: '#D9D9D9' }, { c: 1, rs: 2, t: cf.nome.toUpperCase(), b: 1, fill: '#D9D9D9' }, { c: 2, cs: 12, t: 'CONTRATO ' + numCt(c) + ' - ' + emp(c), b: 1, fill: '#D9D9D9' }] });
+      L.push({ h: 20, cels: ms.map(function (m, j) { return { c: j + 2, t: mesNome(m, true), b: 1, fill: '#D9D9D9' }; }) });
+      var cor = { s: '#000000', b: '#000000', r: '#000000', n: '#C00000', u: '#C00000', na: '#C08A00' };
+      cf.itens.forEach(function (q, j) {
+        var n = String(j + cf.n0);
+        L.push({ cels: [{ c: 0, t: n }, { c: 1, t: q, al: 'l' }].concat(ms.map(function (m, q2) {
+          var p = m <= iso ? relParte(c.id, m, k) : null, v = p && p.itens ? p.itens[n] || '' : '', o = cf.ops.filter(function (x) { return x[0] === v; })[0];
+          return { c: q2 + 2, t: o ? o[2] : '', b: 1, cor: cor[v] };
+        })) });
+      });
+      L.push({ cels: [{ c: 0, cs: 14, t: 'Legenda: ' + cf.leg, al: 'l' }] });
+      return montaMod(w, L, 'Calibri');
+    }
+    // controle pluviométrico (Tabela 24): a pluviometria do SIAC do mês, sem as assinaturas da construtora (essas ficam no anexo)
+    function relModChuva(c, ch, iso) {
+      var nd = new Date(+iso.slice(0, 4), +iso.slice(5, 7), 0).getDate(), w = [86], L = [], k;
+      for (k = 0; k < nd; k++) w.push(24);
+      var cs = nd + 1, fill = { C: '#DDEBF7', I: '#FCE4D6' };
+      L.push({ h: 24, cels: [{ c: 0, cs: cs, t: 'PLUVIOMETRIA · ' + mesNome(iso).toUpperCase(), b: 1, fill: '#D9D9D9' }] });
+      L.push({ cels: [{ c: 0, cs: cs, t: 'Contrato: ' + numCt(c) + '   Empresa: ' + emp(c) + '   Rodovia: BR-230/PA   Período: ' + dBr(ch.ini) + ' a ' + dBr(ch.fim) + (ch.med ? '   Medição: ' + ch.med + 'ª' : ''), al: 'l' }] });
+      var dias = [{ c: 0, t: 'DIA', b: 1, fill: '#D9D9D9' }]; for (k = 0; k < nd; k++) dias.push({ c: k + 1, t: String(k + 1), b: 1, fill: '#D9D9D9' });
+      L.push({ cels: dias });
+      [['MANHÃ', ch.m], ['TARDE', ch.t], ['NOITE', ch.n]].forEach(function (x) {
+        var l = [{ c: 0, t: x[0], b: 1 }]; for (k = 0; k < nd; k++) { var v = (x[1] || '')[k] || '-'; l.push({ c: k + 1, t: v === '-' ? '–' : v, b: 1, fill: fill[v] }); }
+        L.push({ cels: l });
+      });
+      L.push({ cels: [{ c: 0, cs: cs, t: 'Convenção: B tempo bom · C chuva · I impraticável · – sem lançamento. ' + chuvaFrase(ch, iso), al: 'l' }] });
+      return montaMod(w, L, 'Calibri');
+    }
+    // Produto 08B · ICMNP do contrato no mês: a planilha, o diagrama, os gráficos e o resumo
+    function icmLinhasCt(iso, c, tipo) { var r = icmMes[iso] && icmMes[iso][tipo || 'npav'], li = r && r.dados && r.dados.linhas; return li ? icmDoCt(li, c).slice().sort(function (a, b) { return a[0] === b[0] ? icmLo(a) - icmLo(b) : a[0] < b[0] ? -1 : 1; }) : null; }
+    function icmRes(l) {
+      var t = { b: 0, r: 0, u: 0, p: 0 }, tot = 0;
+      l.forEach(function (x) { var e = Number(x[3]) || 0; if (typeof x[4] !== 'number') return; t[icmClasse(x[4])[1]] += e; tot += e; });
+      return { km: t, tot: tot, pc: { b: tot ? t.b / tot * 100 : 0, r: tot ? t.r / tot * 100 : 0, u: tot ? t.u / tot * 100 : 0, p: tot ? t.p / tot * 100 : 0 } };
+    }
+    function relModPlanilha(c, l) {
+      var w = [60, 70, 70, 74, 64, 90, 80], cab = [
+        { h: 24, cels: [{ c: 0, cs: 7, t: 'ICMNP - ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA', b: 1, fill: '#D9D9D9' }] },
+        { cels: [{ c: 0, cs: 7, t: 'CONTRATO ' + numCt(c) + ' · ' + emp(c) + ' · BR-230/PA', b: 1 }] },
+        { cels: ['SENTIDO', 'KM INICIAL', 'KM FINAL', 'EXTENSÃO (KM)', 'ICMNP', 'CONCEITO', 'DATA'].map(function (t, k) { return { c: k, t: t, b: 1, fill: '#D9D9D9' }; }) }];
+      var lin = l.map(function (x) {
+        var cl = icmClasse(x[4]);
+        return { cels: [x[0] === 'D' ? 'Decrescente' : 'Crescente', km(x[1]), km(x[2]), km(Number(x[3]) || 0), n1(x[4]), cl[2], dBr(x[8] || '')].map(function (t, k) { return { c: k, t: t, fill: k === 5 ? COR_CL[cl[1]] : null, b: k === 5 ? 1 : 0 }; }) };
+      });
+      var mod = montaMod(w, cab.concat(lin), 'Calibri'), partes = [], i;
+      for (i = 0; i < lin.length; i += 48) partes.push({ m: montaMod(w, cab.concat(lin.slice(i, i + 48)), 'Calibri') });
+      return { m: mod, cab: 3, partes: partes, cm: 17, cyMax: 8100000, nome: 'Planilha do levantamento' };
+    }
+    function relModDiagrama(c, l) {
+      var s1 = l.filter(function (x) { return x[0] === l[0][0]; }), w = [], k, L = [];
+      for (k = 0; k < 15; k++) w.push(40);
+      L.push({ h: 24, cels: [{ c: 0, cs: 15, t: 'DIAGRAMA · ' + numCt(c) + ' · ' + emp(c), b: 1, fill: '#D9D9D9' }] });
+      for (k = 0; k < s1.length; k += 15) L.push({ h: 20, cels: s1.slice(k, k + 15).map(function (x, j) { var cl = icmClasse(x[4]); return { c: j, t: km(icmLo(x)).replace(/,00$/, ''), fill: COR_CL[cl[1]], cor: cl[1] === 'p' || cl[1] === 'b' ? '#FFFFFF' : '#000000' }; }) });
+      L.push({ cels: [{ c: 0, cs: 15, t: 'Legenda: azul bom (ICMNP < 30) · amarelo regular (30 a 50) · marrom ruim (50 a 70) · vermelho péssimo (70 ou mais). Cada quadro é um km, pelo km inicial.', al: 'l' }] });
+      return { m: montaMod(w, L, 'Calibri'), cm: 16, nome: 'Diagrama' };
+    }
+    function relModResumo(c, rs) {
+      var L = [{ h: 36, cels: [{ c: 0, cs: 3, t: 'RESUMO ICM BR230/PA CONTRATO ' + numCt(c) + '\n' + emp(c), b: 1, fill: '#A6A6A6' }] },
+        { cels: [{ c: 0, t: 'Conceito', b: 1, fill: '#D9D9D9' }, { c: 1, t: 'Percentual (%)', b: 1, fill: '#D9D9D9' }, { c: 2, t: 'Extensão (km)', b: 1, fill: '#D9D9D9' }] }];
+      [['b', 'Bom'], ['r', 'Regular'], ['u', 'Ruim'], ['p', 'Péssimo']].forEach(function (x) { L.push({ cels: [{ c: 0, t: x[1], b: 1, al: 'l' }, { c: 1, t: pc2(rs.pc[x[0]]) + '%' }, { c: 2, t: km(rs.km[x[0]]) }] }); });
+      L.push({ cels: [{ c: 0, t: 'Extensão Vistoriada', b: 1, al: 'l' }, { c: 1, t: '100,00%', b: 1 }, { c: 2, t: km(rs.tot), b: 1 }] });
+      return { m: montaMod([150, 120, 120], L, 'Calibri'), cm: 11, nome: 'Resumo' };
+    }
+    function relGraficos(c, iso) {
+      var l = icmLinhasCt(iso, c), rs = icmRes(l), W = 760, H = 300, cl = [['b', 'Bom'], ['r', 'Regular'], ['u', 'Ruim'], ['p', 'Péssimo']];
+      var ang = -Math.PI / 2, cx = 140, cy = 150, R = 100, pz = '';
+      cl.forEach(function (x) {
+        var f = rs.pc[x[0]] / 100; if (f <= 0) return;
+        if (f >= 0.9999) { pz += '<circle cx="' + cx + '" cy="' + cy + '" r="' + R + '" fill="' + COR_CL[x[0]] + '"/>'; return; }
+        var a2 = ang + f * 2 * Math.PI, g = f > 0.5 ? 1 : 0;
+        pz += '<path d="M' + cx + ',' + cy + ' L' + (cx + R * Math.cos(ang)).toFixed(1) + ',' + (cy + R * Math.sin(ang)).toFixed(1) + ' A' + R + ',' + R + ' 0 ' + g + ' 1 ' + (cx + R * Math.cos(a2)).toFixed(1) + ',' + (cy + R * Math.sin(a2)).toFixed(1) + ' Z" fill="' + COR_CL[x[0]] + '" stroke="#fff" stroke-width="1.5"/>';
+        if (f > 0.04) { var am = (ang + a2) / 2; pz += '<text x="' + (cx + R * 0.62 * Math.cos(am)).toFixed(1) + '" y="' + (cy + R * 0.62 * Math.sin(am) + 4).toFixed(1) + '" text-anchor="middle" font-size="12" font-weight="700" fill="' + (x[0] === 'r' ? '#000' : '#fff') + '">' + pc2(f * 100) + '%</text>'; }
+        ang = a2;
+      });
+      var meses = (icmLista || []).filter(function (x) { return x.tipo === 'npav' && String(x.mes).slice(0, 10) <= iso; }).map(function (x) { return String(x.mes).slice(0, 10); }).sort().slice(-10);
+      var bx = 320, bw = 420, bh = 200, by = 40, n = Math.max(1, meses.length), lb = bw / n, bars = '';
+      meses.forEach(function (m, i) {
+        var lm = icmLinhasCt(m, c); if (!lm) return;
+        var r2 = icmRes(lm), y = by + bh;
+        cl.forEach(function (x) { var hh = bh * r2.pc[x[0]] / 100; if (hh <= 0) return; y -= hh; bars += '<rect x="' + (bx + i * lb + lb * 0.18).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (lb * 0.64).toFixed(1) + '" height="' + hh.toFixed(1) + '" fill="' + COR_CL[x[0]] + '"/>'; });
+        bars += '<text x="' + (bx + i * lb + lb / 2).toFixed(1) + '" y="' + (by + bh + 16) + '" text-anchor="middle" font-size="11" fill="#333">' + esc(mesNome(m, true)) + '</text>';
+      });
+      var leg = cl.map(function (x, i) { return '<rect x="' + (40 + i * 90) + '" y="' + (H - 22) + '" width="12" height="12" fill="' + COR_CL[x[0]] + '"/><text x="' + (56 + i * 90) + '" y="' + (H - 12) + '" font-size="12" fill="#333">' + x[1] + '</text>'; }).join('');
+      var svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" font-family="Calibri, Arial, sans-serif"><rect width="' + W + '" height="' + H + '" fill="#fff"/>' +
+        '<text x="' + cx + '" y="24" text-anchor="middle" font-size="14" font-weight="700" fill="#000">ICMNP · ' + esc(numCt(c)) + ' · ' + esc(mesNome(iso, true)) + '</text>' + pz +
+        '<text x="' + (bx + bw / 2) + '" y="24" text-anchor="middle" font-size="14" font-weight="700" fill="#000">Comparativo mês a mês (% da extensão)</text>' +
+        '<line x1="' + bx + '" x2="' + (bx + bw) + '" y1="' + (by + bh) + '" y2="' + (by + bh) + '" stroke="#999"/>' + bars + leg + '</svg>';
+      return { svg: svg, cm: 16, nome: 'Gráficos', faltam: meses.filter(function (m) { return !icmLinhasCt(m, c); }) };
+    }
+    // os blocos de cada contrato, com a origem de cada um (o que a coluna da esquerda mostra e o que o Word recebe)
+    function relBlocos(prod, iso) {
+      var out = [];
+      REL_CTS[prod].map(ctX).filter(Boolean).forEach(function (c) {
+        var bl = [], cd = { blocos: {} }, k3 = n3(c);
+        if (prod === '02') {
+          var r = pvDados[c.id], p = r ? pvParam(c, r) : null, ls = r ? pvLinhas(r, p).filter(function (x) { return x.ref && x.ref <= iso.slice(0, 7); }) : null;
+          if (!r) { pvCarrega(c.id); bl.push({ k: 'fin', nome: 'Valores previstos e realizados', st: pvErr[c.id] ? 'falta' : 'igual', det: pvErr[c.id] ? 'não deu para ler as medições' : 'lendo as medições…', lendo: !pvErr[c.id] }); }
+          else if (!ls.length) bl.push({ k: 'fin', nome: 'Valores previstos e realizados', st: 'falta', det: 'nenhuma medição do SIAC até ' + mesNome(iso, true) });
+          else {
+            cd.blocos.fin = { m: pvModFin(c, ls), nome: 'acompanhamento financeiro' };
+            bl.push({ k: 'fin', nome: 'Valores previstos e realizados', st: 'auto', det: 'até a ' + ls[ls.length - 1].n + 'ª medição (SIAC)', m: cd.blocos.fin.m });
+            cd.blocos.curva = { svg: pvCurva(c, p, ls), nome: 'Curva S' };
+            bl.push({ k: 'curva', nome: 'Curva S', st: 'auto', det: 'previsto (PI ÷ prazo) e executado do SIAC', svg: cd.blocos.curva.svg });
+          }
+          var pi = prazo(c, 'ini'), pf = prazo(c, 'exec');
+          if (pi && pf) { cd.prazos = { ini: dBr(pi), fim: dBr(pf), prazo: dias(pi, pf) + ' DIAS' }; bl.push({ k: 'prazos', nome: 'Prazos e tendências', st: 'auto', det: dBr(pi) + ' a ' + dBr(pf) + ' · ' + dias(pi, pf) + ' dias' }); }
+          else bl.push({ k: 'prazos', nome: 'Prazos e tendências', st: 'igual', det: 'sem início ou fim confirmado no cadastro' });
+          var av = relParte(c.id, iso, 'aval');
+          if (av) cd.blocos.aval = { m: relModAval(c, iso), nome: 'resumo das avaliações', cyMax: 7600000 };
+          bl.push({ k: 'aval', nome: 'Resumo das avaliações', st: relEst(av), det: av ? (av.conf ? 'conferido' : 'copiado do mês anterior, falta conferir') : 'sem avaliação em ' + mesNome(iso, true), m: cd.blocos.aval && cd.blocos.aval.m });
+          [['check', 'Check list geral'], ['dren', 'Check list de drenagem'], ['amb', 'Check list ambiental']].forEach(function (x) {
+            var pp = relParte(c.id, iso, x[0]);
+            if (pp) cd.blocos[x[0]] = { m: relModCk(c, iso, x[0]), nome: x[1].toLowerCase(), cyMax: 8100000 };
+            bl.push({ k: x[0], nome: x[1], st: relEst(pp), det: pp ? (pp.conf ? 'conferido' : 'copiado do mês anterior, falta conferir') : 'sem este check list em ' + mesNome(iso, true), m: cd.blocos[x[0]] && cd.blocos[x[0]].m });
+          });
+          bl.push({ k: 'bdp', nome: 'Boletim de desempenho', st: 'igual', det: 'o do SIAC colado pela equipe; o site ainda não desenha' });
+          var ch = relParte(c.id, iso, 'chuva');
+          if (ch) cd.blocos.chuva = { m: relModChuva(c, ch, iso), nome: 'controle pluviométrico' };
+          bl.push({ k: 'chuva', nome: 'Controle pluviométrico', st: ch ? 'auto' : 'falta', det: ch ? (/^RDO/.test(ch.fonte || '') ? 'tirado do RDO' : 'pluviometria do SIAC') : 'sem a chuva de ' + mesNome(iso, true), m: cd.blocos.chuva && cd.blocos.chuva.m });
+          var tx = relParte(c.id, iso, 'textos'), amb = tx && String(tx.ambiental || '').trim();
+          if (amb) cd.ambiental = amb;
+          bl.push({ k: 'ambtx', nome: 'Componente ambiental', st: amb ? (tx.conf ? 'auto' : 'copia') : 'igual', det: amb ? (tx.conf ? 'texto do mês' : 'texto copiado do mês anterior') : 'sem texto no site: fica o do modelo', txt: amb || '' });
+        } else {
+          var l = icmLinhasCt(iso, c);
+          if (!icmTem(iso, 'npav')) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'sem a planilha do ICMWeb de ' + mesNome(iso, true) });
+          else if (!l) { icmCarregaMes(iso); bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'igual', det: 'lendo o ICMNP…', lendo: true }); }
+          else if (!l.length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
+          else {
+            var rs = icmRes(l), g = relGraficos(c, iso);
+            (icmLista || []).filter(function (x) { return x.tipo === 'npav' && String(x.mes).slice(0, 10) <= iso; }).slice(-10).forEach(function (x) { icmCarregaMes(String(x.mes).slice(0, 10)); });
+            cd.blocos.planilha = relModPlanilha(c, l); cd.blocos.diagrama = relModDiagrama(c, l); cd.blocos.graficos = g; cd.blocos.resumo = relModResumo(c, rs);
+            cd.pct = { Bom: pc2(rs.pc.b), Regular: pc2(rs.pc.r), Ruim: pc2(rs.pc.u), 'Péssimo': pc2(rs.pc.p) };
+            bl.push({ k: 'planilha', nome: 'Planilha do levantamento', st: 'auto', det: l.length + ' trechos · ' + km(rs.tot) + ' km', m: cd.blocos.planilha.m });
+            bl.push({ k: 'diagrama', nome: 'Diagrama', st: 'auto', det: 'um quadro por km, na cor do conceito', m: cd.blocos.diagrama.m });
+            bl.push({ k: 'graficos', nome: 'Gráficos', st: g.faltam.length ? 'igual' : 'auto', det: g.faltam.length ? 'lendo os meses anteriores…' : 'o mês e o comparativo dos últimos meses', svg: g.svg, lendo: !!g.faltam.length });
+            bl.push({ k: 'resumo', nome: 'Resumo e percentuais', st: 'auto', det: 'Bom ' + cd.pct.Bom + '% · Regular ' + cd.pct.Regular + '% · Ruim ' + cd.pct.Ruim + '% · Péssimo ' + cd.pct['Péssimo'] + '%', m: cd.blocos.resumo.m });
+          }
+          bl.push({ k: 'mapa', nome: 'Mapa do contrato', st: 'igual', det: 'o mesmo todo mês' });
+        }
+        out.push({ c: c, k3: k3, bl: bl, cd: cd });
+      });
+      return out;
+    }
+    // a imagem de um modelo de tabela (o mesmo desenho do "Baixar a imagem", com quebra de linha e cores das notas)
+    function relCanvas(m) {
+      var E = 2, W = m.w.reduce(function (a, b) { return a + b; }, 0), H = m.h.reduce(function (a, b) { return a + b; }, 0), fonte = m.fonte === 'Times New Roman' ? '"Times New Roman", Tinos, serif' : 'Calibri, Carlito, Arial, sans-serif';
+      var xs = [0], ys = [0], i; for (i = 0; i < m.w.length; i++) xs.push(xs[i] + m.w[i]); for (i = 0; i < m.h.length; i++) ys.push(ys[i] + m.h[i]);
+      var cv = document.createElement('canvas'); cv.width = (W + 2) * E; cv.height = (H + 2) * E;
+      var g = cv.getContext('2d'); g.scale(E, E); g.translate(1, 1); g.fillStyle = '#fff'; g.fillRect(-1, -1, W + 2, H + 2); g.textBaseline = 'middle';
+      m.cel.forEach(function (x) {
+        var x0 = xs[x.c], x1 = xs[Math.min(m.w.length, x.c + (x.cs || 1))], y0 = ys[x.r], y1 = ys[Math.min(m.h.length, x.r + (x.rs || 1))];
+        g.fillStyle = x.fill || '#fff'; g.fillRect(x0, y0, x1 - x0, y1 - y0);
+        g.strokeStyle = '#000'; g.lineWidth = 0.8; g.strokeRect(x0 + 0.4, y0 + 0.4, x1 - x0 - 0.8, y1 - y0 - 0.8);
+        g.font = (x.b ? 'bold ' : '') + '12px ' + fonte; g.fillStyle = x.cor || '#000';
+        var lin = [];
+        String(x.t == null ? '' : x.t).split('\n').forEach(function (par) {
+          var p = par.split(' '), a = '';
+          p.forEach(function (w2) { var tt = a ? a + ' ' + w2 : w2; if (a && g.measureText(tt).width > x1 - x0 - 8) { lin.push(a); a = w2; } else a = tt; });
+          lin.push(a);
+        });
+        var cy = (y0 + y1) / 2, dl = 14;
+        lin.forEach(function (s, j) {
+          var yy = cy + (j - (lin.length - 1) / 2) * dl;
+          if (x.al === 'r') { g.textAlign = 'right'; g.fillText(s, x1 - 4, yy); } else if (x.al === 'l') { g.textAlign = 'left'; g.fillText(s, x0 + 4, yy); } else { g.textAlign = 'center'; g.fillText(s, (x0 + x1) / 2, yy); }
+        });
+      });
+      return cv;
+    }
+    function relBytes(cv) {
+      return new Promise(function (ok, no) { cv.toBlob(function (b) { if (!b) return no(new Error('imagem')); b.arrayBuffer().then(function (ab) { ok({ bytes: new Uint8Array(ab), w: cv.width, h: cv.height }); }, no); }, 'image/png'); });
+    }
+    function relSvgCanvas(svg) {
+      return new Promise(function (ok, no) {
+        var img = new Image();
+        img.onload = function () {
+          var w = img.naturalWidth || 760, h = img.naturalHeight || 300, cv = document.createElement('canvas'); cv.width = w * 2; cv.height = h * 2;
+          var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height); ok(cv);
+        };
+        img.onerror = function () { no(new Error('gráfico')); };
+        img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      });
+    }
+    function relPng(b) { return b.svg ? relSvgCanvas(b.svg).then(relBytes) : relBytes(relCanvas(b.m)); }
+    function relMontar(prod, modo) {
+      var rf = relRef(), mod = relModelo[prod];
+      if (!rf || !mod || relGera) return;
+      var bs = relBlocos(prod, rf.iso), faltas = [];
+      bs.forEach(function (x) { x.bl.forEach(function (b) { if (b.st === 'falta' || b.lendo) faltas.push(x.k3 + ' · ' + b.nome); }); });
+      if (faltas.length) { api.toast('Ainda falta: ' + faltas.join('; ') + '.', 6000); return; }
+      var cts = {}; bs.forEach(function (x) { cts[x.k3] = x.cd; });
+      var plano = { produto: prod, nAnt: rf.n - 1, n: rf.n, mesAnt: mesSoma(rf.iso, -1).slice(0, 7), mes: rf.ref, modo: modo, fonte: prod === '02' ? 'Calibri' : 'Times New Roman', cts: cts, png: relPng };
+      relGera = modo; relRes[prod] = null; desenha('manter');
+      comRelatorios().then(function (SR) { return SR.montar(mod, plano); }).then(function (r) {
+        var nome = rf.n + '_393_ R. PROD.' + prod + ' ' + MESES[Number(rf.ref.slice(5, 7)) - 1].toUpperCase() + '-' + rf.ref.slice(2, 4) + ' (site, ' + (modo === 'tab' ? 'tabelas do Word' : 'tabelas em imagem') + ').docx';
+        relRes[prod] = { r: r, modo: modo, nome: nome, de: mod.name };
+        api.salvarArq(nome, new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'Produto ' + prod + ' da ' + rf.n + 'ª montado: ' + nome);
+      }, function (e) { relRes[prod] = { erro: e && e.message ? e.message : 'erro' }; }).then(function () { relGera = ''; desenha('manter'); });
+    }
+    function relIcmLado(c, iso) {
+      var tipo = c.superficie === 'pavimentada' ? 'pav' : 'npav', T = ICM_TIPO[tipo], m = iso, k, l = null;
+      for (k = 0; k < 6 && !l; k++) { m = mesSoma(iso, -k); if (icmTem(m, tipo)) { icmCarregaMes(m); l = icmLinhasCt(m, c, tipo); if (!l) break; } }
+      if (!l || !l.length) return '<aside class="sup-rel-icm"><h4>Ao lado: o ' + T.ind + ' do contrato</h4><p class="sup-nota">' + (icmLista ? 'Sem ' + T.ind + ' deste contrato nos últimos meses.' : 'Lendo o ICM…') + '</p></aside>';
+      var md = icmMedia(l, 4), cl = icmClasse(md), rs = icmRes(l);
+      return '<aside class="sup-rel-icm"><h4>Ao lado: o ' + T.ind + ' do contrato</h4><p class="sup-nota">para quem confere decidir se a nota da drenagem ainda combina com a pista</p>' +
+        '<div class="sup-rel-icm-n"><b style="color:' + COR_CL[cl[1]] + '">' + n1(md) + '</b><span>' + esc(T.ind) + ' médio · ' + esc(cl[2]) + ' · ' + esc(mesNome(m, true)) + (m !== iso ? ' (o último que o site tem)' : '') + '</span></div>' +
+        icmFaixaSvg(l, tipo) +
+        '<p class="sup-nota">Bom ' + pc2(rs.pc.b) + '% · Regular ' + pc2(rs.pc.r) + '% · Ruim ' + pc2(rs.pc.u) + '% · Péssimo ' + pc2(rs.pc.p) + '% de ' + km(rs.tot) + ' km.</p></aside>';
+    }
+    function relProdPg(prod) {
+      if (!REL_CTS[prod]) return tit('Relatórios', 'Relatório desconhecido.');
+      msCarrega(); mesCarrega(); icmCarregaLista();
+      var rf = relRef();
+      if (!rf || !mesRows) return tit('Produto ' + prod + ' · ' + REL_TIT[prod], 'Lendo a medição e os meses…');
+      icmCarregaMes(rf.iso);
+      var bs = relBlocos(prod, rf.iso), cont = { auto: 0, copia: 0, falta: 0, igual: 0 }, todos = [];
+      bs.forEach(function (x) { x.bl.forEach(function (b) { cont[b.st]++; todos.push([x, b]); }); });
+      var sel = relSel[prod] && todos.filter(function (t) { return t[0].k3 + ':' + t[1].k === relSel[prod]; })[0] || todos.filter(function (t) { return t[1].st === 'falta'; })[0] || todos[0];
+      var col = bs.map(function (x) {
+        return '<div class="sup-rb-ct"><span class="sup-ct"><i style="background:' + api.ctCor(x.c) + '"></i><b>' + esc(numCt(x.c)) + '</b></span><small>' + esc(emp(x.c)) + '</small></div>' + x.bl.map(function (b) {
+          var on = sel && sel[0] === x && sel[1] === b, e = EST_REL[b.st];
+          return '<button type="button" class="sup-rb' + (on ? ' on' : '') + '" data-s="rel-bl" data-p="' + prod + '" data-v="' + esc(x.k3 + ':' + b.k) + '"' + (on ? ' aria-current="true"' : '') + '><span><b>' + esc(b.nome) + '</b><small>' + esc(b.det) + '</small></span><span class="sup-sel ' + e[1] + '">' + e[0] + '</span></button>';
+        }).join('');
+      }).join('');
+      var prev = '';
+      if (sel) {
+        var b = sel[1], c = sel[0].c;
+        prev = '<div class="sup-rb-pg"><div class="sup-rb-pt">' + esc(numCt(c)) + ' · ' + esc(b.nome) + '</div>' +
+          (b.m ? '<div class="sup-rb-tab">' + modHtml(b.m) + '</div>' : b.svg ? '<div class="sup-rb-svg">' + b.svg + '</div>' : b.txt ? '<p class="sup-rb-txt">' + esc(b.txt) + '</p>' :
+            '<p class="sup-nota">' + (b.st === 'igual' ? 'Este bloco fica como está no Word do mês anterior: ' + esc(b.det) + '.' : esc(b.det)) + '</p>') + '</div>';
+        if (prod === '02' && b.k === 'dren') prev = '<div class="sup-rb-lado">' + prev + relIcmLado(c, rf.iso) + '</div>';
+      }
+      var mod = relModelo[prod], res = relRes[prod], nF = cont.falta + todos.filter(function (t) { return t[1].lendo; }).length;
+      var pode = mod && !nF && !relGera;
+      var opt = [0, 1, 2].map(function (k) { var n = artRef().n - k, iso = mesSoma(artRef().ref + '-01', -k); return '<option value="' + n + '"' + (n === rf.n ? ' selected' : '') + '>' + n + 'ª · ' + esc(mesNome(iso, true)) + (k === 1 ? ' (prova: refazer a enviada)' : '') + '</option>'; }).join('');
+      var topo = '<div class="sup-rb-topo"><label class="sup-rb-mes">Relatório da <select data-rel-n="1" aria-label="Medição do relatório">' + opt + '</select></label>' +
+        '<label class="btn sup-up">' + (mod ? 'Trocar o Word modelo' : 'Escolher o Word da ' + (rf.n - 1) + 'ª (modelo)') + '<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-rel-mod="' + prod + '"></label>' +
+        '<button type="button" class="btn" data-s="rel-word" data-p="' + prod + '" data-v="img"' + (pode ? '' : ' disabled') + '>' + (relGera === 'img' ? 'Montando…' : 'Baixar Word · tabelas em imagem') + '</button>' +
+        '<button type="button" class="btn primary" data-s="rel-word" data-p="' + prod + '" data-v="tab"' + (pode ? '' : ' disabled') + '>' + (relGera === 'tab' ? 'Montando…' : 'Baixar Word · tabelas do Word') + '</button></div>' +
+        '<p class="sup-nota">' + (mod ? 'Modelo: <b>' + esc(mod.name) + '</b> (' + (mod.size / 1048576).toFixed(1).replace('.', ',') + ' MB). ' : 'O modelo é o Word do mês anterior, do jeito que foi enviado: o site troca só o que muda e deixa o resto como está. O arquivo não é guardado. ') +
+        (nF ? '<b class="sup-falta">O Word libera quando não faltar nada (' + nF + ' ' + (nF === 1 ? 'bloco' : 'blocos') + ' em âmbar).</b>' : mod ? 'Pronto para montar.' : '') + '</p>';
+      var rsd = '';
+      if (res && res.erro) rsd = '<p class="sup-nota sup-falta">Não deu para montar: ' + esc(res.erro) + '.</p>';
+      else if (res && res.r) {
+        rsd = '<section class="sup-rel-aud"><h4 class="sup-sub">Montado · ' + esc(res.nome) + '</h4><ul class="sup-rf">' +
+          res.r.marcas.map(function (t) { return '<li class="lar"><i aria-hidden="true">!</i><span>Corrigido: ' + esc(t) + '</span></li>'; }).join('') +
+          res.r.avisos.map(function (t) { return '<li class="az"><i aria-hidden="true">i</i><span>' + esc(t) + '</span></li>'; }).join('') +
+          res.r.trocas.map(function (t) { return '<li class="ok"><i aria-hidden="true">✓</i><span>' + esc(t) + '</span></li>'; }).join('') +
+          '</ul><p class="sup-nota">Ao abrir, o Word pergunta se atualiza os campos: responda Sim para o sumário e o termo de encerramento contarem as páginas.</p></section>';
+      }
+      return tit('Produto ' + prod + ' · ' + REL_TIT[prod] + ' · ' + rf.n + 'ª', todos.length + ' blocos · ' + cont.auto + ' automáticos, ' + cont.copia + ' copiados, ' + cont.igual + ' ficam como no mês anterior, ' + cont.falta + ' faltam',
+          '<button type="button" class="btn small" data-s="pg" data-v="rel">‹ Relatórios</button>') +
+        topo + '<div class="sup-rb-g"><nav class="sup-rb-col" aria-label="Blocos do relatório">' + col + '</nav><div class="sup-rb-c">' + prev + '</div></div>' + rsd;
+    }
     function tit(t, d, bts) { return '<div class="sup-h"><div><h3>' + esc(t) + '</h3>' + (d ? '<p>' + d + '</p>' : '') + '</div>' + (bts || '') + '</div>'; }
     function geral() {
       var cs = lista(), compl = cs.filter(function (c) { var x = cheios(c); return x.n === x.t; }).length, cons = cs.filter(api.conserva);
@@ -453,6 +769,7 @@
         md ? '<button type="button" class="btn" data-s="med">Medições do 393 ›</button>' : '') +
         '<div class="sup-cards">' +
         cartao('Nossa medição', msD && msUlt() ? 'Boletim do mês' : 'medição da supervisora', msResumo(), 'medsup') +
+        cartao('Relatórios', 'Produtos 02 e 08B', 'o site monta o Word a partir do enviado no mês anterior; os outros produtos nas próximas versões', 'rel') +   // v336
         cartao('Previsto e realizado', PV_TODOS.length + ' contratos', 'acompanhamento financeiro, BDP e Curva S · até a medição que escolher', 'prev') +
         cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', (semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal') + ' · km nos relatórios: ' + kmOk + ' de ' + cons.length + ' · lista mestra', 'fichas') +
         cartao('Equipe da supervisora', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') +
@@ -460,8 +777,9 @@
         cartao('Avaliações e check lists', mesNome(mesSel), 'notas de 0 a 3 e os check lists geral, de drenagem e ambiental (Produto 02)', 'aval') +
         cartao('ICM', mesNome(mesSel), icmResumo(), 'icm') +
         cartao('Chuva e previsto (SIAC)', mesNome(mesSel), 'pluviometria de cada contrato e o previsto da Curva S', 'siac') +
-        cartao('Textos-modelo', mesNome(mesSel), 'serviços executados, componente ambiental e OAE, a partir do mês anterior', 'textos') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Os 12 relatórios, com o RDO e o relatório fotográfico das construtoras da aba Arquivos</li></ul></div>';
+        cartao('Textos-modelo', mesNome(mesSel), 'serviços executados, componente ambiental e OAE, a partir do mês anterior', 'textos') +
+        cartao('ART e certidões', 'da supervisora', 'ART do contrato e certidões com a validade de cada uma', 'art') + '</div>' +
+        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Os outros relatórios (01, 05A, 05B, 06, 07, 08A e os 14), os anexos e o PDF final da medição</li></ul></div>';
     }
     function mesResumo() {
       mesCarrega();
@@ -480,7 +798,7 @@
       return tit('Fichas dos contratos', 'Uma por contrato. O que vem do SIAC continua vindo do SIAC (prazos e valores); o resto é cadastrado uma vez e cada troca fica guardada. Toque num contrato para abrir a ficha.',
           '<button type="button" class="btn primary" data-s="pg" data-v="mestra">Gerar a lista mestra</button>') +
         '<div class="sup-tab sup-fichas"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Fiscal</th><th>Responsável técnico</th><th class="n">Término (SIAC)</th><th class="n">Ficha</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
-        '<div class="sup-sub">' + kmRel() + '</div>';
+        '<div class="sup-kmrel">' + kmRel() + '</div>';   // v336: sup-sub punha tudo em maiúsculas
     }
     function siacHtml(c) {
       var xs = [['Nº do contrato', c.numero || ''], ['Empresa executora', c.executora || ''], ['Km do contrato', c.kmIniContrato != null ? km(c.kmIniContrato) + ' a ' + km(c.kmFimContrato) : c.kmIni != null ? km(c.kmIni) + ' a ' + km(c.kmFim) : ''],
@@ -1260,13 +1578,13 @@
       if (!api.icmLer || (icmLista && !forca) || icmVai.lista) return;
       icmVai.lista = true;
       api.icmLer(null).then(function (r) { icmLista = r || []; icmErr = ''; }, function (e) { icmLista = icmLista || []; icmErr = 'Não deu para ler o ICM agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { icmVai.lista = false; if (pg === 'icm' || pg === 'geral' || pg === 'rel') desenha('manter'); });
+        .then(function () { icmVai.lista = false; if (pg === 'icm' || pg === 'geral' || /^rel/.test(pg)) desenha('manter'); });
     }
     function icmCarregaMes(iso, forca) {
       if (!api.icmLer || (icmMes[iso] && !forca) || icmVai[iso]) return;
       icmVai[iso] = true;
       api.icmLer(iso).then(function (r) { var m = {}; (r || []).forEach(function (x) { m[x.tipo] = x; }); icmMes[iso] = m; }, function (e) { icmErr = 'Não deu para ler o ICM de ' + mesNome(iso) + ' (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { icmVai[iso] = false; if (pg === 'icm' || pg === 'rel') desenha('manter'); });
+        .then(function () { icmVai[iso] = false; if (pg === 'icm' || /^rel/.test(pg)) desenha('manter'); });
     }
     function icmTem(iso, tipo) { return (icmLista || []).filter(function (x) { return String(x.mes).slice(0, 10) === iso && x.tipo === tipo; })[0] || null; }
     function icmResumo() {
@@ -1461,7 +1779,7 @@
         var rr = msRasc();
         if (msR && !msR.novo && !msSujo && (!rr || rr.n !== msR.n || rr.versao !== msR.versao)) msR = null;
       }, function (e) { msErr = 'Não deu para ler a medição agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { msVai = false; if (pg === 'medsup' || pg === 'geral' || pg === 'rel') desenha('manter'); });
+        .then(function () { msVai = false; if (pg === 'medsup' || pg === 'geral' || /^rel/.test(pg)) desenha('manter'); });
     }
     function msUlt() { var l = ((msD && msD.meds) || []).filter(function (m) { return m.estado === 'fechada'; }); return l.length ? l[l.length - 1] : null; }
     function msRasc() { return ((msD && msD.meds) || []).filter(function (m) { return m.estado === 'rascunho'; })[0] || null; }
@@ -1772,8 +2090,8 @@
       s += '<colgroup>' + m.w.map(function (w) { return '<col style="width:' + px(w) + '">'; }).join('') + '</colgroup>';
       m.h.forEach(function (h, r) {
         s += '<tr style="height:' + px(h) + '">' + m.cel.filter(function (x) { return x.r === r; }).sort(function (a, b) { return a.c - b.c; }).map(function (x) {
-          return '<td' + (x.cs > 1 ? ' colspan="' + x.cs + '"' : '') + (x.rs > 1 ? ' rowspan="' + x.rs + '"' : '') + ' style="border:0.5pt solid #000;padding:1pt 3pt;white-space:nowrap;vertical-align:middle;text-align:' +
-            (x.al === 'r' ? 'right' : 'center') + (x.b ? ';font-weight:bold' : '') + ';background:' + (x.fill || '#FFFFFF') + '">' + esc(x.t) + '</td>';
+          return '<td' + (x.cs > 1 ? ' colspan="' + x.cs + '"' : '') + (x.rs > 1 ? ' rowspan="' + x.rs + '"' : '') + ' style="border:0.5pt solid #000;padding:1pt 3pt;white-space:' + (x.al === 'l' ? 'normal' : 'nowrap') + ';vertical-align:middle;text-align:' +
+            (x.al === 'r' ? 'right' : x.al === 'l' ? 'left' : 'center') + (x.b ? ';font-weight:bold' : '') + (x.cor ? ';color:' + x.cor : '') + ';background:' + (x.fill || '#FFFFFF') + '">' + esc(x.t).replace(/\n/g, '<br>') + '</td>';
         }).join('') + '</tr>';
       });
       return s + '</table>';
@@ -1819,7 +2137,7 @@
       if (pvDados[cid] || pvVai[cid] || !api.medLer) return;
       pvVai[cid] = true; pvErr[cid] = '';
       api.medLer(cid).then(function (r) { pvDados[cid] = r || { mps: [] }; }, function (e) { pvErr[cid] = String((e && e.message) || e || 'erro'); })
-        .then(function () { pvVai[cid] = false; if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac')) desenha('manter'); });
+        .then(function () { pvVai[cid] = false; if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || pg.indexOf('rel:') === 0)) desenha('manter'); });
     }
     function pvMeses(ini, fim) { var d = Number(dias(ini, fim)); return d > 0 ? Math.max(1, Math.round(d / 30.4375)) : 0; }   // 558: 1.095 dias = 36 meses
     function pvNum(t) { var s = String(t == null ? '' : t).trim().replace(/R\$|\s/g, '').replace(/\./g, '').replace(',', '.'); if (!s) return null; var n = Number(s); return isFinite(n) ? n : NaN; }
@@ -2051,6 +2369,7 @@
       pg = v || 'geral'; sujo = false; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) mesSel = cfgPadrao().ini.slice(0, 7) + '-01';
       f = api.modal(html(), null, 'sup-box', function () { f = null; });
+      if (f.parentNode) f.parentNode.podeFechar = function () { return podeSair(); };   // v336: ×, Esc e Voltar perguntam antes de perder o que não foi salvo
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
         if (!b) return;
@@ -2059,7 +2378,7 @@
         else if (a === 'gravar') gravar(b.dataset.cid);
         else if (a === 'cert-salvar') certSalvar();
         else if (a === 'copiar') copiar();
-        else if (a === 'med') { var md = api.medicoes(); if (md) api.closeModal(md); }
+        else if (a === 'med') { var md = api.medicoes(); if (md && podeSair()) api.closeModal(md); }
         else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
         else if (/^mes-/.test(a)) mesAcao(a, b);
         else if (a === 'av-tab') { avTab = b.dataset.v; desenha('manter'); }
@@ -2072,6 +2391,8 @@
         else if (a === 'pv-bdp-img') pvBdpImg(b.dataset.cid);
         else if (a === 'pv-de-novo') { delete pvErr[b.dataset.cid]; pvCarrega(b.dataset.cid); desenha('manter'); }
         else if (a === 'icm-ct') { icmCt = b.dataset.cid; desenha('manter'); }
+        else if (a === 'rel-bl') { relSel[b.dataset.p] = b.dataset.v; desenha('manter'); }
+        else if (a === 'rel-word') relMontar(b.dataset.p, b.dataset.v);
       });
       f.addEventListener('change', function (e) {
         var t = e.target;
@@ -2079,6 +2400,8 @@
         if (t.hasAttribute && t.hasAttribute('data-pva')) { pvAte[t.getAttribute('data-pva')] = Number(t.value); desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-mss')) { msCampo(t); return; }
         if (t.hasAttribute && t.hasAttribute('data-msk')) { msCampo(t); desenha('manter'); return; }
+        if (t.hasAttribute && t.hasAttribute('data-rel-mod')) { var fm = t.files && t.files[0]; t.value = ''; if (fm) { relModelo[t.getAttribute('data-rel-mod')] = fm; relRes[t.getAttribute('data-rel-mod')] = null; desenha('manter'); } return; }
+        if (t.hasAttribute && t.hasAttribute('data-rel-n')) { relN = Number(t.value) || null; relRes = {}; desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-rel-xlsx')) { var fr = t.files && t.files[0]; t.value = ''; relAuditar(fr); return; }
         if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }
         if (t.hasAttribute && t.hasAttribute('data-ms-xlsx')) { var fx = t.files && t.files[0]; t.value = ''; msExcel(Number(t.getAttribute('data-ms-xlsx')), fx); return; }

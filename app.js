@@ -6768,7 +6768,8 @@
           throw e;
         }) : window.Banco.analiseOcorr(cred, c.id, -1e5, 1e5);
       },
-      abriu: mdAbriu, voltou: mdVoltou,   // v226: o histórico de Medições
+      abriu: mdAbriu, voltou: mdVoltou, abreSup: function () { if (supVe()) supAbre(); },   // v336
+   // v226: o histórico de Medições
       diagrama: function (c) { if (parte(c, 'med') && !ehSup(c)) abrirDaVisao(c, null, 'diagrama'); },   // v228: "Abrir contrato 424" abre no Diagrama, e não na última página usada
       // painel da ponte/segmento: o ponto no diagrama e as fotos dele (conservação: pelo km do segmento, as fotos não têm ponto)
       diagramaPonto: function (c, p) { if (parte(c, 'med')) abrirDaVisao(c, p, false); },
@@ -9967,7 +9968,7 @@
     (document.fullscreenElement || document.body).appendChild(m);
     var f = m.querySelector('form');
     f.addEventListener('submit', function (e) { e.preventDefault(); if (onSubmit) onSubmit(f); });
-    function cancela() { if (m.dataset.ocupado) return; closeModal(); if (aoCancelar) aoCancelar(); }
+    function cancela() { if (m.dataset.ocupado) return false; if (m.podeFechar && !m.podeFechar()) return false; closeModal(); if (aoCancelar) aoCancelar(); }   // v336: podeFechar (mudanças não salvas)
     m.addEventListener('click', function (e) { if (e.target === m || e.target.closest('[data-close]')) cancela(); });
     modalCancela = cancela;
     modalPoeHist();
@@ -11102,7 +11103,7 @@
       if (mapa && mapa.voltar && mapa.voltar()) return;   // o cartão das fotos no mapa (v170)
       if (mapaG && mapaG.voltar && mapaG.voltar()) return;   // o mesmo cartão no mapa de todos os contratos (v174)
       if (medicoes && medicoes.voltar()) return;   // a folha de escolher a medição no celular
-      if ($('modal')) { modalHist = false; if ($('modal').dataset.ocupado) modalPoeHist(); else if (modalCancela) modalCancela(); return; }
+      if ($('modal')) { modalHist = false; if ($('modal').dataset.ocupado) modalPoeHist(); else if (modalCancela && modalCancela() === false) modalPoeHist(); return; }   // v336: barrou (não salvo): a entrada volta
       if (folhaCt) { folhaCtFecha(true); return; }   // v277: a folha de contratos do celular
       if (escolha) { fechaEsc(true); return; }
       var s = e.state || {};

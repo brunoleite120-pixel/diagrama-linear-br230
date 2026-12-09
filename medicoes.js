@@ -812,7 +812,7 @@
       }).catch(function (e) { op.toast('Não foi possível montar a planilha: ' + ((e && e.message) || e), 6000); });
     }
     function contratoHtml(c) {
-      var d = dado(c), h = '<div class="md-caminho">' + botao('voltar', '← Medições') + '<span class="md-caminho-ct">' + esc(nome(c)) + '<span class="md-caminho-info">' + esc(' · ' + tipo(c) + ' · ' + faixa(c)) + '</span></span>' + (ehSup(c) ? '' : botao('diagrama', esc(rotAbrirCt(c)) + ' ›', ' data-cid="' + esc(c.id) + '"', 'md-diagrama')) + '</div>';
+      var d = dado(c), h = '<div class="md-caminho">' + botao('voltar', '← Medições') + '<span class="md-caminho-ct">' + esc(nome(c)) + '<span class="md-caminho-info">' + esc(' · ' + tipo(c) + ' · ' + faixa(c)) + '</span></span>' + (ehSup(c) ? (op.abreSup ? botao('sup', 'Supervisão 393 ›', '', 'md-diagrama') : '') : botao('diagrama', esc(rotAbrirCt(c)) + ' ›', ' data-cid="' + esc(c.id) + '"', 'md-diagrama')) + '</div>';
       if (!d || !d.ms.length) return h + '<section class="card md-card"><h1>' + esc(nome(c)) + '</h1>' + (d && !d.ms.length && op.estado(c) === 'ok' ? vazio('Ainda sem medições carregadas.') : estadoHtml(c)) + '</section>';
       var m = null;
       d.ms.forEach(function (x) { if (String(x.n) === String(med)) m = x; });
@@ -2376,6 +2376,7 @@
       }
       if (act === 'folha') { abreFolha(); return; }
       if (act === 'folha-x') { fechaFolha(); return; }
+      if (act === 'sup') { if (op.abreSup) op.abreSup(); return; }   // v336: a medição da 393 volta para a janela da Supervisão
       if (act === 'diagrama') { var c = contrato(b.dataset.cid); if (c) op.diagrama(c); return; }
       if (act === 'abrir') { abrir(b.dataset.cid, b.dataset.n); return; }
       if (act === 'abrir-ab') { abrir(b.dataset.cid, null, b.dataset.ab); return; }

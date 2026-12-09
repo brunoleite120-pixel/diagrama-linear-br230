@@ -1,0 +1,446 @@
+/* Relatórios da supervisora (CT 393) em Word, v336: etapa 3 (Produto 02 e Produto 08B). Carregado só quando alguém pede um relatório.
+ *   SupRel.montar(arquivoOuBuffer, plano) -> Promise<{ bytes: Uint8Array, trocas: [], marcas: [], avisos: [], slots: [] }>
+ * Modelo + troca (estudo de 09/12, revisoes/2026-12-09-analise-medicao-393/_docx46.md): o .docx do mês anterior, do jeito que foi enviado,
+ * é o modelo. O site troca só o que muda de um mês para o outro e deixa todo o resto (texto fixo, estilos, cabeçalho, mapas, BDP) como está:
+ *   - o número da medição ("46º" -> "47º") e o mês ("MAIO/2026", "MAIO de 2026", "mês de MAIO"); ano errado no modelo é corrigido e marcado;
+ *   - por contrato, as tabelas do mês (financeiro, avaliações, check lists, chuva, ICM): imagem desenhada pelo site (modo 'img')
+ *     ou tabela do próprio Word (modo 'tab'); os gráficos (Curva S, ICM) vão sempre como imagem;
+ *   - as datas de "Prazos e tendências", o componente ambiental e os percentuais do ICMNP;
+ *   - o termo de encerramento passa a contar as páginas sozinho (campo NUMPAGES), e o Word atualiza sumário e campos ao abrir.
+ * plano = { produto: '02'|'08B', nAnt, n, mesAnt: 'aaaa-mm', mes: 'aaaa-mm', modo: 'img'|'tab', fonte,
+ *           cts: { '558': { blocos: { fin: { m, nome } | { svg, nome } | { png:{bytes,w,h} }, ... }, prazos: { ini, fim, prazo }, ambiental, pct: { Bom, Regular, Ruim, 'Péssimo' } } },
+ *           png: function (bloco) -> Promise<{ bytes, w, h }> (no navegador: desenha o modelo ou o gráfico) }
+ * Funciona no navegador e no node (teste), sem DOMParser: o XML é tratado como texto, como na planilha (sup-planilha.js).
+ */
+(function (raiz) {
+  'use strict';
+  var MESES = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+  var IMG = /\.(png|jpe?g|gif|emf|wmf)$/i;
+  function u16(v, o) { return v.getUint16(o, true); }
+  function u32(v, o) { return v.getUint32(o, true); }
+  function stream(bytes, tipo, comprimir) {
+    var Cls = comprimir ? raiz.CompressionStream : raiz.DecompressionStream;
+    if (typeof Cls !== 'function') return Promise.reject(new Error('este navegador não monta relatórios; atualize o navegador'));
+    var s = new Cls(tipo), w = s.writable.getWriter(); w.write(bytes); w.close();
+    return new Response(s.readable).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  var TAB = null;
+  function crc32(b) {
+    if (!TAB) { TAB = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; TAB[n] = c >>> 0; } }
+    var x = 0xFFFFFFFF; for (var i = 0; i < b.length; i++) x = TAB[(x ^ b[i]) & 0xFF] ^ (x >>> 8);
+    return (x ^ 0xFFFFFFFF) >>> 0;
+  }
+  // ---------------------------------------------------------------- zip: o que não muda é copiado comprimido como veio (as imagens são quase tudo)
+  function lerZip(buf) {
+    var v = new DataView(buf), n = buf.byteLength, fim = -1;
+    for (var i = n - 22; i >= Math.max(0, n - 65557); i--) if (u32(v, i) === 0x06054b50) { fim = i; break; }
+    if (fim < 0) throw new Error('o arquivo não é um Word .docx');
+    var qtd = u16(v, fim + 10), p = u32(v, fim + 16), lista = [], td = new TextDecoder();
+    for (var k = 0; k < qtd; k++) {
+      if (u32(v, p) !== 0x02014b50) throw new Error('arquivo Word danificado');
+      var met = u16(v, p + 10), crc = u32(v, p + 16), cz = u32(v, p + 20), tam = u32(v, p + 24), ln = u16(v, p + 28), le = u16(v, p + 30), lc = u16(v, p + 32), off = u32(v, p + 42);
+      var nome = td.decode(new Uint8Array(buf, p + 46, ln)), ini = off + 30 + u16(v, off + 26) + u16(v, off + 28);
+      lista.push({ nome: nome, met: met, crc: crc, tam: tam, raw: new Uint8Array(buf, ini, cz) });
+      p += 46 + ln + le + lc;
+    }
+    return lista;
+  }
+  function abrir(a) {
+    if (a.bytes) return Promise.resolve(a.bytes);
+    if (a.met === 0) return Promise.resolve(a.raw.slice());
+    if (a.met === 8) return stream(a.raw, 'deflate-raw', false);
+    return Promise.reject(new Error('compressão desconhecida no Word'));
+  }
+  function gravarZip(lista) {
+    return Promise.all(lista.map(function (a) {
+      if (!a.bytes) return Promise.resolve(null);
+      return IMG.test(a.nome) ? Promise.resolve(a.bytes) : stream(a.bytes, 'deflate-raw', true);
+    })).then(function (comp) {
+      var enc = new TextEncoder(), partes = [], central = [], off = 0, d = new Date();
+      var hora = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), dia = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+      lista.forEach(function (a, i) {
+        var novo = !!a.bytes, met = novo ? (IMG.test(a.nome) ? 0 : 8) : a.met, cz = novo ? comp[i] : a.raw, crc = novo ? crc32(a.bytes) : a.crc, tam = novo ? a.bytes.length : a.tam;
+        var nm = enc.encode(a.nome), lh = new DataView(new ArrayBuffer(30)), ch = new DataView(new ArrayBuffer(46));
+        lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, met, true); lh.setUint16(10, hora, true); lh.setUint16(12, dia, true);
+        lh.setUint32(14, crc, true); lh.setUint32(18, cz.length, true); lh.setUint32(22, tam, true); lh.setUint16(26, nm.length, true);
+        partes.push(new Uint8Array(lh.buffer), nm, cz);
+        ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, met, true); ch.setUint16(12, hora, true); ch.setUint16(14, dia, true);
+        ch.setUint32(16, crc, true); ch.setUint32(20, cz.length, true); ch.setUint32(24, tam, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+        central.push(new Uint8Array(ch.buffer), nm);
+        off += 30 + nm.length + cz.length;
+      });
+      var tc = central.reduce(function (s, x) { return s + x.length; }, 0), end = new DataView(new ArrayBuffer(22));
+      end.setUint32(0, 0x06054b50, true); end.setUint16(8, lista.length, true); end.setUint16(10, lista.length, true); end.setUint32(12, tc, true); end.setUint32(16, off, true);
+      var tudo = partes.concat(central, [new Uint8Array(end.buffer)]), tot = tudo.reduce(function (s, x) { return s + x.length; }, 0), out = new Uint8Array(tot), q = 0;
+      tudo.forEach(function (x) { out.set(x, q); q += x.length; });
+      return out;
+    });
+  }
+  // ---------------------------------------------------------------- XML como texto
+  function desesc(s) { return String(s).replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#x([0-9a-f]+);/gi, function (m, n) { return String.fromCharCode(parseInt(n, 16)); }).replace(/&#(\d+);/g, function (m, n) { return String.fromCharCode(+n); }).replace(/&amp;/g, '&'); }
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function semCaixas(x) { return x.replace(/<w:txbxContent>[\s\S]*?<\/w:txbxContent>/g, ''); }
+  function textoDe(x) { var t = '', re = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g, m; while ((m = re.exec(x))) t += desesc(m[1]); return t; }
+  function proprio(x) { return textoDe(semCaixas(x)); }
+  function caixas(x) { var o = [], re = /<w:txbxContent>([\s\S]*?)<\/w:txbxContent>/g, m; while ((m = re.exec(x))) { var t = textoDe(m[1]).trim(); if (t && o.indexOf(t) < 0) o.push(t); } return o.join(' | '); }
+  function estilo(x) { var m = /^<w:p\b[^>]*>\s*<w:pPr>([\s\S]*?)<\/w:pPr>/.exec(x); var s = m && /<w:pStyle w:val="([^"]+)"/.exec(m[1]); return s ? s[1] : ''; }
+  function blips(x) { var o = [], re = /<a:blip\b[^>]*?r:embed="([^"]+)"/g, m; while ((m = re.exec(x))) if (o.indexOf(m[1]) < 0) o.push(m[1]); return o; }
+  // os elementos de primeiro nível do corpo (parágrafo, tabela, sdt), na ordem
+  function elementos(corpo) {
+    var re = /<(\/?)w:(p|tbl|sdt)(?=[\s>\/])[^>]*?(\/?)>/g, m, nivel = 0, ini = 0, tipo = '', out = [];
+    while ((m = re.exec(corpo))) {
+      if (m[3] === '/') { if (nivel === 0) out.push({ ini: m.index, fim: re.lastIndex, tipo: m[2] }); continue; }
+      if (!m[1]) { if (nivel === 0) { ini = m.index; tipo = m[2]; } nivel++; }
+      else { nivel--; if (nivel === 0) out.push({ ini: ini, fim: re.lastIndex, tipo: tipo }); }
+    }
+    return out.map(function (e) {
+      var x = corpo.slice(e.ini, e.fim);
+      e.xml = x; e.texto = e.tipo === 'p' ? proprio(x) : ''; e.leg = e.tipo === 'p' ? caixas(x) : ''; e.estilo = e.tipo === 'p' ? estilo(x) : ''; e.imgs = blips(x);
+      return e;
+    });
+  }
+  // troca de texto que atravessa os pedaços (runs) de um mesmo parágrafo: o trecho novo fica no pedaço onde a troca começa
+  function trocaTextos(xml, regras) {
+    var re = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<\/?w:p[\s>\/]/g, m, grupos = [[]], toks = [];
+    while ((m = re.exec(xml))) {
+      if (m[0].indexOf('<w:t') !== 0) { grupos.push([]); continue; }
+      var tk = { ini: m.index, fim: re.lastIndex, t: desesc(m[1] || ''), t0: null };
+      toks.push(tk); grupos[grupos.length - 1].push(tk);
+    }
+    var n = 0;
+    grupos.forEach(function (g) {
+      if (!g.length) return;
+      regras.forEach(function (rg) {
+        var s = g.map(function (k) { return k.t; }).join(''), ms = [], mm;
+        rg.re.lastIndex = 0;
+        while ((mm = rg.re.exec(s))) { ms.push({ i: mm.index, f: mm.index + mm[0].length, r: rg.fn(mm, s) }); if (!rg.re.global) break; if (mm[0] === '') rg.re.lastIndex++; }
+        ms.reverse().forEach(function (x) {
+          if (x.r == null || x.r === s.slice(x.i, x.f)) return;
+          var st = 0, i = 0;
+          while (i < g.length && st + g[i].t.length <= x.i) { st += g[i].t.length; i++; }
+          if (i >= g.length) return;
+          var k = g[i], fimAqui = x.f <= st + k.t.length, resto = x.f - (st + k.t.length);
+          if (k.t0 == null) k.t0 = k.t;
+          k.t = k.t.slice(0, x.i - st) + x.r + (fimAqui ? k.t.slice(x.f - st) : '');
+          for (var j = i + 1; j < g.length && resto > 0; j++) { var c = Math.min(resto, g[j].t.length); if (g[j].t0 == null) g[j].t0 = g[j].t; g[j].t = g[j].t.slice(c); resto -= c; }
+          n++;
+        });
+      });
+    });
+    var out = '', p = 0;
+    toks.forEach(function (k) { if (k.t0 == null) return; out += xml.slice(p, k.ini) + '<w:t xml:space="preserve">' + esc(k.t) + '</w:t>'; p = k.fim; });
+    return { xml: out + xml.slice(p), n: n };
+  }
+  function casa(modelo, novo) { return modelo === modelo.toUpperCase() ? novo.toUpperCase() : modelo[0] === modelo[0].toUpperCase() ? novo[0] + novo.slice(1).toLowerCase() : novo.toLowerCase(); }
+  // o texto inteiro de um parágrafo ou célula (sem mexer nas caixas de texto): fica no primeiro pedaço, os outros ficam vazios
+  function poeTexto(px, novo) {
+    var cx = [], re0 = /<w:txbxContent>[\s\S]*?<\/w:txbxContent>/g, m;
+    while ((m = re0.exec(px))) cx.push([m.index, re0.lastIndex]);
+    var dentro = function (i) { return cx.some(function (c) { return i >= c[0] && i < c[1]; }); };
+    var re = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g, out = '', p = 0, prim = true;
+    while ((m = re.exec(px))) {
+      if (dentro(m.index)) continue;
+      out += px.slice(p, m.index) + '<w:t xml:space="preserve">' + (prim ? esc(novo) : '') + '</w:t>'; p = re.lastIndex; prim = false;
+    }
+    return prim ? px : out + px.slice(p);
+  }
+  // ---------------------------------------------------------------- tabela do Word a partir do modelo do site ({ w:[px], h:[px], cel:[{ r, c, cs, rs, t, b, al, fill, cor }] })
+  function tabelaXml(m, o) {
+    var W = m.w.reduce(function (a, b) { return a + b; }, 0), larg = Math.max(2000, Math.round(o.larg || 9000)), s = larg / (W * 15);
+    var pt = Math.max(5, Math.min(10, Math.round(9 * s * 2) / 2)), hp = Math.round(pt * 2), fonte = o.fonte || 'Calibri';
+    var cols = m.w.map(function (w) { return Math.max(100, Math.round(w / W * larg)); }), oc = {};
+    m.cel.forEach(function (x) { for (var r = x.r; r < x.r + (x.rs || 1); r++) for (var c = x.c; c < x.c + (x.cs || 1); c++) oc[r + ',' + c] = x; });
+    var brd = '<w:tblBorders>' + ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (b) { return '<w:' + b + ' w:val="single" w:sz="4" w:space="0" w:color="000000"/>'; }).join('') + '</w:tblBorders>';
+    var x = '<w:tbl><w:tblPr><w:tblW w:w="' + cols.reduce(function (a, b) { return a + b; }, 0) + '" w:type="dxa"/><w:jc w:val="center"/>' + brd +
+      '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="40" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr>' +
+      '<w:tblGrid>' + cols.map(function (c) { return '<w:gridCol w:w="' + c + '"/>'; }).join('') + '</w:tblGrid>';
+    var par = function (cel) {
+      var t = String(cel && cel.t != null ? cel.t : ''), al = cel && cel.al === 'r' ? 'right' : cel && cel.al === 'l' ? 'left' : 'center';
+      var rpr = '<w:rPr><w:rFonts w:ascii="' + fonte + '" w:hAnsi="' + fonte + '" w:cs="' + fonte + '"/>' + (cel && cel.b ? '<w:b/><w:bCs/>' : '') + (cel && cel.cor ? '<w:color w:val="' + String(cel.cor).replace('#', '') + '"/>' : '') +
+        '<w:sz w:val="' + hp + '"/><w:szCs w:val="' + hp + '"/></w:rPr>';
+      return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="' + al + '"/>' + rpr + '</w:pPr>' +
+        t.split('\n').map(function (l, i) { return '<w:r>' + rpr + (i ? '<w:br/>' : '') + '<w:t xml:space="preserve">' + esc(l) + '</w:t></w:r>'; }).join('') + '</w:p>';
+    };
+    for (var r = 0; r < m.h.length; r++) {
+      x += '<w:tr><w:trPr>' + (r < (o.cab || 0) ? '<w:tblHeader/>' : '') + '<w:cantSplit/><w:trHeight w:val="' + Math.max(160, Math.round(m.h[r] * 15 * s)) + '" w:hRule="atLeast"/></w:trPr>';
+      for (var c = 0; c < cols.length;) {
+        var cel = oc[r + ',' + c], cs = cel ? (cel.cs || 1) : 1, w = 0, k;
+        for (k = c; k < c + cs && k < cols.length; k++) w += cols[k];
+        var cont = cel && cel.r !== r, fill = cel && cel.fill ? String(cel.fill).replace('#', '') : 'FFFFFF';
+        x += '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (cs > 1 ? '<w:gridSpan w:val="' + cs + '"/>' : '') +
+          (cel && (cel.rs || 1) > 1 ? (cont ? '<w:vMerge/>' : '<w:vMerge w:val="restart"/>') : '') +
+          '<w:shd w:val="clear" w:color="auto" w:fill="' + fill + '"/><w:vAlign w:val="center"/></w:tcPr>' + par(cont ? null : cel) + '</w:tc>';
+        c += cs;
+      }
+      x += '</w:tr>';
+    }
+    return x + '</w:tbl>';
+  }
+  // ---------------------------------------------------------------- imagens
+  function achaDesenho(x, rid) {
+    var b = x.indexOf('r:embed="' + rid + '"'); if (b < 0) return null;
+    var i1 = x.lastIndexOf('<wp:inline', b), i2 = x.lastIndexOf('<wp:anchor', b), ini = Math.max(i1, i2);
+    if (ini < 0) return null;
+    var tag = i1 > i2 ? '</wp:inline>' : '</wp:anchor>', fim = x.indexOf(tag, b);
+    return fim < 0 ? null : { ini: ini, fim: fim + tag.length, b: b };
+  }
+  function trocaImagem(x, rid, ridNovo, w, h, cyMax) {
+    var d = achaDesenho(x, rid); if (!d) return null;
+    var s = x.slice(d.ini, d.fim), e = /<wp:extent cx="(\d+)" cy="(\d+)"\/>/.exec(s);
+    if (!e) return null;
+    var cx = +e[1], cy = Math.round(cx * h / w), lim = cyMax || 8640000;
+    if (cy > lim) { cx = Math.round(cx * lim / cy); cy = lim; }
+    s = s.replace(e[0], '<wp:extent cx="' + cx + '" cy="' + cy + '"/>')
+      .replace(/(<pic:spPr\b[^>]*>[\s\S]*?<a:ext )cx="\d+" cy="\d+"/, '$1cx="' + cx + '" cy="' + cy + '"')
+      .replace(/<a:srcRect\b[^>]*\/>/g, '<a:srcRect/>')
+      .replace(new RegExp('<a:blip\\b([^>]*?)r:embed="' + rid + '"([^>]*?)(?:/>|>[\\s\\S]*?</a:blip>)'), function (m0, a, b2) { return '<a:blip' + a + 'r:embed="' + ridNovo + '"' + b2.replace(/\s*\/$/, '') + '/>'; });
+    return x.slice(0, d.ini) + s + x.slice(d.fim);
+  }
+  // tira o pedaço (run) com a imagem; a legenda (caixa de texto) e o título do parágrafo ficam
+  function tiraImagem(x, rid) {
+    var d = achaDesenho(x, rid); if (!d) return null;
+    var ini = Math.max(x.lastIndexOf('<w:r>', d.ini), x.lastIndexOf('<w:r ', d.ini)), fim = x.indexOf('</w:r>', d.fim);
+    if (ini < 0 || fim < 0) return null;
+    return x.slice(0, ini) + x.slice(fim + 6);
+  }
+  function imgPar(rid, cx, cy, id) {
+    return '<w:p><w:pPr><w:spacing w:before="60" w:after="60"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="center"/></w:pPr><w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0">' +
+      '<wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + id + '" name="VIA-230 ' + id + '"/>' +
+      '<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+      '<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="0" name="via230_' + id + '.png"/><pic:cNvPicPr/></pic:nvPicPr>' +
+      '<pic:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>';
+  }
+  function tamanho(x, rid) { var d = achaDesenho(x, rid), e = d && /<wp:extent cx="(\d+)" cy="(\d+)"\/>/.exec(x.slice(d.ini, d.fim)); return e ? { cx: +e[1], cy: +e[2] } : null; }
+  // ---------------------------------------------------------------- onde fica cada bloco do mês
+  var RE_CT = /N[º°o]?\.?\s*0?2\s*0*(\d{3})\s*\/\s*(\d{4})/i;
+  function ehCapitulo(e, prod) {
+    if (e.tipo !== 'p' || /^Sum/i.test(e.estilo)) return null;
+    var m = RE_CT.exec(e.texto);
+    if (!m) return null;
+    if (prod === '02' ? /^(Ttulo1|T[ií]tulo1|Heading1)$/i.test(e.estilo) || /^\s*CONTRATO\s+N/i.test(e.texto) && e.texto.length < 60 : /^RTA2$/i.test(e.estilo)) return m[1];
+    return null;
+  }
+  function ehSecao(e) { return e.tipo === 'p' && e.texto.trim() && /^(Ttulo2|T[ií]tulo2|Heading2|RTA2|RTA3|SemEspaamento)$/i.test(e.estilo) ? e.texto.trim().toUpperCase() : ''; }
+  function legendaPerto(els, i) {
+    if (els[i].leg) return els[i].leg;
+    for (var k = i - 1; k >= Math.max(0, i - 3); k--) {
+      var e = els[k]; if (e.imgs.length) break;
+      var t = (e.leg || (/^(Tabela|Figura|Gr[aá]fico)/i.test(e.texto.trim()) || /Legenda/i.test(e.estilo) ? e.texto : '')).trim();
+      if (t) return t;
+    }
+    var n = els[i + 1];
+    if (n && !n.imgs.length) { var t2 = (n.leg || (/^(Figura|Tabela)/i.test(n.texto.trim()) ? n.texto : '')).trim(); if (t2) return t2; }
+    return '';
+  }
+  function tipoP02(cap, sec) {
+    var c = cap.toUpperCase();
+    if (/MAPA/.test(c) || /BOLETIM/.test(c) || /BOLETIM/.test(sec)) return null;
+    if (/FINANCEIRO/.test(c)) return 'fin';
+    if (/CURVA/.test(c) || /CURVA/.test(sec)) return 'curva';
+    if (/RESUMOS? DAS AVALIA/.test(c)) return 'aval';
+    if (/CHECK\s*-?\s*LIST/.test(c) && /DRENAGEM/.test(c)) return 'dren';
+    if (/CHECK\s*-?\s*LIST/.test(c) && /AMBIENTAL/.test(c)) return 'amb';
+    if (/CHECK\s*-?\s*LIST/.test(c)) return 'check';
+    if (/PLUVIOM/.test(c) || /PLUVIOM/.test(sec)) return 'chuva';
+    if (/VALORES PREVISTOS/.test(sec)) return 'fin';
+    return null;
+  }
+  function mapear(els, prod, av) {
+    var cap = null, sec = '', slots = [], vistos = {}, lev = null;
+    els.forEach(function (e, i) {
+      var c = ehCapitulo(e, prod);
+      if (c) { cap = c; sec = ''; vistos = {}; }
+      else if (e.tipo === 'p' && /^(Ttulo1|T[ií]tulo1|RTA1)$/i.test(e.estilo) && /CONSIDERA|TERMO/i.test(e.texto)) cap = null;
+      var s = ehSecao(e); if (s && !c) sec = s;
+      if (lev && (c || !cap || s && !/LEVANTAMENTO/.test(s))) lev = null;
+      if (!cap) return;
+      if (prod === '08B' && s && /LEVANTAMENTO/.test(s)) { lev = { ct: cap, tipo: 'lev', i: i, imgs: [], graf: -1 }; slots.push(lev); }
+      if (lev && i > lev.i && /GR[AÁ]FICO/i.test(e.texto + ' ' + e.leg)) lev.graf = i;
+      if (e.tipo === 'tbl' && /DATA DE IN[IÍ]CIO/i.test(textoDe(e.xml))) slots.push({ ct: cap, tipo: 'prazos', i: i });
+      if (e.tipo === 'p' && /COMPONENTE AMBIENTAL/.test(sec) && e.texto.trim().length > 30 && !s && !vistos.ambiental) { vistos.ambiental = 1; slots.push({ ct: cap, tipo: 'ambiental', i: i }); }
+      if (prod === '08B' && e.tipo === 'p' && /encontra-se/i.test(e.texto)) slots.push({ ct: cap, tipo: 'pct', i: i });
+      e.imgs.forEach(function (rid) {
+        if (prod === '02') {
+          var t = tipoP02(legendaPerto(els, i), sec);
+          if (!t) return;
+          if (vistos[t]) { av.push('No ' + cap + ', a imagem de "' + t + '" apareceu duas vezes; a segunda ficou como estava.'); return; }
+          vistos[t] = 1; slots.push({ ct: cap, tipo: t, i: i, rid: rid });
+        } else if (lev) lev.imgs.push({ i: i, rid: rid });
+      });
+    });
+    return slots;
+  }
+  // ---------------------------------------------------------------- montar
+  function montar(arq, plano) {
+    var pBuf = arq instanceof ArrayBuffer ? Promise.resolve(arq) : arq && arq.buffer instanceof ArrayBuffer && arq.byteLength != null ? Promise.resolve(arq.buffer.slice(arq.byteOffset, arq.byteOffset + arq.byteLength)) : arq.arrayBuffer();
+    var trocas = [], marcas = [], avisos = [];
+    return pBuf.then(function (buf) {
+      var zip = lerZip(buf), pega = function (n) { return zip.filter(function (a) { return a.nome === n; })[0]; };
+      var docA = pega('word/document.xml'), relA = pega('word/_rels/document.xml.rels'), ctA = pega('[Content_Types].xml'), stA = pega('word/settings.xml');
+      if (!docA || !relA || !ctA) throw new Error('o arquivo não é um relatório em Word (.docx)');
+      var td = new TextDecoder();
+      return Promise.all([abrir(docA), abrir(relA), abrir(ctA), stA ? abrir(stA) : Promise.resolve(null)]).then(function (bs) {
+        var doc = td.decode(bs[0]), rels = td.decode(bs[1]), tipos = td.decode(bs[2]), sett = bs[3] ? td.decode(bs[3]) : null;
+        // 1. número e mês, no texto todo
+        var mA = MESES[Number(plano.mesAnt.slice(5, 7)) - 1], aA = plano.mesAnt.slice(0, 4), mN = MESES[Number(plano.mes.slice(5, 7)) - 1], aN = plano.mes.slice(0, 4);
+        // v336: o número do relatório pode não ser o da medição (o 08B vai um à frente): vale o que o modelo diz, mais um
+        var txt0 = doc.replace(/<[^>]+>/g, ''), oA = plano.nAnt, oN = plano.n;
+        if (!new RegExp('(^|[^\\d])' + oA + '\\s*[ºª°]').test(txt0)) {
+          var mo = /(\d{1,3})\s*[ºª°]\s*RELAT/i.exec(txt0);
+          if (mo && Number(mo[1]) !== oA) { oA = Number(mo[1]); oN = oA + 1; marcas.push('O modelo é o ' + oA + 'º relatório (medição ' + plano.nAnt + 'ª): este ficou ' + oN + 'º. Confira se a numeração deste produto vai mesmo à frente da medição.'); }
+        }
+        var nOrd = 0, nMes = 0, regras = [
+          { re: new RegExp('(^|[^\\d])' + oA + '(\\s*[ºª°])', 'g'), fn: function (m) { nOrd++; return m[1] + oN + m[2]; } },
+          { re: new RegExp('(^|[^A-Za-zÀ-ú])(' + mA + ')(\\s+de\\s+|\\s*/\\s*)(20\\d\\d)', 'gi'), fn: function (m, s) {
+            nMes++;
+            if (m[4] !== aA) marcas.push('Estava "' + m[2] + m[3] + m[4] + '" (ano errado no mês anterior); ficou "' + casa(m[2], mN) + m[3] + aN + '". Trecho: "…' + s.slice(Math.max(0, m.index - 60), m.index).trim() + '"');
+            return m[1] + casa(m[2], mN) + m[3] + aN;
+          } },
+          { re: new RegExp('(m[êe]s de\\s+)(' + mA + ')(?![A-Za-zÀ-ú])', 'gi'), fn: function (m) { nMes++; return m[1] + casa(m[2], mN); } }
+        ];
+        var i0 = doc.indexOf('<w:body>') + 8, i1 = doc.lastIndexOf('</w:body>');
+        var corpo = trocaTextos(doc.slice(i0, i1), regras).xml;
+        trocas.push('Número ' + (oA !== plano.nAnt ? 'do relatório' : 'da medição') + ': ' + oA + 'º → ' + oN + 'º (' + nOrd + ' lugares); mês: ' + mA + ' → ' + mN + (aA !== aN ? ' de ' + aN : '') + ' (' + nMes + ' lugares).');
+        // 2. os blocos de cada contrato
+        var els = elementos(corpo), slots = mapear(els, plano.produto, avisos), novas = [], depois = {}, k = 0, cts = plano.cts || {};
+        Object.keys(cts).forEach(function (c) { if (!slots.some(function (s) { return s.ct === c; })) avisos.push('O contrato ' + c + ' não foi achado no modelo.'); });
+        // v336: capítulo do modelo sem o contrato no site fica como no mês anterior: avisa, para ninguém achar que foi atualizado
+        slots.map(function (s) { return s.ct; }).filter(function (c, i, l) { return c && l.indexOf(c) === i && !cts[c]; })
+          .forEach(function (c) { avisos.push('Capítulo do contrato ' + c + ': o site não tem esse contrato nesta montagem, então ficou igual ao do mês anterior.'); });
+        var fila = Promise.resolve();
+        slots.forEach(function (s) {
+          var cd = cts[s.ct]; if (!cd) return;
+          var e = els[s.i];
+          if (s.tipo === 'prazos') {
+            if (!cd.prazos) return;
+            var mud = 0;
+            e.xml = e.xml.replace(/<w:tr\b[\s\S]*?<\/w:tr>/g, function (tr) {
+              var tcs = tr.match(/<w:tc\b[\s\S]*?<\/w:tc>/g) || []; if (tcs.length < 2) return tr;
+              var k1 = textoDe(tcs[0]).toUpperCase(), v = /IN[IÍ]CIO/.test(k1) ? cd.prazos.ini : /T[EÉ]RMINO/.test(k1) ? cd.prazos.fim : /PRAZO/.test(k1) ? cd.prazos.prazo : null;
+              if (!v || textoDe(tcs[1]).trim() === v) return tr;
+              mud++; return tr.replace(tcs[1], poeTexto(tcs[1], v));
+            });
+            if (mud) trocas.push(s.ct + ': prazos e tendências (' + mud + (mud > 1 ? ' linhas' : ' linha') + ' pelo cadastro do site).');
+            return;
+          }
+          if (s.tipo === 'ambiental') {
+            if (cd.ambiental && cd.ambiental.trim() && e.texto.trim() !== cd.ambiental.trim()) { e.xml = poeTexto(e.xml, cd.ambiental.trim()); trocas.push(s.ct + ': componente ambiental (texto do mês).'); }
+            return;
+          }
+          if (s.tipo === 'pct') {
+            if (!cd.pct) return;
+            var r = trocaTextos(e.xml, [{ re: /(\d+(?:,\d+)?)(\s*%\s*(?:do trecho encontra-se\s*)?)(Bom|Regular|Ruim|P[ée]ssimo)/g, fn: function (m) { var v = cd.pct[/^P/.test(m[3]) ? 'Péssimo' : m[3]]; return v != null ? v + m[2] + m[3] : m[0]; } }]);
+            if (r.n) { e.xml = r.xml; trocas.push(s.ct + ': percentuais das considerações técnicas (ICMNP do mês).'); }
+            return;
+          }
+          if (s.tipo === 'lev') {   // 08B: as imagens velhas do levantamento saem; entram planilha e diagrama no lugar da primeira, gráficos e resumo depois da legenda dos gráficos
+            var B = cd.blocos || {}, ord1 = ['planilha', 'diagrama'].filter(function (x) { return B[x]; }), ord2 = ['graficos', 'resumo'].filter(function (x) { return B[x]; });
+            if (!s.imgs.length || !ord1.length && !ord2.length) return;
+            var a1 = s.imgs[0].i, a2 = s.graf >= 0 ? s.graf : s.imgs[s.imgs.length - 1].i;
+            s.imgs.forEach(function (x) {
+              var el = els[x.i], t = tiraImagem(el.xml, x.rid); if (!t) return;
+              el.xml = t;
+              if (!proprio(t).trim() && !caixas(t) && t.indexOf('<w:sectPr') < 0 && !/<w:drawing|<w:pict/.test(t)) el.vazio = true;
+            });
+            var poe = function (onde, nomes) {
+              nomes.forEach(function (nm) {
+                var bl2 = B[nm], larg = bl2.cm || 16;
+                fila = fila.then(function () {
+                  if (bl2.m && plano.modo === 'tab') {
+                    depois[onde] = (depois[onde] || '') + tabelaXml(bl2.m, { larg: larg * 567, fonte: plano.fonte, cab: bl2.cab || 0 });
+                    trocas.push(s.ct + ': ' + (bl2.nome || nm) + ' (tabela do Word).'); return;
+                  }
+                  var partes = bl2.partes || [bl2];
+                  return partes.reduce(function (pr, pt) {
+                    return pr.then(function () {
+                      return (pt.png ? Promise.resolve(pt.png) : plano.png(pt)).then(function (png) {
+                        var n2 = ++k, rid = 'rIdVia' + n2, cx = Math.round(larg * 360000), cy = Math.round(cx * png.h / png.w), lim = bl2.cyMax || 6300000;
+                        if (cy > lim) { cx = Math.round(cx * lim / cy); cy = lim; }
+                        novas.push({ nome: 'word/media/via230_' + n2 + '.png', bytes: png.bytes, rid: rid });
+                        depois[onde] = (depois[onde] || '') + imgPar(rid, cx, cy, 9000 + n2);
+                      });
+                    });
+                  }, Promise.resolve()).then(function () { trocas.push(s.ct + ': ' + (bl2.nome || nm) + ' (imagem do site' + (partes.length > 1 ? ', ' + partes.length + ' partes' : '') + ').'); },
+                    function () { avisos.push(s.ct + ': não deu para desenhar "' + (bl2.nome || nm) + '".'); });
+                });
+              });
+            };
+            poe(a1, ord1); poe(a2, ord2);
+            return;
+          }
+          var bl = cd.blocos && cd.blocos[s.tipo];
+          if (!bl) return;
+          fila = fila.then(function () {
+            var tam = tamanho(e.xml, s.rid);
+            if (bl.m && plano.modo === 'tab') {
+              var t3 = tiraImagem(e.xml, s.rid);
+              if (!t3) { avisos.push(s.ct + ': não deu para trocar "' + (bl.nome || s.tipo) + '".'); return; }
+              e.xml = t3; depois[s.i] = (depois[s.i] || '') + tabelaXml(bl.m, { larg: bl.larg || (tam ? tam.cx / 635 : 9000), fonte: plano.fonte, cab: bl.cab || 0 });
+              trocas.push(s.ct + ': ' + (bl.nome || s.tipo) + ' (tabela do Word).');
+              return;
+            }
+            var pp = bl.png ? Promise.resolve(bl.png) : plano.png ? plano.png(bl) : Promise.reject(new Error('sem desenho'));
+            return pp.then(function (png) {
+              var nome = 'media/via230_' + (++k) + '.png', rid = 'rIdVia' + k;
+              var t4 = trocaImagem(e.xml, s.rid, rid, png.w, png.h, bl.cyMax);
+              if (!t4) { avisos.push(s.ct + ': não deu para trocar "' + (bl.nome || s.tipo) + '".'); return; }
+              e.xml = t4; novas.push({ nome: 'word/' + nome, bytes: png.bytes, rid: rid });
+              trocas.push(s.ct + ': ' + (bl.nome || s.tipo) + ' (imagem do site).');
+            }, function () { avisos.push(s.ct + ': não deu para desenhar "' + (bl.nome || s.tipo) + '"; ficou a do mês anterior.'); });
+          });
+        });
+        return fila.then(function () {
+          // 3. termo de encerramento: as páginas contadas pelo Word (campo), não digitadas
+          els.forEach(function (e) {
+            if (e.tipo !== 'p' || !/p[áa]ginas numeradas/i.test(e.texto)) return;
+            var m = /^([\s\S]*?possui\s+)(\d+)\s*\(([^)]*)\)\s*(p[áa]ginas numeradas sequencialmente de 1 a\s*)(\d+)([\s\S]*)$/i.exec(e.texto);
+            if (!m) { avisos.push('Termo de encerramento num formato diferente: o número de páginas ficou como estava.'); return; }
+            var rp = (/<w:r\b[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(semCaixas(e.xml)) || [])[1] || '', ppr = (/^<w:p\b[^>]*>\s*(<w:pPr>[\s\S]*?<\/w:pPr>)/.exec(e.xml) || [])[1] || '';
+            rp = rp.replace(/<w:b\/>|<w:bCs\/>/g, '');
+            var r = function (t) { return '<w:r>' + rp + '<w:t xml:space="preserve">' + esc(t) + '</w:t></w:r>'; };
+            var fld = function (ins, t) { return '<w:fldSimple w:instr=" ' + ins + ' \\* MERGEFORMAT "><w:r>' + rp + '<w:t>' + esc(t) + '</w:t></w:r></w:fldSimple>'; };
+            e.xml = '<w:p>' + ppr + r(m[1]) + fld('NUMPAGES', m[2]) + r(' (') + fld('NUMPAGES \\* CardText', m[3]) + r(') ' + m[4]) + fld('NUMPAGES', m[5]) + r(m[6]) + '</w:p>';
+            if (m[2] !== m[5]) marcas.push('O termo de encerramento dizia ' + m[2] + ' e "de 1 a ' + m[5] + '"; agora o Word conta as páginas.');
+            trocas.push('Termo de encerramento: o número de páginas é contado pelo Word (campo), não digitado.');
+          });
+          // 4. remonta o corpo
+          var novo = '', p = 0;
+          els.forEach(function (e, i) { novo += corpo.slice(p, e.ini) + (e.vazio ? '' : e.xml) + (depois[i] || ''); p = e.fim; });
+          novo += corpo.slice(p);
+          doc = doc.slice(0, i0) + novo + doc.slice(i1);
+          novas.forEach(function (x) { rels = rels.replace('</Relationships>', '<Relationship Id="' + x.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' + x.nome.slice(5) + '"/></Relationships>'); });
+          if (novas.length && !/Extension="png"/i.test(tipos)) tipos = tipos.replace(/(<Types\b[^>]*>)/, '$1<Default Extension="png" ContentType="image/png"/>');
+          // as imagens velhas que ninguém mais usa saem do arquivo
+          var reR = /<Relationship\b[^>]*>/g, mm, sai = {}, rs = [];
+          while ((mm = reR.exec(rels))) { var id = (/Id="([^"]+)"/.exec(mm[0]) || [])[1], tg = (/Target="([^"]+)"/.exec(mm[0]) || [])[1]; if (id && tg) rs.push({ id: id, tg: tg, tag: mm[0] }); }
+          var outrosRels = zip.filter(function (a) { return /\.rels$/.test(a.nome) && a.nome !== 'word/_rels/document.xml.rels'; });
+          return Promise.all(outrosRels.map(abrir)).then(function (ob) {
+            var outros = ob.map(function (b) { return td.decode(b); }).join('\n');
+            rs.forEach(function (x) {
+              if (!/^media\//.test(x.tg) || doc.indexOf('"' + x.id + '"') >= 0) return;
+              if (rs.some(function (y) { return y !== x && y.tg === x.tg && doc.indexOf('"' + y.id + '"') >= 0; }) || outros.indexOf(x.tg) >= 0) return;
+              sai['word/' + x.tg] = 1; rels = rels.replace(x.tag, '');
+            });
+            if (sett && !/<w:updateFields\b/.test(sett)) {
+              var antes = ['<w:hdrShapeDefaults', '<w:footnotePr', '<w:endnotePr', '<w:compat', '<w:docVars', '<w:rsids', '<m:mathPr', '<w:themeFontLang', '<w:clrSchemeMapping', '<w:shapeDefaults', '<w:decimalSymbol', '<w:listSeparator', '</w:settings>'];
+              for (var q = 0; q < antes.length; q++) { var ix = sett.indexOf(antes[q]); if (ix >= 0) { sett = sett.slice(0, ix) + '<w:updateFields w:val="true"/>' + sett.slice(ix); break; } }
+            }
+            var enc = new TextEncoder(), saida = [];
+            zip.forEach(function (a) {
+              if (sai[a.nome]) return;
+              if (a === docA) saida.push({ nome: a.nome, bytes: enc.encode(doc) });
+              else if (a === relA) saida.push({ nome: a.nome, bytes: enc.encode(rels) });
+              else if (a === ctA) saida.push({ nome: a.nome, bytes: enc.encode(tipos) });
+              else if (a === stA && sett) saida.push({ nome: a.nome, bytes: enc.encode(sett) });
+              else saida.push(a);
+            });
+            novas.forEach(function (x) { saida.push({ nome: x.nome, bytes: x.bytes }); });
+            return gravarZip(saida).then(function (bytes) { return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, slots: slots.map(function (s) { return s.ct + ':' + s.tipo + (s.imgs ? '(' + s.imgs.length + ')' : ''); }) }; });
+          });
+        });
+      });
+    });
+  }
+  raiz.SupRel = { montar: montar, tabelaXml: tabelaXml, _int: { elementos: elementos, trocaTextos: trocaTextos, mapear: mapear, lerZip: lerZip, abrir: abrir } };
+})(typeof window !== 'undefined' ? window : globalThis);
