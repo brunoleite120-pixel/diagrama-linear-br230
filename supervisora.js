@@ -1214,9 +1214,13 @@
           rd(cLa >= 0 ? r[cLa] : null, 6), rd(cLo >= 0 ? r[cLo] : null, 6), cO >= 0 && r[cO] ? String(r[cO]).slice(0, 200) : '']);
       }
       if (!linhas.length) throw new Error('a planilha não tem nenhum km');
-      var mes = Object.keys(meses).sort(function (a, b) { return meses[b] - meses[a]; })[0];
+      // o mês é o da maioria das linhas (no empate, o do nome do arquivo, ex.: levantamentos_2025-03_...); v334: as linhas de outro mês ficam de fora
+      var noNome = (/(\d{4})-(\d{2})/.exec(String(nomeArq || '')) || [])[0] || '';
+      var mes = Object.keys(meses).sort(function (a, b) { return meses[b] - meses[a] || (b === noNome) - (a === noNome) || (a < b ? -1 : 1); })[0];
       if (!mes) throw new Error('a planilha não tem a data dos levantamentos');
-      return { mes: mes + '-01', tipo: tipo, dados: { arquivo: String(nomeArq || '').slice(0, 120), grupos: grupos, linhas: linhas }, outros: Object.keys(meses).length - 1 };
+      var fora = linhas.filter(function (l) { return l[8] && l[8].slice(0, 7) !== mes; }).length;
+      if (fora) linhas = linhas.filter(function (l) { return !l[8] || l[8].slice(0, 7) === mes; });
+      return { mes: mes + '-01', tipo: tipo, dados: { arquivo: String(nomeArq || '').slice(0, 120), grupos: grupos, linhas: linhas }, outros: Object.keys(meses).length - 1, fora: fora };
     }
     function icmImporta(file) {
       if (!file || icmGrav || !api.pode()) return;
@@ -1230,7 +1234,7 @@
         if (r.mes !== mesSel) mesSel = r.mes;
         return api.icmGravar(r.mes, r.tipo, r.dados).then(function () {
           delete icmMes[r.mes]; icmCarregaLista(true); icmCarregaMes(r.mes, true);
-          fim(T.ind + ' de ' + mesNome(r.mes) + ' importado: ' + r.dados.linhas.length + ' km' + (r.outros > 0 ? ' (a planilha tem datas de outro mês também; ficou no mês da maioria)' : '') + '.', 5000);
+          fim(T.ind + ' de ' + mesNome(r.mes) + ' importado: ' + r.dados.linhas.length + ' km' + (r.fora > 0 ? ' (a planilha tinha também ' + r.fora + ' km de outro mês; ficaram de fora)' : '') + '.', 5000);
         });
       }).catch(function (e) { fim('Não deu para importar: ' + (e && e.message ? e.message : 'erro') + '.', 7000); });
     }
