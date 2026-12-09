@@ -6608,6 +6608,7 @@
       pode: function () { return nivel() >= 2 && !readOnly(); }, nome: function () { return (banco.login && banco.login.nome) || 'Equipe'; },
       salvar: function () { save(); }, ctNome: ctNome, ctNumero: ctNumeroCT, ctCor: ctCor, conserva: isConserva, semContrato: semContrato,
       salvarArq: function (nomeArq, blob, msg) { return saveBlob(nomeArq, blob, msg); },   // v313: o Excel da medição
+      libsPdf: ensureLibs,   // v338: o PDF dos mapas de situação
       medLer: function (cid) { return window.Banco.medicoes(banco.login.codigo, cid); },   // v314: executado e reajuste do SIAC para o previsto e realizado
       medicoes: function () {
         var c = (banco.sup || []).filter(function (x) { return parte(x, 'med'); })[0];

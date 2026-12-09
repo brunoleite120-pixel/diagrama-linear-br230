@@ -355,6 +355,21 @@
                 if (!t4) { avisos.push(s.ct + ': não deu para trocar o mapa.'); return; }
                 e.xml = t4; novas.push({ nome: 'word/' + nome, bytes: png.bytes, rid: rid });
                 trocas.push(s.ct + ': mapa de localização (desenhado pelo site).');
+                // v338: depois do mapa geral do 393, o mapa dos contratos de pontos críticos como "Figura 1A" (só a legenda do 393 é numerada
+                // pelo Word; as outras foram digitadas, então um número automático repetiria o "Figura 2" do 437)
+                if (s.ct !== '393') return;
+                return plano.mapa('393pc').then(function (png2) {
+                  var nome2 = 'media/via230_' + (++k) + '.png', rid2 = 'rIdVia' + k, fd = t4.indexOf('</w:drawing>');
+                  if (fd < 0) return;
+                  var corte = t4.indexOf('</w:r>', fd) + 6;
+                  var x2 = t4.slice(0, corte).split('r:embed="' + rid + '"').join('r:embed="' + rid2 + '"')
+                    .replace(/\sw14:(paraId|textId)="[^"]*"/g, '').replace(/<w:lastRenderedPageBreak\/>/g, '')
+                    .replace(/<wp:docPr id="\d+"/, '<wp:docPr id="' + (9700 + k) + '"')
+                    + '<w:r><w:t xml:space="preserve">Figura 1A - MAPA DOS CONTRATOS DE PONTOS CRÍTICOS – CONTRATO Nº 02 00393/2022</w:t></w:r></w:p>';
+                  novas.push({ nome: 'word/' + nome2, bytes: png2.bytes, rid: rid2 });
+                  depois[s.i] = (depois[s.i] || '') + x2;
+                  trocas.push('393: mapa dos contratos de pontos críticos (Figura 1A, depois do mapa geral).');
+                }, function () { avisos.push('393: não deu para desenhar o mapa dos pontos críticos.'); });
               }, function (er) { avisos.push(s.ct + ': não deu para desenhar o mapa (' + (er && er.message || er) + '); ficou o do mês anterior.'); });
             });
             return;
@@ -493,5 +508,5 @@
       });
     });
   }
-  raiz.SupRel = { montar: montar, tabelaXml: tabelaXml, _int: { elementos: elementos, trocaTextos: trocaTextos, mapear: mapear, lerZip: lerZip, abrir: abrir } };
+  raiz.SupRel = { montar: montar, tabelaXml: tabelaXml, zip: gravarZip, _int: { elementos: elementos, trocaTextos: trocaTextos, mapear: mapear, lerZip: lerZip, abrir: abrir } };
 })(typeof window !== 'undefined' ? window : globalThis);

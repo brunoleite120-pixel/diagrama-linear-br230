@@ -154,7 +154,7 @@
     // Medição da supervisora, a coluna Montagem / Cadastros
     // v327 (08/12/2026): o menu volta a ser o das pranchas Sup 5 a Sup 10 aprovadas (na v307–v311 eu tinha juntado tudo em
     // "Construtoras no mês" sem perguntar). Km nos relatórios e lista mestra ficam dentro de Fichas, como na Sup 6
-    var NAV_G = [['Montagem', [['medsup', 'Nossa medição'], ['rel', 'Relatórios'], ['prev', 'Previsto e realizado']]],
+    var NAV_G = [['Montagem', [['medsup', 'Nossa medição'], ['rel', 'Relatórios'], ['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação']]],
       ['Cadastros', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe da supervisora'], ['constr', 'Equipes das construtoras'], ['aval', 'Avaliações e check lists'],
         ['icm', 'ICM'], ['siac', 'Chuva e previsto (SIAC)'], ['textos', 'Textos-modelo'], ['art', 'ART e certidões']]]];
     function navNum(k) {
@@ -177,7 +177,7 @@
         '<div class="sup-corpo' + (ge ? ' sup-ge' : '') + '">' + (ge ? '' : '<nav class="sup-nav" aria-label="Montagem e cadastros da medição">' + NAV_G.map(function (g) {
           return '<span class="sup-cap">' + esc(g[0]) + '</span>' + g[1].map(function (x) {
             var nn = x[0] === 'medsup' ? '' : navNum(x[0]);
-            var rot = x[0] === 'medsup' && nm ? x[1] + ' <small>' + nm + 'ª' + (r ? ' · rascunho' : '') + '</small>' : esc(x[1]) + (x[0] === 'art' || x[0] === 'rel' ? ' <small class="sup-novo">novo</small>' : nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');
+            var rot = x[0] === 'medsup' && nm ? x[1] + ' <small>' + nm + 'ª' + (r ? ' · rascunho' : '') + '</small>' : esc(x[1]) + (x[0] === 'art' || x[0] === 'rel' || x[0] === 'mapas' ? ' <small class="sup-novo">novo</small>' : nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');
             return '<button type="button" data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + rot + '</button>';
           }).join('');
         }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
@@ -190,6 +190,7 @@
       if (pg === 'rel') return relPg();
       if (pg.indexOf('rel:') === 0) return relProdPg(pg.slice(4));
       if (pg === 'km') return kmRel();
+      if (pg === 'mapas') return mapasPg();
       if (pg === 'mestra') return mestra();
       if (pg === 'equipe') return equipe();
       if (pg === 'mes' || pg === 'constr') return partePg('constr');
@@ -480,6 +481,74 @@
     function relMapa(ref) {
       var elab = MESES[Number(ref.slice(5, 7)) - 1].toLowerCase() + '/' + ref.slice(0, 4);
       return function (ct) { return comMapa().then(function (SM) { return SM.doContrato(ct, { elaborado: elab }); }).then(function (r) { return { bytes: r.png, w: r.w, h: r.h }; }); };
+    }
+    // v338: Mapas de situação (pedido de 09/12/2026): escolher o contrato, ver o mapa na tela e baixar PNG, PDF (A4 deitada) ou todos num .zip
+    var mpSel = '393', mpElab = '', mpRes = null, mpVai = '', mpErr = '', mpTodos = '';
+    var MP_TIPO = { trecho: 'conservação', ramal: 'travessia urbana', pontos: 'pontos', geral: 'geral' };
+    function mpElabTxt() { var m = mpElab || new Date().toISOString().slice(0, 7); return MESES[Number(m.slice(5, 7)) - 1] + '/' + m.slice(0, 4); }
+    function mpCts() { return window.MAPA_BASE && window.MAPA_BASE.cts || null; }
+    function mpNome(id) {
+      var c = (mpCts() || []).filter(function (x) { return x.id === id; })[0];
+      if (id === '393') return 'Geral (393)';
+      if (id === '393pc') return 'Pontos críticos (393)';
+      return c ? c.numero + ' · ' + String(c.executora || '').split(' (')[0].split(' ').filter(function (w) { return w !== '&'; }).slice(0, 2).join(' ') + ' · ' + (c.id === '424' ? 'OAEs' : c.id === '709' ? 'sinalização' : c.id === '061' ? 'contenção' : c.tipo === 'pontos' ? 'pontos críticos' : MP_TIPO[c.tipo] || '') : id;
+    }
+    function mpArq(id) { return 'Mapa de situação - ' + (id === '393' ? 'CT 393 geral' : id === '393pc' ? 'CT 393 pontos críticos' : 'CT ' + id) + ' - ' + mpElabTxt().replace('/', ' '); }
+    function mpDesenha() {
+      var ch = mpSel + '|' + mpElabTxt();
+      if (mpRes && mpRes.ch === ch || mpVai === ch) return;
+      mpVai = ch; mpErr = '';
+      comMapa().then(function (SM) { return SM.doContrato(mpSel, { elaborado: mpElabTxt() }); }).then(function (r) {
+        if (mpVai !== ch) return;
+        if (mpRes && mpRes.url) URL.revokeObjectURL(mpRes.url);
+        mpRes = { ch: ch, id: mpSel, png: r.png, url: URL.createObjectURL(new Blob([r.png], { type: 'image/png' })) };
+      }, function (e) { if (mpVai === ch) mpErr = e && e.message || 'erro'; }).then(function () { if (mpVai === ch) mpVai = ''; if (f && pg === 'mapas') desenha('manter'); });
+    }
+    function mpPdf(png) {
+      var lib = api.libsPdf ? api.libsPdf() : Promise.resolve();
+      return lib.then(function () {
+        var J = window.jspdf && window.jspdf.jsPDF; if (!J) throw new Error('sem o gerador de PDF');
+        var d = new J({ orientation: 'landscape', unit: 'pt', format: 'a4', compress: true });
+        d.addImage(png, 'PNG', 0, 0, d.internal.pageSize.getWidth(), d.internal.pageSize.getHeight(), undefined, 'FAST');
+        return d.output('blob');
+      });
+    }
+    function mpBaixar(k) {
+      if (k === 'zip') {
+        if (mpTodos || !mpCts()) return;
+        var ids = ['393', '393pc'].concat(mpCts().filter(function (c) { return c.id !== '393'; }).map(function (c) { return c.id; })), lst = [], elab = mpElabTxt(), i = 0;
+        mpTodos = '0 de ' + ids.length; desenha('manter');
+        var passo = function () {
+          if (i >= ids.length) return comRelatorios().then(function (SR) { return SR.zip(lst); });
+          var id = ids[i++];
+          return comMapa().then(function (SM) { return SM.doContrato(id, { elaborado: elab }); }).then(function (r) {
+            lst.push({ nome: mpArq(id) + '.png', bytes: r.png }); mpTodos = i + ' de ' + ids.length; if (f && pg === 'mapas') desenha('manter');
+            return new Promise(function (ok) { setTimeout(ok, 30); }).then(passo);
+          });
+        };
+        passo().then(function (b) {
+          api.salvarArq('Mapas de situação - ' + elab.replace('/', ' ') + '.zip', new Blob([b], { type: 'application/zip' }), ids.length + ' mapas de situação salvos num .zip');
+        }, function (e) { api.toast('Não deu para montar o .zip: ' + (e && e.message || 'erro'), 5000); }).then(function () { mpTodos = ''; if (f && pg === 'mapas') desenha('manter'); });
+        return;
+      }
+      if (!mpRes || mpVai) return;
+      var nm = mpArq(mpRes.id);
+      if (k === 'png') { api.salvarArq(nm + '.png', new Blob([mpRes.png], { type: 'image/png' }), 'Mapa salvo: ' + nm + '.png'); return; }
+      mpPdf(mpRes.png).then(function (b) { api.salvarArq(nm + '.pdf', b, 'Mapa salvo: ' + nm + '.pdf'); }, function (e) { api.toast('Não deu para gerar o PDF: ' + (e && e.message || 'erro'), 5000); });
+    }
+    function mapasPg() {
+      mpDesenha();
+      var L = mpCts(), ids = ['393', '393pc'].concat(L ? L.filter(function (c) { return c.id !== '393'; }).map(function (c) { return c.id; }) : []);
+      var opt = ids.map(function (id) { return '<option value="' + esc(id) + '"' + (id === mpSel ? ' selected' : '') + '>' + esc(mpNome(id)) + '</option>'; }).join('');
+      var m0 = mpElab || new Date().toISOString().slice(0, 7), ocup = !!mpVai || !mpRes;
+      var bts = '<div class="sup-mp-bts"><button type="button" class="btn small primary" data-s="mp-png"' + (ocup ? ' disabled' : '') + '>Baixar imagem (PNG)</button>' +
+        '<button type="button" class="btn small" data-s="mp-pdf"' + (ocup ? ' disabled' : '') + '>Baixar PDF</button>' +
+        '<button type="button" class="btn small" data-s="mp-zip"' + (mpTodos || !L ? ' disabled' : '') + '>' + (mpTodos ? 'Desenhando ' + esc(mpTodos) + '…' : 'Baixar todos (.zip)') + '</button></div>';
+      return tit('Mapas de situação', 'O mesmo desenho dos mapas de situação de 04/12 (eixo e km do SNV 202607A). Escolha o contrato, confira e baixe. Os relatórios P02 e 08B usam estes mapas.') +
+        '<div class="sup-mp-barra"><label class="sup-mp-c"><span>Contrato</span><select data-mp-ct>' + opt + '</select></label>' +
+        '<label class="sup-mp-c"><span>Elaborado em</span><input type="month" data-mp-elab value="' + esc(m0) + '"></label>' + bts + '</div>' +
+        (mpErr ? '<p class="sup-nota sup-falta">Não deu para desenhar: ' + esc(mpErr) + '.</p>' : '') +
+        '<div class="sup-mp-prev">' + (mpRes && !mpVai ? '<img src="' + mpRes.url + '" alt="Mapa de situação: ' + esc(mpNome(mpRes.id)) + '">' : '<p class="sup-cinza">Desenhando o mapa…</p>') + '</div>';
     }
     function relRef() { var r = artRef(); if (!r) return null; var n = relN || r.n, iso = mesSoma(r.ref + '-01', n - r.n); return { n: n, iso: iso, ref: iso.slice(0, 7) }; }
     function numCt(c) { return String(c.numero || api.ctNumero(c) || '').replace(/^CT\s*/i, '').trim(); }
@@ -2450,6 +2519,7 @@
         else if (a === 'icm-ct') { icmCt = b.dataset.cid; desenha('manter'); }
         else if (a === 'rel-bl') { relSel[b.dataset.p] = b.dataset.v; desenha('manter'); }
         else if (a === 'rel-word') relMontar(b.dataset.p, b.dataset.v);
+        else if (a === 'mp-png' || a === 'mp-pdf' || a === 'mp-zip') mpBaixar(a.slice(3));
       });
       f.addEventListener('change', function (e) {
         var t = e.target;
@@ -2458,6 +2528,8 @@
         if (t.hasAttribute && t.hasAttribute('data-mss')) { msCampo(t); return; }
         if (t.hasAttribute && t.hasAttribute('data-msk')) { msCampo(t); desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-rel-mod')) { var fm = t.files && t.files[0]; t.value = ''; if (fm) { relModelo[t.getAttribute('data-rel-mod')] = fm; relRes[t.getAttribute('data-rel-mod')] = null; desenha('manter'); } return; }
+        if (t.hasAttribute && t.hasAttribute('data-mp-ct')) { mpSel = t.value; desenha('manter'); return; }
+        if (t.hasAttribute && t.hasAttribute('data-mp-elab')) { mpElab = t.value; desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-rel-n')) { relN = Number(t.value) || null; relRes = {}; desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-rel-xlsx')) { var fr = t.files && t.files[0]; t.value = ''; relAuditar(fr); return; }
         if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }

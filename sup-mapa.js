@@ -190,7 +190,9 @@
   function marcador(f, c, x, y, tipo, ms, fc, ec, mew) {
     var r = f.P(ms) / 2;
     c.beginPath();
-    if (tipo === 's') c.rect(x - r, y - r, 2 * r, 2 * r); else c.arc(x, y, r, 0, Math.PI * 2);
+    if (tipo === 's') c.rect(x - r, y - r, 2 * r, 2 * r);
+    else if (tipo === '^') { c.moveTo(x, y - r * 1.15); c.lineTo(x + r, y + r * 0.75); c.lineTo(x - r, y + r * 0.75); c.closePath(); }
+    else c.arc(x, y, r, 0, Math.PI * 2);
     c.fillStyle = fc; c.fill();
     if (ec && mew) { c.strokeStyle = ec; c.lineWidth = f.P(mew); c.stroke(); }
   }
@@ -499,8 +501,41 @@
       return m === Infinity ? 1 : m;
     }
     var sedesXY = D.SEDES.map(function (s) { return [s[2], s[1]]; });
-    if (tipo === 'geral') {
-      var trs = (op.geral || []).filter(function (d) { return d.tipo === 'trecho'; }), rotGeral = [];
+    function rotuloPerto(m, ev0, dys, txt, cor, fs) {   // caixa com o número, ligada por um traço, no lugar mais livre em volta
+      var cands = [];
+      dys.forEach(function (dy) { [0, 0.03, -0.03].forEach(function (dx) { cands.push([m[0] + dx * (x1 - x0), m[1] + dy * (y1 - y0)]); }); });
+      var q = cands[0], best = -1;
+      cands.forEach(function (cd) { var v = distMin(cd, ev0); if (v > best) { best = v; q = cd; } });
+      var l2 = pp([m, q]);
+      ax.add(8, function (k) { traco(k, l2, cor, P(0.7)); });
+      ax.add(9, function (k) { texto(f, k, X(q[0]), Y(q[1]), txt, { fs: fs || 8, bold: true, cor: cor, ha: 'center', va: 'center', box: { round: true, pad: 0.2, fc: '#fff', ec: cor, lw: 0.9 } }); });
+      return q;
+    }
+    var AMAR = '#F2C94C';
+    function nomeCurto(e) { var w = String(e || '').split(' (')[0].split(' '); return /^Cons[oó]rcio$/i.test(w[0]) ? 'Cons. ' + String(w[1] || '').split('/')[0] : w[0]; }
+    if (tipo === 'geral' && op.so === 'pc') {
+      // v337: o mapa dos contratos de pontos críticos (267, 314, 315, 385 e 061), uma cor por contrato
+      var rotPc = [], totPc = 0;
+      (op.pc || []).forEach(function (d, i) {
+        var cor = CORES_GERAL[i % CORES_GERAL.length], ps = (d.pontos || []).map(function (x) { return Array.isArray(x) ? x : [x.nome, x.kmIni, x.kmFim]; });
+        totPc += ps.length;
+        if (d.ext) { var lb = pp(trecho(d.kmIni, d.kmFim)); ax.add(4.6, function (k) { k.globalAlpha = 0.35; traco(k, lb, cor, P(9), null, 'round'); k.globalAlpha = 1; }); }
+        var cen = [0, 0];
+        ps.forEach(function (x) {
+          var a = +x[1], b = +x[2], q = kmpt((a + b) / 2); cen[0] += q[0]; cen[1] += q[1];
+          if (b - a > 0.3) { var ls = pp(trecho(a, b)); ax.add(6, function (k) { traco(k, ls, cor, P(4)); }); }
+          ax.add(7, function (k) { marcador(f, k, X(q[0]), Y(q[1]), 'o', 6.2, cor, '#fff', 0.9); });
+        });
+        if (!ps.length) return;
+        var m = kmpt((+ps[0][1] + +ps[ps.length - 1][2]) / 2);
+        rotPc.push(rotuloPerto(m, sedesXY.concat(rotPc), [0.06, -0.06, 0.09, -0.09], String(d.id), cor));
+        listaGeral.push([cor, d.id, d.numero + ' · ' + nomeCurto(d.executora) + ' · ' + ps.length + (ps.length > 1 ? ' pontos' : ' ponto') + ' · km ' + fkm(d.kmIni) + '–' + fkm(d.kmFim)]);
+      });
+      op.totPc = totPc;
+      leg.push(['bola', CORES_GERAL[0], 'Ponto crítico (cor conforme a relação)']);
+      leg.push(['faixa', CORES_GERAL[1], 'Lote do contrato (314 e 315)']);
+    } else if (tipo === 'geral') {
+      var trs = (op.geral || []).filter(function (d) { return d.tipo === 'trecho' && d.id !== '709'; }), rotGeral = [];
       trs.forEach(function (d, i) {
         var cor = CORES_GERAL[i % CORES_GERAL.length];
         partesPla(d.kmIni, d.kmFim).forEach(function (pt) {
@@ -521,8 +556,30 @@
       });
       ax.add(7, function (k) { traco(k, pp(D.RAMAL), '#000', P(2.6)); });
       listaGeral.push(['#000000', '731', op.geralTravessia || '02 00731/2022 · LCM · travessia urbana (km local 0–15,2)']);
+      // v337: o 731 com o número dele, como os outros
+      rotGeral.push(rotuloPerto(D.RAMAL[Math.floor(D.RAMAL.length / 2)], sedesXY.concat(rotGeral), [-0.06, -0.09, 0.09], '731', '#000'));
+      // v337: lotes únicos do 709 (sinalização) e do 424 (OAEs): faixa amarela do início ao fim, com Início e Fim marcados, e as OAEs em triângulo
+      partesPla(c.kmIni, c.kmFim).filter(function (pt) { return !pt[1]; }).map(function (pt) { return pp(pt[0]); }).concat([pp(D.RAMAL)]).forEach(function (linU) {
+        ax.add(4.6, function (k) { traco(k, linU, AMAR, P(10), null, 'round'); });
+      });
+      (op.oaes || []).forEach(function (x) {
+        var q = kmpt((+x[1] + +x[2]) / 2);
+        ax.add(7.5, function (k) { marcador(f, k, X(q[0]), Y(q[1]), '^', 4.4, '#1A1A1A', '#fff', 0.5); });
+      });
+      [[c.kmIni, 'Início dos lotes únicos\n709 e 424 · km ' + fkm(c.kmIni)], [c.kmFim, 'Fim dos lotes únicos\nkm ' + fkm(c.kmFim)]].forEach(function (e, j) {
+        var p = kmpt(e[0]), cands = [];
+        [0.10, -0.10, 0.14, -0.14].forEach(function (dy) { [0, 0.05, -0.05].forEach(function (dx) { cands.push([p[0] + dx * (x1 - x0), p[1] + dy * (y1 - y0)]); }); });
+        var ev = sedesXY.concat(rotGeral).concat(rotMun), q = cands[0], best = -1;
+        cands.forEach(function (cd) { var v = distMin(cd, ev, 0.09); if (v > best) { best = v; q = cd; } });
+        rotGeral.push(q);
+        var px_ = X(p[0]), py_ = Y(p[1]);
+        ax.add(8, function (k) { marcador(f, k, px_, py_, 'o', 7, '#fff', '#B8860B', 2); });
+        ax.add(9, function (k) { anota(f, k, [px_, py_], [X(q[0]), Y(q[1])], e[1], { fs: 6.6, ha: 'center', va: 'center', box: { round: true, pad: 0.25, fc: '#FFF8E1', ec: '#B8860B', lw: 0.9 }, seta: '#B8860B', setaLw: 0.8 }); });
+      });
       leg.push(['linha', CORES_GERAL[0], 'Trecho de conservação (cor conforme a relação)']);
       leg.push(['tracv', CORES_GERAL[3], 'Parte no contorno planejado (sem pista)']);
+      leg.push(['faixa', AMAR, 'Lote único do 709 (sinalização) e do 424 (OAEs)']);
+      if ((op.oaes || []).length) leg.push(['tri', '#1A1A1A', 'OAE do contrato 424']);
     } else if (tipo === 'trecho' || tipo === 'ramal') {
       var partes = tipo === 'ramal' ? [[geo, false]] : partesPla(c.kmIni, c.kmFim);
       partes.forEach(function (pt) {
@@ -649,7 +706,7 @@
     logo(D.LOGO_C, [px + pw - 0.105, 0.872, 0.095, 0.075]);
     caixa(0.742, 0.115);
     ftexto(px + pw / 2, 0.823, 'MAPA DE SITUAÇÃO', { fs: 15, bold: true, ha: 'center', va: 'center' });
-    var sub = tipo === 'geral' ? 'Contratos fiscalizados pela supervisora (CT 02 00393/2022)' : 'Contrato nº ' + c.numero + ' – ' + c.executora;
+    var sub = tipo === 'geral' ? (op.so === 'pc' ? 'Contratos de pontos críticos fiscalizados pela supervisora (CT 02 00393/2022)' : 'Contratos fiscalizados pela supervisora (CT 02 00393/2022)') : 'Contrato nº ' + c.numero + ' – ' + c.executora;
     ftexto(px + pw / 2, 0.789, quebra(sub, 58).join('\n'), { fs: 7.4, ha: 'center', va: 'center', ls: 1.3 });
     ftexto(px + pw / 2, 0.757, 'BR-230/PA  –  Unidade Local de Altamira/PA', { fs: 7.4, ha: 'center', va: 'center' });
     caixa(0.582, 0.155);
@@ -671,6 +728,9 @@
         else if (k === 'tracv') traco(g, [a, b], cor, P(2.2), [P(2.2 * 2.5), P(2.2 * 1.6)]);
         else if (k === 'pino') { marcador(f, g, al.X(0.95), al.Y(y), 'o', 8, '#2B2B2B', '#fff', 1); texto(f, g, al.X(0.95), al.Y(y), 'n', { fs: 5.5, cor: '#fff', ha: 'center', va: 'center' }); }
         else if (k === 'sede') marcador(f, g, al.X(0.95), al.Y(y), 's', 4.4, '#000', '#fff', 1);
+        else if (k === 'faixa') { if (cor !== AMAR) g.globalAlpha = 0.35; traco(g, [a, b], cor, P(8)); g.globalAlpha = 1; if (cor === AMAR) traco(g, [a, b], CORES_GERAL[0], P(2.2)); }
+        else if (k === 'tri') marcador(f, g, al.X(0.95), al.Y(y), '^', 5.5, cor, '#fff', 0.5);
+        else if (k === 'bola') marcador(f, g, al.X(0.95), al.Y(y), 'o', 6.2, cor, '#fff', 0.9);
         else if (k === 'xingu') traco(g, [a, b], '#AFC6D9', P(4));
         else if (k === 'fill') retang(g, al.X(0.4), al.Y(y - 0.3), al.X(1.5) - al.X(0.4), al.Y(y + 0.3) - al.Y(y - 0.3), cor, '#7F7F7F', P(0.6));
         texto(f, g, al.X(1.9), al.Y(y), t, { fs: leg.length < 11 ? 6.6 : 5.9, va: 'center' });
@@ -687,8 +747,10 @@
           ctx.fillStyle = l[0]; ctx.fillRect(f.fx(px + 0.009), f.fy(y - 0.0085 + 0.0042), 0.022 * f.W, 0.0042 * f.H);
           ftexto(px + 0.036, y - 0.0065, l[2], { fs: 6.0, va: 'center' }); y -= 0.0128;
         });
-        linhas = op.geralLinhas || [['Sinalização', '02 00709/2021 · Sinalisa · todo o trecho'], ['OAEs', '02 00424/2024 · Plennus · 36 OAEs'],
-          ['Pontos críticos', '267, 314, 315 e 385'], ['Contenção', '02 00061/2026 · ANAX · Rurópolis'],
+        linhas = op.so === 'pc' ? [['Pontos', (op.totPc || 0) + ' pontos críticos e obras localizadas, pelo km do cadastro do VIA-230'],
+          ['Trecho', 'Novo Repartimento – Rurópolis, km 301,1 a 999,8 (SNV 202607A)']]
+          : op.geralLinhas || [['Sinalização', '02 00709/2021 · Sinalisa · lote único, do início ao fim (faixa amarela)'], ['OAEs', '02 00424/2024 · Plennus · lote único, 36 OAEs do início ao fim (triângulos)'],
+          ['Pontos críticos', '267, 314, 315, 385 e 061 (no mapa dos pontos críticos)'],
           ['Trecho', 'Novo Repartimento – Rurópolis, km 301,1 a 999,8 (SNV 202607A)']];
         y -= 0.006;
       } else {
@@ -750,10 +812,15 @@
   // o mapa de um contrato pelo número curto ('558', '393'...), com os dados do gerador; o 393 leva os trechos de conservação
   function doContrato(id, op) {
     return carregar().then(function () {
-      var L = window.MAPA_BASE.cts || [], c = L.filter(function (x) { return x.id === String(id); })[0];
+      var L = window.MAPA_BASE.cts || [], pc = String(id) === '393pc', c = L.filter(function (x) { return x.id === (pc ? '393' : String(id)); })[0];
       if (!c) throw new Error('sem os dados do contrato ' + id + ' para o mapa');
       var o = {}; for (var k in (op || {})) o[k] = op[k];
       if (c.tipo === 'geral' && !o.geral) o.geral = L;
+      if (c.tipo === 'geral') {
+        var oae = L.filter(function (x) { return x.id === '424'; })[0];
+        if (!o.oaes && oae) o.oaes = oae.pontos || [];
+        if (pc) { o.so = 'pc'; o.pc = L.filter(function (x) { return x.tipo === 'pontos' && x.id !== '424'; }); }
+      }
       if (c.tipo === 'pontos' && !c.rotulo) c.rotulo = String(id) === '424' ? 'OAE' : 'Ponto crítico';
       if ((String(id) === '314' || String(id) === '315') && c.faixaLote == null) c.faixaLote = true;
       return desenhar(c, o);
