@@ -321,11 +321,11 @@
       else {
         var falta = [], conf = [];
         SUP_CONSTR.filter(function (cid) { return ct(cid); }).forEach(function (cid) {
-          var r = mesRow(cid, iso), d = r && r.dados; if (SUP_EQ_OPC[cid] && !(d && d.equipe)) return;
+          var r = mesRow(cid, iso), d = r && r.dados; if (SUP_EQ_OPC[cid] && !(d && (d.equipe || d.tec))) return;
           var f = partesDe(cid).filter(function (k) { return !d || !d[k]; }), cf = mesFalta(cid, d);
           if (f.length) falta.push([cid, f]); else if (cf.length) conf.push([cid, cf]);
         });
-        var PN = { equipe: 'equipe', aval: 'avaliação', check: 'check list', dren: 'drenagem', amb: 'ambiental', textos: 'textos' };
+        var PN = { tec: 'texto técnico', equipe: 'equipe', aval: 'avaliação', check: 'check list', dren: 'drenagem', amb: 'ambiental', textos: 'textos' };
         var fala = function (l) { return l.map(function (x) { return ctRot(x[0]).replace(/^CT\s*/i, '').replace(/^02\s*0*/, '').replace(/\/\d{4}$/, '') + ' (' + x[1].map(function (k) { return PN[k]; }).join(', ') + ')'; }).join('; '); };
         if (falta.length) add('Cadastros', 'erro', 'Construtoras em ' + mesNome(iso) + ' sem: ' + fala(falta) + '.', relUne(falta.map(function (x) { return x[0]; })), 'constr');
         if (conf.length) add('Cadastros', 'aviso', 'Construtoras em ' + mesNome(iso) + ' com partes a conferir (copiadas ou de rascunho): ' + fala(conf) + '.', relUne(conf.map(function (x) { return x[0]; })), 'constr');
@@ -935,7 +935,7 @@
         cartao('Avaliações e check lists', mesNome(mesSel), 'notas de 0 a 3 e os check lists geral, de drenagem e ambiental (Produto 02)', 'aval') +
         cartao('ICM', mesNome(mesSel), icmResumo(), 'icm') +
         cartao('Chuva e previsto (SIAC)', mesNome(mesSel), 'pluviometria de cada contrato e o previsto da Curva S', 'siac') +
-        cartao('Textos-modelo', mesNome(mesSel), 'serviços executados, componente ambiental e OAE, a partir do mês anterior', 'textos') +
+        cartao('Textos-modelo', mesNome(mesSel), 'serviços executados, componente ambiental, OAE e o texto técnico dos 14, a partir do mês anterior', 'textos') +
         cartao('ART e certidões', 'da supervisora', 'ART do contrato e certidões com a validade de cada uma', 'art') + '</div>' +
         '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Os outros relatórios (01, 05A, 05B, 06, 07, 08A e os 14), os anexos e o PDF final da medição</li></ul></div>';
     }
@@ -1289,6 +1289,8 @@
     var SUP_EQ6 = ['ct-061', 'ct-267', 'ct-314', 'ct-315', 'ct-385', 'ct-424'], SUP_CONSTR = SUP_CTS.concat(SUP_EQ6);
     // 315 e 424: nenhum produto da 46ª traz a equipe deles (o 315 ainda sem 14E próprio; o 07 do 424 sem quadro): dá para lançar, mas não falta
     var SUP_EQ_OPC = { 'ct-315': 1, 'ct-424': 1 };
+    // v344: texto técnico dos produtos 14 (seção 3.1, resumo e descrição dos pontos), por contrato e mês; o 424 é do Produto 07
+    var TEC_CTS = { 'ct-061': '14C', 'ct-267': '14D', 'ct-314': '14E', 'ct-315': '14E', 'ct-385': '14E' };
     var FRENTES = ['CAMPO', 'ESCRITÓRIO', 'ESCRITÓRIO/CAMPO'];
     var PARTE_NOME = { equipe: 'equipe', aval: 'avaliação', check: 'check list geral', dren: 'drenagem', amb: 'ambiental', textos: 'textos' };
     // v309: os textos do mês ("os dois"): o parágrafo de abertura sai da ficha; a lista de serviços, o componente ambiental e a OAE vêm do mês anterior e se editam
@@ -1307,7 +1309,7 @@
     function mesRow(cid, iso) { return (mesRows && mesRows[cid + '|' + iso]) || null; }
     function ctRot(cid) { var c = ct(cid); return c ? (api.ctNumero(c) || api.ctNome(c)) : cid.replace(/^ct-/, 'CT '); }
     function ctCorDe(cid) { var c = ct(cid); return c ? api.ctCor(c) : '#9AA3AF'; }
-    function partesDe(cid) { return SEM_P02[cid] || SUP_EQ6.indexOf(cid) >= 0 ? ['equipe'] : ['equipe', 'aval', 'check', 'dren', 'amb', 'textos']; }
+    function partesDe(cid) { return TEC_CTS[cid] ? ['equipe', 'tec'] : SEM_P02[cid] || SUP_EQ6.indexOf(cid) >= 0 ? ['equipe'] : ['equipe', 'aval', 'check', 'dren', 'amb', 'textos']; }
     function MES_UP(iso) { return MESES[Number(iso.slice(5, 7)) - 1].toUpperCase(); }
     function snvCod(v) { var m = /\d{3}[A-Z]{3}\d{4}/.exec(String(v || '').toUpperCase()); return m ? m[0] : ''; }
     function empUp(c) { return String((c && c.executora) || '').split(' (')[0].trim().toUpperCase(); }
@@ -1486,6 +1488,25 @@
             '<td class="c on">' + (ed ? '<select data-mk="' + n + '" data-mkp="' + k + '" aria-label="Item ' + n + '"><option value=""></option>' + cf.ops.map(function (o) { return '<option value="' + o[0] + '"' + (v === o[0] ? ' selected' : '') + '>' + o[1] + '</option>'; }).join('') + '</select>' : ckHtml(v, cf.ops)) + '</td></tr>';
         }).join('') + '</tbody></table></div><p class="sup-nota">' + esc(cf.leg) + '</p>';
     }
+    // v344: o texto técnico do 14 — parágrafos do resumo e, quando o relatório tem, a descrição de cada ponto (título e texto)
+    function mesTec(cid, d) {
+      var t = d && d.tec, ed = !!mesR, ant = mesSoma(mesSel, -1), r0 = mesRow(cid, ant);
+      if (!t) return ed ? '<button type="button" class="btn" data-s="mes-parte" data-k="tec">+ Começar o texto técnico deste mês</button>' : '<p class="sup-nota">Sem texto técnico neste mês.</p>';
+      var ps = t.paras || [], pts = t.pontos || [];
+      var aviso = t.fonte && !t.conf ? '<p class="sup-nota sup-falta">Veio de: ' + esc(t.fonte) + '. Confira; o que mudou na obra no mês (pontos novos, soluções revistas) entra aqui.</p>' : '';
+      if (!ed) {
+        return aviso + '<div class="sup-txt">' + ps.map(function (x) { return '<p>' + esc(x) + '</p>'; }).join('') +
+          (pts.length ? '<p><b>' + esc(t.pontosTit || 'Descrição dos pontos críticos') + '</b></p>' + pts.map(function (x) { return '<p><b>' + esc(x.tit) + '</b>' + (t.junto ? ': ' : '<br>') + esc(x.txt) + '</p>'; }).join('') : '') + '</div>';
+      }
+      return aviso + '<label class="sup-txt-ed"><b>Resumo</b><span class="sup-cinza">um parágrafo por bloco; deixe uma linha em branco entre os parágrafos</span>' +
+        '<textarea data-mtc="paras" rows="' + Math.min(18, Math.max(5, Math.ceil(ps.join(' ').length / 110) + ps.length)) + '">' + esc(ps.join('\n\n')) + '</textarea></label>' +
+        '<h5 class="sup-mes-h5">Pontos · ' + pts.length + '</h5>' + pts.map(function (x, i) {
+          return '<div class="sup-tec-pt"><input type="text" data-mtp="tit" data-i="' + i + '" value="' + esc(x.tit || '') + '" aria-label="Ponto ' + (i + 1) + ': título e km">' +
+            '<textarea data-mtp="txt" data-i="' + i + '" rows="3" aria-label="Ponto ' + (i + 1) + ': descrição">' + esc(x.txt || '') + '</textarea>' +
+            '<button type="button" class="btn small" data-s="mes-rm" data-l="tec" data-i="' + i + '">Tirar</button></div>';
+        }).join('') + '<div class="sup-mesbts"><button type="button" class="btn" data-s="mes-add" data-l="tec">+ Ponto</button>' +
+        (r0 && r0.dados && r0.dados.tec ? '<button type="button" class="btn small" data-s="mes-parte" data-k="tec">Voltar ao texto de ' + esc(mesNome(ant)) + '</button>' : '') + '</div>';
+    }
     function mesTextos(cid, d) {
       var t = d && d.textos, ed = !!mesR, ant = mesSoma(mesSel, -1), r0 = mesRow(cid, ant), c = ct(cid);
       if (!t) return ed ? '<button type="button" class="btn" data-s="mes-parte" data-k="textos">+ Começar os textos deste mês</button>' : '<p class="sup-nota">Sem textos neste mês.</p>';
@@ -1517,7 +1538,9 @@
           '<button type="button" class="btn" data-s="mes-novo">Começar em branco</button></div>' : '') + chuvaSecao(cid, d);
       }
       var corpoM = mesSecao(cid, 'equipe', 'Equipe e equipamentos da construtora', d, mesEquipe(d));
-      if (!SEM_P02[cid]) corpoM += mesSecao(cid, 'aval', 'Avaliação', d, mesAval(cid, d)) + ['check', 'dren', 'amb'].map(function (k) { return mesSecao(cid, k, CKS[k].nome, d, mesCheck(cid, d, k)); }).join('') +
+      if (TEC_CTS[cid]) corpoM += mesSecao(cid, 'tec', 'Produto ' + TEC_CTS[cid] + ' · Resumo sobre o contrato (texto técnico)', d, mesTec(cid, d));
+      if (SUP_EQ6.indexOf(cid) >= 0) { /* sem Produto 02 */ }
+      else if (!SEM_P02[cid]) corpoM += mesSecao(cid, 'aval', 'Avaliação', d, mesAval(cid, d)) + ['check', 'dren', 'amb'].map(function (k) { return mesSecao(cid, k, CKS[k].nome, d, mesCheck(cid, d, k)); }).join('') +
           mesSecao(cid, 'textos', 'Textos do mês', d, mesTextos(cid, d));
       else corpoM += '<p class="sup-nota">Este contrato não tem avaliação nem check list no Produto 02.</p>';
       corpoM += chuvaSecao(cid, d);
@@ -1532,17 +1555,19 @@
       constr: ['Equipes das construtoras', 'Cada construtora, cada mês: pessoas e equipamentos (Produto 01, quadro de equipe e equipamentos). O mês novo começa igual ao anterior; o que veio copiado fica com contorno azul até alguém conferir.'],
       aval: ['Avaliações e check lists', 'As notas de 0 a 3 de cada construtora e os check lists geral, de drenagem e ambiental (Produto 02). O mês novo começa com as notas do anterior, para conferir.'],
       siac: ['Chuva e previsto', 'Do SIAC: a pluviometria de cada contrato (importando o arquivo que o SIAC baixa) e o previsto da Curva S do Produto 02.'],
-      textos: ['Textos-modelo', 'O texto do mês anterior é o modelo: o site troca mês, contrato, km, SNV, extensão e empresa; vocês editam o resto (Produtos 05A, 05B, 02 e 07).']
+      textos: ['Textos-modelo', 'O texto do mês anterior é o modelo: o site troca mês, contrato, km, SNV, extensão e empresa; vocês editam o resto (Produtos 05A, 05B, 02 e 07). Nos contratos de pontos críticos, o resumo e a descrição dos pontos dos Produtos 14.']
     };
     var AV_TABS = [['aval', 'Avaliação'], ['check', 'Check list geral'], ['dren', 'Drenagem'], ['amb', 'Ambiental']];
     function cidAt() { return pg.indexOf('mes:') === 0 ? pg.slice(4) : mesCid; }
     function ctsPg(tipo) {
       if (tipo === 'constr') return SUP_CONSTR.filter(function (id) { return ct(id); });
+      if (tipo === 'textos') return SUP_CTS.concat(Object.keys(TEC_CTS)).filter(function (id) { return ct(id); });
       if (tipo !== 'siac') return SUP_CTS;
       return SUP_CTS.concat(lista().map(function (c) { return c.id; }).filter(function (id) { return SUP_CTS.indexOf(id) < 0 && id !== 'ct-393'; }));
     }
     function partesPg(tipo, cid) {
       if (tipo === 'constr') return ['equipe'];
+      if (tipo === 'textos' && TEC_CTS[cid]) return ['tec'];
       if (tipo === 'siac' || SEM_P02[cid]) return [];
       return tipo === 'aval' ? [avTab] : ['textos'];
     }
@@ -1585,8 +1610,8 @@
           return '<button type="button" data-s="av-tab" data-v="' + x[0] + '" aria-pressed="' + (avTab === x[0]) + '">' + esc(x[1]) + m + '</button>';
         }).join('') + '</div><p class="sup-leg"><b>3</b> bom · <b>2</b> satisfatório · <b>1</b> insatisfatório · <b>0</b> péssimo · <b>x</b> não se aplica · <span class="sup-leg-az">contorno azul</span> = copiado, ainda não conferido</p>';
         corpoP += ks.map(function (k) {
-          var t = k === 'equipe' ? 'Equipe e equipamentos da construtora' : k === 'aval' ? 'Avaliação da construtora' : k === 'textos' ? 'Textos do mês' : CKS[k].nome;
-          var inner = k === 'equipe' ? mesEquipe(d, true) : k === 'aval' ? mesAval(cid, d) : k === 'textos' ? mesTextos(cid, d) : mesCheck(cid, d, k);
+          var t = k === 'tec' ? 'Produto ' + TEC_CTS[cid] + ' · Resumo sobre o contrato (texto técnico)' : k === 'equipe' ? 'Equipe e equipamentos da construtora' : k === 'aval' ? 'Avaliação da construtora' : k === 'textos' ? 'Textos do mês' : CKS[k].nome;
+          var inner = k === 'tec' ? mesTec(cid, d) : k === 'equipe' ? mesEquipe(d, true) : k === 'aval' ? mesAval(cid, d) : k === 'textos' ? mesTextos(cid, d) : mesCheck(cid, d, k);
           return mesSecao(cid, k, t, d, inner);
         }).join('');
       }
@@ -1751,7 +1776,9 @@
     }
     function mesCampo(t) {
       var d = mesR; if (!d) return;
-      if (t.getAttribute('data-me') === 'inst') { if (!d.equipe) return; d.equipe.inst = t.value; }
+      if (t.hasAttribute('data-mtc')) { if (!d.tec) return; d.tec.paras = String(t.value).split(/\n\s*\n/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean); }
+      else if (t.hasAttribute('data-mtp')) { var tp0 = d.tec && (d.tec.pontos || [])[Number(t.getAttribute('data-i'))]; if (!tp0) return; tp0[t.getAttribute('data-mtp')] = t.getAttribute('data-mtp') === 'txt' ? t.value.replace(/\s+/g, ' ').trim() : t.value; }
+      else if (t.getAttribute('data-me') === 'inst') { if (!d.equipe) return; d.equipe.inst = t.value; }
       else if (t.hasAttribute('data-me')) {
         var l = t.getAttribute('data-me') === 'pes' ? d.equipe.pessoas : d.equipe.equip, o = l[Number(t.getAttribute('data-i'))], fk = t.getAttribute('data-f'); if (!o) return;
         if (fk === 'qtd') { var n = parseInt(t.value, 10); o.qtd = isFinite(n) ? n : null; } else o[fk] = t.value;
@@ -1784,13 +1811,15 @@
       if (a === 'mes-parte') {
         var k = b.dataset.k, r0 = mesRow(cid, mesSoma(mesSel, -1)), base = r0 && r0.dados && r0.dados[k];
         if (k === 'textos') d[k] = base ? trocaMes(base, mesSoma(mesSel, -1), mesSel) : { servicos: [], ambiental: TXT_AMB, oae: TEM_OAE[cid] ? 'No mês de ' + MES_UP(mesSel) + ', não foi executado o serviço de reforma de ponte.' : '' };
-        else d[k] = base ? JSON.parse(JSON.stringify(base)) : k === 'equipe' ? { pessoas: [], equip: [] } : k === 'aval' ? { cond: {}, serv: {} } : { itens: {} };   // check, dren e amb: { itens }
+        else d[k] = base ? JSON.parse(JSON.stringify(base)) : k === 'tec' ? { paras: [], pontos: [] } : k === 'equipe' ? { pessoas: [], equip: [] } : k === 'aval' ? { cond: {}, serv: {} } : { itens: {} };   // check, dren e amb: { itens }
         d[k].conf = true; delete d[k].fonte;
-      } else if (a === 'mes-add') { if (b.dataset.l === 'pes') d.equipe.pessoas.push({ nome: '', frente: 'CAMPO', funcao: '' }); else d.equipe.equip.push({ nome: '', frente: 'CAMPO', qtd: 1 }); }
+      } else if (a === 'mes-add' && b.dataset.l === 'tec') { d.tec.pontos = d.tec.pontos || []; d.tec.pontos.push({ tit: 'Ponto ' + String(d.tec.pontos.length + 1).padStart(2, '0') + ' - KM ', txt: '' }); }
+      else if (a === 'mes-rm' && b.dataset.l === 'tec') { if (!window.confirm('Tirar este ponto do texto?')) return; d.tec.pontos.splice(Number(b.dataset.i), 1); }
+      else if (a === 'mes-add') { if (b.dataset.l === 'pes') d.equipe.pessoas.push({ nome: '', frente: 'CAMPO', funcao: '' }); else d.equipe.equip.push({ nome: '', frente: 'CAMPO', qtd: 1 }); }
       else if (a === 'mes-rm') { (b.dataset.l === 'pes' ? d.equipe.pessoas : d.equipe.equip).splice(Number(b.dataset.i), 1); }
       else return;
       mesSujo = true; desenha('manter');
-      if (a === 'mes-add') { var ins = f.querySelectorAll('[data-me="' + b.dataset.l + '"][data-f="nome"]'); if (ins.length) ins[ins.length - 1].focus(); }
+      if (a === 'mes-add') { var ins = b.dataset.l === 'tec' ? f.querySelectorAll('[data-mtp="tit"]') : f.querySelectorAll('[data-me="' + b.dataset.l + '"][data-f="nome"]'); if (ins.length) ins[ins.length - 1].focus(); }
     }
 
 
@@ -2698,7 +2727,7 @@
       });
       f.addEventListener('input', function (e) {
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
-        if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mt')) { mesCampo(e.target); return; }
+        if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mt') || e.target.hasAttribute('data-mtc') || e.target.hasAttribute('data-mtp')) { mesCampo(e.target); return; }
         if (e.target.hasAttribute('data-msk')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv')) { sujo = true; var sc = f.querySelector('.sup-st'); if (sc) sc.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-pv')) { var sp = f.querySelector('.sup-st'); if (sp) sp.textContent = 'Mudanças não salvas'; return; }
