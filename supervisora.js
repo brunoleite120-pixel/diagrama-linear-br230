@@ -840,7 +840,7 @@
     function chuvaFrase(ch, iso) {
       var r = chuvaConta(ch), n = function (v, um, mais) { return v === 0 ? 'nenhum ' + um : v + ' ' + (v === 1 ? um : mais); };
       return 'Em ' + mesNome(iso) + ', ' + n(r.b, 'dia de tempo bom', 'dias de tempo bom') + ', ' + n(r.c, 'dia com chuva', 'dias com chuva') + ' e ' + n(r.i, 'dia impraticável', 'dias impraticáveis') +
-        ' (pluviometria do SIAC' + (ch.med ? ', ' + ch.med + 'ª medição da construtora' : '') + ').';
+        ' (' + (/^RDO/.test(ch.fonte || '') ? 'tirada do RDO da construtora no SEI, porque o SIAC está sem a pluviometria' : 'pluviometria do SIAC') + (ch.med ? ', ' + ch.med + 'ª medição da construtora' : '') + ').';
     }
     function chuvaSecao(cid, d, semBt) {
       var ch = d && d.chuva, pode = api.pode() && !mesR && !semBt;
