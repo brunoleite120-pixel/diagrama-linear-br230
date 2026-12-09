@@ -591,7 +591,7 @@
       var s = d.an.siac || {}, pb = s.processo_base, q = consultaSiac(d);
       if (!pb && !q) return '';
       return '<section class="card md-ct-card md-ct-fonte" aria-label="Processo base e fonte">' + (pb ? '<div class="md-proc"><span>Processo base (SEI)</span><b>' + esc(pb) + '</b>' + copiarBtn(pb, 'Copiar o processo base', celular()) + '</div>' : '') +
-        (q ? '<small>' + esc(lista(['ficha'].concat(aditivos(d).length ? ['aditivos e apostilas'] : [], s.empenho ? ['empenho'] : [], s.garantia ? ['garantia'] : [])).replace(/^f/, 'F') + ' lidos no SIAC em ' + q + '.') + '</small>' : '') + '</section>';
+        (q ? '<small>' + esc(lista(['ficha'].concat(aditivos(d).length ? ['aditivos e apostilas'] : [], s.empenho ? ['empenho'] : [], s.garantia ? ['garantia'] : [])).replace(/^f/, 'F') + ' verificados no SIAC em ' + q + '.') + '</small>' : '') + '</section>';
     }
     function lista(xs) { return xs.length < 2 ? xs.join('') : xs.slice(0, -1).join(', ') + ' e ' + xs[xs.length - 1]; }
     function contratoAbaHtml(c, d) {
@@ -879,7 +879,7 @@
         else aviso = antes;
       }
       var notas = (emp.notas || []).filter(function (x) { return x && x.ne; });
-      return '<section class="card md-emp" aria-label="Empenho"><div class="md-pg-tit"><h3>Empenho</h3><small>' + esc('SIAC' + (emp.atualizado ? ' · atualizado em ' + dataTxt(emp.atualizado) : '') + (emp.consulta ? ' · consulta de ' + dataTxt(emp.consulta) : '')) + '</small></div>' +
+      return '<section class="card md-emp" aria-label="Empenho"><div class="md-pg-tit"><h3>Empenho</h3><small>' + esc('SIAC' + (emp.atualizado ? ' · atualizado em ' + dataTxt(emp.atualizado) : '') + (emp.consulta ? ' · verificado em ' + dataTxt(emp.consulta) : '')) + '</small></div>' +
         lin('Empenhado', numero(emp.empenhado)) + lin('Ajustes', numero(emp.ajustes)) + lin('Consumido (medições pagas)', numero(emp.consumido)) + lin('Saldo', saldo, true) +
         (notas.length ? '<small class="md-emp-notas">' + esc((notas.length === 1 ? 'Nota com saldo: ' : 'Notas com saldo: ') + notas.map(function (x) { return x.ne + (numero(x.saldo) != null ? ' (' + dinheiro(x.saldo) + ')' : ''); }).join(' e ')) + '</small>' : '') +
         (aviso ? '<p class="md-emp-aviso ' + tom + '">' + esc(aviso) + '</p>' : '') + '</section>';

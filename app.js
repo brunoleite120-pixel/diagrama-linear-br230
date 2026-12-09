@@ -4044,7 +4044,7 @@
       q.push({ r: 'Prazo de execução', v: rs.dias == null ? '—' : rs.dias < 0 ? 'vencido' : rs.dias + (rs.dias === 1 ? ' dia' : ' dias'),
         s: rs.exe ? 'até ' + rs.exe + (rs.vig && rs.vig !== rs.exe ? ' · vigência até ' + rs.vig : '') : 'sem data no cadastro', tom: rs.tomPrazo === 'ok' ? '' : rs.tomPrazo,
         regra: rs.dias != null && rs.dias >= 0 && rs.tomPrazo === 'dg' ? 'atenção: menos de 45 dias' : rs.dias != null && rs.dias >= 0 && rs.tomPrazo === 'at' ? 'atenção: menos de 120 dias' : '' });
-      q.push({ r: 'Saldo de empenho', v: rs.emp || '—', s: rs.empEm ? 'no SIAC em ' + rs.empEm : '', tom: '' });   // v244: sem o "não cobre a próxima medição" (não explicava o critério)
+      q.push({ r: 'Saldo de empenho', v: rs.emp || '—', s: rs.empEm ? 'verificado no SIAC em ' + rs.empEm : '', tom: '' });   // v244: sem o "não cobre a próxima medição" (não explicava o critério)
     }
     return q;
   }
@@ -4127,7 +4127,7 @@
       dl('Marcos no diagrama', c.marcos.length ? c.marcos.map(function (m) { return m.nome; }).filter(Boolean).join(', ') || String(c.marcos.length) : '') +
       (cons ? dl('Observações da folha', c.obsFolha, 'full') : '') + '</dl>';
     var rs = painelSiac(c), s = rs && rs.siac;
-    if (s && (s.pi || s.exe || s.vig || s.garantia)) h += '<div class="ct-siac"><span class="lbl">Do SIAC' + (s.consulta ? ' · consulta de ' + esc(s.consulta) : '') + ' · não se edita aqui</span><dl class="ct-ler">' +
+    if (s && (s.pi || s.exe || s.vig || s.garantia)) h += '<div class="ct-siac"><span class="lbl">Do SIAC' + (s.consulta ? ' · verificado em ' + esc(s.consulta) : '') + ' · não se edita aqui</span><dl class="ct-ler">' +
       dl('PI vigente', s.pi) + dl('Fim da execução', s.exe) + dl('Fim da vigência', s.vig) + dl('Garantia', s.garantia) + '</dl>' +
       '<button type="button" class="btn small" data-act="pn-med" data-ab="ct">Ver valor, aditivos e pagamentos em Medições › Contrato</button></div>';
     if (botao) h += '<div class="ct-ler-bts">' + botao + '</div>';
