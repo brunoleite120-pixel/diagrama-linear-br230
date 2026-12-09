@@ -11,7 +11,7 @@
   'use strict';
   var FONTE = 'Arial, "Liberation Sans", Helvetica, sans-serif';
   var VERM = '#B22222', CINZA_R = '#8A8A8A';
-  var CORES_GERAL = ['#B22222', '#1F5FA8', '#2E7D32', '#C77700', '#6A3D9A', '#00838F', '#AD1457', '#5D4037'];
+  var CORES_GERAL = ['#B22222', '#1F5FA8', '#2E7D32', '#C77700', '#6A3D9A', '#00838F', '#AD1457', '#5D4037', '#E65100', '#283593', '#558B2F', '#00695C', '#880E4F', '#37474F', '#9E9D24'];   // v340: mais cores para seleções grandes (as 8 primeiras são as de sempre)
   var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   var D = null;   // dados já decodificados
 
@@ -408,7 +408,7 @@
   function desenhaMapa(c, op) {
     op = op || {};
     var dpi = op.dpi || 220, f = Figura(dpi), P = f.P, ctx = f.ctx, tipo = c.tipo, pts = [];
-    if (c.kmIni == null || c.kmFim == null) {   // sem km (o 393): o trecho inteiro da BR-230 na UL
+    if ((c.kmIni == null || c.kmFim == null) && op.so !== 'sel') {   // sem km (o 393): o trecho inteiro da BR-230 na UL
       var cc = {}; for (var k in c) cc[k] = c[k]; c = cc; c.kmIni = D.LINHA[0][2]; c.kmFim = D.LINHA[D.LINHA.length - 1][2];
     }
     (c.pontos || []).forEach(function (p, i) {
@@ -421,7 +421,8 @@
       }
       pts.push([num, nome, a, b, desc, kmpt((a + b) / 2)]);
     });
-    var geo = tipo === 'ramal' ? D.RAMAL.map(function (p) { return [p[0], p[1]]; }) : trecho(c.kmIni, c.kmFim);
+    var geo = tipo === 'ramal' ? D.RAMAL.map(function (p) { return [p[0], p[1]]; }) : c.kmIni != null ? trecho(c.kmIni, c.kmFim) : [];
+    if (tipo === 'geral' && op.so === 'sel' && (op.sel || []).some(function (d) { return d.id === '731'; })) geo = geo.concat(D.RAMAL.map(function (p) { return [p[0], p[1]]; }));
     var xs = geo.map(function (p) { return p[0]; }).concat(pts.map(function (p) { return p[5][0]; }));
     var ys = geo.map(function (p) { return p[1]; }).concat(pts.map(function (p) { return p[5][1]; }));
     var W = 11.69, H = 8.27, AX = [0.047, 0.072, 0.640, 0.885];
@@ -513,31 +514,16 @@
     }
     var AMAR = '#F2C94C';
     function nomeCurto(e) { var w = String(e || '').split(' (')[0].split(' '); return /^Cons[oó]rcio$/i.test(w[0]) ? 'Cons. ' + String(w[1] || '').split('/')[0] : w[0]; }
-    if (tipo === 'geral' && op.so === 'pc') {
-      // v337: o mapa dos contratos de pontos críticos (267, 314, 315, 385 e 061), uma cor por contrato
-      var rotPc = [], totPc = 0;
-      (op.pc || []).forEach(function (d, i) {
-        var cor = CORES_GERAL[i % CORES_GERAL.length], ps = (d.pontos || []).map(function (x) { return Array.isArray(x) ? x : [x.nome, x.kmIni, x.kmFim]; });
-        totPc += ps.length;
-        if (d.ext) { var lb = pp(trecho(d.kmIni, d.kmFim)); ax.add(4.6, function (k) { k.globalAlpha = 0.35; traco(k, lb, cor, P(9), null, 'round'); k.globalAlpha = 1; }); }
-        var cen = [0, 0];
-        ps.forEach(function (x) {
-          var a = +x[1], b = +x[2], q = kmpt((a + b) / 2); cen[0] += q[0]; cen[1] += q[1];
-          if (b - a > 0.3) { var ls = pp(trecho(a, b)); ax.add(6, function (k) { traco(k, ls, cor, P(4)); }); }
-          ax.add(7, function (k) { marcador(f, k, X(q[0]), Y(q[1]), 'o', 6.2, cor, '#fff', 0.9); });
-        });
-        if (!ps.length) return;
-        var m = kmpt((+ps[0][1] + +ps[ps.length - 1][2]) / 2);
-        rotPc.push(rotuloPerto(m, sedesXY.concat(rotPc), [0.06, -0.06, 0.09, -0.09], String(d.id), cor));
-        listaGeral.push([cor, d.id, d.numero + ' · ' + nomeCurto(d.executora) + ' · ' + ps.length + (ps.length > 1 ? ' pontos' : ' ponto') + ' · km ' + fkm(d.kmIni) + '–' + fkm(d.kmFim)]);
-      });
-      op.totPc = totPc;
-      leg.push(['bola', CORES_GERAL[0], 'Ponto crítico (cor conforme a relação)']);
-      leg.push(['faixa', CORES_GERAL[1], 'Lote do contrato (314 e 315)']);
-    } else if (tipo === 'geral') {
-      var trs = (op.geral || []).filter(function (d) { return d.tipo === 'trecho' && d.id !== '709'; }), rotGeral = [];
-      trs.forEach(function (d, i) {
-        var cor = CORES_GERAL[i % CORES_GERAL.length];
+    if (tipo === 'geral') {
+      // v340: o mapa geral, o dos pontos críticos e o de uma seleção montada na tela (Mapas de situação) saem do mesmo desenho
+      var modo = op.so || 'tudo', esc_ = op.sel || [], tem = function (id) { return esc_.some(function (d) { return d.id === id; }); };
+      var trs = modo === 'pc' ? [] : (modo === 'sel' ? esc_ : (op.geral || [])).filter(function (d) { return d.tipo === 'trecho' && d.id !== '709'; });
+      var pcs = modo === 'pc' ? (op.pc || []) : modo === 'sel' ? esc_.filter(function (d) { return d.tipo === 'pontos' && d.id !== '424'; }) : [];
+      var com731 = modo === 'tudo' || (modo === 'sel' && tem('731')), l709 = modo === 'tudo' || (modo === 'sel' && tem('709')), l424 = modo === 'tudo' || (modo === 'sel' && tem('424'));
+      var rotGeral = [], ncor = 0, totPc = 0, lk = op.loteKm || [c.kmIni, c.kmFim];
+      var naTela = function (p) { return p[0] > x0 && p[0] < x1 && p[1] > y0 && p[1] < y1; };
+      trs.forEach(function (d) {
+        var cor = CORES_GERAL[ncor++ % CORES_GERAL.length];
         partesPla(d.kmIni, d.kmFim).forEach(function (pt) {
           var lin = pp(pt[0]);
           if (pt[1]) { ax.add(6, function (k) { traco(k, lin, cor, P(1.8), [P(1.8 * 2.5), P(1.8 * 1.6)]); }); return; }
@@ -554,32 +540,64 @@
         ax.add(9, function (k) { texto(f, k, X(q[0]), Y(q[1]), id, { fs: 8, bold: true, cor: cor, ha: 'center', va: 'center', box: { round: true, pad: 0.2, fc: '#fff', ec: cor, lw: 0.9 } }); });
         listaGeral.push([cor, id, d.numero + ' · ' + String(d.executora || '').split(' ')[0] + ' · km ' + fkm(d.kmIni) + '–' + fkm(d.kmFim)]);
       });
-      ax.add(7, function (k) { traco(k, pp(D.RAMAL), '#000', P(2.6)); });
-      listaGeral.push(['#000000', '731', op.geralTravessia || '02 00731/2022 · LCM · travessia urbana (km local 0–15,2)']);
-      // v337: o 731 com o número dele, como os outros
-      rotGeral.push(rotuloPerto(D.RAMAL[Math.floor(D.RAMAL.length / 2)], sedesXY.concat(rotGeral), [-0.06, -0.09, 0.09], '731', '#000'));
-      // v337: lotes únicos do 709 (sinalização) e do 424 (OAEs): faixa amarela do início ao fim, com Início e Fim marcados, e as OAEs em triângulo
-      partesPla(c.kmIni, c.kmFim).filter(function (pt) { return !pt[1]; }).map(function (pt) { return pp(pt[0]); }).concat([pp(D.RAMAL)]).forEach(function (linU) {
-        ax.add(4.6, function (k) { traco(k, linU, AMAR, P(10), null, 'round'); });
+      if (com731) {
+        ax.add(7, function (k) { traco(k, pp(D.RAMAL), '#000', P(2.6)); });
+        listaGeral.push(['#000000', '731', op.geralTravessia || '02 00731/2022 · LCM · travessia urbana (km local 0–15,2)']);
+        rotGeral.push(rotuloPerto(D.RAMAL[Math.floor(D.RAMAL.length / 2)], sedesXY.concat(rotGeral), [-0.06, -0.09, 0.09], '731', '#000'));
+      }
+      pcs.forEach(function (d) {
+        var cor = CORES_GERAL[ncor++ % CORES_GERAL.length], ps = (d.pontos || []).map(function (x) { return Array.isArray(x) ? x : [x.nome, x.kmIni, x.kmFim]; });
+        totPc += ps.length;
+        if (d.ext) { var lb = pp(trecho(d.kmIni, d.kmFim)); ax.add(4.6, function (k) { k.globalAlpha = 0.35; traco(k, lb, cor, P(9), null, 'round'); k.globalAlpha = 1; }); }
+        ps.forEach(function (x) {
+          var a = +x[1], b = +x[2], q = kmpt((a + b) / 2);
+          if (b - a > 0.3) { var ls = pp(trecho(a, b)); ax.add(6, function (k) { traco(k, ls, cor, P(4)); }); }
+          ax.add(7, function (k) { marcador(f, k, X(q[0]), Y(q[1]), 'o', 6.2, cor, '#fff', 0.9); });
+        });
+        if (!ps.length) return;
+        var m = kmpt((+ps[0][1] + +ps[ps.length - 1][2]) / 2);
+        rotGeral.push(rotuloPerto(m, sedesXY.concat(rotGeral), [0.06, -0.06, 0.09, -0.09], String(d.id), cor));
+        listaGeral.push([cor, d.id, d.numero + ' · ' + nomeCurto(d.executora) + ' · ' + ps.length + (ps.length > 1 ? ' pontos' : ' ponto') + ' · km ' + fkm(d.kmIni) + '–' + fkm(d.kmFim)]);
       });
-      (op.oaes || []).forEach(function (x) {
-        var q = kmpt((+x[1] + +x[2]) / 2);
-        ax.add(7.5, function (k) { marcador(f, k, X(q[0]), Y(q[1]), '^', 4.4, '#1A1A1A', '#fff', 0.5); });
-      });
-      [[c.kmIni, 'Início dos lotes únicos\n709 e 424 · km ' + fkm(c.kmIni)], [c.kmFim, 'Fim dos lotes únicos\nkm ' + fkm(c.kmFim)]].forEach(function (e, j) {
-        var p = kmpt(e[0]), cands = [];
-        [0.10, -0.10, 0.14, -0.14].forEach(function (dy) { [0, 0.05, -0.05].forEach(function (dx) { cands.push([p[0] + dx * (x1 - x0), p[1] + dy * (y1 - y0)]); }); });
-        var ev = sedesXY.concat(rotGeral).concat(rotMun), q = cands[0], best = -1;
-        cands.forEach(function (cd) { var v = distMin(cd, ev, 0.09); if (v > best) { best = v; q = cd; } });
-        rotGeral.push(q);
-        var px_ = X(p[0]), py_ = Y(p[1]);
-        ax.add(8, function (k) { marcador(f, k, px_, py_, 'o', 7, '#fff', '#B8860B', 2); });
-        ax.add(9, function (k) { anota(f, k, [px_, py_], [X(q[0]), Y(q[1])], e[1], { fs: 6.6, ha: 'center', va: 'center', box: { round: true, pad: 0.25, fc: '#FFF8E1', ec: '#B8860B', lw: 0.9 }, seta: '#B8860B', setaLw: 0.8 }); });
-      });
-      leg.push(['linha', CORES_GERAL[0], 'Trecho de conservação (cor conforme a relação)']);
-      leg.push(['tracv', CORES_GERAL[3], 'Parte no contorno planejado (sem pista)']);
-      leg.push(['faixa', AMAR, 'Lote único do 709 (sinalização) e do 424 (OAEs)']);
-      if ((op.oaes || []).length) leg.push(['tri', '#1A1A1A', 'OAE do contrato 424']);
+      op.totPc = totPc;
+      // lotes únicos do 709 (sinalização) e do 424 (OAEs): faixa amarela do início ao fim (fora do contorno planejado; pela travessia), Início e Fim, OAEs em triângulo
+      var quais = (l709 ? ['709'] : []).concat(l424 ? ['424'] : []);
+      if (quais.length) {
+        partesPla(lk[0], lk[1]).filter(function (pt) { return !pt[1]; }).map(function (pt) { return pp(pt[0]); }).concat([pp(D.RAMAL)]).forEach(function (linU) {
+          ax.add(4.6, function (k) { traco(k, linU, AMAR, P(10), null, 'round'); });
+        });
+        if (l424) (op.oaes || []).forEach(function (x) {
+          var q = kmpt((+x[1] + +x[2]) / 2);
+          ax.add(7.5, function (k) { marcador(f, k, X(q[0]), Y(q[1]), '^', 4.4, '#1A1A1A', '#fff', 0.5); });
+        });
+        var pl = quais.length > 1;
+        [[lk[0], (pl ? 'Início dos lotes únicos\n709 e 424' : 'Início do lote único\n' + quais[0]) + ' · km ' + fkm(lk[0])], [lk[1], (pl ? 'Fim dos lotes únicos' : 'Fim do lote único') + '\nkm ' + fkm(lk[1])]].forEach(function (e) {
+          var p = kmpt(e[0]); if (!naTela(p)) return;
+          var cands = [];
+          [0.10, -0.10, 0.14, -0.14].forEach(function (dy) { [0, 0.05, -0.05].forEach(function (dx) { cands.push([p[0] + dx * (x1 - x0), p[1] + dy * (y1 - y0)]); }); });
+          var ev = sedesXY.concat(rotGeral).concat(rotMun), q = cands[0], best = -1;
+          cands.forEach(function (cd) { var v = distMin(cd, ev, 0.09); if (v > best) { best = v; q = cd; } });
+          rotGeral.push(q);
+          var px_ = X(p[0]), py_ = Y(p[1]);
+          ax.add(8, function (k) { marcador(f, k, px_, py_, 'o', 7, '#fff', '#B8860B', 2); });
+          ax.add(9, function (k) { anota(f, k, [px_, py_], [X(q[0]), Y(q[1])], e[1], { fs: 6.6, ha: 'center', va: 'center', box: { round: true, pad: 0.25, fc: '#FFF8E1', ec: '#B8860B', lw: 0.9 }, seta: '#B8860B', setaLw: 0.8 }); });
+        });
+        if (modo === 'sel') {
+          if (l709) listaGeral.push([AMAR, '709', '02 00709/2021 · Sinalisa · lote único (faixa amarela)']);
+          if (l424) listaGeral.push([AMAR, '424', '02 00424/2024 · Plennus · lote único, 36 OAEs (triângulos)']);
+        }
+      }
+      if (trs.length) {
+        leg.push(['linha', CORES_GERAL[0], 'Trecho de conservação (cor conforme a relação)']);
+        leg.push(['tracv', CORES_GERAL[3], 'Parte no contorno planejado (sem pista)']);
+      } else if (com731) leg.push(['linha', '#000', 'Travessia urbana de Altamira (731)']);
+      if (quais.length) leg.push(['faixa', AMAR, pl ? 'Lote único do 709 (sinalização) e do 424 (OAEs)' : quais[0] === '709' ? 'Lote único do 709 (sinalização)' : 'Lote único do 424 (OAEs)']);
+      if (l424 && (op.oaes || []).length) leg.push(['tri', '#1A1A1A', 'OAE do contrato 424']);
+      if (pcs.length) {
+        leg.push(['bola', CORES_GERAL[0], 'Ponto crítico (cor conforme a relação)']);
+        var comLote = pcs.filter(function (d) { return d.ext; }).map(function (d) { return d.id; });
+        if (comLote.length) leg.push(['faixa', CORES_GERAL[1], 'Lote do contrato (' + comLote.join(' e ') + ')']);
+      }
     } else if (tipo === 'trecho' || tipo === 'ramal') {
       var partes = tipo === 'ramal' ? [[geo, false]] : partesPla(c.kmIni, c.kmFim);
       partes.forEach(function (pt) {
@@ -706,7 +724,7 @@
     logo(D.LOGO_C, [px + pw - 0.105, 0.872, 0.095, 0.075]);
     caixa(0.742, 0.115);
     ftexto(px + pw / 2, 0.823, 'MAPA DE SITUAÇÃO', { fs: 15, bold: true, ha: 'center', va: 'center' });
-    var sub = tipo === 'geral' ? (op.so === 'pc' ? 'Contratos de pontos críticos fiscalizados pela supervisora (CT 02 00393/2022)' : 'Contratos fiscalizados pela supervisora (CT 02 00393/2022)') : 'Contrato nº ' + c.numero + ' – ' + c.executora;
+    var sub = tipo === 'geral' ? (op.so === 'sel' ? (op.titulo || 'Contratos escolhidos, fiscalizados pela supervisora (CT 02 00393/2022)') : op.so === 'pc' ? 'Contratos de pontos críticos fiscalizados pela supervisora (CT 02 00393/2022)' : 'Contratos fiscalizados pela supervisora (CT 02 00393/2022)') : 'Contrato nº ' + c.numero + ' – ' + c.executora;
     ftexto(px + pw / 2, 0.789, quebra(sub, 58).join('\n'), { fs: 7.4, ha: 'center', va: 'center', ls: 1.3 });
     ftexto(px + pw / 2, 0.757, 'BR-230/PA  –  Unidade Local de Altamira/PA', { fs: 7.4, ha: 'center', va: 'center' });
     caixa(0.582, 0.155);
@@ -743,11 +761,13 @@
       ftexto(px + 0.008, 0.378, tipo !== 'geral' ? 'DADOS DO CONTRATO' : 'CONTRATOS', { fs: 7, bold: true, va: 'center' });
       if (tipo === 'geral') {
         y = 0.360;
+        var dyL = Math.min(0.0128, 0.165 / Math.max(1, listaGeral.length)), fsL = dyL < 0.0128 ? 5.4 : 6.0;   // v340: seleção grande ainda cabe na caixa
         listaGeral.forEach(function (l) {
           ctx.fillStyle = l[0]; ctx.fillRect(f.fx(px + 0.009), f.fy(y - 0.0085 + 0.0042), 0.022 * f.W, 0.0042 * f.H);
-          ftexto(px + 0.036, y - 0.0065, l[2], { fs: 6.0, va: 'center' }); y -= 0.0128;
+          ftexto(px + 0.036, y - 0.0065, l[2], { fs: fsL, va: 'center' }); y -= dyL;
         });
-        linhas = op.so === 'pc' ? [['Pontos', (op.totPc || 0) + ' pontos críticos e obras localizadas, pelo km do cadastro do VIA-230'],
+        linhas = op.so === 'sel' ? [['Trecho no mapa', c.kmIni != null ? 'km ' + fkm(c.kmIni) + ' a ' + fkm(c.kmFim) + ' (SNV 202607A)' : 'travessia urbana de Altamira']].concat(op.totPc ? [['Pontos', op.totPc + ' pontos críticos e obras localizadas']] : [])
+          : op.so === 'pc' ? [['Pontos', (op.totPc || 0) + ' pontos críticos e obras localizadas, pelo km do cadastro do VIA-230'],
           ['Trecho', 'Novo Repartimento – Rurópolis, km 301,1 a 999,8 (SNV 202607A)']]
           : op.geralLinhas || [['Sinalização', '02 00709/2021 · Sinalisa · lote único, do início ao fim (faixa amarela)'], ['OAEs', '02 00424/2024 · Plennus · lote único, 36 OAEs do início ao fim (triângulos)'],
           ['Pontos críticos', '267, 314, 315, 385 e 061 (no mapa dos pontos críticos)'],
@@ -812,7 +832,7 @@
   // o mapa de um contrato pelo número curto ('558', '393'...), com os dados do gerador; o 393 leva os trechos de conservação
   function doContrato(id, op) {
     return carregar().then(function () {
-      var L = window.MAPA_BASE.cts || [], pc = String(id) === '393pc', c = L.filter(function (x) { return x.id === (pc ? '393' : String(id)); })[0];
+      var L = window.MAPA_BASE.cts || [], pc = String(id) === '393pc', sel = String(id) === 'sel', c = L.filter(function (x) { return x.id === (pc || sel ? '393' : String(id)); })[0];
       if (!c) throw new Error('sem os dados do contrato ' + id + ' para o mapa');
       var o = {}; for (var k in (op || {})) o[k] = op[k];
       if (c.tipo === 'geral' && !o.geral) o.geral = L;
@@ -820,6 +840,22 @@
         var oae = L.filter(function (x) { return x.id === '424'; })[0];
         if (!o.oaes && oae) o.oaes = oae.pontos || [];
         if (pc) { o.so = 'pc'; o.pc = L.filter(function (x) { return x.tipo === 'pontos' && x.id !== '424'; }); }
+        if (sel) {   // v340: seleção montada na tela: { ids: ['558', '314'...], enq: 'esc' (só os escolhidos) | 'br', titulo }
+          var ids = (o.ids || []).map(String);
+          o.so = 'sel'; o.sel = L.filter(function (x) { return x.id !== '393' && ids.indexOf(x.id) >= 0; });
+          if (!o.sel.length) throw new Error('marque pelo menos um contrato');
+          o.loteKm = [c.kmIni, c.kmFim]; c = JSON.parse(JSON.stringify(c));
+          if (o.enq !== 'br') {
+            var ks = [];
+            o.sel.forEach(function (x) {
+              if (x.id === '709' || x.id === '424') { ks.push(c.kmIni, c.kmFim); return; }
+              if (x.tipo === 'ramal') return;
+              if (x.tipo === 'pontos' && !x.ext) (x.pontos || []).forEach(function (p) { ks.push(+p[1], +p[2]); });
+              else ks.push(x.kmIni, x.kmFim);
+            });
+            if (ks.length) { c.kmIni = Math.min.apply(null, ks); c.kmFim = Math.max.apply(null, ks); } else { c.kmIni = null; c.kmFim = null; }
+          }
+        }
       }
       if (c.tipo === 'pontos' && !c.rotulo) c.rotulo = String(id) === '424' ? 'OAE' : 'Ponto crítico';
       if ((String(id) === '314' || String(id) === '315') && c.faixaLote == null) c.faixaLote = true;
