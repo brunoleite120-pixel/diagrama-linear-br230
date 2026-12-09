@@ -69,9 +69,9 @@
         var sh = Array.prototype.map.call(wb.getElementsByTagNameNS('*', 'sheet'), function (x) {
           var id = x.getAttribute('r:id') || x.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships', 'id');
           var alvo = String(rels[id] || '').replace(/^\//, '');
-          return { nome: x.getAttribute('name'), arq: /^xl\//.test(alvo) ? alvo : 'xl/' + alvo };
+          return { nome: x.getAttribute('name'), arq: /^xl\//.test(alvo) ? alvo : 'xl/' + alvo, oculta: /hidden/i.test(x.getAttribute('state') || '') };
         });
-        return Promise.all(sh.map(function (s) { return texto(zip, s.arq).then(function (t) { return { nome: s.nome, linhas: t ? aba(xml(t), ss) : [] }; }); }));
+        return Promise.all(sh.map(function (s) { return texto(zip, s.arq).then(function (t) { return { nome: s.nome, oculta: s.oculta, linhas: t ? aba(xml(t), ss) : [] }; }); }));
       }).then(function (abas) { return { abas: abas }; });
     });
   }
