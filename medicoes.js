@@ -11,7 +11,7 @@
     var segAberto = '', segTodas = false, segServ = false, segXls = false, segSem = null, segOrdem = 'km';
     var segRola = false;   // v231: veio do cartão do item (irItem): depois de desenhar, rola até ele e até os serviços
     // v202: o contrato aberto tem as partes Medições e Pagamentos; na tabela dos pagamentos, todas as linhas ou só as não pagas
-    var secao = 'med', pagTodas = false, pagAbertas = false, ordSit = 'prazo';
+    var secao = 'med', pagTodas = false, pagAbertas = false, ordSit = 'prazo', servAte = null, servTodos = false;
     var etapas = {}, grupo = null, busca = '', ordem = 'km', mesSel = null, janela = null, fila = false, geracao = 0, resumoCel = false, resDet = false, matrizScroll = null, tipoMes = '', folha = false, folhaHist = false, folhaPula = false;
     var mqCel = window.matchMedia ? window.matchMedia('(max-width:700px)') : null;
     var meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
@@ -702,6 +702,115 @@
       if (ne != null && ne < 0) ch += chipTom('execução vencida', 'dg'); else if (ne != null && ne <= 120) ch += chipTom('execução em ' + ne + ' dias', ne <= 45 ? 'dg' : 'at');
       return ch ? '<span class="md-sit-chips">' + ch + '</span>' : '';
     }
+
+    // v331: Andamento por serviço. Relatórios A (Resumo da Medição) e C (Controle Físico) do SIAC de todas as medições, em
+    // med_base.dados.siac.servicos: grupos; itens [código, grupo, descrição, unidade, qtd contratada, valor contratado, preço PI];
+    // med[n] = { l: [[item, qtd na medição, valor PI, reajuste, ajuste contratual, acumulado como o SIAC mostra]], ini, fim, tipo,
+    // eng (quem atestou), idx (índices de reajuste: I0, I1, K), qc (quantidade contratada daquela medição, quando era outra) }
+    function servDe(d) { var s = d && d.an && d.an.siac && d.an.siac.servicos; return s && s.itens && s.med ? s : null; }
+    function servNs(sv) { return Object.keys(sv.med).map(Number).sort(function (a, b) { return a - b; }); }
+    function qtdTxt(v) { return v == null || !isFinite(v) ? '' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 3 }); }
+    // escala do preço: nos itens em %, o preço é o de 100% (valor = qtd × preço ÷ 100)
+    function servEsc(it) { var q = it[4], pu = it[6], v = it[5]; return pu && q && Math.abs(q * pu / 100 - v) < Math.abs(q * pu - v) ? 0.01 : 1; }
+    // a situação de cada serviço até a medição n: contratado, na medição, acumulado (quantidade e valor PI), reajuste acumulado
+    function servAteN(sv, n) {
+      var r = sv.itens.map(function (it, i) { return { i: i, it: it, qc: it[4], ql: 0, qa: 0, vl: 0, va: 0, rj: 0, aj: 0 }; });
+      servNs(sv).forEach(function (k) {
+        if (k > n) return;
+        var m = sv.med[k];
+        (m.l || []).forEach(function (x) {
+          var o = r[x[0]]; if (!o) return;
+          o.va += x[2] || 0; o.rj += x[3] || 0; o.aj += x[4] || 0; o.qa = x[5] != null ? x[5] : o.qa + (x[1] || 0);
+          if (k === n) { o.ql = x[1] || 0; o.vl = x[2] || 0; }
+        });
+      });
+      var mq = sv.med[n] && sv.med[n].qc;
+      (mq || []).forEach(function (x) { if (r[x[0]]) r[x[0]].qc = x[1]; });
+      r.forEach(function (o) { var e = servEsc(o.it), pu = o.it[6] || 0; o.vc = mq && o.qc !== o.it[4] ? o.qc * pu * e : o.it[5]; o.pct = o.qc ? o.qa / o.qc : null; o.saldo = o.vc - o.va; });
+      return r;
+    }
+    function servicosHtml(c, d, sv) {
+      var ns = servNs(sv), n = servAte != null && sv.med[servAte] ? Number(servAte) : ns[ns.length - 1], m = sv.med[n] || {};
+      var r = servAteN(sv, n), vc = 0, va = 0, vl = 0, rj = 0, aj = 0;
+      r.forEach(function (o) { vc += o.vc; va += o.va; vl += o.vl; rj += o.rj; aj += o.aj; });
+      var mostra = r.filter(function (o) { return servTodos || o.qa || o.ql || o.va; });
+      var h = '<section class="md-kpis" aria-label="Resumo por serviço">' +
+        kpi('Contratado (PI)', dinheiro(vc), esc(sv.itens.length + ' serviços na planilha')) +
+        kpi('Medido até a ' + n + 'ª (PI)', dinheiro(va), esc(vc ? pctCurto(va / vc * 100) + ' do contratado' : '')) +
+        kpi('Saldo (PI)', dinheiro(vc - va), esc('reajuste até a ' + n + 'ª: ' + dinheiro(rj) + (Math.abs(aj) >= 0.01 ? ' · ajuste contratual: ' + dinheiro(aj) : ''))) +
+        kpi('Na ' + n + 'ª medição (PI)', dinheiro(vl), esc([m.ini && m.fim ? 'período ' + periodoTxt(m.ini, m.fim) : '', m.tipo || ''].filter(Boolean).join(' · '))) + '</section>';
+      h += '<section class="card md-serv"><div class="md-pg-tit"><h3>Andamento por serviço</h3><small>' + esc('SIAC, relatórios A e C de cada medição' + (sv.lido ? ' · lidos em ' + dataTxt(sv.lido) : '')) + '</small></div>';
+      h += '<div class="md-serv-ctl"><label class="md-serv-ate">Até a medição <select id="mdServAte">' + ns.slice().reverse().map(function (k) {
+        var ms = d.ms.filter(function (y) { return Number(y.n) === k; })[0];   // a competência do site; sem ela, o mês do período do SIAC
+        var x = sv.med[k], mi = ms && idx(ms.ref) != null ? idx(ms.ref) : x && x.ini ? idx(x.ini) : null;
+        return '<option value="' + k + '"' + (k === n ? ' selected' : '') + '>' + k + 'ª' + (mi != null ? ' · ' + esc(mesTxt(mi)) : '') + '</option>';
+      }).join('') + '</select></label>' + botao('serv-todos', servTodos ? 'Só os medidos' : 'Mostrar todos (' + sv.itens.length + ')', ' aria-pressed="' + servTodos + '"', 'small') +
+        (op.salvar ? botao('serv-xls', IC_BAIXA + '<span>Baixar Excel</span>', ' title="Andamento até a medição escolhida, quantidade, valor e reajuste de cada medição e os índices"', 'small md-aba-arq') : '') + '</div>';
+      if (m.eng) h += '<p class="md-serv-eng">' + esc('Na ' + n + 'ª, serviços atestados pelo engenheiro ' + m.eng + ' (relatório A do SIAC).') + '</p>';
+      h += '<div class="md-scroll" tabindex="0" role="region" aria-label="Serviços, tabela com rolagem"><table class="md-tabela md-serv-tab"><thead><tr><th scope="col">Serviço</th><th scope="col">Un.</th><th scope="col">Contratado</th><th scope="col">Na ' + n + 'ª</th><th scope="col">Acumulado</th><th scope="col">Executado</th><th scope="col">Saldo (PI)</th></tr></thead><tbody>';
+      var g = -1;
+      mostra.forEach(function (o) {
+        if (o.it[1] !== g) { g = o.it[1]; h += '<tr class="md-serv-g"><th colspan="7" scope="rowgroup">' + esc(sv.grupos[g] || '') + '</th></tr>'; }
+        var p = o.pct == null ? null : Math.max(0, Math.min(1.2, o.pct));
+        h += '<tr><td><span class="md-serv-cod">' + esc(o.it[0]) + '</span> ' + esc(o.it[2] || '') + '</td><td>' + esc(o.it[3] || '') + '</td>' +
+          '<td class="n">' + esc(qtdTxt(o.qc)) + '<small>' + esc(dinheiro(o.vc)) + '</small></td>' +
+          '<td class="n">' + (o.ql ? esc(qtdTxt(o.ql)) + '<small>' + esc(dinheiro(o.vl)) + '</small>' : '–') + '</td>' +
+          '<td class="n">' + esc(qtdTxt(o.qa)) + '<small>' + esc(dinheiro(o.va)) + '</small></td>' +
+          '<td class="md-serv-pct">' + (p == null ? '' : '<span class="md-serv-barra' + (o.pct > 1.0001 ? ' acima' : '') + '"><i style="width:' + Math.round(Math.min(1, p) * 100) + '%"></i></span><b>' + esc(pctCurto(o.pct * 100)) + '</b>') + '</td>' +
+          '<td class="n">' + (Math.abs(o.saldo) < 0.5 ? '–' : esc(dinheiro(o.saldo))) + '</td></tr>';
+      });
+      if (!mostra.length) h += '<tr><td colspan="7">' + vazio('Nenhum serviço medido até esta medição.') + '</td></tr>';
+      h += '</tbody></table></div><p class="md-legenda">Quantidades e valores a preços iniciais (PI), como nos relatórios do SIAC. Acumulado e contratado da medição escolhida; acima de 100% fica em âmbar.</p></section>';
+      return h;
+    }
+    function baixarServ(c, d) {
+      var sv = servDe(d); if (!sv) return;
+      comPlanilha().then(function (P) {
+        var E = P.E, ns = servNs(sv), n = servAte != null && sv.med[servAte] ? Number(servAte) : ns[ns.length - 1], r = servAteN(sv, n), num = /0*(\d+)\//.exec(String(c.numero || ''));
+        var cab = function (l) { return l.map(function (t) { return { v: t, e: E.cab }; }); };
+        var a1 = [[{ v: nome(c) + ' · andamento por serviço até a ' + n + 'ª medição', e: E.titulo }], [{ v: 'SIAC: relatórios A (Resumo da Medição) e C (Controle Físico), valores a preços iniciais (PI)' + (sv.lido ? '; lidos em ' + dataTxt(sv.lido) : ''), e: E.sub }], [],
+          cab(['Grupo', 'Código', 'Serviço', 'Un.', 'Preço unitário (PI)', 'Qtd contratada', 'Valor contratado', 'Qtd na ' + n + 'ª', 'Valor na ' + n + 'ª', 'Qtd acumulada', 'Executado', 'Valor acumulado', 'Reajuste acumulado', 'Ajuste contratual acumulado', 'Saldo (qtd)', 'Saldo (PI)'])];
+        r.forEach(function (o) {
+          a1.push([{ v: sv.grupos[o.it[1]] || '', e: E.txt }, { v: o.it[0], e: E.centro }, { v: o.it[2] || '', e: E.txt }, { v: o.it[3] || '', e: E.centro }, { v: o.it[6] || 0, e: E.qtd },
+            { v: o.qc, e: E.qtd }, { v: o.vc, e: E.rs }, { v: o.ql, e: E.qtd }, { v: o.vl, e: E.rs }, { v: o.qa, e: E.qtd }, { v: o.pct == null ? '' : o.pct, e: E.pct }, { v: o.va, e: E.rs }, { v: o.rj, e: E.rs }, { v: o.aj, e: E.rs }, { v: o.qc - o.qa, e: E.qtd }, { v: o.saldo, e: E.rs }]);
+        });
+        var tt = function (k) { return r.reduce(function (s, o) { return s + (o[k] || 0); }, 0); };
+        a1.push([{ v: 'Total', e: E.totTxt }, '', '', '', '', '', { v: tt('vc'), e: E.totRs }, '', { v: tt('vl'), e: E.totRs }, '', '', { v: tt('va'), e: E.totRs }, { v: tt('rj'), e: E.totRs }, { v: tt('aj'), e: E.totRs }, '', { v: tt('vc') - tt('va'), e: E.totRs }]);
+        var matriz = function (titulo, f, est) {
+          var l = [[{ v: nome(c) + ' · ' + titulo, e: E.titulo }], [{ v: 'Uma coluna por medição; traço = sem movimento.', e: E.sub }], [], cab(['Grupo', 'Código', 'Serviço', 'Un.'].concat(ns.map(function (k) { return k + 'ª'; })).concat(['Total']))];
+          var por = sv.itens.map(function () { return {}; });
+          ns.forEach(function (k) { (sv.med[k].l || []).forEach(function (x) { if (por[x[0]]) por[x[0]][k] = f(x); }); });
+          sv.itens.forEach(function (it, i) {
+            var tem = ns.some(function (k) { return por[i][k]; }); if (!tem) return;
+            var tot = 0, lin = [{ v: sv.grupos[it[1]] || '', e: E.txt }, { v: it[0], e: E.centro }, { v: it[2] || '', e: E.txt }, { v: it[3] || '', e: E.centro }];
+            ns.forEach(function (k) { var v = por[i][k] || 0; tot += v; lin.push(v ? { v: v, e: est } : { v: '–', e: E.centro }); });
+            lin.push({ v: tot, e: est }); l.push(lin);
+          });
+          return { nome: titulo.slice(0, 31), cols: [28, 10, 60, 6].concat(ns.map(function () { return 13; })).concat([15]), linhas: l };
+        };
+        var temAj = ns.some(function (k) { return (sv.med[k].l || []).some(function (x) { return x[4]; }); });
+        var idxN = [], gs = {};
+        ns.forEach(function (k) { Object.keys(sv.med[k].idx || {}).forEach(function (g) { gs[g] = 1; }); });
+        gs = Object.keys(gs).sort();
+        idxN.push([{ v: nome(c) + ' · índices de reajuste e medições', e: E.titulo }], [{ v: 'I0 = índice inicial, I1 = índice do período, K = fator de reajuste (relatório A).', e: E.sub }], []);
+        var h1 = ['Medição', 'Início', 'Fim', 'Tipo', 'Atestado pelo engenheiro'];
+        gs.forEach(function (g) { h1.push(g + ' I0', g + ' I1', g + ' K'); });
+        idxN.push(cab(h1));
+        ns.forEach(function (k) {
+          var x = sv.med[k], lin = [{ v: k, e: E.ordinal }, x.ini ? dataTxt(x.ini) : '', x.fim ? dataTxt(x.fim) : '', x.tipo || '', x.eng || ''];
+          gs.forEach(function (g) { var v = (x.idx || {})[g]; lin.push(v ? v[0] : '', v ? v[1] : '', v ? { v: v[2], e: E.qtd } : ''); });
+          idxN.push(lin);
+        });
+        var abas = [{ nome: 'Andamento até ' + n + 'ª', cols: [28, 10, 60, 6, 14, 14, 16, 13, 15, 14, 10, 16, 16, 16, 14, 16], linhas: a1, filtro: 'A4:P' + (a1.length - 1) },
+          matriz('Quantidade por medição', function (x) { return x[1]; }, E.qtd), matriz('Valor por medição (PI)', function (x) { return x[2]; }, E.rs),
+          matriz('Reajuste por medição', function (x) { return x[3] || 0; }, E.rs),
+          temAj ? matriz('Ajuste contratual por medição', function (x) { return x[4] || 0; }, E.rs) : null,
+          { nome: 'Índices e medições', cols: [9, 11, 11, 11, 34].concat(gs.map(function () { return 10; }).concat(gs.map(function () { return 10; })).concat(gs.map(function () { return 10; }))), linhas: idxN }];
+        abas = abas.filter(Boolean);
+        var nm = [num ? 'CT' + num[1] : slug(nome(c)), 'servicos_ate_' + n + 'a'].join('_') + '.xlsx';
+        return op.salvar(nm, P.xlsx(abas), 'Planilha pronta: ' + nm);
+      }).catch(function (e) { op.toast('Não foi possível montar a planilha: ' + ((e && e.message) || e), 6000); });
+    }
     function contratoHtml(c) {
       var d = dado(c), h = '<div class="md-caminho">' + botao('voltar', '← Medições') + '<span class="md-caminho-ct">' + esc(nome(c)) + '<span class="md-caminho-info">' + esc(' · ' + tipo(c) + ' · ' + faixa(c)) + '</span></span>' + (ehSup(c) ? '' : botao('diagrama', esc(rotAbrirCt(c)) + ' ›', ' data-cid="' + esc(c.id) + '"', 'md-diagrama')) + '</div>';
       if (!d || !d.ms.length) return h + '<section class="card md-card"><h1>' + esc(nome(c)) + '</h1>' + (d && !d.ms.length && op.estado(c) === 'ok' ? vazio('Ainda sem medições carregadas.') : estadoHtml(c)) + '</section>';
@@ -714,12 +823,15 @@
       var tc = temContrato(c, d), abas = [['med', 'Medições', String(d.ms.length)]];
       if (pg.com) abas.push(['pag', 'Pagamentos', pg.abertas.length ? pg.abertas.length + ' a pagar' : '']);
       if (tc) abas.push(['ct', 'Contrato', '']);
-      if ((secao === 'pag' && !pg.com) || (secao === 'ct' && !tc)) secao = 'med';
+      var sv = servDe(d);   // v331: andamento por serviço (relatórios A e C do SIAC)
+      if (sv) abas.push(['serv', celular() ? 'Serviços' : 'Andamento por serviço', '']);
+      if ((secao === 'pag' && !pg.com) || (secao === 'ct' && !tc) || (secao === 'serv' && !sv)) secao = 'med';
       if (abas.length > 1) h += '<div class="md-secoes" role="group" aria-label="Partes do contrato">' + abas.map(function (x) {
         return botao('secao', esc(x[1]) + (x[2] ? ' <small' + (x[0] === 'pag' ? ' class="md-sec-at"' : '') + '>' + esc(x[2]) + '</small>' : ''), ' data-v="' + x[0] + '" aria-pressed="' + (secao === x[0]) + '"');
       }).join('') + '</div>';
       if (secao === 'pag') return h + pagamentosHtml(c, d);
       if (secao === 'ct') return h + contratoAbaHtml(c, d);
+      if (secao === 'serv') return h + servicosHtml(c, d, sv);
       var ultSm = sMed(d, d.ult.n), q = consultaSiac(d);
       var kpi3 = pg.nReaj ? kpi('Reajuste medido', dinheiro(pg.reaj), esc('Total com reajuste ' + dinheiro(pg.tot))) :
         kpi(e && e.etapa != null ? e.etapa + 'ª etapa · atual' : 'Etapa não informada', e ? dinheiro(e.total) : '—', e ? esc(e.de + ' a ' + e.ate) + ' · ' + nMed(ems.length) + ', ' + ems.filter(function (x) { return !valor(x.total); }).length + ' zeradas' : '');
@@ -751,7 +863,8 @@
       else if (st === 'apagar') { ps.push(['AES emitido', pg.data ? dataTxt(pg.data) : '', 1]); ps.push(['Pagamento aprovado', 'aguardando', 0]); }
       else if (st === 'zerada') ps.push(['Sem valor a pagar', pg.situacao + (pg.data ? ' em ' + dataTxt(pg.data) : ''), 1]);
       else if (pg.situacao) ps.push([pg.situacao, pg.data ? dataTxt(pg.data) : '', 1]);
-      if (!ps.length && !sm.processo) return '';
+      var etH = etapasSiacHtml(d, m);
+      if (!ps.length && !sm.processo && !etH) return '';
       var chip = st === 'apagar' ? '<span class="md-chip-pg apagar">' + IC_REL + 'a pagar</span>' : st === 'paga' ? '<span class="md-chip-pg paga">' + IC_OK + 'paga</span>' : '';
       var pc1 = !celular();   // v265 (P11): no computador, uma faixa baixa: o processo vai para a linha do título
       var procH = sm.processo ? '<div class="md-proc"><span>' + (pc1 ? 'Processo (SEI)' : 'Processo de suporte (SEI)') + '</span><b>' + esc(sm.processo) + '</b>' + copiarBtn(sm.processo, 'Copiar o número do processo', celular()) + '</div>' : '';
@@ -760,7 +873,40 @@
         return '<li class="' + (x[2] ? 'feito' : 'falta') + '"><span class="md-trilha-bola" aria-hidden="true">' + (x[2] ? IC_OK : '') + '</span><span class="md-trilha-txt"><b>' + esc(x[0]) + '</b><small>' + esc(x[1]) + '</small></span></li>';
       }).join('') + '</ol>';
       if (!pc1) h += procH;
-      return h + '</section>';
+      return h + etH + '</section>';
+    }
+    // v331: as etapas da medição no SIAC, lidas nas telas Pendências e Aprovar Medição (só leitura), em med_mp.dados.siac.etapas:
+    // pend = 18 sinais '+'/'-' (diário, memória, medição, avanço físico, BDP, PGQ, liberada, aprovação e, em pares provisório e
+    // definitivo, nota fiscal, AES, montagem do processo, ofício e aprovação do processo de pagamento); apr = situação de cada parte
+    // na aprovação (medição, BDP, avanço físico, pluviometria, PGQ, NCV), 6 justificativas e a situação geral; aud = última atualização
+    var ET_PAR = [['Nota fiscal', 8], ['AES', 10], ['Montagem do processo', 12], ['Ofício de pagamento', 14], ['Processo de pagamento aprovado', 16]];
+    var ET_APR = ['medição', 'BDP', 'avanço físico', 'pluviometria', 'PGQ', 'NCV'];
+    function etapasSiacHtml(d, m) {
+      var sm = sMed(d, m.n) || {}, et = sm.etapas, sv = servDe(d), eng = sv && sv.med[m.n] && sv.med[m.n].eng;
+      if (!et && !eng) return '';
+      var h = '<div class="md-etapas">';
+      if (et && et.pend && et.pend.length >= 18) {
+        var p = String(et.pend), ok = function (i) { return p.charAt(i) === '+'; }, ch = [], prov = false, def = false;
+        // diário de obra, memória de cálculo, avanço físico e PGQ vêm '-' em todas as medições lidas: ficam fora
+        ch.push(['Medição lançada', ok(2)], ['BDP', ok(4)], ['Liberada para aprovação', ok(6)], ['Medição aprovada', ok(7)]);
+        ET_PAR.forEach(function (x) { var pv = ok(x[1]), df = ok(x[1] + 1); prov = prov || pv; def = def || df; ch.push([x[0], pv || df]); });
+        var feitas = ch.filter(function (x) { return x[1]; }).length, cad = def && prov ? 'pelos índices provisórios e depois pelos definitivos' : def ? 'pelos índices definitivos' : prov ? 'pelos índices provisórios' : '';
+        h += '<div class="md-etapas-tit"><b>Etapas no SIAC</b><small>' + esc(feitas + ' de ' + ch.length + ' feitas' + (cad ? ', pagamento ' + cad : '') + ' · tela Pendências' + (et.lido ? ', lida em ' + dataTxt(et.lido) : '')) + '</small></div><ul class="md-et-lista">' +
+          ch.map(function (x) { return '<li class="' + (x[1] ? 'feito' : 'falta') + '"><span aria-hidden="true">' + (x[1] ? '✓' : '·') + '</span>' + esc(x[0]) + '<span class="sr-only">' + (x[1] ? ': feita' : ': pendente') + '</span></li>'; }).join('') + '</ul>';
+      }
+      var ap = et && Array.isArray(et.apr) ? et.apr : null, linhas = [];
+      if (ap) {
+        var sit = String(ap[12] || '').trim(), partes = ET_APR.map(function (n, i) { var v = String(ap[i] || '').trim(); return v ? n + ' ' + v.toLowerCase() : ''; }).filter(Boolean);
+        if (sit || partes.length) linhas.push('Aprovação' + (sit ? ': ' + sit.toLowerCase() : '') + (partes.length ? ' (' + partes.join(', ') + ')' : ''));
+        // justificativas na mesma ordem das partes (medição, BDP, avanço físico, pluviometria, PGQ, NCV); a mesma frase em várias partes sai uma vez
+        var js = {}, jo = [];
+        ap.slice(6, 12).forEach(function (v, i) { v = String(v || '').trim(); if (!v || /^(não cadastrado|sem justificativa)$/i.test(v)) return; if (!js[v]) { js[v] = []; jo.push(v); } js[v].push(ET_APR[i]); });
+        if (jo.length) linhas.push('Justificativa: ' + jo.map(function (v) { return js[v].join(' e ') + ', ' + v; }).join(' · '));
+      }
+      if (et && et.aud) linhas.push(String(et.aud).replace(/^Última atualização em /i, 'Atualizada no SIAC em ').replace(/ - (\d)/, ' às $1'));
+      if (eng) linhas.push('Serviços atestados pelo engenheiro ' + eng + ' (relatório A)');
+      if (linhas.length) h += '<p class="md-et-notas">' + linhas.map(esc).join('<br>') + '</p>';
+      return h + '</div>';
     }
     function resumoMedTxt(c, d, m, sm) {
       var t = nome(c) + ' · ' + m.n + 'ª medição (' + mesTxt(idx(m.ref)) + '): ';
@@ -2205,7 +2351,8 @@
       if (!contrato(id)) return;
       if (id !== cid) { secao = 'med'; pagTodas = false; pagAbertas = false; }
       if (n != null) secao = 'med';
-      if (ab === 'pag' || ab === 'ct') secao = ab;
+      if (ab === 'pag' || ab === 'ct' || ab === 'serv') secao = ab;
+      if (id !== cid) { servAte = null; servTodos = false; }
       // v226: o app guarda o passo no histórico (da lista para o contrato) antes de a tela mudar
       if (op.abriu && id !== cid) op.abriu(id, !cid);
       cid = id; med = n == null ? null : n; etapas = {}; grupo = null; aba = 'grupos'; semValor = false; segAberto = ''; segTodas = false; segServ = false; segXls = false; segSem = null; segOrdem = 'km';
@@ -2271,7 +2418,9 @@
         }
       }
       else if (act === 'aba') aba = b.dataset.v;
-      else if (act === 'secao') secao = b.dataset.v === 'pag' || b.dataset.v === 'ct' ? b.dataset.v : 'med';
+      else if (act === 'secao') secao = b.dataset.v === 'pag' || b.dataset.v === 'ct' || b.dataset.v === 'serv' ? b.dataset.v : 'med';
+      else if (act === 'serv-todos') servTodos = !servTodos;
+      else if (act === 'serv-xls') { var cs = contrato(cid), ds = cs && dado(cs); if (ds) baixarServ(cs, ds); return; }
       else if (act === 'pag-todas') pagTodas = !pagTodas;
       else if (act === 'pag-abertas') { pagAbertas = !pagAbertas; pagTodas = false; }
       else if (act === 'ponte') { segAberto = segAberto === b.dataset.p ? '' : b.dataset.p; segTodas = false; segServ = false; segXls = false; }
@@ -2332,6 +2481,7 @@
       if (ev.target.id === 'mdOrdem') ordem = ev.target.value;
       else if (ev.target.id === 'mdOrdSit') ordSit = ev.target.value === 'nome' ? 'nome' : 'prazo';
       else if (ev.target.id === 'mdZeradas') zeradas = ev.target.checked;
+      else if (ev.target.id === 'mdServAte') servAte = ev.target.value;
       else if (ev.target.id === 'mdArqArqs' || ev.target.id === 'mdArqPasta') {   // v299: os arquivos escolhidos para o Drive
         var ce = contrato(cid), de = ce && dado(ce), me = de && aberta(de);
         if (!ce || !me || envia || !ev.target.files || !ev.target.files.length) return;
@@ -2358,7 +2508,8 @@
       irContrato: function (id, ab) {
         if (!contrato(id)) return false;
         if (id !== cid) { pagTodas = false; pagAbertas = false; }
-        secao = ab === 'pag' || ab === 'ct' ? ab : 'med';
+        secao = ab === 'pag' || ab === 'ct' || ab === 'serv' ? ab : 'med';
+        if (id !== cid) { servAte = null; servTodos = false; }
         cid = id; med = null; etapas = {}; grupo = null; aba = 'grupos'; semValor = false; segAberto = ''; segTodas = false; segServ = false; segXls = false; segSem = null; segOrdem = 'km';
         return true;
       },

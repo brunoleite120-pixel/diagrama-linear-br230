@@ -2446,6 +2446,32 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-pg-tit{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
 .md-pg-tit h3{font-size:15px;font-weight:650}
 .md-pg-tit small{color:var(--ink-3)}
+/* v331: andamento por serviço (relatórios A e C do SIAC) */
+.md-etapas{display:flex;flex-direction:column;gap:6px;padding-top:10px;margin-top:4px;border-top:1px solid var(--line-2)}
+.md-etapas-tit{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.md-etapas-tit b{font-size:13px}.md-etapas-tit small{color:var(--ink-3);font-size:12px}
+.md-et-lista{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;list-style:none}
+.md-et-lista li{display:inline-flex;align-items:center;gap:5px;min-height:26px;padding:2px 9px;border:1px solid var(--line);border-radius:999px;font-size:12px;color:var(--ink-3);background:var(--panel)}
+.md-et-lista li.feito{border-color:transparent;background:var(--accent-soft);color:var(--ink)}
+.md-et-lista li.feito>span:first-child{color:var(--ok);font-weight:700}
+.md-et-notas{margin:0;font-size:12.5px;color:var(--ink-2);line-height:1.5}
+.md-serv{display:flex;flex-direction:column;gap:10px;padding:14px 16px;min-width:0}
+.md-serv-ctl{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px}
+.md-serv-ate{display:inline-flex;align-items:center;gap:8px;font-size:13px;color:var(--ink-2)}
+.md-serv-ate select{min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:var(--radius);background:var(--panel);color:var(--ink);font:inherit;font-size:14px}
+.md-serv-eng{margin:0;font-size:12.5px;color:var(--ink-3)}
+.md-tabela.md-serv-tab{min-width:880px}
+.md-serv-tab td:nth-child(2){min-width:0;white-space:nowrap}
+.md-serv-tab td:first-child{min-width:280px}
+.md-serv-tab td.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.md-serv-tab td.n small{display:block;color:var(--ink-3);font-size:11.5px}
+.md-serv-tab tr.md-serv-g th{background:var(--ground);color:var(--ink-2);font-size:12px;text-transform:none;font-weight:650;padding:6px 12px}
+.md-serv-cod{display:inline-block;min-width:3.5em;color:var(--ink-3);font-size:11.5px;font-variant-numeric:tabular-nums}
+.md-serv-pct{white-space:nowrap;min-width:120px}
+.md-serv-pct b{font-weight:600;font-size:12.5px;font-variant-numeric:tabular-nums;margin-left:6px}
+.md-serv-barra{display:inline-block;vertical-align:middle;width:64px;height:6px;border-radius:3px;background:var(--line-2);overflow:hidden}
+.md-serv-barra i{display:block;height:100%;background:var(--ativo)}
+.md-serv-barra.acima i{background:var(--atencao-forte)}
 .md-g-leg{margin-left:auto;display:inline-flex;gap:12px;font-size:12.5px;color:var(--ink-2)}
 .md-g-leg span{display:inline-flex;align-items:center;gap:5px}
 .md-g-leg i{display:inline-block;width:11px;height:11px;border-radius:2px;box-sizing:border-box}

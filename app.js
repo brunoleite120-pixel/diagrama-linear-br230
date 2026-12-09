@@ -8070,6 +8070,8 @@
     ((cur && cur.mps) || []).forEach(function (m) { atual[m.n] = m; });
     Object.keys(arq.mps).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
       var m = arq.mps[n], d = m.dados, oc = m.ocorr || [], as = ocAssin(oc), a = atual[n];
+      // v331: as etapas lidas no SIAC (Pendências e Aprovar Medição) não vêm no arquivo da carga: ficam as do banco
+      if (a && a.dados && a.dados.siac && a.dados.siac.etapas && d.siac && typeof d.siac === 'object' && !d.siac.etapas) d.siac.etapas = a.dados.siac.etapas;
       var e = { n: n, dados: d, ocorr: oc, as: as, mes: d.med.mes || '', total: Number(d.med.total) || 0, antes: a ? { total: Number(a.dados.med.total) || 0, ocorr: Number(a.ocorr) || 0, v: a.v, em: a.em, por: a.por } : null };
       if (a && igualJson(a.dados, d) && ocIgual(as, a)) e.tipo = 'igual';
       else {
@@ -8084,6 +8086,8 @@
     });
     var base = arq.base;
     if (!base && cur) { base = cur.base; lista.forEach(function (e) { base = window.MedMP.juntarBase(base, e.dados, null); }); }
+    // v331: o andamento por serviço (relatórios A e C do SIAC) não vem no arquivo da carga: fica o do banco
+    if (base && cur && cur.base && cur.base.siac && cur.base.siac.servicos && !(base.siac && base.siac.servicos)) base.siac = Object.assign({}, base.siac || {}, { servicos: cur.base.siac.servicos });
     return Promise.all(pedidos).then(function () {
       return {
         lista: lista, base: base, semBase: !cur, baseMuda: !cur || !igualJson(cur.base, base),
