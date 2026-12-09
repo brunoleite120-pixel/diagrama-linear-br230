@@ -6745,6 +6745,7 @@
       kmMp: function (c, k) { var r = kmSoContrato(c) ? kmDoContrato(c, k) : null; return r ? r.km : null; },
       kmRotulo: function (c) { return kmSoContrato(c) ? txtLimpo(c.rotuloKmContrato) : ''; }, pontos: sortedPoints, grupos: function (c) { return servicesOf(c).concat([MED_OUTROS, MED_ACESSO]); },
       // v319: o mês da supervisora (pluviometria do SIAC) para as abas dos produtos no Excel da medição
+      introTxt: function (cid, iso) { var s = supObj(); try { return s && s._t && s._t.introTxt ? s._t.introTxt(cid, iso) : ''; } catch (e) { return ''; } },
       supMes: function (de, ate) { return banco.on && banco.login && window.Banco && window.Banco.supMesLer ? window.Banco.supMesLer(banco.login.codigo, de, ate) : Promise.resolve([]); },
       esc: esc, fmtN: fmtN, dinheiro: function (v) { return v == null || !isFinite(v) ? '—' : 'R$ ' + fmt(v, 2); },
       medTxt: medTxt, etapaInfo: etapaInfo, unTxt: unTxt, semLocal: MED_SEMLOCAL, data: fmtIsoDate, toast: toast,

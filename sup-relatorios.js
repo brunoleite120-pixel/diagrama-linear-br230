@@ -276,7 +276,8 @@
       // v337: o mapa de localização (do contrato no capítulo; o do 393, fora dos capítulos, no 08B)
       e.imgs.forEach(function (rid) {
         var lg = mapaLeg(els, i); if (!/MAPA/i.test(lg)) return;
-        var ctm = cap || (/00393/.test(lg) ? '393' : null);
+        // v343 (Neon): a Figura 1A que o próprio site pôs no mês anterior vira um lugar próprio (troca a imagem, não repete)
+        var ctm = /Figura\s*1A/i.test(els[i].texto || '') ? '393pc' : cap || (/00393/.test(lg) ? '393' : null);
         if (!ctm || vistos['mapa:' + ctm]) return;
         vistos['mapa:' + ctm] = 1; e.mapaRid = rid; slots.push({ ct: ctm, tipo: 'mapa', i: i, rid: rid });
       });
@@ -357,7 +358,7 @@
                 trocas.push(s.ct + ': mapa de localização (desenhado pelo site).');
                 // v338: depois do mapa geral do 393, o mapa dos contratos de pontos críticos como "Figura 1A" (só a legenda do 393 é numerada
                 // pelo Word; as outras foram digitadas, então um número automático repetiria o "Figura 2" do 437)
-                if (s.ct !== '393') return;
+                if (s.ct !== '393' || slots.some(function (x) { return x.ct === '393pc'; })) return;
                 return plano.mapa('393pc').then(function (png2) {
                   var nome2 = 'media/via230_' + (++k) + '.png', rid2 = 'rIdVia' + k, fd = t4.indexOf('</w:drawing>');
                   if (fd < 0) return;

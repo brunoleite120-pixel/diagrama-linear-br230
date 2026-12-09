@@ -23,7 +23,7 @@
   // "(Quinhentos e trinta e seis mil, ... reais e noventa e cinco centavos)" -> 536656.95; null se não der
   function extensoValor(t) {
     if (!t) return null;
-    var c = String(t).toLowerCase().replace(/[().,;]/g, ' ').replace(/\s+/g, ' ').trim(), p = c.split(/\breais?\b/);
+    var c = String(t).toLowerCase().replace(/[().,;]/g, ' ').replace(/\s+/g, ' ').trim(), p = c.split(/\bre(?:al|ais)\b/);   // v343: "um real" também
     if (p.length < 2) return null;
     function inteiro(s) {
       var tot = 0, cur = 0;

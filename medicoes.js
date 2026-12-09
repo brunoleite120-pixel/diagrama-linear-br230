@@ -1541,7 +1541,7 @@
     function prevCt(c, d) {
       var ms0 = sMed(d, d.ms[0] && d.ms[0].n) || {}, fx = (d.an.siac && d.an.siac.ficha) || {};
       var ini = prazoCt(c, 'ini') || ms0.inicio || '', fim = prazoCt(c, 'exec') || fx.termino_execucao || '';
-      var t0 = Date.parse(String(ini).slice(0, 10)), t1 = Date.parse(String(fim).slice(0, 10)), mS = isFinite(t0) && isFinite(t1) && t1 > t0 ? Math.max(1, Math.round((t1 - t0) / 864e5 / 30.4375)) : 0;
+      var t0 = Date.parse(String(ini).slice(0, 10)), t1 = Date.parse(String(fim).slice(0, 10)), mS = isFinite(t0) && isFinite(t1) && t1 > t0 ? Math.max(1, Math.round(((t1 - t0) / 864e5 + 1) / 30.4375)) : 0;   // v343: dias com o último, como na tela
       var pi = numBr(fichaV(c, 'prevPi')) || piCt(c, d), me = numBr(fichaV(c, 'prevMeses')) || mS;
       return { ini: ini, fim: fim, pi: pi, m: me, mensal: pi && me ? Math.round(pi / me * 100) / 100 : null };
     }
@@ -1563,7 +1563,7 @@
     // do DNIT que vai no P02 (cabeçalho do ministério, dados do contrato, DIA × manhã/tarde/noite e a convenção). Tudo com borda preta.
     function abaAdm(P, c, d, m) {
       var E = P.E, fx = (d.an.siac && d.an.siac.ficha) || {}, s = sMed(d, m.n) || {}, L = [], mg = [], R = function () { return L.length; };
-      var dt = function (iso) { return iso ? dataTxt(String(iso).slice(0, 10)) : '—'; }, dtF = function (v) { var b = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(String(v).trim()); return b ? dt(b[3] + '-' + b[2] + '-' + b[1]) : String(v); }, vz = function (v) { return v == null || v === '' ? '—' : v; };
+      var dt = function (iso) { return iso ? dataTxt(String(iso).slice(0, 10)) : '—'; }, dtF = function (v) { var b = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(v).trim()); return b ? dt(b[3] + '-' + b[2].padStart(2, '0') + '-' + b[1].padStart(2, '0')) : String(v); }, vz = function (v) { return v == null || v === '' ? '—' : v; };
       var band = function (t) { L.push(faixaXls(E, t, 6, E.az)); mg.push('A' + R() + ':F' + R()); };
       var largo = function (a, b) { L.push([{ v: a, e: E.bc }, { v: vz(b), e: E.bT }, { e: E.bT }, { e: E.bT }, { e: E.bT }, { e: E.bT }]); mg.push('B' + R() + ':F' + R()); };
       var ki = numero(c.kmIniContrato != null ? c.kmIniContrato : c.kmIni), kf = numero(c.kmFimContrato != null ? c.kmFimContrato : c.kmFim);
@@ -1731,8 +1731,10 @@
     function abasProdutos(P, c, d, m, sup) {
       var fl = finLinhas(c, d, m), r = [], nomes = ['Avaliações', 'Check list geral', 'Check list de drenagem', 'Check list ambiental', 'Equipe', 'Textos do mês'];
       try { r.push(abaAdm(P, c, d, m)); } catch (e) { abaFalhou('Informações administrativas', e); }
-      if (fl.ls.length) { r.push(abaFin(P, c, d, m, fl)); r.push(abaCurva(P, c, d, m, fl)); }
-      r.push(abaEmp(P, c, d), abaBdp(P, c, d, m), abaChuva(P, c, d, m, sup && sup.mes && sup.mes.chuva));
+      // v343 (Neon): cada aba por conta própria; a que der erro sai da planilha e entra no aviso
+      var tenta = function (nm, fn) { try { var a = fn(); if (a) r.push(a); } catch (e) { abaFalhou(nm, e); } };
+      if (fl.ls.length) { tenta('Financeiro', function () { return abaFin(P, c, d, m, fl); }); tenta('Curva S', function () { return abaCurva(P, c, d, m, fl); }); }
+      tenta('Empenhos', function () { return abaEmp(P, c, d); }); tenta('BDP', function () { return abaBdp(P, c, d, m); }); tenta('Chuva', function () { return abaChuva(P, c, d, m, sup && sup.mes && sup.mes.chuva); });
       [function () { return abaAval(P, c, m, sup); }, function () { return abaCk(P, c, m, sup, 'check'); }, function () { return abaCk(P, c, m, sup, 'dren'); },
         function () { return abaCk(P, c, m, sup, 'amb'); }, function () { return abaEquipe(P, c, m, sup); }, function () { return abaTextos(P, c, m, sup); }]
         .forEach(function (f, i) { try { r.push(f()); } catch (e) { abaFalhou(nomes[i], e); } });
@@ -1822,9 +1824,10 @@
     }
     function abaTextos(P, c, m, sup) {
       var E = P.E, t = sup && sup.mes && sup.mes.textos;
-      if (!t || !(t.intro46 || (t.servicos || []).length || t.ambiental || t.oae)) return null;
+      var ab = t && (t.intro46 || (op.introTxt ? op.introTxt(c.id, String(m.ref || '').slice(0, 7) + '-01') : ''));   // v343: da 47ª em diante, a abertura pela ficha
+      if (!t || !(ab || (t.servicos || []).length || t.ambiental || t.oae)) return null;
       var L = [[{ v: [nome(c), m.n + 'ª medição', mesTxt(idx(m.ref)), 'textos do mês para os relatórios'].join(' · '), e: E.sTitulo }], []];
-      if (t.intro46) { L.push([{ v: 'Abertura', e: E.n1 }]); L.push([{ v: t.intro46, e: E.i1 }]); L.push([]); }
+      if (ab) { L.push([{ v: 'Abertura', e: E.n1 }]); L.push([{ v: ab, e: E.i1 }]); L.push([]); }
       if ((t.servicos || []).length) { L.push([{ v: 'Serviços executados no mês', e: E.n1 }]); t.servicos.forEach(function (s) { L.push([{ v: '• ' + s, e: E.i2 }]); }); L.push([]); }
       if (t.ambiental) { L.push([{ v: 'Componente ambiental', e: E.n1 }]); L.push([{ v: t.ambiental, e: E.i1 }]); L.push([]); }
       if (t.oae) { L.push([{ v: 'OAE', e: E.n1 }]); L.push([{ v: t.oae, e: E.i1 }]); L.push([]); }
@@ -1880,6 +1883,7 @@
       return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : '')].join('_') + '.xlsx', abas: [{ nome: m.n + 'ª medição', cols: [10, 62, 10, 14], linhas: linhasX, mesclar: ['A1:D1'] }].concat(comProduto(c, [abaAcumCto(P, c, d, m)].filter(Boolean).concat(abasProdutos(P, c, d, m, sup)))) };
     }
     function baixarXls(c, d, pid, m, todas) {
+      abaErros = [];
       // v319: a pluviometria do mês da medição vem do banco (sup_mes); se não vier, a planilha sai sem essa aba
       var mes = /^\d{4}-\d{2}/.test(String(m && m.ref || '')) ? String(m.ref).slice(0, 7) + '-01' : null;
       // v321: os 24 meses até a medição (avaliações e check lists mostram o ano inteiro)
