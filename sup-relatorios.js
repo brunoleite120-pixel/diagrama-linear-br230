@@ -233,6 +233,23 @@
     if (n && !n.imgs.length) { var t2 = (n.leg || (/^(Figura|Tabela)/i.test(n.texto.trim()) ? n.texto : '')).trim(); if (t2) return t2; }
     return '';
   }
+  // a legenda de uma imagem: a dela, a do parágrafo seguinte (o modelo de junho/2026 põe a legenda depois) ou a de antes
+  function mapaLeg(els, i) {
+    if (els[i].leg) return els[i].leg;
+    if (/Legenda/i.test(els[i].estilo) || /^Figura/i.test(els[i].texto.trim())) return els[i].texto;
+    for (var k = i + 1; k <= Math.min(els.length - 1, i + 2); k++) { var e = els[k]; if (e.imgs.length || e.tipo !== 'p') break; if (/Legenda/i.test(e.estilo) || /^Figura/i.test(e.texto.trim())) return e.texto; if (e.texto.trim()) break; }
+    return legendaPerto(els, i);
+  }
+  function tipoTabP02(leg) {
+    var c = String(leg || '').toUpperCase();
+    if (/FINANCEIRO/.test(c)) return 'fin';
+    if (/RESUMOS? DAS AVALIA/.test(c)) return 'aval';
+    if (/CHECK\s*-?\s*LIST/.test(c) && /DRENAGEM/.test(c)) return 'dren';
+    if (/CHECK\s*-?\s*LIST/.test(c) && /AMBIENTAL/.test(c)) return 'amb';
+    if (/CHECK\s*-?\s*LIST/.test(c)) return 'check';
+    if (/PLUVIOM/.test(c)) return 'chuva';
+    return null;
+  }
   function tipoP02(cap, sec) {
     var c = cap.toUpperCase();
     if (/MAPA/.test(c) || /BOLETIM/.test(c) || /BOLETIM/.test(sec)) return null;
@@ -247,23 +264,42 @@
     return null;
   }
   function mapear(els, prod, av) {
-    var cap = null, sec = '', slots = [], vistos = {}, lev = null;
+    var cap = null, sec = '', slots = [], vistos = {}, lev = null, tabs = {}, legAt = '';
     els.forEach(function (e, i) {
       var c = ehCapitulo(e, prod);
-      if (c) { cap = c; sec = ''; vistos = {}; }
+      if (c) { cap = c; sec = ''; vistos = {}; tabs = {}; legAt = ''; }
       else if (e.tipo === 'p' && /^(Ttulo1|T[ií]tulo1|RTA1)$/i.test(e.estilo) && /CONSIDERA|TERMO/i.test(e.texto)) cap = null;
       var s = ehSecao(e); if (s && !c) sec = s;
-      if (lev && (c || !cap || s && !/LEVANTAMENTO/.test(s))) lev = null;
+      // a parte trocada inteira: o levantamento do 08B e (v337) o boletim de desempenho do 02
+      var reSec = prod === '08B' ? /LEVANTAMENTO/ : /BOLETIM/;
+      if (lev && (c || !cap || s && !reSec.test(s))) lev = null;
+      // v337: o mapa de localização (do contrato no capítulo; o do 393, fora dos capítulos, no 08B)
+      e.imgs.forEach(function (rid) {
+        var lg = mapaLeg(els, i); if (!/MAPA/i.test(lg)) return;
+        var ctm = cap || (/00393/.test(lg) ? '393' : null);
+        if (!ctm || vistos['mapa:' + ctm]) return;
+        vistos['mapa:' + ctm] = 1; e.mapaRid = rid; slots.push({ ct: ctm, tipo: 'mapa', i: i, rid: rid });
+      });
       if (!cap) return;
-      if (prod === '08B' && s && /LEVANTAMENTO/.test(s)) { lev = { ct: cap, tipo: 'lev', i: i, imgs: [], graf: -1 }; slots.push(lev); }
+      if (s && reSec.test(s) && !lev) { lev = { ct: cap, tipo: 'lev', i: i, imgs: [], tbls: [], graf: -1 }; slots.push(lev); }
+      if (lev && prod === '02' && e.tipo === 'tbl') lev.tbls.push(i);
+      // v337: desde junho/2026 o gerador da equipe põe financeiro, avaliações, check lists e chuva como tabelas do Word (antes eram imagens)
+      if (s) legAt = '';
+      if (prod === '02' && e.tipo === 'p' && /Legenda/i.test(e.estilo)) legAt = e.texto;
+      if (prod === '02' && !lev && e.tipo === 'tbl' && !/DATA DE IN[IÍ]CIO/i.test(textoDe(e.xml))) {
+        var tt = tipoTabP02(legAt);
+        if (tt && !vistos[tt]) { if (!tabs[tt]) { tabs[tt] = { ct: cap, tipo: 'lev', sub: tt, i: i, imgs: [], tbls: [], graf: -1 }; slots.push(tabs[tt]); } tabs[tt].tbls.push(i); }
+      }
       if (lev && i > lev.i && /GR[AÁ]FICO/i.test(e.texto + ' ' + e.leg)) lev.graf = i;
       if (e.tipo === 'tbl' && /DATA DE IN[IÍ]CIO/i.test(textoDe(e.xml))) slots.push({ ct: cap, tipo: 'prazos', i: i });
       if (e.tipo === 'p' && /COMPONENTE AMBIENTAL/.test(sec) && e.texto.trim().length > 30 && !s && !vistos.ambiental) { vistos.ambiental = 1; slots.push({ ct: cap, tipo: 'ambiental', i: i }); }
       if (prod === '08B' && e.tipo === 'p' && /encontra-se/i.test(e.texto)) slots.push({ ct: cap, tipo: 'pct', i: i });
       e.imgs.forEach(function (rid) {
+        if (rid === e.mapaRid) return;
         if (prod === '02') {
+          if (lev) { lev.imgs.push({ i: i, rid: rid }); return; }
           var t = tipoP02(legendaPerto(els, i), sec);
-          if (!t) return;
+          if (!t || tabs[t]) return;
           if (vistos[t]) { av.push('No ' + cap + ', a imagem de "' + t + '" apareceu duas vezes; a segunda ficou como estava.'); return; }
           vistos[t] = 1; slots.push({ ct: cap, tipo: t, i: i, rid: rid });
         } else if (lev) lev.imgs.push({ i: i, rid: rid });
@@ -306,12 +342,24 @@
         var els = elementos(corpo), slots = mapear(els, plano.produto, avisos), novas = [], depois = {}, k = 0, cts = plano.cts || {};
         Object.keys(cts).forEach(function (c) { if (!slots.some(function (s) { return s.ct === c; })) avisos.push('O contrato ' + c + ' não foi achado no modelo.'); });
         // v336: capítulo do modelo sem o contrato no site fica como no mês anterior: avisa, para ninguém achar que foi atualizado
-        slots.map(function (s) { return s.ct; }).filter(function (c, i, l) { return c && l.indexOf(c) === i && !cts[c]; })
+        slots.filter(function (s) { return s.tipo !== 'mapa'; }).map(function (s) { return s.ct; }).filter(function (c, i, l) { return c && l.indexOf(c) === i && !cts[c]; })
           .forEach(function (c) { avisos.push('Capítulo do contrato ' + c + ': o site não tem esse contrato nesta montagem, então ficou igual ao do mês anterior.'); });
         var fila = Promise.resolve();
         slots.forEach(function (s) {
-          var cd = cts[s.ct]; if (!cd) return;
           var e = els[s.i];
+          if (s.tipo === 'mapa') {
+            if (!plano.mapa) return;
+            fila = fila.then(function () {
+              return plano.mapa(s.ct).then(function (png) {
+                var nome = 'media/via230_' + (++k) + '.png', rid = 'rIdVia' + k, t4 = trocaImagem(e.xml, s.rid, rid, png.w, png.h);
+                if (!t4) { avisos.push(s.ct + ': não deu para trocar o mapa.'); return; }
+                e.xml = t4; novas.push({ nome: 'word/' + nome, bytes: png.bytes, rid: rid });
+                trocas.push(s.ct + ': mapa de localização (desenhado pelo site).');
+              }, function (er) { avisos.push(s.ct + ': não deu para desenhar o mapa (' + (er && er.message || er) + '); ficou o do mês anterior.'); });
+            });
+            return;
+          }
+          var cd = cts[s.ct]; if (!cd) return;
           if (s.tipo === 'prazos') {
             if (!cd.prazos) return;
             var mud = 0;
@@ -335,9 +383,12 @@
             return;
           }
           if (s.tipo === 'lev') {   // 08B: as imagens velhas do levantamento saem; entram planilha e diagrama no lugar da primeira, gráficos e resumo depois da legenda dos gráficos
-            var B = cd.blocos || {}, ord1 = ['planilha', 'diagrama'].filter(function (x) { return B[x]; }), ord2 = ['graficos', 'resumo'].filter(function (x) { return B[x]; });
-            if (!s.imgs.length || !ord1.length && !ord2.length) return;
-            var a1 = s.imgs[0].i, a2 = s.graf >= 0 ? s.graf : s.imgs[s.imgs.length - 1].i;
+            var B = cd.blocos || {}, p02 = plano.produto === '02';
+            var ord1 = (s.sub ? [s.sub] : p02 ? ['bdp'] : ['planilha', 'diagrama']).filter(function (x) { return B[x]; }), ord2 = p02 ? [] : ['graficos', 'resumo'].filter(function (x) { return B[x]; });
+            var tb = s.tbls || [];
+            if (!s.imgs.length && !tb.length || !ord1.length && !ord2.length) return;
+            var a1 = s.imgs.length ? s.imgs[0].i : tb[0], a2 = s.graf >= 0 ? s.graf : s.imgs.length ? s.imgs[s.imgs.length - 1].i : tb[tb.length - 1];
+            tb.forEach(function (ti) { els[ti].vazio = true; });   // v337: no modelo feito com tabela do Word (RT-02 de junho), a tabela velha sai
             s.imgs.forEach(function (x) {
               var el = els[x.i], t = tiraImagem(el.xml, x.rid); if (!t) return;
               el.xml = t;
@@ -436,7 +487,7 @@
               else saida.push(a);
             });
             novas.forEach(function (x) { saida.push({ nome: x.nome, bytes: x.bytes }); });
-            return gravarZip(saida).then(function (bytes) { return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, slots: slots.map(function (s) { return s.ct + ':' + s.tipo + (s.imgs ? '(' + s.imgs.length + ')' : ''); }) }; });
+            return gravarZip(saida).then(function (bytes) { return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, slots: slots.map(function (s) { return s.ct + ':' + (s.sub || s.tipo) + (s.imgs ? '(' + (s.tbls && s.tbls.length ? s.tbls.length + ' tab' : s.imgs.length) + ')' : ''); }) }; });
           });
         });
       });

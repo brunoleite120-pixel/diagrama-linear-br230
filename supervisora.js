@@ -447,7 +447,7 @@
     // ---------------- v336 (etapa 3, prancha Sup 19): o Produto 02 e o Produto 08B montados pelo site sobre o Word do mês anterior (sup-relatorios.js).
     // A página do relatório aberto: os blocos de cada contrato à esquerda (de onde veio cada um), a prévia no meio e, na drenagem, o ICM ao lado.
     // Saem duas versões do Word para avaliar: as tabelas desenhadas como imagem (como a equipe cola hoje) ou como tabela do próprio Word.
-    var REL_CTS = { '02': ['ct-558', 'ct-310', 'ct-419', 'ct-264', 'ct-731', 'ct-665', 'ct-437', 'ct-438'], '08B': ['ct-437', 'ct-438'] };
+    var REL_CTS = { '02': ['ct-558', 'ct-310', 'ct-419', 'ct-264', 'ct-665', 'ct-437', 'ct-438', 'ct-731'], '08B': ['ct-437', 'ct-438'] };
     var REL_TIT = { '02': 'Acompanhamento técnico', '08B': 'ICM, revestimento primário' };
     var relN = null, relModelo = {}, relSel = {}, relRes = {}, relGera = '', srP = null;
     var COR_NT = { '3': '#0070C0', '2': '#BF8F00', '1': '#C00000', '0': '#C00000' };
@@ -464,6 +464,23 @@
       });
       return srP;
     }
+    // v337: o mapa de localização desenhado pelo site (sup-mapa.js, porte do gerador de 04/12), carregado só na hora de montar
+    var smP = null;
+    function comMapa() {
+      if (window.SupMapa) return Promise.resolve(window.SupMapa);
+      if (smP) return smP;
+      smP = new Promise(function (ok, no) {
+        var sc = document.createElement('script'); sc.src = 'sup-mapa.js';
+        sc.onload = function () { if (window.SupMapa) ok(window.SupMapa); else no(new Error('gerador de mapas incompleto')); };
+        sc.onerror = function () { smP = null; sc.remove(); no(new Error('sem sinal para carregar o gerador de mapas')); };
+        document.head.appendChild(sc);
+      });
+      return smP;
+    }
+    function relMapa(ref) {
+      var elab = MESES[Number(ref.slice(5, 7)) - 1].toLowerCase() + '/' + ref.slice(0, 4);
+      return function (ct) { return comMapa().then(function (SM) { return SM.doContrato(ct, { elaborado: elab }); }).then(function (r) { return { bytes: r.png, w: r.w, h: r.h }; }); };
+    }
     function relRef() { var r = artRef(); if (!r) return null; var n = relN || r.n, iso = mesSoma(r.ref + '-01', n - r.n); return { n: n, iso: iso, ref: iso.slice(0, 7) }; }
     function numCt(c) { return String(c.numero || api.ctNumero(c) || '').replace(/^CT\s*/i, '').trim(); }
     function n3(c) { return (/(\d{3})\/\d{4}/.exec(numCt(c)) || [])[1] || ''; }
@@ -475,7 +492,8 @@
     function altura(cels, w, base) { var h = base || 18; cels.forEach(function (x) { var lg = 0, k; for (k = x.c; k < x.c + (x.cs || 1); k++) lg += w[k]; var l = Math.ceil(String(x.t || '').length * 6.4 / Math.max(20, lg - 8)); h = Math.max(h, l * 14 + 6); }); return h; }
     function montaMod(w, linhas, fonte) {
       var cel = [], h = [];
-      linhas.forEach(function (l, r) { l.cels.forEach(function (x) { x.r = r; cel.push(x); }); h.push(l.h || altura(l.cels.filter(function (x) { return x.al === 'l'; }), w, 18)); });
+      // v337: cópia de cada célula (as partes de um quadro longo repetem as mesmas linhas; sem a cópia, a linha de uma parte mudava a da outra)
+      linhas.forEach(function (l, r) { l.cels.forEach(function (x) { var y = {}; for (var k in x) y[k] = x[k]; y.r = r; cel.push(y); }); h.push(l.h || altura(l.cels.filter(function (x) { return x.al === 'l'; }), w, 18)); });
       return { w: w, h: h, cel: cel, fonte: fonte };
     }
     // Produto 02 · resumo das avaliações (Tabela 19 da 46ª): 12 meses a partir do primeiro mês avaliado do contrato, os que ainda não chegaram em branco
@@ -540,6 +558,38 @@
       l.forEach(function (x) { var e = Number(x[3]) || 0; if (typeof x[4] !== 'number') return; t[icmClasse(x[4])[1]] += e; tot += e; });
       return { km: t, tot: tot, pc: { b: tot ? t.b / tot * 100 : 0, r: tot ? t.r / tot * 100 : 0, u: tot ? t.u / tot * 100 : 0, p: tot ? t.p / tot * 100 : 0 } };
     }
+    // v337: Boletim de desempenho do Produto 02 (quadro da supervisora, um km por linha): a equipe lança 1 (atendido) em todos os km dos três itens do Grupo I;
+    // o total é o número de linhas. Trecho e largura como nos enviados (47ª, RT-02 de junho/2026).
+    var BDP_TRECHO = { 'ct-665': 'Entroncamento Divisa TO/PA - Divisa PA/AM', 'ct-437': 'Entroncamento Divisa TO/PA - Divisa PA/AM', 'ct-438': 'Entroncamento Divisa TO/PA - Divisa PA/AM', 'ct-731': 'BR-230 - Divisa TO/PA - Divisa PA/AM' };
+    function bdpKm(c) {
+      var ri = val(c, 'kmRelIni'), rf = val(c, 'kmRelFim');
+      var a = ri ? kmN(ri) : c.kmIniContrato != null ? c.kmIniContrato : c.kmIni, b = rf ? kmN(rf) : c.kmFimContrato != null ? c.kmFimContrato : c.kmFim;
+      return a != null && b != null && isFinite(a) && isFinite(b) && b > a ? [Number(a), Number(b)] : null;
+    }
+    function relModBdp(c) {
+      var kk = bdpKm(c); if (!kk) return null;
+      var w = [58, 18, 58, 118, 118, 118], G = '#D9D9D9', C = function (t, k, o) { var x = { c: k, t: t }; if (o) for (var p in o) x[p] = o[p]; return x; };
+      var cab = [
+        { h: 26, cels: [C('Boletim de Desempenho', 0, { cs: 6, b: 1 })] },
+        { cels: [C('Contrato:', 0, { cs: 3, b: 1, fill: G }), C(numCt(c), 3, { cs: 3, al: 'l' })] },
+        { cels: [C('Empresa:', 0, { cs: 3, b: 1, fill: G }), C(emp(c), 3, { cs: 3, al: 'l' })] },
+        { h: 40, cels: [C('Rodovia (Trecho):', 0, { cs: 3, b: 1, fill: G }), C(BDP_TRECHO[c.id] || 'BR-230 - Divisa TO/PA (Inicio trav. Rio Araguaia) - Divisa PA/AM (Igarapé Palmares)', 3, { cs: 3, al: 'l' })] },
+        { h: 36, cels: [C('Km Início:', 0, { cs: 2, b: 1, fill: G }), C(km(kk[0]), 2), C('Km Fim: ' + km(kk[1]), 3, { b: 1 }), C('Largura média da rodovia (m)', 4, { b: 1, fill: G }), C('7,0', 5)] },
+        { cels: [C('Resumo dos Defeitos', 0, { cs: 6, b: 1, fill: '#BDD7EE' })] },
+        { cels: [C('Localização do Defeito', 0, { cs: 3, rs: 4, b: 1 }), C('GRUPO I', 3, { cs: 3, b: 1, fill: G })] },
+        { h: 38, cels: [C('Faixa de Domínio', 3, { b: 1 }), C('Controle da vegetação', 4, { b: 1 }), C('Dispositivos de Drenagem', 5, { b: 1 })] },
+        { h: 96, cels: [C('Limpeza e Remoção de lixo, materiais terrosos e materiais vestígios de óleo ou graxa da plataforma', 3), C('Limpeza e Remoção de lixo, materiais terrosos e materiais vestígios de óleo ou graxa da plataforma', 4), C('Limpeza de OAC, limpeza e desobstrução de bueiro e Caiação', 5)] },
+        { cels: [C('Fator 15', 3, { b: 1 }), C('Fator 40', 4, { b: 1 }), C('Fator 45', 5, { b: 1 })] },
+        { cels: [C('km', 0, { cs: 3, b: 1, fill: G }), C('Não total', 3, { b: 1, fill: G }), C('Não total', 4, { b: 1, fill: G }), C('Não total', 5, { b: 1, fill: G })] }];
+      var lin = [], x = kk[0], n = 0;
+      while (x < kk[1] - 0.0001) { var y = Math.min(Math.round((x + 1) * 100) / 100, kk[1]); lin.push({ cels: [C(km(x), 0), C('a', 1), C(km(y), 2), C('1', 3), C('1', 4), C('1', 5)] }); x = y; n++; }
+      var rod = [['Sub Total', String(n)], ['Extensão atendida do trecho (km) - GRUPO I', String(n)], ['Inconformidade verificada - GRUPO II', 'N/A'], ['Aplica-se o fator de pagamento', 'N/A']].map(function (r) {
+        return { h: r[0].length > 12 ? 40 : 22, cels: [C(r[0], 0, { cs: 3, b: 1, fill: '#BDD7EE' }), C(r[1], 3, { b: 1 }), C(r[1], 4, { b: 1 }), C(r[1], 5, { b: 1 })] };
+      });
+      var tudo = cab.concat(lin, rod), partes = [], i, P = 50;
+      for (i = 0; i < lin.length; i += P) partes.push({ m: montaMod(w, (i ? [] : cab).concat(lin.slice(i, i + P), i + P >= lin.length ? rod : []), 'Times New Roman') });
+      return { m: montaMod(w, tudo, 'Times New Roman'), cab: 11, partes: partes, cm: 16, cyMax: 8600000, nome: 'Boletim de desempenho', n: n, kk: kk };
+    }
     function relModPlanilha(c, l) {
       var w = [60, 70, 70, 74, 64, 90, 80], cab = [
         { h: 24, cels: [{ c: 0, cs: 7, t: 'ICMNP - ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA', b: 1, fill: '#D9D9D9' }] },
@@ -599,6 +649,7 @@
       var out = [];
       REL_CTS[prod].map(ctX).filter(Boolean).forEach(function (c) {
         var bl = [], cd = { blocos: {} }, k3 = n3(c);
+        bl.push({ k: 'mapa', nome: 'Mapa de localização', st: 'auto', det: 'desenhado pelo site, no padrão dos mapas de situação (SNV 202607A)' });
         if (prod === '02') {
           var r = pvDados[c.id], p = r ? pvParam(c, r) : null, ls = r ? pvLinhas(r, p).filter(function (x) { return x.ref && x.ref <= iso.slice(0, 7); }) : null;
           if (!r) { pvCarrega(c.id); bl.push({ k: 'fin', nome: 'Valores previstos e realizados', st: pvErr[c.id] ? 'falta' : 'igual', det: pvErr[c.id] ? 'não deu para ler as medições' : 'lendo as medições…', lendo: !pvErr[c.id] }); }
@@ -620,10 +671,16 @@
             if (pp) cd.blocos[x[0]] = { m: relModCk(c, iso, x[0]), nome: x[1].toLowerCase(), cyMax: 8100000 };
             bl.push({ k: x[0], nome: x[1], st: relEst(pp), det: pp ? (pp.conf ? 'conferido' : 'copiado do mês anterior, falta conferir') : 'sem este check list em ' + mesNome(iso, true), m: cd.blocos[x[0]] && cd.blocos[x[0]].m });
           });
-          bl.push({ k: 'bdp', nome: 'Boletim de desempenho', st: 'igual', det: 'o do SIAC colado pela equipe; o site ainda não desenha' });
-          var ch = relParte(c.id, iso, 'chuva');
-          if (ch) cd.blocos.chuva = { m: relModChuva(c, ch, iso), nome: 'controle pluviométrico' };
-          bl.push({ k: 'chuva', nome: 'Controle pluviométrico', st: ch ? 'auto' : 'falta', det: ch ? (/^RDO/.test(ch.fonte || '') ? 'tirado do RDO' : 'pluviometria do SIAC') : 'sem a chuva de ' + mesNome(iso, true), m: cd.blocos.chuva && cd.blocos.chuva.m });
+          var bd = relModBdp(c);
+          if (bd) cd.blocos.bdp = bd;
+          bl.push(bd ? { k: 'bdp', nome: 'Boletim de desempenho', st: 'auto', det: km(bd.kk[0]) + ' a ' + km(bd.kk[1]) + ' · ' + bd.n + ' km, todos atendidos (1), como a equipe lança', m: bd.m }
+            : { k: 'bdp', nome: 'Boletim de desempenho', st: 'igual', det: 'sem o km do contrato na ficha: fica o do mês anterior' });
+          var ch = relParte(c.id, iso, 'chuva'), chIso = iso, kk2;
+          // v337: sem a chuva do mês (a medição da construtora ainda não entrou no SIAC), vai a do último mês que tem, com o período dela (como a equipe fez no RT-02 de junho/2026)
+          for (kk2 = 1; !ch && kk2 <= 3; kk2++) { var mA2 = mesSoma(iso, -kk2), ch2 = relParte(c.id, mA2, 'chuva'); if (ch2) { ch = ch2; chIso = mA2; } }
+          if (ch) cd.blocos.chuva = { m: relModChuva(c, ch, chIso), nome: 'controle pluviométrico' };
+          bl.push({ k: 'chuva', nome: 'Controle pluviométrico', st: !ch ? 'falta' : chIso !== iso ? 'copia' : 'auto', det: !ch ? 'sem a chuva de ' + mesNome(iso, true) + ' nem dos 3 meses antes'
+            : chIso !== iso ? 'a de ' + mesNome(iso, true) + ' ainda não está no SIAC; vai a de ' + mesNome(chIso, true) + ', com o período dela' : /^RDO/.test(ch.fonte || '') ? 'tirado do RDO' : 'pluviometria do SIAC', m: cd.blocos.chuva && cd.blocos.chuva.m });
           var tx = relParte(c.id, iso, 'textos'), amb = tx && String(tx.ambiental || '').trim();
           if (amb) cd.ambiental = amb;
           bl.push({ k: 'ambtx', nome: 'Componente ambiental', st: amb ? (tx.conf ? 'auto' : 'copia') : 'igual', det: amb ? (tx.conf ? 'texto do mês' : 'texto copiado do mês anterior') : 'sem texto no site: fica o do modelo', txt: amb || '' });
@@ -695,7 +752,7 @@
       bs.forEach(function (x) { x.bl.forEach(function (b) { if (b.st === 'falta' || b.lendo) faltas.push(x.k3 + ' · ' + b.nome); }); });
       if (faltas.length) { api.toast('Ainda falta: ' + faltas.join('; ') + '.', 6000); return; }
       var cts = {}; bs.forEach(function (x) { cts[x.k3] = x.cd; });
-      var plano = { produto: prod, nAnt: rf.n - 1, n: rf.n, mesAnt: mesSoma(rf.iso, -1).slice(0, 7), mes: rf.ref, modo: modo, fonte: prod === '02' ? 'Calibri' : 'Times New Roman', cts: cts, png: relPng };
+      var plano = { produto: prod, nAnt: rf.n - 1, n: rf.n, mesAnt: mesSoma(rf.iso, -1).slice(0, 7), mes: rf.ref, modo: modo, fonte: prod === '02' ? 'Calibri' : 'Times New Roman', cts: cts, png: relPng, mapa: relMapa(rf.ref) };
       relGera = modo; relRes[prod] = null; desenha('manter');
       comRelatorios().then(function (SR) { return SR.montar(mod, plano); }).then(function (r) {
         var nome = rf.n + '_393_ R. PROD.' + prod + ' ' + MESES[Number(rf.ref.slice(5, 7)) - 1].toUpperCase() + '-' + rf.ref.slice(2, 4) + ' (site, ' + (modo === 'tab' ? 'tabelas do Word' : 'tabelas em imagem') + ').docx';
