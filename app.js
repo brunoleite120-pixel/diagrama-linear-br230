@@ -6605,7 +6605,9 @@
     supv = window.Supervisora({
       modal: modal, closeModal: closeModal, esc: esc, toast: toast,
       contratos: function () { return ctOrdem(state.contracts); }, sup: function () { return banco.sup || []; },
-      pode: function () { return nivel() >= 2 && !readOnly(); }, nome: function () { return (banco.login && banco.login.nome) || 'Equipe'; },
+      // v342: o papel "equipe" só vê (a tela sempre disse: editam Administrador, engenheiro e auxiliar); reabrir = nível 3, como no banco
+      pode: function () { return nivel() >= 2 && banco.login.papel !== 'equipe' && !readOnly(); }, reabre: function () { return nivel() >= 3 && !readOnly(); },
+      nome: function () { return (banco.login && banco.login.nome) || 'Equipe'; },
       salvar: function () { save(); }, ctNome: ctNome, ctNumero: ctNumeroCT, ctCor: ctCor, conserva: isConserva, semContrato: semContrato,
       salvarArq: function (nomeArq, blob, msg) { return saveBlob(nomeArq, blob, msg); },   // v313: o Excel da medição
       libsPdf: ensureLibs,   // v338: o PDF dos mapas de situação
