@@ -1897,7 +1897,7 @@
         var x = todas === 'med' ? (c.tipo === 'conserva' ? xlsContrato(P, c, d, m, sd) : xlsMedTodas(P, c, d, m, sd)) : todas ? xlsTodas(P, c, d, pid) : xlsMed(P, c, d, pid, m);
         if (!x) { abaErros = []; op.toast('Sem serviços localizados para a planilha.'); return; }
         var sv = op.salvar(x.nome, P.xlsx(x.abas), 'Planilha pronta: ' + x.nome);
-        setTimeout(avisaAbas, 1800); return sv;
+        return Promise.resolve(sv).then(function (v) { avisaAbas(); return v; }, function (er) { avisaAbas(); throw er; });   // v345 (Sol): o aviso sai depois deste download
       }).catch(function (e) { op.toast('Não foi possível montar a planilha: ' + ((e && e.message) || e), 6000); });
     }
     function avisosHtml(als) {

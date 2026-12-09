@@ -277,7 +277,7 @@
       e.imgs.forEach(function (rid) {
         var lg = mapaLeg(els, i); if (!/MAPA/i.test(lg)) return;
         // v343 (Neon): a Figura 1A que o próprio site pôs no mês anterior vira um lugar próprio (troca a imagem, não repete)
-        var ctm = /Figura\s*1A/i.test(els[i].texto || '') ? '393pc' : cap || (/00393/.test(lg) ? '393' : null);
+        var ctm = /Figura\s*1A\b/i.test(els[i].texto || '') ? '393pc' : cap || (/00393/.test(lg) ? '393' : null);
         if (!ctm || vistos['mapa:' + ctm]) return;
         vistos['mapa:' + ctm] = 1; e.mapaRid = rid; slots.push({ ct: ctm, tipo: 'mapa', i: i, rid: rid });
       });
@@ -341,6 +341,8 @@
         trocas.push('Número ' + (oA !== plano.nAnt ? 'do relatório' : 'da medição') + ': ' + oA + 'º → ' + oN + 'º (' + nOrd + ' lugares); mês: ' + mA + ' → ' + mN + (aA !== aN ? ' de ' + aN : '') + ' (' + nMes + ' lugares).');
         // 2. os blocos de cada contrato
         var els = elementos(corpo), slots = mapear(els, plano.produto, avisos), novas = [], depois = {}, k = 0, cts = plano.cts || {};
+        // v345 (Sol): o modelo pode ser um Word que o próprio site montou no mês anterior; os números novos começam depois dos que já existem
+        (rels.match(/rIdVia(\d+)/g) || []).concat(zip.map(function (x) { return x.nome; }).join(' ').match(/via230_(\d+)\.png/g) || []).forEach(function (m) { var v = Number(/(\d+)/.exec(m)[1]); if (v > k) k = v; });
         Object.keys(cts).forEach(function (c) { if (!slots.some(function (s) { return s.ct === c; })) avisos.push('O contrato ' + c + ' não foi achado no modelo.'); });
         // v336: capítulo do modelo sem o contrato no site fica como no mês anterior: avisa, para ninguém achar que foi atualizado
         slots.filter(function (s) { return s.tipo !== 'mapa'; }).map(function (s) { return s.ct; }).filter(function (c, i, l) { return c && l.indexOf(c) === i && !cts[c]; })
