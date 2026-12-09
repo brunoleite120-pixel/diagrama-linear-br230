@@ -1123,6 +1123,16 @@
         (ed ? '<div class="sup-pe"><span class="sup-st" role="status">' + (eqSujo ? 'Mudanças não salvas' : '') + '</span><button type="button" class="btn" data-s="eq-cancela">Cancelar</button><button type="button" class="btn primary" data-s="eq-grava">Salvar a equipe</button></div>' : '');
     }
     // uma DIP como sai no relatório (formato do Produto 01 da 46ª)
+    // v341: a assinatura no tamanho do papel (recortes das DIPs escaneadas: 0,1315 mm por pixel) e ancorada na linha:
+    // a base da imagem fica 26 px (3,4 mm) abaixo da linha, que é onde o recorte guarda as descidas das letras
+    var DIP_MM = 0.1315, DIP_DESCE = 26 * DIP_MM;
+    function dipAssImg(img) {
+      var w = 0, h = 0;
+      try { var b = atob(String(img).split(',')[1].slice(0, 44)); w = (b.charCodeAt(16) << 24 | b.charCodeAt(17) << 16 | b.charCodeAt(18) << 8 | b.charCodeAt(19)) >>> 0; h = (b.charCodeAt(20) << 24 | b.charCodeAt(21) << 16 | b.charCodeAt(22) << 8 | b.charCodeAt(23)) >>> 0; } catch (er) { w = 0; }
+      if (!w || !h) return '<img src="' + img + '" alt="" style="max-width:90mm;max-height:24mm">';
+      var wm = w * DIP_MM, hm = h * DIP_MM, k = Math.min(1, 95 / wm, 30 / hm);
+      return '<img src="' + img + '" alt="" style="width:' + (wm * k).toFixed(2) + 'mm;height:' + (hm * k).toFixed(2) + 'mm;bottom:calc(100% - ' + (DIP_DESCE * k).toFixed(2) + 'mm)">';
+    }
     function dipHtml(e, p, prod, img) {
       var L = window.SUP_DIP_LOGOS || {}, emp = e.empresas[p.empresa] || {}, nome = String(p.nome || '').toUpperCase(), c = dipCfg || cfgPadrao();
       return '<div class="dip">' + (L.cab ? '<img class="dip-cab" src="' + L.cab + '" alt="">' : '') + '<hr class="dip-l">' +
@@ -1134,15 +1144,15 @@
         '<p class="dip-pr"><b>' + esc(e.produtos[prod] || prod) + '</b></p>' +
         '<table class="dip-m"><tr><td>Medição:</td><td><b>' + esc(c.n) + 'ª</b> &nbsp;&nbsp;&nbsp; <b>Medição Parcial</b></td></tr><tr><td>Período:</td><td><b>' + esc(dBr(c.ini) + ' a ' + dBr(c.fim)) + '</b></td></tr></table>' +
         '<p class="dip-d">' + esc((e.local || 'Altamira – Pará') + ',  ' + dataExt(c.data)) + '</p>' +
-        '<div class="dip-as">' + (img ? '<img src="' + img + '" alt="">' : '') + '<div class="dip-as-l"><b>' + esc(nome) + '</b><span>' + esc(emp.nome || '') + '</span></div></div>' +
+        '<div class="dip-as"><div class="dip-as-l">' + (img ? dipAssImg(img) : '') + '<b>' + esc(nome) + '</b><span>' + esc(emp.nome || '') + '</span></div></div>' +
         '<div class="dip-rod">Supervisão e Apoio à Fiscalização na Execução das Ações de Manutenção e Restauração Rodoviária, sob a jurisdição da Superintendência Regional no Estado do Pará.<br>Direitos Autorais - Lei nº 9.610/98 - Art. 7º, Itens X e XI.</div></div>';
     }
     var DIP_CSS = '.dip{position:relative;box-sizing:border-box;width:210mm;height:297mm;padding:12mm 47mm 16mm 46mm;background:#fff;color:#111;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:10pt;line-height:1.35}' +
       '.dip-cab{display:block;width:164mm;max-width:none;height:auto;margin-left:-15mm}.dip-l{border:0;border-top:1px solid #999;margin:2mm 0 0 -22mm;width:174mm}.dip-cons{display:block;width:40mm;margin:24mm -5mm 0 auto}' +
       '.dip-t{text-align:center;font-weight:700;text-decoration:underline;margin:2mm 0 9mm}.dip p{margin:0 0 3.2mm}.dip-j{text-align:justify}.dip-pr{margin-top:5mm!important}' +
       '.dip-m{border-collapse:collapse;margin:5mm 0 8mm}.dip-m td{padding:0 6mm 1mm 0}.dip-d{margin-bottom:12mm!important}' +
-      '.dip-as{position:relative;width:82mm;margin:0 auto;text-align:center}.dip-as img{position:absolute;left:50%;bottom:7.5mm;transform:translateX(-50%);max-width:90mm;max-height:24mm}' +
-      '.dip-as-l{border-top:1px solid #111;padding-top:1mm;margin-top:24mm;display:flex;flex-direction:column}.dip-as-l span{font-size:9.5pt}' +
+      '.dip-as{position:relative;width:82mm;margin:0 auto;text-align:center}.dip-as img{position:absolute;left:50%;bottom:100%;transform:translateX(-50%);max-width:none}' +
+      '.dip-as-l{position:relative;border-top:1px solid #111;padding-top:1mm;margin-top:24mm;display:flex;flex-direction:column}.dip-as-l span{font-size:9.5pt}' +
       '.dip-rod{position:absolute;left:24mm;right:12mm;bottom:10mm;border-top:1px solid #999;padding-top:2mm;text-align:center;font-family:"Times New Roman",serif;font-size:8pt;color:#444}';
     function dipImprimir() {
       var e = eqT(), ids = e.dips.map(function (d) { return d.p; }).filter(function (x, i, a) { return a.indexOf(x) === i; });
