@@ -2361,20 +2361,25 @@
     }
     // a Curva S em SVG com cores fixas (a mesma figura vira imagem para o Word): previsto acumulado tracejado até o fim do prazo e executado acumulado
     function pvCurva(c, p, ls) {
-      var W = 720, H = 300, L = 64, R = 96, T = 16, B = 40, n = Math.max(p.m || 0, ls.length), u = ls[ls.length - 1];
-      if (!n) return '';
-      var top = Math.max(p.pi || 0, u.acE, p.mensal != null ? p.mensal * Math.min(p.m, n) : 0) || 1, passo = Math.pow(10, Math.floor(Math.log10(top / 4)));
+      var W = 720, H = 300, L = 64, R = 96, T = 16, B = 40, nT = Math.max(p.m || 0, ls.length), u = ls[ls.length - 1];
+      if (!nT) return '';
+      // v339 (pedido de 09/12/2026): não mostra o contrato inteiro; vai do início até um mês depois da última medição (no mínimo 6 meses)
+      // e, passando de 12 meses, só os últimos 12. A escala acompanha o que aparece.
+      var bF = Math.min(nT - 1, Math.max(ls.length, 5)), aI = Math.max(0, bF - 11), n = bF - aI + 1;
+      var prevAc = function (k) { return p.mensal != null && k < (p.m || 0) ? p.mensal * (k + 1) : null; };
+      var top = Math.max(u.acE, prevAc(Math.min(bF, (p.m || 1) - 1)) || 0) || 1, passo = Math.pow(10, Math.floor(Math.log10(top / 4)));
       [1, 2, 2.5, 5, 10].some(function (k) { if (top / (passo * k) <= 5) { passo *= k; return true; } return false; });
-      var ymax = Math.ceil(top / passo) * passo, x = function (i) { return L + (W - L - R) * (n === 1 ? 0.5 : i / (n - 1)); }, y = function (v) { return T + (H - T - B) * (1 - v / ymax); };
+      var ymax = Math.ceil(top / passo) * passo, x = function (i) { return L + (W - L - R) * (n === 1 ? 0.5 : (i - aI) / (n - 1)); }, y = function (v) { return T + (H - T - B) * (1 - v / ymax); };
       var mi = function (v) { return (v / 1e6).toFixed(v >= 1e7 || passo >= 1e6 ? 0 : 1).replace('.', ',') + ' mi'; };
       var g = '', k;
       for (k = 0; k <= ymax + 1e-6; k += passo) g += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(k).toFixed(1) + '" y2="' + y(k).toFixed(1) + '" stroke="#E3E7EE" stroke-width="1"/><text x="' + (L - 8) + '" y="' + (y(k) + 4).toFixed(1) + '" text-anchor="end" font-size="11" fill="#5B6472">' + mi(k) + '</text>';
       var cada = Math.max(1, Math.ceil(n / 12));
-      for (k = 0; k < n; k += cada) g += '<text x="' + x(k).toFixed(1) + '" y="' + (H - B + 18) + '" text-anchor="middle" font-size="11" fill="#5B6472">' + esc(mesNome(((ls[k] && ls[k].ref) || pvMesRef(p.ini, k)) + '-01', true)) + '</text>';
+      for (k = aI; k <= bF; k += cada) g += '<text x="' + x(k).toFixed(1) + '" y="' + (H - B + 18) + '" text-anchor="middle" font-size="11" fill="#5B6472">' + esc(mesNome(((ls[k] && ls[k].ref) || pvMesRef(p.ini, k)) + '-01', true)) + '</text>';
       var pp = [], ac = 0;
-      for (k = 0; p.mensal != null && k < Math.min(p.m || 0, n); k++) { ac += p.mensal; pp.push(x(k).toFixed(1) + ',' + y(ac).toFixed(1)); }
-      var pe = ls.map(function (l, i) { return x(i).toFixed(1) + ',' + y(l.acE).toFixed(1); });
-      var pts = ls.map(function (l, i) { return '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(l.acE).toFixed(1) + '" r="3" fill="#223264" stroke="#fff" stroke-width="1.5"><title>' + esc(l.n + 'ª · ' + mesNome(l.ref + '-01', true) + ' · executado acumulado ' + dinheiro(l.acE) + ' · previsto acumulado ' + dinheiro(l.acP)) + '</title></circle>'; }).join('');
+      for (k = aI; k <= bF; k++) { ac = prevAc(k); if (ac != null) pp.push(x(k).toFixed(1) + ',' + y(ac).toFixed(1)); }
+      var vis = function (l, i) { return i >= aI && i <= bF; };
+      var pe = ls.map(function (l, i) { return vis(l, i) ? x(i).toFixed(1) + ',' + y(l.acE).toFixed(1) : null; }).filter(Boolean);
+      var pts = ls.map(function (l, i) { return !vis(l, i) ? '' : '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(l.acE).toFixed(1) + '" r="3" fill="#223264" stroke="#fff" stroke-width="1.5"><title>' + esc(l.n + 'ª · ' + mesNome(l.ref + '-01', true) + ' · executado acumulado ' + dinheiro(l.acE) + ' · previsto acumulado ' + dinheiro(l.acP)) + '</title></circle>'; }).join('');
       var fimP = pp.length ? pp[pp.length - 1].split(',') : null, fimE = pe[pe.length - 1].split(',');
       var rot = (fimP ? '<text x="' + (Number(fimP[0]) + 6) + '" y="' + (Number(fimP[1]) + 4) + '" font-size="11.5" fill="#6B7480">Previsto</text>' : '') +
         '<text x="' + (Number(fimE[0]) + 6) + '" y="' + (Number(fimE[1]) + (fimP && Math.abs(Number(fimP[1]) - Number(fimE[1])) < 14 && Number(fimP[0]) - Number(fimE[0]) < 60 ? 16 : 4)) + '" font-size="11.5" font-weight="700" fill="#223264">Executado</text>';
