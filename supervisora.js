@@ -1188,7 +1188,7 @@
       if (P14[prod]) return rel14(prod, iso);   // v350
       var out = [];
       // v353 (Sol): o contrato esperado que não está no cadastro do site aparece como falta (antes sumia do relatório sem aviso)
-      REL_CTS[prod].filter(function (id) { return !ctX(id); }).forEach(function (id) {
+      if (relZero(prod)) REL_CTS[prod].filter(function (id) { return !ctX(id); }).forEach(function (id) {   // v354: só nos escritos do zero (os do modelo seguem como antes)
         out.push({ c: { id: id, numero: id.replace('ct-', '') }, k3: id.replace('ct-', ''), falta: true, cd: { blocos: {} }, bl: [{ k: 'cad', nome: 'Contrato no site', st: 'falta', det: 'o contrato ' + id.replace('ct-', '') + ' não está no cadastro do site: o capítulo dele fica para preencher' }] });
       });
       REL_CTS[prod].map(ctX).filter(Boolean).forEach(function (c) {
@@ -1300,16 +1300,18 @@
           if (!icmTem(iso, 'npav')) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'sem a planilha do ICMWeb de ' + mesNome(iso, true) });
           else if (!l) { icmCarregaMes(iso); bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'igual', det: 'lendo o ICMNP…', lendo: true }); }
           else if (!l.length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
+          else if (!(icmRes(l).tot > 0) || !(icmRes(l).pc.b + icmRes(l).pc.r + icmRes(l).pc.u + icmRes(l).pc.p > 99)) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'a planilha do mês tem linhas deste contrato, mas sem km classificados (nota ou extensão faltando)' });   // v354
           else {
             var rs = icmRes(l), g = relGraficos(c, iso);
             (icmLista || []).filter(function (x) { return x.tipo === 'npav' && String(x.mes).slice(0, 10) <= iso; }).slice(-10).forEach(function (x) { icmCarregaMes(String(x.mes).slice(0, 10)); });
             cd.blocos.planilha = relModPlanilha(c, l); cd.blocos.diagrama = relModDiagrama(c, l); cd.blocos.graficos = g; cd.blocos.resumo = relModResumo(c, rs);
             cd.pct = { Bom: pc2(rs.pc.b), Regular: pc2(rs.pc.r), Ruim: pc2(rs.pc.u), 'Péssimo': pc2(rs.pc.p) }; cd.pctN = { b: rs.pc.b, r: rs.pc.r, u: rs.pc.u, p: rs.pc.p }; cd.kmLev = rs.tot;
+            cd.kmDe = Math.min.apply(null, l.map(icmLo)); cd.kmAte = Math.max.apply(null, l.map(icmHi));   // v354: a faixa avaliada de fato
             bl.push({ k: 'planilha', nome: 'Planilha do levantamento', st: 'auto', det: l.length + ' trechos · ' + km(rs.tot) + ' km', m: cd.blocos.planilha.m });
             bl.push({ k: 'diagrama', nome: 'Diagrama', st: 'auto', det: 'um quadro por km, na cor do conceito', m: cd.blocos.diagrama.m });
             bl.push({ k: 'graficos', nome: 'Gráficos', st: g.faltam.length ? 'igual' : 'auto', det: g.faltam.length ? 'lendo os meses anteriores…' : 'o mês e o comparativo dos últimos meses', svg: g.svg, lendo: !!g.faltam.length });
             bl.push({ k: 'resumo', nome: 'Resumo e percentuais', st: 'auto', det: 'Bom ' + cd.pct.Bom + '% · Regular ' + cd.pct.Regular + '% · Ruim ' + cd.pct.Ruim + '% · Péssimo ' + cd.pct['Péssimo'] + '%', m: cd.blocos.resumo.m });
-            cd.cons = cons08B(c, iso, cd.pct, rs.tot);   // v352; v353: km levantados
+            cd.cons = cons08B(c, iso, cd.pct, rs.tot, cd.kmDe, cd.kmAte);   // v352; v353: km levantados; v354: faixa avaliada
             if (relZero(prod)) bl.push(cd.cons ? { k: 'cons', nome: 'Considerações técnicas', st: 'auto', det: 'km, SNV e empresa da ficha e os percentuais do mês', txt: cd.cons } : { k: 'cons', nome: 'Considerações técnicas', st: 'mao', det: 'sem o km do contrato no site: fica para preencher no Word' });
           }
           if (!relZero(prod)) bl.push({ k: 'mapa', nome: 'Mapa do contrato', st: 'igual', det: 'o mesmo todo mês' });
@@ -1380,7 +1382,7 @@
       if (!p || !api.assinLer || !api.admin || !api.admin()) return null;
       return function () {
         return api.assinLer([p.id]).then(function (r) {
-          var x = (r || []).filter(function (y) { return y && y.id === p.id; })[0] || ((r || []).length === 1 && !(r[0] && r[0].id) ? r[0] : null); if (!x || !x.img) throw new Error('sem a imagem da assinatura');
+          var x = (r || []).filter(function (y) { return y && y.pessoa === p.id; })[0]; if (!x || !x.img) throw new Error('sem a imagem da assinatura');   // v354: a resposta tem de ser da pessoa pedida
           return new Promise(function (ok, no) { var im = new Image(); im.onload = function () { var cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0); ok(cv); }; im.onerror = function () { no(new Error('imagem da assinatura')); }; im.src = x.img; });
         }).then(relBytes);
       };
@@ -1400,7 +1402,7 @@
       P('Em ' + M + ' de ' + A + ', a equipe técnica do consórcio MAGNA - ENECON realizou o levantamento do ICMNP ' + (lev.length ? 'em ' + lev.map(function (x) { return km(x.cd.kmLev) + ' km do contrato Nº ' + numCt(x.c); }).join(' e ') : 'nos segmentos não pavimentados do Lote Único') + '.');
       P('Na tabela seguinte serão apresentados os trechos rodoviários constantes no Edital Pregão Eletrônico nº 051/2022 - DNIT aos serviços de Supervisão, Lote Único.');
       C.push({ t: 'leg', x: 'RESUMO SEGMENTOS RODOVIÁRIOS NÃO PAVIMENTADOS LOTE ÚNICO' }, { t: 'tab', m: zTab1Npav(), cab: 2 }, { t: 'tab', m: zTab1Tot(), larg: 3900 });
-      C.push({ t: 'h2', x: 'ESCOPO DO SERVIÇO DE SUPERVISÃO' }, { t: 'h3', x: 'PRODUTO 8B – LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO – ICM' }, { t: 'h3', x: 'DESCRIÇÃO DO PRODUTO' });
+      C.push({ t: 'h2', x: 'ESCOPO DO SERVIÇO DE SUPERVISÃO' }, { t: 'h3', x: 'PRODUTO 8B – LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO – ICMNP' }, { t: 'h3', x: 'DESCRIÇÃO DO PRODUTO' });
       P('O Relatório Técnico 8B contém informações detalhadas das ações desenvolvidas na Atividade A.8.2, relativas aos levantamentos expeditos de obtenção do Índice de Condição de Manutenção da Malha Rodoviária Não Pavimentada, assim como os critérios de cálculo das avaliações do IP, IC e de cálculo e de classificação do ICMNP.');
       C.push({ t: 'h2', x: 'RECURSOS MOBILIZADOS' }, { t: 'h3', x: 'PRODUTO 8B - LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA – ICMNP' });
       P('As inspeções técnicas realizadas em campo, visando a supervisão das atividades de conservação e manutenção rodoviária, em não pavimentadas, são realizadas por engenheiros e técnicos com experiência significativa no ramo rodoviário, em particular nos contratos de manutenção e restauração. Os profissionais possuem, atualmente, conhecimento detalhado sobre os trechos contratados, identificando não conformidades dos elementos rodoviários e problemas potenciais que possam comprometer a segurança do tráfego e a integridade do corpo estradal.');
@@ -1417,8 +1419,8 @@
       P('A seguir são expostos os critérios para avaliação do ICMNP, respectivamente.');
       C.push({ t: 'leg', x: 'CRITÉRIOS PARA AVALIAÇÃO DO ICMNP' }, { t: 'tab', m: zTabCriterios(), cab: 2 });
       P('As tabelas a seguir expõem os valores adotados de acordo com a frequência da ocorrência.');
-      C.push({ t: 'leg', x: 'VALORES A SEREM UTILIZADOS DE ACORDO COM A FREQUÊNCIA DA OCORRÊNCIA RELACIONADAS AO ICMNP' }, { t: 'tab', m: zTabValores(['BAIXO', 'MÉDIO', 'ALTO'], ['PANELAS', 'CORRUGAÇÕES', 'TRILHA DE RODA']), larg: 6000 });
-      C.push({ t: 'leg', x: 'VALORES A SEREM UTILIZADOS DE ACORDO COM O NÍVEL DE CONSERVAÇÃO' }, { t: 'tab', m: zTabValores(['BOM', 'REGULAR', 'RUIM'], ['SEÇÃO TRANSVERSAL IMPRÓPRIA', 'DRENAGEM', 'EXCESSO DE POEIRA']), larg: 6000 });
+      C.push({ t: 'leg', x: 'VALORES A SEREM UTILIZADOS DE ACORDO COM A FREQUÊNCIA DA OCORRÊNCIA RELACIONADAS AO ICMNP' }, { t: 'tab', m: zTabValores(['BAIXO', 'MÉDIO', 'ALTO'], ['PANELAS', 'CORRUGAÇÕES', 'TRILHA DE RODA']), larg: 6000, cab: 1 });
+      C.push({ t: 'leg', x: 'VALORES A SEREM UTILIZADOS DE ACORDO COM O NÍVEL DE CONSERVAÇÃO' }, { t: 'tab', m: zTabValores(['BOM', 'REGULAR', 'RUIM'], ['SEÇÃO TRANSVERSAL IMPRÓPRIA', 'DRENAGEM', 'EXCESSO DE POEIRA']), larg: 6000, cab: 1 });
       P('Para determinação do ICMNP é proposta uma fórmula empírica que relaciona a condição da manutenção levantada em campo perante a existência dos defeitos apontados na tabela de critérios e atribuído um valor conforme o grau de severidade das duas tabelas de valores. Desta forma, foi proposto o seguinte peso nos defeitos para valor final do ICMNP, conforme pode ser observado na fórmula abaixo:');
       P('ICMNP = 25 × P(Panela) + 30 × P(Corrugação) + 15 × P(Trilha de Roda) + 15 × P(Seção Transversal Imprópria) + 10 × P(Drenagem) + 5 × P(Excesso de Poeira)', { al: 'center', sem: true, i: true });
       C.push({ t: 'h1', x: 'ACOMPANHAMENTO, MONITORAMENTO E CONTROLE DOS EMPREENDIMENTOS' });
@@ -1444,7 +1446,7 @@
       // v353 (Sol): a conclusão sai dos percentuais do mês (antes era a frase fixa "trafegabilidade regular")
       P('As atividades de manutenção rodoviária, rodovias pavimentadas e não pavimentadas, são acompanhadas pela supervisão conforme os preceitos executivos do DNIT, que visam permitir aos usuários da rodovia uma trafegabilidade aceitável.');
       bs.filter(function (x) { return x.k3 !== '393' && !x.falta && x.cd.pct; }).forEach(function (x) {
-        var q = x.cd.pctN, ru = q.u + q.p, pior = ru >= 50 ? 'ruim' : q.r + ru >= 50 ? 'regular' : 'boa';
+        var q = x.cd.pctN, ru = q.u + q.p, pior = ru >= 50 ? 'ruim ou péssima (' + pc2(ru) + '% somados)' : q.r + ru >= 50 ? 'regular ou pior (' + pc2(q.r + ru) + '% somados)' : 'boa (' + pc2(q.b) + '%)';
         P('No contrato Nº ' + numCt(x.c) + ', o levantamento de ' + mesNome(rf.iso) + ' indica condição de trafegabilidade predominantemente ' + pior + ': ' + x.cd.pct.Bom + '% Bom, ' + x.cd.pct.Regular + '% Regular, ' + x.cd.pct.Ruim + '% Ruim e ' + x.cd.pct['Péssimo'] + '% Péssimo' +
           (ru >= 50 ? ', o que requer atenção da executora na manutenção do revestimento primário.' : '.'));
       });
@@ -1452,11 +1454,13 @@
     }
     // o parágrafo das considerações técnicas do 08B (o de abertura do 05, com "percorreu" e os percentuais do mês)
     // v353 (Sol): separa a extensão do contrato dos km levantados no mês e não afirma panelas (a planilha do site não traz o defeito)
-    function cons08B(c, iso, pct, kmL) {
+    function cons08B(c, iso, pct, kmL, de, ate) {
       var a = c.kmIniContrato != null ? c.kmIniContrato : c.kmIni, b = c.kmFimContrato != null ? c.kmFimContrato : c.kmFim;
       if (a == null || b == null || !isFinite(a) || !isFinite(b)) return '';
       var t = introTxt(c.id, iso); if (!t) return '';
-      return t.replace('procedeu visitas no', 'percorreu o').replace(/\.$/, '') + '. No levantamento do ICMNP do mês foram avaliados ' + km(kmL) + ' km' + (Math.abs((b - a) - kmL) > 0.5 ? ' (a extensão do contrato é de ' + km(Math.round((b - a) * 100) / 100) + ' km)' : '') + '; de acordo com as informações apresentadas acima, ' +
+      // v354 (Sol): o trecho do contrato é a referência; o levantado é a faixa da planilha do mês (de onde a onde e quantos km)
+      return t.replace('procedeu visitas no', 'acompanhou o').replace(/\.$/, '') + '. No levantamento do ICMNP do mês foram avaliados ' + km(kmL) + ' km, do km ' + km(de) + ' ao km ' + km(ate) + (Math.abs((b - a) - kmL) > 0.5 ? ' (a extensão do contrato é de ' + km(Math.round((b - a) * 100) / 100) + ' km)' : '') +
+        (ate > b + 0.05 || de < a - 0.05 ? '; a planilha do ICMWeb vai além do km do contrato porque o último segmento de 1 km é avaliado inteiro' : '') + '; de acordo com as informações apresentadas acima, ' +
         pct.Bom + '% do trecho encontra-se Bom, ' + pct.Regular + '% do trecho encontra-se Regular, ' + pct.Ruim + '% do trecho encontra-se Ruim e ' + pct['Péssimo'] + '% Péssimo.';
     }
     // v349: Produto 07 · as pontes do 424 com serviço no mês (medição do 424 no site), uma tabela por ponte: código, serviço, unidade e quantidade

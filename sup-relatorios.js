@@ -156,14 +156,16 @@
     var x = '<w:tbl><w:tblPr><w:tblW w:w="' + cols.reduce(function (a, b) { return a + b; }, 0) + '" w:type="dxa"/><w:jc w:val="center"/>' + brd +
       '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="40" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr>' +
       '<w:tblGrid>' + cols.map(function (c) { return '<w:gridCol w:w="' + c + '"/>'; }).join('') + '</w:tblGrid>';
+    var kn = false;   // v354 (Sol): as linhas de cabeçalho ficam presas à primeira linha de dados (não sobram sozinhas no pé da página)
     var par = function (cel) {
       var t = String(cel && cel.t != null ? cel.t : '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/\r\n?/g, '\n').replace(/\t/g, ' '), al = cel && cel.al === 'r' ? 'right' : cel && cel.al === 'l' ? 'left' : 'center';
       var rpr = '<w:rPr><w:rFonts w:ascii="' + fonte + '" w:hAnsi="' + fonte + '" w:cs="' + fonte + '"/>' + (cel && cel.b ? '<w:b/><w:bCs/>' : '') + (cel && cel.cor ? '<w:color w:val="' + String(cel.cor).replace('#', '') + '"/>' : '') +
         '<w:sz w:val="' + hp + '"/><w:szCs w:val="' + hp + '"/></w:rPr>';
-      return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="' + al + '"/>' + rpr + '</w:pPr>' +
+      return '<w:p><w:pPr>' + (kn ? '<w:keepNext/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="' + al + '"/>' + rpr + '</w:pPr>' +
         t.split('\n').map(function (l, i) { return '<w:r>' + rpr + (i ? '<w:br/>' : '') + '<w:t xml:space="preserve">' + esc(l) + '</w:t></w:r>'; }).join('') + '</w:p>';
     };
     for (var r = 0; r < m.h.length; r++) {
+      kn = r < (o.cab || 0);
       x += '<w:tr><w:trPr>' + (r < (o.cab || 0) ? '<w:tblHeader/>' : '') + '<w:cantSplit/><w:trHeight w:val="' + Math.max(160, Math.round(m.h[r] * 15 * s)) + '" w:hRule="atLeast"/></w:trPr>';
       for (var c = 0; c < cols.length;) {
         var cel = oc[r + ',' + c], cs = cel ? (cel.cs || 1) : 1, w = 0, k;

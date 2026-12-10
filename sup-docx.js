@@ -133,7 +133,9 @@
     var n = [0, 0, 0], nTab = 0, nFig = 0, paisagem = false, saida = [], fila = Promise.resolve();
     var larg = function () { return paisagem ? LARG_P : LARG; };
     var reinicia = !!plano.numMiolo, primeiroH1 = !!plano.numMiolo;
-    var sec = function (p) { var x = secao(p, { reinicia: reinicia }); reinicia = false; return x; };
+    var sec = function (p) { var x = secao(p, { reinicia: reinicia }); reinicia = false; desde = false; return x; };
+    // v354 (Sol): "desde" = há conteúdo pedido desde a última quebra de seção (marcado na hora do item, também para imagem e mapa na fila)
+    var desde = !plano.numMiolo;
     var T = function (t, o) { return run(t, Object.assign({ sz: 24 }, o || {})); };
     var pTx = function (o) { o = o || {}; return '<w:pStyle w:val="Texto"/>' + (o.keep ? '<w:keepNext/>' : '') + (o.sem ? '<w:ind w:firstLine="0"/>' : '') + (o.al ? '<w:jc w:val="' + o.al + '"/>' : ''); };
     var titulo = function (lvl, t, quebra) {
@@ -152,8 +154,13 @@
     var imagem = function (png, w, rotulo, cyMax) {
       if (!png || !png.bytes || !png.bytes.length || !isFinite(png.w) || !isFinite(png.h) || !(png.w > 0) || !(png.h > 0)) throw new Error('imagem vazia ou sem tamanho');
       // v353 (Sol): o formato pelo começo dos bytes (PNG ou JPEG); outro formato não entra
-      var bb = png.bytes, ext = bb[0] === 0x89 && bb[1] === 0x50 && bb[2] === 0x4E && bb[3] === 0x47 ? 'png' : bb[0] === 0xFF && bb[1] === 0xD8 ? 'jpeg' : '';
-      if (!ext) throw new Error('imagem num formato que o Word não recebe');
+      var bb = png.bytes, n = bb.length, ext = '';
+      if (n > 57 && bb[0] === 0x89 && bb[1] === 0x50 && bb[2] === 0x4E && bb[3] === 0x47 && bb[12] === 0x49 && bb[13] === 0x48 && bb[14] === 0x44 && bb[15] === 0x52 &&
+        bb[n - 8] === 0x49 && bb[n - 7] === 0x45 && bb[n - 6] === 0x4E && bb[n - 5] === 0x44) {
+        var pw = ((bb[16] << 24) | (bb[17] << 16) | (bb[18] << 8) | bb[19]) >>> 0, ph = ((bb[20] << 24) | (bb[21] << 16) | (bb[22] << 8) | bb[23]) >>> 0;
+        if (pw > 0 && ph > 0 && Math.abs(pw / ph - png.w / png.h) < 0.02 * (png.w / png.h)) ext = 'png';
+      } else if (n > 100 && bb[0] === 0xFF && bb[1] === 0xD8 && bb[n - 2] === 0xFF && bb[n - 1] === 0xD9) ext = 'jpeg';
+      if (!ext) throw new Error('imagem incompleta, com tamanho diferente do informado ou num formato que o Word não recebe');
       var id = ++kImg, rid = 'rIdImg' + id, cx = Math.round(w * 635), cy = Math.round(cx * png.h / png.w), lim = cyMax || limite();
       if (cy > lim) { cx = Math.round(cx * lim / cy); cy = lim; }
       if (!(cx > 0) || !(cy > 0) || !isFinite(cx) || !isFinite(cy)) throw new Error('imagem com tamanho inválido');
@@ -161,8 +168,13 @@
       return par('<w:spacing w:before="60" w:after="60" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>', desenho(rid, cx, cy, 100 + id, rotulo || ('Figura ' + id)));
     };
     var falta = function (t) { return par(pTx({ sem: true }), T('[A preencher no Word: ' + t + ']', { hl: 'yellow' })); };
+    // v354 (Sol): a troca de orientação só vira quebra de seção quando chega conteúdo (troca sem nada dentro não gera página)
+    var alvo = false, pre = [];
     (plano.corpo || []).forEach(function (it) {
       saida.push(''); var pos = saida.length - 1;
+      if (it.t === 'paisagem') { alvo = !!it.on; return; }
+      if (alvo !== paisagem) { if (desde) pre[pos] = par(sec(paisagem)); paisagem = alvo; }
+      desde = true;
       if (it.t === 'h1') { saida[pos] = titulo(0, it.x, !it.junto && !primeiroH1); primeiroH1 = false; }
       else if (it.t === 'h2') saida[pos] = titulo(1, it.x);
       else if (it.t === 'h3') saida[pos] = titulo(2, it.x);
@@ -174,7 +186,6 @@
       else if (it.t === 'tab') saida[pos] = SR.tabelaXml(it.m, { larg: Math.min(larg(), it.larg || larg()), fonte: plano.fonte || 'Times New Roman', cab: it.cab || 0 }) + par('<w:spacing w:before="0" w:after="120" w:line="240" w:lineRule="auto"/>', '');
       else if (it.t === 'mao') saida[pos] = falta(it.x);
       // v353 (Sol): sem nada escrito desde a frente (paisagem logo no começo), não fecha uma seção vazia: a próxima já leva o reinício da numeração
-      else if (it.t === 'paisagem') { if (!!it.on !== paisagem) { if (saida.slice(0, pos).some(Boolean)) saida[pos] = par(sec(paisagem)); paisagem = !!it.on; } }
       else if (it.t === 'anexo') {
         anexos.push({ ct: it.ct, nome: it.nome, paginas: 0 });
         saida[pos] = par('<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/>', T('[Anexo · ' + it.nome + ' · CT ' + it.ct + ']', { b: true })) +
@@ -201,7 +212,7 @@
         // v352 (Sol): a última página impressa (marcador no fim do termo), que vale tanto quando a contagem começa na capa quanto no miolo
         '<w:p><w:pPr><w:pStyle w:val="Texto"/></w:pPr>' + run(CAPA.termo, o) + campo('PAGEREF _FimTermo', '1', ob) + run(' (', o) + campo('PAGEREF _FimTermo \\* CardText \\* FirstCap', 'Um', o) + run(') páginas numeradas sequencialmente de 1 a ', o) + campo('PAGEREF _FimTermo', '1', o) + run(', incluindo esta e é encerrado por este termo.', o) +
         '<w:bookmarkStart w:id="9900" w:name="_FimTermo"/><w:bookmarkEnd w:id="9900"/></w:p>';
-      var corpo = capa(plano) + saida.join('') + termo + sec(false);
+      var corpo = capa(plano) + saida.map(function (x, i) { return (pre[i] || '') + x; }).join('') + termo + sec(false);
       var doc = XML + '<w:document ' + NS + '><w:body>' + corpo + '</w:body></w:document>';
       var rels = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
         '<Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
