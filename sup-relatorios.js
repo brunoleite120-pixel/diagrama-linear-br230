@@ -356,10 +356,65 @@
     });
     return slots;
   }
+  // v349 (etapa 9): Produtos 05A, 05B e 07 · um capítulo por contrato (mapa, serviços executados, registro fotográfico, diário de obra,
+  // controle tecnológico, não conformidade). Fotos, RDO e ensaios são páginas coladas de fora: saem do Word e ficam marcados para o PDF final.
+  var SEC05 = /^(MAPA DO CONTRATO|SERVICOS EXECUTADOS|REGISTRO FOTOGRAFICO|DIARIO DE OBRA|CONTROLE TECNOLOGICO|QUADRO DE NAO CONFORMIDADES?)$/;
+  var ANX05 = { 'REGISTRO FOTOGRAFICO': 'Registro fotográfico', 'DIARIO DE OBRA': 'Diário de obra', 'CONTROLE TECNOLOGICO': 'Controle tecnológico' };
+  // o parágrafo reescrito inteiro perde os campos (o mês do 05B é um campo DOCPROPERTY): senão o Word recalcula e o mês aparece de novo no fim
+  function semCampos(x) { return x.replace(/<w:r\b[^>]*>(?:(?!<\/w:r>)[\s\S])*?(?:<w:fldChar\b|<w:instrText\b)(?:(?!<\/w:r>)[\s\S])*?<\/w:r>/g, '').replace(/<w:fldSimple\b[^>]*>|<\/w:fldSimple>/g, ''); }
+  function semAc(t) { return String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toUpperCase(); }
+  function mapear05(els, prod, av) {
+    var cap = null, sec = '', slots = [], vistos = {}, serv = null, pontes = null;
+    els.forEach(function (e, i) {
+      var t = e.texto.trim(), T = semAc(t).replace(/\s+/g, ' ');
+      if (e.tipo === 'p' && /^(RTA1|RTA2|MRRTA1|Ttulo1|T[ií]tulo1|Heading1)$/i.test(e.estilo) && t) {
+        var m = RE_CT.exec(t);
+        if (m) { cap = m[1]; sec = ''; vistos = {}; }
+        else if (/DIARIO DE OBRA/.test(T) && /SUPERVIS/.test(T)) { cap = '393'; sec = 'DIARIO DE OBRA'; vistos = {}; }   // 07: o diário da própria supervisora
+        else cap = null;
+        serv = null; pontes = null;
+      } else if (e.tipo === 'p' && !/^Sum/i.test(e.estilo) && t.length < 45 && SEC05.test(T)) { sec = T.replace(/CONFORMIDADES$/, 'CONFORMIDADE'); serv = null; pontes = null; }
+      if (!cap) return;
+      // a lista de serviços: os parágrafos seguidos depois do "Verificou-se que foram executados…"
+      if (serv) { if (e.tipo === 'p' && t && !e.imgs.length && !/<w:br\b[^>]*w:type="page"/.test(e.xml)) serv.lst.push(i); else serv = null; }
+      // 424 no 07: da frase das pontes até a última tabela antes do registro fotográfico
+      if (pontes) { if (e.tipo === 'tbl' || /^Ponte\b/i.test(t)) pontes.ate = i; }
+      if (cap !== '393' && sec === 'SERVICOS EXECUTADOS' && e.tipo === 'p') {
+        if (/^Durante o m[êe]s de/i.test(t) && !vistos.intro) { vistos.intro = 1; slots.push({ ct: cap, tipo: 'intro', i: i }); }
+        else if (/^Verificou-se que foram executados/i.test(t) && !vistos.serv) { vistos.serv = 1; serv = { ct: cap, tipo: 'serv', i: i, lst: [] }; slots.push(serv); }
+      }
+      if (cap !== '393' && e.tipo === 'p' && /^No m[êe]s de\b[\s\S]*reforma de ponte/i.test(t)) {
+        if (cap === '424' && sec === 'SERVICOS EXECUTADOS' && !vistos.pontes) { vistos.pontes = 1; pontes = { ct: cap, tipo: 'pontes', i: i, ate: i }; slots.push(pontes); }
+        else if (cap !== '424') slots.push({ ct: cap, tipo: 'oaeTxt', i: i });
+      }
+      e.imgs.forEach(function (rid) {
+        if (cap !== '393' && !vistos.mapa && (sec === 'MAPA DO CONTRATO' || /MAPA/i.test(mapaLeg(els, i)))) { vistos.mapa = 1; e.mapaRid = rid; slots.push({ ct: cap, tipo: 'mapa', i: i, rid: rid }); return; }
+        if (rid === e.mapaRid || !ANX05[sec]) return;
+        var k = 'anx:' + sec, sl = vistos[k];
+        if (!sl) { sl = vistos[k] = { ct: cap, tipo: 'anexo', i: i, nome: cap === '393' ? 'Diário de obra da supervisora' : ANX05[sec], paras: [] }; slots.push(sl); }
+        var p = sl.paras.filter(function (x) { return x.i === i; })[0];
+        if (!p) { p = { i: i, rids: [] }; sl.paras.push(p); }
+        p.rids.push(rid);
+      });
+    });
+    if (!slots.length) av.push('Nenhum capítulo de contrato foi achado no modelo: confira se é o Word do Produto ' + prod + '.');
+    return slots;
+  }
+  // a tabela de serviços de uma ponte (424, Produto 07): a do modelo, com o cabeçalho dele e uma linha por serviço
+  function tabelaPonte(tbl, linhas) {
+    var rows = tbl.match(/<w:tr\b[\s\S]*?<\/w:tr>/g) || [];
+    if (rows.length < 2) return null;
+    var a = tbl.indexOf(rows[0]), b = tbl.lastIndexOf(rows[rows.length - 1]) + rows[rows.length - 1].length, mod = rows[1].replace(/\sw14:(paraId|textId)="[^"]*"/g, '');
+    var novas = linhas.map(function (l) {
+      var j = 0;
+      return mod.replace(/<w:tc\b[\s\S]*?<\/w:tc>/g, function (tc) { var v = l[j++]; return v == null ? tc : poeTexto(tc, v); });
+    });
+    return tbl.slice(0, a) + rows[0] + novas.join('') + tbl.slice(b);
+  }
   // ---------------------------------------------------------------- montar
   function montar(arq, plano) {
     var pBuf = arq instanceof ArrayBuffer ? Promise.resolve(arq) : arq && arq.buffer instanceof ArrayBuffer && arq.byteLength != null ? Promise.resolve(arq.buffer.slice(arq.byteOffset, arq.byteOffset + arq.byteLength)) : arq.arrayBuffer();
-    var trocas = [], marcas = [], avisos = [];
+    var trocas = [], marcas = [], avisos = [], anexos = [];
     return pBuf.then(function (buf) {
       var zip = lerZip(buf), pega = function (n) { return zip.filter(function (a) { return a.nome === n; })[0]; };
       var docA = pega('word/document.xml'), relA = pega('word/_rels/document.xml.rels'), ctA = pega('[Content_Types].xml'), stA = pega('word/settings.xml'), coA = pega('docProps/core.xml');
@@ -393,12 +448,14 @@
           if (nCo) trocas.push('Propriedades do Word (mês, ano e número que os campos do texto mostram): ' + nCo + (nCo > 1 ? ' trocadas.' : ' trocada.'));
         }
         var protegidos = [];
-        if (Object.keys(props).length) {
+        // v349: todo campo DOCPROPERTY fica protegido, mesmo o que não muda (Company "5B" no 05B) e o campo simples (w:fldSimple):
+        // senão a troca de texto esvazia o resultado, o Word recalcula ao abrir e o valor aparece duas vezes ("46º46", "RMP5B – 46º5B")
+        if (/DOCPROPERTY/.test(doc)) {
           var reF = /<w:fldChar\b[^>]*w:fldCharType="(begin|separate|end)"[^>]*\/>|<w:instrText\b[^>]*>([^<]*)<\/w:instrText>/g, mf, pilha = [], faixas = [];
           while ((mf = reF.exec(doc))) {
             if (mf[1] === 'begin') pilha.push({ ins: '', sep: -1 });
             else if (mf[1] === 'separate') { if (pilha.length) pilha[pilha.length - 1].sep = reF.lastIndex; }
-            else if (mf[1] === 'end') { var top = pilha.pop(); if (top && top.sep >= 0) { var nm = (/DOCPROPERTY\s+"?(\w+)/i.exec(top.ins) || [])[1]; if (nm && props[nm] != null) faixas.push({ a: top.sep, b: mf.index, v: props[nm], nm: nm }); } }
+            else if (mf[1] === 'end') { var top = pilha.pop(); if (top && top.sep >= 0) { var nm = (/DOCPROPERTY\s+"?(\w+)/i.exec(top.ins) || [])[1]; if (nm) faixas.push({ a: top.sep, b: mf.index, v: props[nm] || null, nm: nm }); } }
             else if (mf[2] != null && pilha.length) pilha[pilha.length - 1].ins += mf[2];
           }
           // a capa usa controles de conteúdo ligados às mesmas propriedades (w:dataBinding): o conteúdo também é protegido
@@ -409,7 +466,14 @@
             if (faixas.some(function (f) { return f.a < fimC && reS.lastIndex < f.b; })) continue;
             faixas.push({ a: reS.lastIndex, b: fimC, v: props[XP[xp]], nm: XP[xp], sdt: 1 });
           }
+          var reFs = /<w:fldSimple\b[^>]*w:instr="([^"]*)"[^>]*>([\s\S]*?)<\/w:fldSimple>/g, mfs;
+          while ((mfs = reFs.exec(doc))) {
+            var nmS = (/DOCPROPERTY\s+"?(\w+)/i.exec(mfs[1]) || [])[1]; if (!nmS) continue;
+            var aS = mfs.index + mfs[0].indexOf('>') + 1, bS = aS + mfs[2].length;
+            if (!faixas.some(function (f) { return f.a < bS && aS < f.b; })) faixas.push({ a: aS, b: bS, v: props[nmS] || null, nm: nmS, simples: 1 });
+          }
           faixas.sort(function (x, y) { return y.a - x.a; }).forEach(function (fx) {
+            if (!fx.v) { var mk0 = '\u0001' + protegidos.length + '\u0002'; protegidos.push(doc.slice(fx.a, fx.b)); doc = doc.slice(0, fx.a) + mk0 + doc.slice(fx.b); return; }
             // o resultado do campo pode ter mais que o valor ("45" + "º", "ABRIL" + "/"): só o valor antigo troca, o resto fica
             var seg0 = doc.slice(fx.a, fx.b), tudo = '';
             seg0.replace(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g, function (t0, t) { tudo += desesc(t); return t0; });
@@ -417,7 +481,7 @@
             var pri = true, seg = seg0.replace(/<w:t(\s[^>]*)?>([^<]*)<\/w:t>/g, function (t0, at) { var t = pri ? esc(novoTxt) : ''; pri = false; return '<w:t xml:space="preserve"' + String(at || '').replace(/\s*xml:space="preserve"/, '') + '>' + t + '</w:t>'; });
             var marca = '\u0001' + protegidos.length + '\u0002';
             // achado da 45ª: depois do campo do número sobrou um algarismo digitado ("45" + "4º" = "454º"); sai e fica marcado
-            if (fx.nm === 'Category' && !fx.sdt) {
+            if (fx.nm === 'Category' && !fx.sdt && !fx.simples) {
               var dep = doc.slice(fx.b, fx.b + 600), md = /^(<w:fldChar\b[^>]*\/>\s*<\/w:r>\s*<w:r\b[^>]*>\s*(?:<w:rPr>[\s\S]*?<\/w:rPr>)?\s*<w:t(?:\s[^>]*)?>)(\d{1,3})(<\/w:t>)/.exec(dep);
               if (md) { doc = doc.slice(0, fx.b) + md[1] + md[3] + doc.slice(fx.b + md[0].length); marcas.push('Depois do número do relatório (campo) havia um "' + md[2] + '" digitado a mais; saiu.'); }
             }
@@ -438,7 +502,7 @@
           { re: new RegExp('(^|[^\\d])' + oA + '(\\s*[ºª°])', 'g'), fn: function (m, s, meta) {
             var dep = s.slice(m.index + m[0].length, m.index + m[0].length + 30);
             var ant1 = s.slice(Math.max(0, m.index - 25), m.index + m[1].length);
-            if (!lugarOk(meta, s, m.index) && !/^\s*(Relat[óo]rio|RELAT[ÓO]RIO|Medi[çc][ãa]o\s+(Parcial|Final)|MEDI[ÇC][ÃA]O)/.test(dep) && !/Relat[óo]rio\s*:?\s*[A-Z]{0,4}\d{0,2}[A-Z]?\s*[–-]?\s*$/i.test(ant1)) { guarda(s, m.index); return m[0]; }
+            if (!lugarOk(meta, s, m.index) && !/^\s*(Relat[óo]rio|RELAT[ÓO]RIO|Medi[çc][ãa]o\s+(Parcial|Final)|MEDI[ÇC][ÃA]O)/.test(dep) && !/Relat[óo]rio\s*:?\s*[A-Z]{0,4}(?:\d{0,2}[A-Z]?|\u0001\d+\u0002)\s*[–-]?\s*$/i.test(ant1)) { guarda(s, m.index); return m[0]; }
             nOrd++; return m[1] + oN + m[2];
           } },
           // v346: achado da 45ª do 08A ("O 44º Relatório Mensal" no relatório 45): número perto do certo, mas errado, vira o do mês e fica marcado
@@ -446,7 +510,13 @@
             var v = Number(m[2]); if (v === oN || v === oA || Math.abs(v - oA) > 3) return m[0];
             nOrd++; marcas.push('Estava "' + m[2] + 'º Relatório Mensal" (número errado no mês anterior); ficou "' + oN + 'º".'); return m[1] + oN + m[3];
           } },
-          { re: new RegExp('(^|[^A-Za-zÀ-ú])(' + mA + ')(\\s+de\\s+|\\s*/\\s*)(20\\d\\d)', 'gi'), fn: function (m, s) {
+          // v349 (achado da 45ª do 05B: "RMP5B – 44º"): o número dos dados do relatório perto do certo, mas errado, vira o do mês e fica marcado
+          { re: /(Relat[óo]rio\s*:?\s*[A-Z]{2,4}(?:\d{0,2}[A-Z]?|\u0001\d+\u0002)\s*[–-]\s*)(\d{1,3})(\s*[ºª°])/gi, fn: function (m) {
+            var v = Number(m[2]); if (v === oN || v === oA || Math.abs(v - oA) > 3) return m[0];
+            nOrd++; marcas.push('Os dados do relatório diziam o ' + m[2] + 'º (número errado no mês anterior); ficou o ' + oN + 'º.'); return m[1] + oN + m[3];
+          } },
+          { re: new RegExp('(^|[^A-Za-zÀ-ú])(' + mA + ')(\\s+de\\s+|\\s*/\\s*)(20\\d\\d|(?=\\s*$))', 'gi'), fn: function (m, s) {
+            if (!m[4]) { var antC = s.slice(Math.max(0, m.index - 40), m.index + m[1].length); if (!lugarOk(arguments[2] || {}, s, m.index) && !/(per[íi]odo|refer[êe]ncia|refer[êe]nte|compet[êe]ncia|\bem|\bat[ée]|\bm[êe]s|\bdo m[êe]s|\bno m[êe]s)\s*(de|a|ao)?\s*[:\-–]?\s*$/i.test(antC)) { guarda(s, m.index); return m[0]; } nMes++; return m[1] + casa(m[2], mN) + m[3] + m[4]; }   // v349: o ano é um campo do Word (05B), que a troca de texto não vê
             // v346 (Sol, B1): data completa ("27 de Abril de 2022") e ano longe do mês anterior são história: ficam como estão
             var antes = s.slice(Math.max(0, m.index - 14), m.index + m[1].length);
             if (/\d{1,2}\s*[º°]?\s+de\s*$/i.test(antes)) return m[0];
@@ -458,6 +528,14 @@
             return m[1] + casa(m[2], mN) + m[3] + aN;
           } },
           { re: new RegExp('(m[êe]s de\\s+)(' + mA + ')(?![A-Za-zÀ-ú])', 'gi'), fn: function (m) { nMes++; return m[1] + casa(m[2], mN); } },
+          // v349 (achado da 45ª do 05B: "Período: MARÇO/2026" no relatório de abril): o período dos dados do relatório é sempre o mês do relatório
+          { re: /(Per[íi]odo\s*:\s*)(JANEIRO|FEVEREIRO|MAR[ÇC]O|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO)(\s*\/\s*)(20\d\d|(?=\s*$))/gi, fn: function (m) {
+            var campo = !m[4], ano = campo ? '' : aN;
+            if (semAc(m[2]) === semAc(mN) && (campo || m[4] === aN)) return m[0];
+            nMes++;
+            if (semAc(m[2]) !== semAc(mA)) marcas.push('Os dados do relatório diziam "Período: ' + m[2] + '" (mês errado no mês anterior); ficou "' + casa(m[2], mN) + '".');
+            return m[1] + casa(m[2], mN) + m[3] + ano;
+          } },
           // v348: mês solto no fim de um título (o "-AGOSTO" do 731 no Produto 01, sobra de um mês antigo): sai do título e do sumário, e fica marcado
           { re: /\s*[-–]\s*(JANEIRO|FEVEREIRO|MAR[ÇC]O|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO)(?=\s*\d{0,4}\s*$)/gi, fn: function (m, s, meta) {
             var ehTit = /T[ií]tulo\d|Ttulo\d|Heading\d|RTA\d|TOC|Sum[aá]rio\d|Sumrio\d/i.test((meta && meta.est) || '') ||
@@ -468,18 +546,27 @@
             return '';
           } }
         ];
+        // v349 (achados da 46ª, "corrigir e marcar"): no 07 os títulos dizem "00437/2017" (o certo é 2021); no 05B a apresentação diz "Produto 5A"
+        var anoVisto = {};
+        if (plano.anos) regras.push({ re: /(N[º°o]?\.?\s*0?2\s*0*)(\d{3})(\s*\/\s*)(\d{4})/g, fn: function (m) {
+          var certo = plano.anos[m[2]]; if (!certo || certo === m[4]) return m[0];
+          var kk = m[2] + '/' + m[4]; if (!anoVisto[kk]) { anoVisto[kk] = 0; } anoVisto[kk]++;
+          return m[1] + m[2] + m[3] + certo;
+        } });
+        if (plano.produto === '05B') regras.push({ re: /(Relat[óo]rio Mensal do Produto\s+)5A\b/g, fn: function (m) { marcas.push('A apresentação dizia "Produto 5A"; ficou "Produto 5B".'); return m[1] + '5B'; } });
         var corpo = trocaTextos(corpo0, regras).xml;
+        Object.keys(anoVisto).forEach(function (kk) { var n3 = kk.split('/')[0]; marcas.push('O contrato ' + n3 + ' aparecia como "' + kk + '" (' + anoVisto[kk] + (anoVisto[kk] > 1 ? ' lugares' : ' lugar') + '); o certo é ' + n3 + '/' + plano.anos[n3] + '.'); });
         if (titMes.length) marcas.push('Mês solto no fim de ' + titMes.length + (titMes.length > 1 ? ' títulos' : ' título') + ' (sobra de um mês antigo), tirado: ' + titMes.join(' · ') + '.');
         if (naoTroca.length) avisos.push('Fora da capa, dos títulos e das legendas, ' + naoTroca.length + (naoTroca.length > 1 ? ' lugares citam' : ' lugar cita') + ' o ' + oA + 'º ou ' + mA.toLowerCase() + ' e ficaram como estavam (podem falar de outro mês). Confira: ' + naoTroca.slice(0, 12).join(' · ') + (naoTroca.length > 12 ? ' · e mais ' + (naoTroca.length - 12) : '') + '.');
         if (protegidos.length) corpo = corpo.replace(/\u0001(\d+)\u0002/g, function (t0, n) { return protegidos[Number(n)]; });
         trocas.push('Número ' + (oA !== plano.nAnt ? 'do relatório' : 'da medição') + ': ' + oA + 'º → ' + oN + 'º (' + nOrd + ' lugares); mês: ' + mA + ' → ' + mN + (aA !== aN ? ' de ' + aN : '') + ' (' + nMes + ' lugares).');
         // 2. os blocos de cada contrato
-        var els = elementos(corpo), slots = mapear(els, plano.produto, avisos), novas = [], depois = {}, k = 0, cts = plano.cts || {};
+        var els = elementos(corpo), slots = (/^0[57]/.test(plano.produto) ? mapear05 : mapear)(els, plano.produto, avisos), novas = [], depois = {}, k = 0, cts = plano.cts || {};
         // v345 (Sol): o modelo pode ser um Word que o próprio site montou no mês anterior; os números novos começam depois dos que já existem
         (rels.match(/rIdVia(\d+)/g) || []).concat(zip.map(function (x) { return x.nome; }).join(' ').match(/via230_(\d+)\.png/g) || []).forEach(function (m) { var v = Number(/(\d+)/.exec(m)[1]); if (v > k) k = v; });
         Object.keys(cts).forEach(function (c) { if (!slots.some(function (s) { return s.ct === c; })) avisos.push('O contrato ' + c + ' não foi achado no modelo.'); });
         // v336: capítulo do modelo sem o contrato no site fica como no mês anterior: avisa, para ninguém achar que foi atualizado
-        slots.filter(function (s) { return s.tipo !== 'mapa'; }).map(function (s) { return s.ct; }).filter(function (c, i, l) { return c && l.indexOf(c) === i && !cts[c]; })
+        slots.filter(function (s) { return s.tipo !== 'mapa' && s.tipo !== 'anexo'; }).map(function (s) { return s.ct; }).filter(function (c, i, l) { return c && l.indexOf(c) === i && !cts[c]; })
           .forEach(function (c) { avisos.push('Capítulo do contrato ' + c + ': o site não tem esse contrato nesta montagem, então ficou igual ao do mês anterior.'); });
         var fila = Promise.resolve();
         slots.forEach(function (s) {
@@ -527,7 +614,75 @@
               break;
             }
           }
+          // v349: fotos, RDO e ensaios colados como páginas saem; no lugar fica uma marca que o PDF final troca pelas páginas do mês
+          if (s.tipo === 'anexo') {
+            var RB = /<w:br\b[^>]*w:type="page"[^>]*\/>/, nI = 0;
+            s.paras.forEach(function (x, j) {
+              var el = els[x.i], xm = el.xml, brFim = false;
+              x.rids.forEach(function (rid) { var t6 = tiraImagem(xm, rid); if (t6) { xm = t6; nI++; } });
+              if (RB.test(xm)) brFim = true;
+              var sp = (/<w:sectPr\b[\s\S]*?<\/w:sectPr>/.exec(xm) || [''])[0];
+              var vazioP = !proprio(xm).trim() && !caixas(xm) && !/<w:drawing|<w:pict/.test(xm);
+              var marca = j ? '' : '<w:p><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/>' + (vazioP ? sp : '') + '</w:pPr>' +
+                '<w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">[Anexo · ' + esc(s.nome) + ' · CT ' + esc(s.ct) + ']</w:t></w:r>' +
+                '<w:r><w:rPr><w:i/><w:sz w:val="20"/></w:rPr><w:br/><w:t xml:space="preserve">As páginas do mês entram aqui no PDF final (aba Arquivos do contrato).</w:t></w:r>' +
+                (brFim && !(vazioP && sp) ? '<w:r><w:br w:type="page"/></w:r>' : '') + '</w:p>';
+              if (vazioP) { el.vazio = true; if (marca) depois[x.i] = marca + (depois[x.i] || ''); else if (sp) depois[x.i] = '<w:p><w:pPr>' + sp + '</w:pPr></w:p>' + (depois[x.i] || ''); }
+              else { el.xml = xm.replace(new RegExp(RB.source, 'g'), ''); if (marca) depois[x.i] = marca + (depois[x.i] || ''); }
+            });
+            // a quebra de página logo antes das páginas coladas também sai: a marca fica na página do texto
+            var p0 = els[s.paras[0].i - 1];
+            if (p0 && p0.tipo === 'p' && !p0.vazio && /<w:br\b[^>]*w:type="page"/.test(p0.xml) && !proprio(p0.xml).trim() && !caixas(p0.xml) && p0.xml.indexOf('<w:sectPr') < 0 && !/<w:drawing|<w:pict/.test(p0.xml)) p0.vazio = true;
+            anexos.push({ ct: s.ct, nome: s.nome, paginas: nI });
+            trocas.push((s.ct === '393' ? 'Supervisora' : s.ct) + ': ' + s.nome.toLowerCase() + ' (' + nI + (nI > 1 ? ' páginas coladas' : ' página colada') + ') saiu do Word; ficou a marca do anexo para o PDF final.');
+            return;
+          }
           var cd = cts[s.ct]; if (!cd) return;
+          if (s.tipo === 'intro') {
+            if (!cd.intro || e.texto.trim() === cd.intro) return;
+            var mc = /contrato\s+N[º°o]?\.?\s*(?:0?2\s+)?0*(\d{3})\b/i.exec(e.texto);
+            if (mc && mc[1] !== s.ct) marcas.push(s.ct + ': o parágrafo dos serviços executados citava o contrato ' + mc[1] + ' (copiado de outro capítulo); ficou o do ' + s.ct + '.');
+            e.xml = poeTexto(semCampos(e.xml), cd.intro); trocas.push(s.ct + ': parágrafo dos serviços executados (km, SNV e empresa da ficha).');
+            return;
+          }
+          if (s.tipo === 'serv') {
+            if (!cd.servicos || !cd.servicos.length) return;
+            var tpl = s.lst.length ? els[s.lst[0]].xml : null;
+            if (!tpl) { avisos.push(s.ct + ': a lista de serviços não foi achada no modelo; ficou como estava.'); return; }
+            tpl = semCampos(tpl).replace(/\sw14:(paraId|textId)="[^"]*"/g, '').replace(/<w:lastRenderedPageBreak\/>/g, '');
+            s.lst.forEach(function (q) { els[q].vazio = true; });
+            depois[s.lst[s.lst.length - 1]] = cd.servicos.map(function (x, q, a) { return poeTexto(tpl, x + (q === a.length - 1 ? '.' : ';')); }).join('') + (depois[s.lst[s.lst.length - 1]] || '');
+            trocas.push(s.ct + ': serviços executados (' + cd.servicos.length + (cd.servicos.length > 1 ? ' itens' : ' item') + ', dos Textos do mês).');
+            return;
+          }
+          if (s.tipo === 'oaeTxt') {
+            if (cd.oae && e.texto.trim() !== cd.oae) { e.xml = poeTexto(semCampos(e.xml), cd.oae); trocas.push(s.ct + ': frase da reforma de ponte (Textos do mês).'); }
+            return;
+          }
+          if (s.tipo === 'pontes') {
+            if (!cd.pontes) return;
+            var tb0 = null, lb0 = null, br0 = null;
+            for (var q2 = s.i + 1; q2 <= s.ate; q2++) {
+              var eq2 = els[q2];
+              if (eq2.tipo === 'tbl' && !tb0) tb0 = eq2.xml;
+              else if (eq2.tipo === 'p' && /^Ponte\b/i.test(eq2.texto.trim()) && !lb0) lb0 = eq2.xml;
+              else if (eq2.tipo === 'p' && !br0 && /<w:br\b[^>]*w:type="page"/.test(eq2.xml) && !proprio(eq2.xml).trim() && eq2.xml.indexOf('<w:sectPr') < 0) br0 = eq2.xml;
+              eq2.vazio = true;
+            }
+            var lp = cd.pontes.lista, lim = function (x) { return String(x || '').replace(/\sw14:(paraId|textId)="[^"]*"/g, '').replace(/<w:lastRenderedPageBreak\/>/g, ''); };
+            e.xml = poeTexto(semCampos(e.xml), cd.pontes.txt);
+            if (lp.length && (!tb0 || !lb0)) {   // modelo de um mês sem ponte: tabela simples do site
+              lb0 = lb0 || '<w:p><w:r><w:t>Ponte</w:t></w:r></w:p>';
+            }
+            depois[s.i] = lp.map(function (o) {
+              var tb = tb0 ? tabelaPonte(lim(tb0), o.linhas) : null;
+              if (!tb) tb = tabelaXml({ w: [70, 330, 60, 90], h: [22].concat(o.linhas.map(function () { return 20; })), cel: [['Código', 'Serviço', 'Unidade', 'Quantidade']].concat(o.linhas).reduce(function (a, l, r) { return a.concat(l.map(function (v, c) { return { r: r, c: c, t: v, b: !r, al: c === 1 ? 'l' : c === 3 ? 'r' : 'c' }; })); }, []) }, { larg: 9000, fonte: plano.fonte, cab: 1 });
+              return (br0 ? lim(br0) : '') + poeTexto(lim(lb0), 'Ponte ' + o.nome + ':') + tb + '<w:p/>';
+            }).join('') + (depois[s.i] || '');
+            trocas.push('424: serviços de reforma de ponte do mês (' + (lp.length ? lp.length + (lp.length > 1 ? ' pontes, uma tabela por ponte' : ' ponte') : 'nenhuma ponte') + ', da medição do 424 no site).');
+            (cd.pontes.avisos || []).forEach(function (t) { avisos.push(t); });
+            return;
+          }
           if (s.tipo === 'prazos') {
             if (!cd.prazos) return;
             var mud = 0;
@@ -639,6 +794,7 @@
           // 3. termo de encerramento: as páginas contadas pelo Word (campo), não digitadas
           els.forEach(function (e) {
             if (e.tipo !== 'p' || !/p[áa]ginas numeradas/i.test(e.texto)) return;
+            var ordT = /OrdText/.test(e.xml);   // v349: o 07 escrevia "Ducentésimo sexto"
             var m = /^([\s\S]*?possui\s+)(\d+)\s*\(([^)]*)\)\s*(p[áa]ginas numeradas sequencialmente de 1 a\s*)(\d+)([\s\S]*)$/i.exec(e.texto);
             if (!m) { avisos.push('Termo de encerramento num formato diferente: o número de páginas ficou como estava.'); return; }
             var rp = (/<w:r\b[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(semCaixas(e.xml)) || [])[1] || '', ppr = (/^<w:p\b[^>]*>\s*(<w:pPr>[\s\S]*?<\/w:pPr>)/.exec(e.xml) || [])[1] || '';
@@ -647,6 +803,7 @@
             var fld = function (ins, t) { return '<w:fldSimple w:instr=" ' + ins + ' \\* MERGEFORMAT "><w:r>' + rp + '<w:t>' + esc(t) + '</w:t></w:r></w:fldSimple>'; };
             e.xml = '<w:p>' + ppr + r(m[1]) + fld('NUMPAGES', m[2]) + r(' (') + fld('NUMPAGES \\* CardText', m[3]) + r(') ' + m[4]) + fld('NUMPAGES', m[5]) + r(m[6]) + '</w:p>';
             if (m[2] !== m[5]) marcas.push('O termo de encerramento dizia ' + m[2] + ' e "de 1 a ' + m[5] + '"; agora o Word conta as páginas.');
+            if (ordT) marcas.push('O termo de encerramento escrevia o número de páginas como ordinal ("' + m[3] + '"); agora sai por extenso, como nos outros produtos.');
             trocas.push('Termo de encerramento: o número de páginas é contado pelo Word (campo), não digitado.');
           });
           // 4. remonta o corpo
@@ -682,7 +839,7 @@
               else saida.push(a);
             });
             novas.forEach(function (x) { saida.push({ nome: x.nome, bytes: x.bytes }); });
-            return gravarZip(saida).then(function (bytes) { return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, slots: slots.map(function (s) { return s.ct + ':' + (s.sub || s.tipo) + (s.imgs ? '(' + (s.tbls && s.tbls.length ? s.tbls.length + ' tab' : s.imgs.length) + ')' : ''); }) }; });
+            return gravarZip(saida).then(function (bytes) { return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, anexos: anexos, slots: slots.map(function (s) { return s.ct + ':' + (s.sub || s.tipo) + (s.imgs ? '(' + (s.tbls && s.tbls.length ? s.tbls.length + ' tab' : s.imgs.length) + ')' : ''); }) }; });
           });
         });
       });
