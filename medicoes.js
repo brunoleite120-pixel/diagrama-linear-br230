@@ -2103,14 +2103,22 @@
     function docsDe(k) { return (docs[k] && docs[k].l) || []; }
     function docBlob(c, f, prog) {
       if (docsCache[f.id]) return Promise.resolve(docsCache[f.id]);
-      var partes = [], desde = 0;
+      var partes = [], desde = 0, vazios = 0;
+      // v348: um pedaço vazio no meio (falha da rede ou do Google) é pedido de novo; arquivo que não chegou inteiro não é guardado nem usado
       function vai() {
         return tentar(function () { return postOk({ acao: 'docs_baixar', contrato: c.id, pasta: op.docs.pasta(c), driveId: f.id, desde: desde }, 300000); }, 2).then(function (r) {
-          var u = r.dados ? deB64(r.dados) : new Uint8Array(0);
-          partes.push(u); desde += u.length;
-          if (prog) prog(desde, r.total);
-          if (desde < r.total && u.length) return vai();
+          var u = r.dados ? deB64(r.dados) : new Uint8Array(0), tot = Number(r.total);
+          if (!isFinite(tot) || tot < 0) throw new Error('o Drive não disse o tamanho do arquivo');
+          if (!u.length && desde < tot) {
+            if (++vazios > 3) throw new Error('o Drive mandou o arquivo pela metade (' + tamTxt(desde) + ' de ' + tamTxt(tot) + '); tente de novo');
+            return new Promise(function (ok) { setTimeout(ok, 1500 * vazios); }).then(vai);
+          }
+          vazios = 0; partes.push(u); desde += u.length;
+          if (prog) prog(desde, tot);
+          if (desde < tot) return vai();
+          if (desde !== tot) throw new Error('o arquivo veio com ' + tamTxt(desde) + ' e devia ter ' + tamTxt(tot) + '; tente de novo');
           var b = new Blob(partes, { type: r.mime || f.mime || 'application/octet-stream' });
+          if (b.size !== tot) throw new Error('o arquivo não chegou inteiro; tente de novo');
           var ks = Object.keys(docsCache); if (ks.length >= 4) delete docsCache[ks[0]];
           docsCache[f.id] = b;
           return b;

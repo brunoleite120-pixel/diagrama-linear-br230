@@ -2,7 +2,7 @@
  *   SupPlanilha.gerar(arquivoOuBuffer, med) -> Promise<{ bytes: Uint8Array, nome, avisos: [], trocas: [] , total }>
  * O modelo é a planilha oficial da medição anterior (a N-1), do jeito que foi enviada. O site troca só as células de entrada:
  *   Capa (número e período), Boletim (executado anterior = acumulado da N-1, quantidade do mês, valor por extenso),
- *   memórias (número da medição de cada construtora), Curva S (a fórmula do mês vai para a casa do mês).
+ *   memórias (número da medição de cada construtora; v348: quantidade mudada à mão), Curva S (a fórmula do mês vai para a casa do mês).
  * Tudo o mais (fórmulas, formatação, desenhos, abas escondidas) fica como está; o Excel recalcula ao abrir.
  * Mesmo método da prova de 07/12 (revisoes/2026-12-07-393-proposta/reproducao/planilha/gerar.py), que reproduziu a 46ª.
  * med = { n, ref: 'aaaa-mm', ini: 'aaaa-mm-dd', fim, itens: [{ l, d, k, m, n }] (do site), base: [{ l, m, n }] (acumulado da N-1 no site),
@@ -221,6 +221,31 @@
         if (mudou) poeTx(ABA[nome], xm);
       });
       trocas.push('Memórias: ' + nMem + ' número(s) de medição de construtora trocado(s)');
+      // v348: quantidade de regra fixa mudada à mão: a memória do produto passa a mostrar a quantidade digitada (Boletim e memória batem)
+      function codP(t) { var m = /PRODUTO\s*0*([0-9]+[A-Z]?)/i.exec(String(t || '')); return m ? m[1].toUpperCase() : null; }
+      (med.itens || []).forEach(function (it) {
+        if (!it.kr) return;
+        var cod = codP(it.d), nomeAba = cod && ORDEM.filter(function (nm) { return /^Produto/i.test(nm) && codP(nm.replace(/^Produto/i, 'PRODUTO ')) === cod && A[ABA[nm]]; })[0];
+        var qx = function (v) { return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 }); };
+        if (!nomeAba) { av.push('Produto ' + (cod || '?') + ': quantidade mudada à mão (' + qx(it.k) + '), mas não achei a aba da memória; acerte a memória à mão.'); return; }
+        var xm = tx(ABA[nomeAba]), feito = false;
+        for (var r = 1; r <= 49 && !feito; r++) celulasDaLinha(xm, r).forEach(function (c) {
+          if (feito || colNum(c.col) > 13) return;
+          var v = valor(xm, c.ref, ss).v;
+          if (typeof v !== 'string' || v.toUpperCase().indexOf('A MEDIR NESTA MEDI') < 0) return;
+          var viz = colLetra(colNum(c.col) + 1) + r;
+          if (!achaCel(xm, viz)) return;
+          // a memória soma todas as linhas do produto no Boletim (etapas e adequação), como a conferência AUD-10
+          var mesmo = (med.itens || []).filter(function (o) { return codP(o.d) === cod; });
+          var qt = p15(mesmo.reduce(function (s0, o) { return s0 + (Number(o.k) || 0); }, 0)), qr = p15(mesmo.reduce(function (s0, o) { return s0 + (o.kr ? Number(o.kRegra) || 0 : Number(o.k) || 0); }, 0));
+          xm = poe(xm, viz, qt);
+          xm = poe(xm, c.ref, norm(v) + ' (ajustada à mão; a regra dá ' + qx(qr) + ')');
+          feito = true;
+        });
+        if (!feito) { av.push(nomeAba + ': quantidade mudada à mão (' + qx(it.k) + '), mas não achei a linha "A MEDIR NESTA MEDIÇÃO"; acerte a memória à mão.'); return; }
+        poeTx(ABA[nomeAba], xm);
+        trocas.push(nomeAba + ': memória com a quantidade mudada à mão (' + qx(it.k) + '; a regra dá ' + qx(it.kRegra) + ')');
+      });
       if (semMed.length) av.push('Sem medição da construtora nesta: ' + semMed.join(', ') + ' (ficou o número anterior).');
 
       // ---- Curva S

@@ -102,8 +102,9 @@
   // troca de texto que atravessa os pedaços (runs) de um mesmo parágrafo: o trecho novo fica no pedaço onde a troca começa
   function trocaTextos(xml, regras) {
     var re = /<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>|<\/?w:p[\s>\/]/g, m, grupos = [[]], toks = [];
+    grupos[0].pIni = 0;
     while ((m = re.exec(xml))) {
-      if (m[0].indexOf('<w:t') !== 0) { grupos.push([]); continue; }
+      if (m[0].indexOf('<w:t') !== 0) { var ng = []; ng.pIni = m[0].charAt(1) === '/' ? -1 : m.index; grupos.push(ng); continue; }
       var tk = { ini: m.index, fim: re.lastIndex, t: desesc(m[1] || ''), t0: null };
       toks.push(tk); grupos[grupos.length - 1].push(tk);
     }
@@ -113,7 +114,8 @@
       regras.forEach(function (rg) {
         var s = g.map(function (k) { return k.t; }).join(''), ms = [], mm;
         rg.re.lastIndex = 0;
-        while ((mm = rg.re.exec(s))) { ms.push({ i: mm.index, f: mm.index + mm[0].length, r: rg.fn(mm, s) }); if (!rg.re.global) break; if (mm[0] === '') rg.re.lastIndex++; }
+        var meta = { pIni: g.pIni, est: g.pIni >= 0 ? ((/<w:pStyle w:val="([^"]+)"/.exec(xml.slice(g.pIni, g.pIni + 700).split('</w:pPr>')[0]) || [])[1] || '') : '' };
+        while ((mm = rg.re.exec(s))) { ms.push({ i: mm.index, f: mm.index + mm[0].length, r: rg.fn(mm, s, meta) }); if (!rg.re.global) break; if (mm[0] === '') rg.re.lastIndex++; }
         ms.reverse().forEach(function (x) {
           if (x.r == null || x.r === s.slice(x.i, x.f)) return;
           var st = 0, i = 0;
@@ -422,8 +424,23 @@
             protegidos.push(seg); doc = doc.slice(0, fx.a) + marca + doc.slice(fx.b);
           });
         }
+        // v348 (Sol, B1): a troca automática fica na capa, nos títulos, nas legendas e nas frases-padrão ("46º Relatório", "Período: MAIO/2026",
+        // "Em maio de 2026", "mês de maio"); no resto do texto o número e o mês ficam como estão e vão para a lista de conferir
+        var i0 = doc.indexOf('<w:body>') + 8, i1 = doc.lastIndexOf('</w:body>'), corpo0 = doc.slice(i0, i1), naoTroca = [], titMes = [];
+        var capaFim = (function () { var mc = /<w:pStyle w:val="(T[ií]tulo\d|Ttulo\d|Heading\d|RTA\d|TOC\w*|Sum[aá]rio\w*|Sumrio\w*|CabealhodoSumrio\w*)"/.exec(corpo0); return mc ? mc.index : 0; })();
+        function lugarOk(meta, s, i) {
+          if (meta.pIni >= 0 && meta.pIni < capaFim) return true;
+          if (/T[ií]tulo|Ttulo|Heading|RTA\d|Legenda|Caption|TOC|Sum[aá]rio|Sumrio|Capa/i.test(meta.est)) return true;
+          return /^\s*(Tabela|Figura|Quadro|Gr[aá]fico|Anexo)\b/i.test(s);
+        }
+        function guarda(s, i) { naoTroca.push('…' + s.slice(Math.max(0, i - 50), i + 30).replace(/\s+/g, ' ').trim() + '…'); }
         var nOrd = 0, nMes = 0, regras = [
-          { re: new RegExp('(^|[^\\d])' + oA + '(\\s*[ºª°])', 'g'), fn: function (m) { nOrd++; return m[1] + oN + m[2]; } },
+          { re: new RegExp('(^|[^\\d])' + oA + '(\\s*[ºª°])', 'g'), fn: function (m, s, meta) {
+            var dep = s.slice(m.index + m[0].length, m.index + m[0].length + 30);
+            var ant1 = s.slice(Math.max(0, m.index - 25), m.index + m[1].length);
+            if (!lugarOk(meta, s, m.index) && !/^\s*(Relat[óo]rio|RELAT[ÓO]RIO|Medi[çc][ãa]o\s+(Parcial|Final)|MEDI[ÇC][ÃA]O)/.test(dep) && !/Relat[óo]rio\s*:?\s*[A-Z]{0,4}\d{0,2}[A-Z]?\s*[–-]?\s*$/i.test(ant1)) { guarda(s, m.index); return m[0]; }
+            nOrd++; return m[1] + oN + m[2];
+          } },
           // v346: achado da 45ª do 08A ("O 44º Relatório Mensal" no relatório 45): número perto do certo, mas errado, vira o do mês e fica marcado
           { re: /(^|[^\d])(\d{1,3})(\s*[ºª°]\s*Relat[óo]rio\s+Mensal)/gi, fn: function (m) {
             var v = Number(m[2]); if (v === oN || v === oA || Math.abs(v - oA) > 3) return m[0];
@@ -434,14 +451,26 @@
             var antes = s.slice(Math.max(0, m.index - 14), m.index + m[1].length);
             if (/\d{1,2}\s*[º°]?\s+de\s*$/i.test(antes)) return m[0];
             if (m[4] !== aA && Math.abs(Number(m[4]) - Number(aA)) > 1) { avisos.push('Ficou como estava: "' + m[2] + m[3] + m[4] + '" (parece uma data antiga, não o mês do relatório). Trecho: "…' + s.slice(Math.max(0, m.index - 60), m.index).trim() + '"'); return m[0]; }
+            var ant2 = s.slice(Math.max(0, m.index - 40), m.index + m[1].length);
+            if (!lugarOk(arguments[2] || {}, s, m.index) && !/(per[íi]odo|refer[êe]ncia|refer[êe]nte|compet[êe]ncia|\bem|\bat[ée]|\bm[êe]s|\bdo m[êe]s|\bno m[êe]s)\s*(de|a|ao)?\s*[:\-–]?\s*$/i.test(ant2)) { guarda(s, m.index); return m[0]; }
             nMes++;
             if (m[4] !== aA) marcas.push('Estava "' + m[2] + m[3] + m[4] + '" (ano errado no mês anterior); ficou "' + casa(m[2], mN) + m[3] + aN + '". Trecho: "…' + s.slice(Math.max(0, m.index - 60), m.index).trim() + '"');
             return m[1] + casa(m[2], mN) + m[3] + aN;
           } },
-          { re: new RegExp('(m[êe]s de\\s+)(' + mA + ')(?![A-Za-zÀ-ú])', 'gi'), fn: function (m) { nMes++; return m[1] + casa(m[2], mN); } }
+          { re: new RegExp('(m[êe]s de\\s+)(' + mA + ')(?![A-Za-zÀ-ú])', 'gi'), fn: function (m) { nMes++; return m[1] + casa(m[2], mN); } },
+          // v348: mês solto no fim de um título (o "-AGOSTO" do 731 no Produto 01, sobra de um mês antigo): sai do título e do sumário, e fica marcado
+          { re: /\s*[-–]\s*(JANEIRO|FEVEREIRO|MAR[ÇC]O|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO)(?=\s*\d{0,4}\s*$)/gi, fn: function (m, s, meta) {
+            var ehTit = /T[ií]tulo\d|Ttulo\d|Heading\d|RTA\d|TOC|Sum[aá]rio\d|Sumrio\d/i.test((meta && meta.est) || '') ||
+              (/SemEspa/i.test((meta && meta.est) || '') && s.trim().length < 120 && s === s.toUpperCase());   // no P01 alguns títulos usam "Sem Espaçamento"
+            if (!ehTit) return m[0];
+            var tt = s.replace(/\s*\d{0,4}\s*$/, '').trim();
+            titMes.push((/TOC|Sum/i.test(meta.est) ? 'sumário: ' : '') + '"' + tt.slice(-70) + '"');
+            return '';
+          } }
         ];
-        var i0 = doc.indexOf('<w:body>') + 8, i1 = doc.lastIndexOf('</w:body>');
-        var corpo = trocaTextos(doc.slice(i0, i1), regras).xml;
+        var corpo = trocaTextos(corpo0, regras).xml;
+        if (titMes.length) marcas.push('Mês solto no fim de ' + titMes.length + (titMes.length > 1 ? ' títulos' : ' título') + ' (sobra de um mês antigo), tirado: ' + titMes.join(' · ') + '.');
+        if (naoTroca.length) avisos.push('Fora da capa, dos títulos e das legendas, ' + naoTroca.length + (naoTroca.length > 1 ? ' lugares citam' : ' lugar cita') + ' o ' + oA + 'º ou ' + mA.toLowerCase() + ' e ficaram como estavam (podem falar de outro mês). Confira: ' + naoTroca.slice(0, 12).join(' · ') + (naoTroca.length > 12 ? ' · e mais ' + (naoTroca.length - 12) : '') + '.');
         if (protegidos.length) corpo = corpo.replace(/\u0001(\d+)\u0002/g, function (t0, n) { return protegidos[Number(n)]; });
         trocas.push('Número ' + (oA !== plano.nAnt ? 'do relatório' : 'da medição') + ': ' + oA + 'º → ' + oN + 'º (' + nOrd + ' lugares); mês: ' + mA + ' → ' + mN + (aA !== aN ? ' de ' + aN : '') + ' (' + nMes + ' lugares).');
         // 2. os blocos de cada contrato
@@ -486,6 +515,17 @@
           if (s.legFix && s.legI >= 0) {
             var el = els[s.legI], lt = trocaTextos(el.xml, [{ re: /SITUA[ÇC][ÃA]O DO EMPENHO/gi, fn: function (m) { return m[0] === m[0].toUpperCase() ? 'SITUAÇÃO FINANCEIRA' : 'Situação financeira'; } }]);
             if (lt.n) { el.xml = lt.xml; marcas.push(s.ct + ': a tabela da situação financeira estava com a legenda de empenho ("' + (el.leg || el.texto).trim().slice(0, 70) + '"); a legenda foi corrigida.'); }
+          }
+          // v348: chuva de outro mês (a do mês ainda não está no SIAC): a legenda diz de que mês ela é
+          var chv = (s.tipo === 'chuva' || s.sub === 'chuva') && cts[s.ct] && cts[s.ct].blocos && cts[s.ct].blocos.chuva;
+          if (chv && chv.legMes) {
+            for (var q = Math.max(0, s.i - 4); q <= Math.min(els.length - 1, s.i + 4); q++) {
+              var eq = els[q]; if (eq.tipo !== 'p' || !/PLUVIOM/i.test(eq.leg || eq.texto) || !/^(Tabela|Quadro)/i.test(String(eq.leg || eq.texto).trim())) continue;
+              if ((eq.leg || eq.texto).indexOf(chv.legMes) >= 0) break;
+              var lc = trocaTextos(eq.xml, [{ re: /CONTROLE PLUVIOM[ÉE]TRICO/i, fn: function (m) { return m[0] + ' (' + chv.legMes + ')'; } }]);
+              if (lc.n) { eq.xml = lc.xml; marcas.push(s.ct + ': a chuva é de ' + chv.legMes.toLowerCase() + ' (a do mês ainda não estava no SIAC); a legenda diz o mês dela.'); }
+              break;
+            }
           }
           var cd = cts[s.ct]; if (!cd) return;
           if (s.tipo === 'prazos') {

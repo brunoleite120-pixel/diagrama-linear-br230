@@ -673,8 +673,20 @@
       var a = ri ? kmN(ri) : c.kmIniContrato != null ? c.kmIniContrato : c.kmIni, b = rf ? kmN(rf) : c.kmFimContrato != null ? c.kmFimContrato : c.kmFim;
       return a != null && b != null && isFinite(a) && isFinite(b) && b > a ? [Number(a), Number(b)] : null;
     }
-    function relModBdp(c) {
+    // v348: km não atendidos, digitados na Avaliação do mês (aval.bdpNao = { mes, fd, veg, dren }: "512, 515-517"); vale só no mês em que foi digitado
+    function bdpFaixas(t) {
+      return String(t || '').split(/[;,\n]+/).map(function (x) {
+        if (!x.trim()) return null;
+        var m = /^\s*(?:km\s*)?(\d+(?:[.,]\d+)?)\s*(?:(?:a|-|–|até)\s*(?:km\s*)?(\d+(?:[.,]\d+)?))?\s*$/i.exec(x); if (!m) return 'erro';
+        var a = Number(m[1].replace(',', '.')), b = m[2] != null ? Number(m[2].replace(',', '.')) : null;
+        return b != null && b < a ? [b, a] : [a, b];
+      }).filter(Boolean);
+    }
+    function bdpNaoDe(c, iso) { var av = iso ? relParte(c.id, iso, 'aval') : null, n = av && av.bdpNao; return n && n.mes === iso ? n : null; }
+    function bdpCai(fx, x, y) { return fx.some(function (f) { return f !== 'erro' && (f[1] == null ? f[0] >= x - 1e-9 && f[0] < y - 1e-9 : f[0] < y - 1e-9 && f[1] > x + 1e-9); }); }
+    function relModBdp(c, iso) {
       var kk = bdpKm(c); if (!kk) return null;
+      var nao = bdpNaoDe(c, iso) || {}, FX = ['fd', 'veg', 'dren'].map(function (k) { return bdpFaixas(nao[k]); });
       var w = [58, 18, 58, 118, 118, 118], G = '#D9D9D9', C = function (t, k, o) { var x = { c: k, t: t }; if (o) for (var p in o) x[p] = o[p]; return x; };
       var cab = [
         { h: 26, cels: [C('Boletim de Desempenho', 0, { cs: 6, b: 1 })] },
@@ -688,14 +700,21 @@
         { h: 96, cels: [C('Limpeza e Remoção de lixo, materiais terrosos e materiais vestígios de óleo ou graxa da plataforma', 3), C('Limpeza e Remoção de lixo, materiais terrosos e materiais vestígios de óleo ou graxa da plataforma', 4), C('Limpeza de OAC, limpeza e desobstrução de bueiro e Caiação', 5)] },
         { cels: [C('Fator 15', 3, { b: 1 }), C('Fator 40', 4, { b: 1 }), C('Fator 45', 5, { b: 1 })] },
         { cels: [C('km', 0, { cs: 3, b: 1, fill: G }), C('Não total', 3, { b: 1, fill: G }), C('Não total', 4, { b: 1, fill: G }), C('Não total', 5, { b: 1, fill: G })] }];
-      var lin = [], x = kk[0], n = 0;
-      while (x < kk[1] - 0.0001) { var y = Math.min(Math.round((x + 1) * 100) / 100, kk[1]); lin.push({ cels: [C(km(x), 0), C('a', 1), C(km(y), 2), C('1', 3), C('1', 4), C('1', 5)] }); x = y; n++; }
-      var rod = [['Sub Total', String(n)], ['Extensão atendida do trecho (km) - GRUPO I', String(n)], ['Inconformidade verificada - GRUPO II', 'N/A'], ['Aplica-se o fator de pagamento', 'N/A']].map(function (r) {
-        return { h: r[0].length > 12 ? 40 : 22, cels: [C(r[0], 0, { cs: 3, b: 1, fill: '#BDD7EE' }), C(r[1], 3, { b: 1 }), C(r[1], 4, { b: 1 }), C(r[1], 5, { b: 1 })] };
+      // v348: extensão real (o último km pode ser fração) e nota 0 onde o km foi marcado como não atendido; antes era o número de linhas, tudo 1
+      var lin = [], x = kk[0], n = 0, ext = [0, 0, 0], nNao = 0;
+      while (x < kk[1] - 0.0001) {
+        var y = Math.min(Math.round((x + 1) * 100) / 100, kk[1]), nt = FX.map(function (fx) { return bdpCai(fx, x, y) ? 0 : 1; });
+        nt.forEach(function (v, j) { if (v) ext[j] += y - x; });
+        if (nt.indexOf(0) >= 0) nNao++;
+        lin.push({ cels: [C(km(x), 0), C('a', 1), C(km(y), 2)].concat(nt.map(function (v, j) { return C(String(v), 3 + j, v ? null : { b: 1, cor: '#C00000' }); })) }); x = y; n++;
+      }
+      ext = ext.map(function (v) { return Math.round(v * 100) / 100; });
+      var rod = [['Sub Total', ext.map(km)], ['Extensão atendida do trecho (km) - GRUPO I', ext.map(km)], ['Inconformidade verificada - GRUPO II', ['N/A', 'N/A', 'N/A']], ['Aplica-se o fator de pagamento', ['N/A', 'N/A', 'N/A']]].map(function (r) {
+        return { h: r[0].length > 12 ? 40 : 22, cels: [C(r[0], 0, { cs: 3, b: 1, fill: '#BDD7EE' }), C(r[1][0], 3, { b: 1 }), C(r[1][1], 4, { b: 1 }), C(r[1][2], 5, { b: 1 })] };
       });
       var tudo = cab.concat(lin, rod), partes = [], i, P = 50;
       for (i = 0; i < lin.length; i += P) partes.push({ m: montaMod(w, (i ? [] : cab).concat(lin.slice(i, i + P), i + P >= lin.length ? rod : []), 'Times New Roman') });
-      return { m: montaMod(w, tudo, 'Times New Roman'), cab: 11, partes: partes, cm: 16, cyMax: 8600000, nome: 'Boletim de desempenho', n: n, kk: kk };
+      return { m: montaMod(w, tudo, 'Times New Roman'), cab: 11, partes: partes, cm: 16, cyMax: 8600000, nome: 'Boletim de desempenho', n: n, kk: kk, ext: ext, nNao: nNao };
     }
     function relModPlanilha(c, l) {
       var w = [60, 70, 70, 74, 64, 90, 80], cab = [
@@ -950,14 +969,15 @@
             if (pp) cd.blocos[x[0]] = { m: relModCk(c, iso, x[0]), nome: x[1].toLowerCase(), cyMax: 8100000 };
             bl.push({ k: x[0], nome: x[1], st: relEst(pp), det: pp ? (pp.conf ? 'conferido' : 'copiado do mês anterior, falta conferir') : 'sem este check list em ' + mesNome(iso, true), m: cd.blocos[x[0]] && cd.blocos[x[0]].m });
           });
-          var bd = relModBdp(c);
+          var bd = relModBdp(c, iso);
           if (bd) cd.blocos.bdp = bd;
-          bl.push(bd ? { k: 'bdp', nome: 'Boletim de desempenho', st: 'auto', det: km(bd.kk[0]) + ' a ' + km(bd.kk[1]) + ' · ' + bd.n + ' km, todos atendidos (1), como a equipe lança', m: bd.m }
+          bl.push(bd ? { k: 'bdp', nome: 'Boletim de desempenho', st: 'auto', det: 'km ' + km(bd.kk[0]) + ' a ' + km(bd.kk[1]) + ' · ' + km(Math.max(bd.ext[0], bd.ext[1], bd.ext[2])) + ' km · ' +
+            (bd.nNao ? bd.nNao + ' km com item não atendido (marcado na Avaliação do mês)' : 'todos atendidos (nada marcado como não atendido na Avaliação do mês)'), m: bd.m }
             : { k: 'bdp', nome: 'Boletim de desempenho', st: 'igual', det: 'sem o km do contrato na ficha: fica o do mês anterior' });
           var ch = relParte(c.id, iso, 'chuva'), chIso = iso, kk2;
           // v337: sem a chuva do mês (a medição da construtora ainda não entrou no SIAC), vai a do último mês que tem, com o período dela (como a equipe fez no RT-02 de junho/2026)
           for (kk2 = 1; !ch && kk2 <= 3; kk2++) { var mA2 = mesSoma(iso, -kk2), ch2 = relParte(c.id, mA2, 'chuva'); if (ch2) { ch = ch2; chIso = mA2; } }
-          if (ch) cd.blocos.chuva = { m: relModChuva(c, ch, chIso), nome: 'controle pluviométrico' };
+          if (ch) cd.blocos.chuva = { m: relModChuva(c, ch, chIso), nome: 'controle pluviométrico', legMes: chIso !== iso ? MESES[Number(chIso.slice(5, 7)) - 1].toUpperCase() + '/' + chIso.slice(0, 4) : null };
           bl.push({ k: 'chuva', nome: 'Controle pluviométrico', st: !ch ? 'falta' : chIso !== iso ? 'copia' : 'auto', det: !ch ? 'sem a chuva de ' + mesNome(iso, true) + ' nem dos 3 meses antes'
             : chIso !== iso ? 'a de ' + mesNome(iso, true) + ' ainda não está no SIAC; vai a de ' + mesNome(chIso, true) + ', com o período dela' : /^RDO/.test(ch.fonte || '') ? 'tirado do RDO' : 'pluviometria do SIAC', m: cd.blocos.chuva && cd.blocos.chuva.m });
           var tx = relParte(c.id, iso, 'textos'), amb = tx && String(tx.ambiental || '').trim();
@@ -1105,6 +1125,9 @@
       var bs = relBlocos(prod, rf.iso), faltas = [];
       bs.forEach(function (x) { x.bl.forEach(function (b) { if (b.st === 'falta' || b.lendo) faltas.push(x.k3 + ' · ' + b.nome); }); });
       if (faltas.length) { api.toast('Ainda falta: ' + faltas.join('; ') + '.', 6000); return; }
+      // v348: chuva de outro mês só com um "sim" de quem monta
+      var chOut = []; bs.forEach(function (x) { var ch = x.cd && x.cd.blocos && x.cd.blocos.chuva; if (ch && ch.legMes) chOut.push(x.k3 + ' (' + ch.legMes.toLowerCase() + ')'); });
+      if (chOut.length && !window.confirm('A chuva de ' + mesNome(rf.iso) + ' ainda não está no SIAC para ' + chOut.join(', ') + '.\n\nMontar assim mesmo, com a chuva do último mês que tem e a legenda dizendo de que mês ela é?')) return;
       var cts = {}; bs.forEach(function (x) { cts[x.k3] = x.cd; });
       var plano = { produto: prod, nAnt: rf.n - 1, n: rf.n, mesAnt: mesSoma(rf.iso, -1).slice(0, 7), mes: rf.ref, modo: modo, fonte: prod === '02' || prod === '01' ? 'Calibri' : 'Times New Roman', cts: cts, png: relPng, mapa: relMapa(rf.ref) };
       relGera = modo; relRes[prod] = null; desenha('manter');
@@ -1730,8 +1753,16 @@
         var med = '<tr class="med"><td>Avaliação média</td>' + ms.map(function (m) { return '<td class="c">' + notaHtml(mediaNota(col(m)[k], lista)) + '</td>'; }).join('') + '<td class="c on">' + notaHtml(mediaNota(a[k], lista)) + '</td></tr>';
         return '<div class="sup-tab sup-mes-g"><table><thead>' + cab + '</thead><tbody>' + lin + med + '</tbody></table></div>';
       };
+      var cx = lista().filter(function (o) { return o.id === cid; })[0], kb = cx ? bdpKm(cx) : null, bn = a.bdpNao && a.bdpNao.mes === mesSel ? a.bdpNao : {};
+      var bdpEd = !kb ? '' : '<div class="sup-bdp-nao"><h5>Boletim de desempenho (Produto 02) · km ' + km(kb[0]) + ' a ' + km(kb[1]) + '</h5>' +
+        '<p class="sup-nota">Sem nada aqui, todos os km saem atendidos (nota 1), como a equipe lança. Para um km não atendido, escreva o km ou a faixa (ex.: 512, 515-517): ele sai com 0 e fica fora da extensão atendida. Vale só para ' + esc(mesNome(mesSel)) + '.</p>' +
+        [['fd', 'Faixa de domínio'], ['veg', 'Controle da vegetação'], ['dren', 'Dispositivos de drenagem']].map(function (x) {
+          var v = bn[x[0]] || '', ruim = bdpFaixas(v).indexOf('erro') >= 0;
+          return '<label class="sup-bdp-l"><span>' + x[1] + '</span>' + (ed ? '<input data-mbd="' + x[0] + '" value="' + esc(v) + '" placeholder="todos atendidos" autocomplete="off">' : '<b>' + (v ? esc(v) : 'todos atendidos') + '</b>') +
+            (ruim ? '<small class="sup-falta">não entendi uma parte: use km separados por vírgula, ou faixas como 515-517</small>' : '') + '</label>';
+        }).join('') + '</div>';
       return bloco('cond', AV_COND, 'Condições técnicas e operacionais') + bloco('serv', AV_SERV, 'Serviços executados') +
-        '<p class="sup-nota">3 bom · 2 satisfatório · 1 insatisfatório · 0 péssimo · x não se aplica. A média é a das notas, sem os "x", arredondada.</p>';
+        '<p class="sup-nota">3 bom · 2 satisfatório · 1 insatisfatório · 0 péssimo · x não se aplica. A média é a das notas, sem os "x", arredondada.</p>' + bdpEd;
     }
     // os check lists como no Produto 02: o geral e o de drenagem de janeiro até o mês escolhido; o ambiental, os 11 meses antes
     function mesCheck(cid, d, k) {
@@ -2044,7 +2075,8 @@
       else if (t.hasAttribute('data-me')) {
         var l = t.getAttribute('data-me') === 'pes' ? d.equipe.pessoas : d.equipe.equip, o = l[Number(t.getAttribute('data-i'))], fk = t.getAttribute('data-f'); if (!o) return;
         if (fk === 'qtd') { var n = parseInt(t.value, 10); o.qtd = isFinite(n) ? n : null; } else o[fk] = t.value;
-      } else if (t.hasAttribute('data-mn')) { var k = t.getAttribute('data-mn'); d.aval[k] = d.aval[k] || {}; d.aval[k][t.getAttribute('data-c')] = t.value; }
+      } else if (t.hasAttribute('data-mbd')) { if (!d.aval) return; var bn0 = d.aval.bdpNao && d.aval.bdpNao.mes === mesSel ? d.aval.bdpNao : { mes: mesSel }; bn0[t.getAttribute('data-mbd')] = t.value.trim(); d.aval.bdpNao = bn0; }
+      else if (t.hasAttribute('data-mn')) { var k = t.getAttribute('data-mn'); d.aval[k] = d.aval[k] || {}; d.aval[k][t.getAttribute('data-c')] = t.value; }
       else if (t.hasAttribute('data-mk')) { var cp = d[t.getAttribute('data-mkp') || 'check']; if (!cp) return; cp.itens = cp.itens || {}; cp.itens[t.getAttribute('data-mk')] = t.value; }
       else if (t.hasAttribute('data-mc')) { var p = d[t.getAttribute('data-mc')]; if (p && t.checked && t.getAttribute('data-mc') === 'tec' && !tecOk(p)) { t.checked = false; api.toast('O texto técnico está vazio ou tem ponto sem título ou sem texto.', 5000); return; } if (p) p.conf = t.checked; }
       else if (t.hasAttribute('data-mt')) {
@@ -2992,7 +3024,7 @@
       });
       f.addEventListener('input', function (e) {
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
-        if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mt') || e.target.hasAttribute('data-mtc') || e.target.hasAttribute('data-mtp')) { mesCampo(e.target); return; }
+        if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mbd') || e.target.hasAttribute('data-mt') || e.target.hasAttribute('data-mtc') || e.target.hasAttribute('data-mtp')) { mesCampo(e.target); return; }
         if (e.target.hasAttribute('data-msk')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv')) { sujo = true; var sc = f.querySelector('.sup-st'); if (sc) sc.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-pv')) { var sp = f.querySelector('.sup-st'); if (sp) sp.textContent = 'Mudanças não salvas'; return; }
