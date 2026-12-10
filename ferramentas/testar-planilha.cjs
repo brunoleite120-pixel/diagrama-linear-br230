@@ -94,7 +94,8 @@ var t2 = H.tela([c2], { 437: a2 }, { salvar: function (nome, blob, msg) { salvos
 function h2() { return t2.host.innerHTML; }
 t2.click('abrir', { cid: '437', n: '35' });
 ok(h2().includes('>Baixar Excel da 35ª</button>') && !h2().includes('por segmento'), 'conservação: botão do alto sem "por segmento"');
-ok(h2().includes('A medição do contrato inteiro, numa aba só: código, serviço, unidade e quantidade (3 serviços).'), 'conservação: a dica fala do contrato inteiro');
+// v316: a dica ganhou a aba Acumulado
+ok(h2().includes('A medição do contrato inteiro numa aba: código, serviço, unidade e quantidade (3 serviços), e '), 'conservação: a dica fala do contrato inteiro');
 t2.click('aba', { v: 'segmentos' });
 ok(h2().includes('md-seg-xls') && !h2().includes('todos os segmentos') && !h2().includes('Uma aba para cada segmento'), 'conservação: na aba Por segmento, o mesmo arquivo do contrato');
 t2.click('ponte', { p: 's1' });
@@ -107,7 +108,8 @@ setTimeout(function () {
     ok(salvos2.length === 1 && salvos2[0].nome === 'CT437_35a_2026-06.xlsx', 'conservação: um arquivo, com o nome do contrato e da medição: ' + salvos2.map(function (s) { return s.nome; }).join(', '));
     salvos2[0].blob.arrayBuffer().then(function (b) {
       var txt = Buffer.from(b).toString('utf8'), abasC = (txt.match(/<sheet name="[^"]*"/g) || []).map(function (x) { return x.slice(13, -1); });
-      ok(abasC.join(' | ') === '35ª medição', 'conservação: uma aba só: ' + abasC.join(' | '));
+      // v316–v326: depois da aba da medição vêm o Acumulado e as abas dos produtos, com o produto no nome
+      ok(abasC.join(' | ') === '35ª medição | Acumulado | Informações adm. (P01) | Acomp. financeiro (P01 e P02) | Curva S (P02)', 'conservação: a medição numa aba só, mais o acumulado e os produtos: ' + abasC.join(' | '));
       ok(txt.includes('CT 437/2026 · Conservação · revestimento primário · 35ª medição · jun/26'), 'conservação: título com o contrato e a medição');
       ok(txt.includes('<v>10</v>') && !txt.includes('<v>6</v>') && txt.includes('Administração local'), 'conservação: quantidade da medição inteira e serviço sem segmento');
       ok(txt.indexOf('<v>121272</v>') < txt.indexOf('<v>50821</v>') && txt.indexOf('<v>50821</v>') < txt.indexOf('<v>900</v>'), 'conservação: ordem do código como texto');
@@ -134,7 +136,8 @@ setTimeout(function () {
           ok(txt.indexOf('<v>395000</v>') < txt.indexOf('<v>51114</v>') && txt.indexOf('<v>51114</v>') < txt.indexOf('<v>7200835</v>') && txt.indexOf('<v>7200835</v>') < txt.indexOf('<v>91982</v>'), 'ordem do código como texto');
         } else if (i === 2) {
           var abas2 = (txt.match(/<sheet name="[^"]*"/g) || []).map(function (x) { return x.slice(13, -1); });
-          ok(abas2.join(' | ') === 'Resumo | OAE 18 Paraná | OAE 19 Lageado', 'abas da medição: ' + abas2.join(' | '));
+          // v316–v326: Acumulado (P07) e as abas administrativas antes das OAEs; no 424 só o Acumulado leva o produto no nome
+          ok(abas2.join(' | ') === 'Resumo | Acumulado (P07) | Informações adm. | Acomp. financeiro | Curva S | OAE 18 Paraná | OAE 19 Lageado', 'abas da medição: ' + abas2.join(' | '));
           ok(txt.includes('CT 424/2024 · 27ª medição · set/26 · serviços por OAE') && txt.includes("HYPERLINK(&quot;#'OAE 18 Paraná'!A1&quot;"), 'resumo com título e link para a aba');
           ok(/<f>SUM\(F\d+:F\d+\)<\/f><v>18492\.49<\/v>/.test(txt) && txt.includes('Sem local (administração'), 'total nas OAEs e o sem local');
           ok(txt.includes('CT 424/2024 · OAE Paraná (km 556,240) · 27ª medição · set/26') && txt.includes('CT 424/2024 · OAE Lageado (km 560,000) · 27ª medição · set/26'), 'uma aba por OAE no formato da individual');
