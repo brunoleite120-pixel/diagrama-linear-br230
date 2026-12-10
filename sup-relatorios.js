@@ -216,9 +216,9 @@
   var RE_CT = /N[º°o]?\.?\s*0?2\s*0*(\d{3})\s*\/\s*(\d{4})/i;
   function ehCapitulo(e, prod) {
     if (e.tipo !== 'p' || /^Sum/i.test(e.estilo)) return null;
-    var m = RE_CT.exec(e.texto);
+    var m = (prod === '01' ? /\b0?2\s*0*(\d{3})\s*\/\s*(\d{4})/ : RE_CT).exec(e.texto);   // v347: no 01 o título é "EMPRESA - 02 00558/2025", sem o Nº
     if (!m) return null;
-    if (prod === '02' ? /^(Ttulo1|T[ií]tulo1|Heading1)$/i.test(e.estilo) || /^\s*CONTRATO\s+N/i.test(e.texto) && e.texto.length < 60 : /^RTA2$/i.test(e.estilo)) return m[1];
+    if (prod === '02' ? /^(Ttulo1|T[ií]tulo1|Heading1)$/i.test(e.estilo) || /^\s*CONTRATO\s+N/i.test(e.texto) && e.texto.length < 60 : prod === '01' ? /^RTA1$/i.test(e.estilo) : /^RTA2$/i.test(e.estilo)) return m[1];
     return null;
   }
   function ehSecao(e) { return e.tipo === 'p' && e.texto.trim() && /^(Ttulo2|T[ií]tulo2|Heading2|RTA2|RTA3|SemEspaamento)$/i.test(e.estilo) ? e.texto.trim().toUpperCase() : ''; }
@@ -263,8 +263,34 @@
     if (/VALORES PREVISTOS/.test(sec)) return 'fin';
     return null;
   }
+  // v347: Produto 01 · a legenda de uma tabela ou quadro: a da própria imagem (texto ou caixa), a do "QUADRO" logo depois (os quadros de
+  // equipe têm a legenda embaixo) ou a de até dois parágrafos antes
+  function legP01(els, i) {
+    var e = els[i], RE = /^(Tabela|Quadro|Figura)/i;
+    if (e.leg) return { t: e.leg, i: i };
+    if (/QUADRO DE EQUIPE/i.test(e.texto) && /^(RTA\d|SemEspaamento)$/i.test(e.estilo)) return { t: 'QUADRO DA EQUIPE (no título da seção)', i: -1 };   // 665: a 1ª parte da equipe fica no parágrafo do título
+    if (RE.test(e.texto.trim()) && !/^(RTA\d|Ttulo\d|T[ií]tulo\d|Heading\d|SemEspaamento)$/i.test(e.estilo)) return { t: e.texto, i: i };   // o título "QUADRO DE EQUIPE…" do 665 não é legenda
+    var n = els[i + 1];
+    if (n && n.tipo === 'p' && !n.imgs.length && /^QUADRO/i.test((n.leg || n.texto).trim())) return { t: n.leg || n.texto, i: i + 1 };
+    for (var k = i - 1; k >= Math.max(0, i - 2); k--) {
+      var p = els[k]; if (p.imgs.length || p.tipo !== 'p') break;
+      var t = (p.leg || (RE.test(p.texto.trim()) ? p.texto : '')).trim(); if (/^QUADRO/i.test(t)) break;   // a legenda do quadro fica embaixo dele: a de cima é do anterior
+      if (t) return { t: t, i: k };
+    }
+    return { t: '', i: -1 };
+  }
+  function tipoP01(leg) {
+    var c = String(leg || '').toUpperCase();
+    if (/IDENTIFICA[ÇC][ÃA]O DOS CONTRATOS/.test(c)) return 'mestra';
+    if (/INFORMA[ÇC][ÕO]ES ADMINISTRATIVAS/.test(c)) return 'adm';
+    if (/FINANCEIR/.test(c)) return 'fin';
+    if (/EMPENH/.test(c)) return 'emp';
+    if (/^QUADRO/.test(c) && /EQUIPAMENTOS/.test(c)) return 'eqq';
+    if (/^QUADRO/.test(c) && /EQUIPE/.test(c)) return 'eqp';
+    return null;
+  }
   function mapear(els, prod, av) {
-    var cap = null, sec = '', slots = [], vistos = {}, lev = null, tabs = {}, legAt = '';
+    var cap = prod === '01' ? '393' : null, sec = '', slots = [], vistos = {}, lev = null, tabs = {}, legAt = '';
     els.forEach(function (e, i) {
       var c = ehCapitulo(e, prod);
       if (c) { cap = c; sec = ''; vistos = {}; tabs = {}; legAt = ''; }
@@ -277,7 +303,13 @@
       if (prod === '08A' && e.tipo === 'p' && /^(Ttulo1|T[ií]tulo1|RTA1)$/i.test(e.estilo) && /UNIFILAR/i.test(e.texto)) { cap = '393'; sec = ''; vistos = {}; lev = { ct: '393', tipo: 'lev', i: i, imgs: [], tbls: [], graf: -1 }; slots.push(lev); return; }
       // v337: o mapa de localização (do contrato no capítulo; o do 393, fora dos capítulos, no 08B)
       e.imgs.forEach(function (rid) {
-        var lg = mapaLeg(els, i); if (!/MAPA/i.test(lg)) return;
+        var lg = mapaLeg(els, i);
+        if (prod === '01' && !/MAPA/i.test(lg)) for (var q = i + 1; q <= Math.min(els.length - 1, i + 5); q++) {   // v347: a Figura 1 do 01 tem a legenda numa caixa 4 parágrafos abaixo
+          var eq = els[q]; if (eq.imgs.length || eq.tipo !== 'p') break;
+          var tq = eq.leg || (/Legenda/i.test(eq.estilo) || /^Figura/i.test(eq.texto.trim()) ? eq.texto : '');
+          if (tq.trim()) { lg = tq; break; } if (eq.texto.trim()) break;
+        }
+        if (!/MAPA/i.test(lg)) return;
         // v343 (Neon): a Figura 1A que o próprio site pôs no mês anterior vira um lugar próprio (troca a imagem, não repete)
         var ctm = /Figura\s*1A\b/i.test(els[i].texto || '') ? '393pc' : cap || (/00393/.test(lg) ? '393' : null);
         if (!ctm || vistos['mapa:' + ctm]) return;
@@ -299,6 +331,18 @@
       if (prod === '08B' && e.tipo === 'p' && /encontra-se/i.test(e.texto)) slots.push({ ct: cap, tipo: 'pct', i: i });
       e.imgs.forEach(function (rid) {
         if (rid === e.mapaRid) return;
+        if (prod === '01') {
+          var lg = legP01(els, i), t1 = tipoP01(lg.t);
+          if (!t1) return;
+          if (vistos[t1]) {
+            // 46ª, capítulo do 310: a tabela financeira veio com a legenda de empenho (duas "SITUAÇÃO DO EMPENHO"); a primeira é a financeira
+            if (t1 === 'emp' && !vistos.fin && vistos.emp.tipo === 'emp') { vistos.emp.tipo = 'fin'; vistos.emp.legFix = 1; vistos.fin = vistos.emp; }
+            else if (/^eq/.test(t1) && i - vistos[t1].ult <= 3) { vistos[t1].extra = (vistos[t1].extra || []).concat({ i: i, rid: rid }); vistos[t1].ult = i; return; }   // a continuação do mesmo quadro (665: duas imagens)
+            else { av.push('No ' + cap + ', a imagem de "' + t1 + '" apareceu duas vezes; a segunda ficou como estava.'); return; }
+          }
+          var sl = { ct: cap, tipo: t1, i: i, rid: rid, legI: lg.i, ult: i }; vistos[t1] = sl; slots.push(sl);
+          return;
+        }
         if (prod === '02') {
           if (lev) { lev.imgs.push({ i: i, rid: rid }); return; }
           var t = tipoP02(legendaPerto(els, i), sec);
@@ -421,7 +465,7 @@
                 trocas.push(s.ct + ': mapa de localização (desenhado pelo site).');
                 // v338: depois do mapa geral do 393, o mapa dos contratos de pontos críticos como "Figura 1A" (só a legenda do 393 é numerada
                 // pelo Word; as outras foram digitadas, então um número automático repetiria o "Figura 2" do 437)
-                if (s.ct !== '393' || plano.produto === '08A' || slots.some(function (x) { return x.ct === '393pc'; })) return;
+                if (s.ct !== '393' || plano.produto === '08A' || plano.produto === '01' || slots.some(function (x) { return x.ct === '393pc'; })) return;
                 return plano.mapa('393pc').then(function (png2) {
                   var nome2 = 'media/via230_' + (++k) + '.png', rid2 = 'rIdVia' + k, fd = t4.indexOf('</w:drawing>');
                   if (fd < 0) return;
@@ -437,6 +481,11 @@
               }, function (er) { avisos.push(s.ct + ': não deu para desenhar o mapa (' + (er && er.message || er) + '); ficou o do mês anterior.'); });
             });
             return;
+          }
+          // v347: a legenda trocada (financeira com nome de empenho) é corrigida e marcada, mesmo que a tabela fique como estava
+          if (s.legFix && s.legI >= 0) {
+            var el = els[s.legI], lt = trocaTextos(el.xml, [{ re: /SITUA[ÇC][ÃA]O DO EMPENHO/gi, fn: function (m) { return m[0] === m[0].toUpperCase() ? 'SITUAÇÃO FINANCEIRA' : 'Situação financeira'; } }]);
+            if (lt.n) { el.xml = lt.xml; marcas.push(s.ct + ': a tabela da situação financeira estava com a legenda de empenho ("' + (el.leg || el.texto).trim().slice(0, 70) + '"); a legenda foi corrigida.'); }
           }
           var cd = cts[s.ct]; if (!cd) return;
           if (s.tipo === 'prazos') {
@@ -509,6 +558,7 @@
           }
           var bl = cd.blocos && cd.blocos[s.tipo];
           if (!bl) return;
+          (s.extra || []).forEach(function (x) { var t5 = tiraImagem(els[x.i].xml, x.rid); if (t5) els[x.i].xml = t5; });   // v347: as outras partes do quadro velho saem
           fila = fila.then(function () {
             var tam = tamanho(e.xml, s.rid);
             if (bl.m && plano.modo === 'tab') {
@@ -517,6 +567,23 @@
               e.xml = t3; depois[s.i] = (depois[s.i] || '') + tabelaXml(bl.m, { larg: bl.larg || (tam ? tam.cx / 635 : 9000), fonte: plano.fonte, cab: bl.cab || 0 });
               trocas.push(s.ct + ': ' + (bl.nome || s.tipo) + ' (tabela do Word).');
               return;
+            }
+            // v347: quadro longo (equipe do 665) em partes: a 1ª no lugar da imagem velha, as outras logo depois, na mesma largura, uma por página
+            var pts = bl.partes || bl.m && bl.m.partes;
+            if (pts && pts.length > 1 && plano.png) {
+              var cx0 = tam ? tam.cx : 5760000, pngs = [];
+              return pts.reduce(function (pr, pt) { return pr.then(function () { return plano.png(pt).then(function (g) { pngs.push(g); }); }); }, Promise.resolve()).then(function () {
+                var nome = 'media/via230_' + (++k) + '.png', rid = 'rIdVia' + k, t4 = trocaImagem(e.xml, s.rid, rid, pngs[0].w, pngs[0].h, 7900000);
+                if (!t4) { avisos.push(s.ct + ': não deu para trocar "' + (bl.nome || s.tipo) + '".'); return; }
+                e.xml = t4; novas.push({ nome: 'word/' + nome, bytes: pngs[0].bytes, rid: rid });
+                pngs.slice(1).forEach(function (g) {
+                  var n2 = ++k, r2 = 'rIdVia' + n2, cx = cx0, cy = Math.round(cx * g.h / g.w);
+                  if (cy > 8400000) { cx = Math.round(cx * 8400000 / cy); cy = 8400000; }
+                  novas.push({ nome: 'word/media/via230_' + n2 + '.png', bytes: g.bytes, rid: r2 });
+                  depois[s.i] = (depois[s.i] || '') + '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + imgPar(r2, cx, cy, 9000 + n2);
+                });
+                trocas.push(s.ct + ': ' + (bl.nome || s.tipo) + ' (imagem do site, ' + pngs.length + ' partes).');
+              }, function () { avisos.push(s.ct + ': não deu para desenhar "' + (bl.nome || s.tipo) + '"; ficou a do mês anterior.'); });
             }
             var pp = bl.png ? Promise.resolve(bl.png) : plano.png ? plano.png(bl) : Promise.reject(new Error('sem desenho'));
             return pp.then(function (png) {
