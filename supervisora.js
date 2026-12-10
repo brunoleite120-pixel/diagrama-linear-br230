@@ -289,7 +289,7 @@
     // check lists, chuva, equipes, ICM e ICMNP ruim + péssimo) e a conferência da planilha (as 10 regras AUD, sup-auditoria.js).
     // A montagem de cada relatório chega numa etapa (3 a 7); até lá a lista mostra o que falta e a etapa.
     var RELS = [['01', 'Coordenação geral', 5], ['02', 'Acompanhamento técnico', 3], ['05A', 'Conservação, pavimentada', 5], ['05B', 'Conservação, revestimento primário', 5],
-      ['06', 'Sinalização', 7], ['07', 'OAEs', 6], ['08A', 'ICM, pavimentada', 5], ['08B', 'ICM, revestimento primário', 3], ['14C', 'Contenções (061)', 6],
+      ['06', 'Sinalização', 7], ['07', 'OAEs', 6], ['08A', 'ICM, pavimentada', 3], ['08B', 'ICM, revestimento primário', 3], ['14C', 'Contenções (061)', 6],
       ['14D', 'Geotecnia (267)', 6], ['14E', 'Pontos críticos (314 e 315)', 6, '14E-314'], ['14E', 'Pontos críticos (385)', 6, '14E-385']];
     var relAud = null, relAudVai = false, auP = null;
     function comAuditoria() {
@@ -455,8 +455,8 @@
     // ---------------- v336 (etapa 3, prancha Sup 19): o Produto 02 e o Produto 08B montados pelo site sobre o Word do mês anterior (sup-relatorios.js).
     // A página do relatório aberto: os blocos de cada contrato à esquerda (de onde veio cada um), a prévia no meio e, na drenagem, o ICM ao lado.
     // Saem duas versões do Word para avaliar: as tabelas desenhadas como imagem (como a equipe cola hoje) ou como tabela do próprio Word.
-    var REL_CTS = { '02': ['ct-558', 'ct-310', 'ct-419', 'ct-264', 'ct-665', 'ct-437', 'ct-438', 'ct-731'], '08B': ['ct-437', 'ct-438'] };
-    var REL_TIT = { '02': 'Acompanhamento técnico', '08B': 'ICM, revestimento primário' };
+    var REL_CTS = { '02': ['ct-558', 'ct-310', 'ct-419', 'ct-264', 'ct-665', 'ct-437', 'ct-438', 'ct-731'], '08B': ['ct-437', 'ct-438'], '08A': ['ct-558', 'ct-310', 'ct-419', 'ct-264', 'ct-665'] };
+    var REL_TIT = { '02': 'Acompanhamento técnico', '08B': 'ICM, revestimento primário', '08A': 'ICM, pavimentada' };
     var relN = null, relModelo = {}, relSel = {}, relRes = {}, relGera = '', srP = null;
     var COR_NT = { '3': '#0070C0', '2': '#BF8F00', '1': '#C00000', '0': '#C00000' };
     var COR_CL = { b: '#2E75B6', r: '#FFD966', u: '#BF8F00', p: '#FF0000' };
@@ -710,6 +710,47 @@
       for (i = 0; i < lin.length; i += 48) partes.push({ m: montaMod(w, cab.concat(lin.slice(i, i + 48)), 'Calibri') });
       return { m: mod, cab: 3, partes: partes, cm: 17, cyMax: 8100000, nome: 'Planilha do levantamento' };
     }
+    // v346 (etapa 8): Produto 08A · a planilha do ICMWeb do contrato (um km por linha, com o X de cada grupo) e o unifilar gerencial (classe de cada km)
+    var COND_COL = { b: 0, r: 1, u: 2, p: 3 };
+    function relModPlanilhaPav(c, l, grupos) {
+      var G = (grupos && grupos.length ? grupos : ['Panela', 'Remendo', 'Trincamento', 'Roçada', 'Drenagem', 'Sin. Vertical', 'Sin. Horizontal']).slice(0, 7), nP = 3;
+      var w = [92, 22, 46, 64, 46, 46, 52], k, cz = '#D9D9D9';
+      G.forEach(function () { w.push(26, 26, 26, 26); });
+      w.push(62, 64, 64, 34, 34, 36, 70);
+      var c0 = 7, cF = c0 + G.length * 4, C = function (t, col, o) { var x = { c: col, t: t, fill: cz, b: 1 }; if (o) for (var q in o) x[q] = o[q]; return x; };
+      var h1 = [C('Contrato', 0, { rs: 3 }), C('UF', 1, { rs: 3 }), C('Rodovia', 2, { rs: 3 }), C('Sentido', 3, { rs: 3 }), C('km inicial', 4, { rs: 3 }), C('km final', 5, { rs: 3 }), C('Extensão (km)', 6, { rs: 3 }),
+        C('CONDIÇÃO DO PAVIMENTO', c0, { cs: nP * 4 }), C('CONDIÇÃO DA CONSERVAÇÃO', c0 + nP * 4, { cs: (G.length - nP) * 4 }),
+        C('Data', cF, { rs: 3 }), C('Latitude', cF + 1, { rs: 3 }), C('Longitude', cF + 2, { rs: 3 }), C('IC', cF + 3, { rs: 3 }), C('IP', cF + 4, { rs: 3 }), C('ICM', cF + 5, { rs: 3 }), C('Observação', cF + 6, { rs: 3 })];
+      var h2 = G.map(function (g, i) { return C(g, c0 + i * 4, { cs: 4 }); }), h3 = [];
+      G.forEach(function (g, i) { ['Bom', 'Reg.', 'Ruim', 'Péss.'].forEach(function (t, j) { h3.push(C(t, c0 + i * 4 + j)); }); });
+      var cab = [{ h: 18, cels: h1 }, { h: 18, cels: h2 }, { h: 18, cels: h3 }], num = '02 00393/2022';
+      var lin = l.map(function (x) {
+        var cs = [num, 'PA', 'BR-230', x[0] === 'D' ? 'Decrescente' : 'Crescente', km(x[1]), km(x[2]), km(Number(x[3]) || 0)].map(function (t, j) { return { c: j, t: t }; });
+        var cd7 = String(x[7] || '');
+        G.forEach(function (g, i) { for (var j = 0; j < 4; j++) cs.push({ c: c0 + i * 4 + j, t: COND_COL[cd7.charAt(i)] === j ? 'X' : '', b: 1 }); });   // a grade inteira, como na planilha do ICMWeb
+        cs.push({ c: cF, t: dBr(x[8] || '') }, { c: cF + 1, t: x[9] != null ? String(x[9]).replace('.', ',') : '' }, { c: cF + 2, t: x[10] != null ? String(x[10]).replace('.', ',') : '' },
+          { c: cF + 3, t: km(x[5]) }, { c: cF + 4, t: km(x[6]) }, { c: cF + 5, t: km(x[4]), b: 1 }, { c: cF + 6, t: x[11] || '', al: 'l' });
+        return { h: 16, cels: cs };
+      });
+      var partes = [], P = Math.ceil(lin.length / Math.max(1, Math.ceil(lin.length / 84)));   // partes iguais de até 84 linhas (a equipe põe ~82 por página)
+      for (k = 0; k < lin.length; k += P) partes.push({ m: montaMod(w, cab.concat(lin.slice(k, k + P)), 'Calibri') });
+      return { m: montaMod(w, cab.concat(lin), 'Calibri'), cab: 3, partes: partes, doModelo: 1, nome: 'Planilha ICM (levantamento de campo)' };
+    }
+    // a classe de cada km é a do pior dos dois sentidos (conferido com o unifilar do ICMWeb da 46ª: km 324 Ruim, 325 Regular)
+    function icmUnifLinhas(li) {
+      var p = {};
+      (li || []).forEach(function (x) { if (typeof x[4] !== 'number') return; var k = Math.round(icmLo(x) * 100) / 100, a = p[k]; if (!a) a = p[k] = { k: k, v: x[4], obs: [] }; else if (x[4] > a.v) a.v = x[4]; if (x[11]) a.obs.push(x[11]); });
+      return Object.keys(p).map(function (k) { return p[k]; }).sort(function (a, b) { return a.k - b.k; });
+    }
+    function relModUnif(li, iso) {
+      var u = icmUnifLinhas(li), w = [30, 62, 62, 46, 76, 70, 140], cz = '#D9D9D9', ma = iso.slice(5, 7) + '/' + iso.slice(0, 4);
+      var cab = [{ h: 26, cels: [{ c: 0, cs: 7, t: 'Unifilar Gerencial · ' + mesNome(iso) + ' · BR-230/PA', b: 1 }] },
+        { h: 18, cels: ['UF', 'Rodovia', 'Mês/Ano', 'km', 'Sentido', 'ICM', 'Observações'].map(function (t, j) { return { c: j, t: t, b: 1, fill: cz }; }) }];
+      var lin = u.map(function (x) { var cl = icmClasse(x.v); return { h: 16, cels: ['PA', 'BR-230', ma, String(Math.round(x.k)), 'Crescente', cl[2], x.obs.join('; ').slice(0, 60)].map(function (t, j) { return { c: j, t: t, al: j === 6 ? 'l' : null, fill: j === 5 ? COR_CL[cl[1]] : null, cor: j === 5 && (cl[1] === 'p' || cl[1] === 'b') ? '#FFFFFF' : null }; }) }; });
+      var partes = [], P = 37, k;
+      for (k = 0; k < lin.length; k += P) partes.push({ m: montaMod(w, (k ? [cab[1]] : cab).concat(lin.slice(k, k + P)), 'Calibri') });
+      return { m: montaMod(w, cab.concat(lin), 'Calibri'), cab: 2, partes: partes, doModelo: 1, nome: 'Unifilar gerencial', n: u.length };
+    }
     function relModDiagrama(c, l) {
       var s1 = l.filter(function (x) { return x[0] === l[0][0]; }), w = [], k, L = [];
       for (k = 0; k < 15; k++) w.push(40);
@@ -791,6 +832,17 @@
           var tx = relParte(c.id, iso, 'textos'), amb = tx && String(tx.ambiental || '').trim();
           if (amb) cd.ambiental = amb;
           bl.push({ k: 'ambtx', nome: 'Componente ambiental', st: amb ? (tx.conf ? 'auto' : 'copia') : 'igual', det: amb ? (tx.conf ? 'texto do mês' : 'texto copiado do mês anterior') : 'sem texto no site: fica o do modelo', txt: amb || '' });
+        } else if (prod === '08A') {
+          var l8 = icmLinhasCt(iso, c, 'pav');
+          if (!icmTem(iso, 'pav')) bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'falta', det: 'sem a planilha do ICMWeb (pavimentado) de ' + mesNome(iso, true) });
+          else if (!l8) { icmCarregaMes(iso); bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'igual', det: 'lendo o ICM…', lendo: true }); }
+          else if (!l8.length) bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
+          else {
+            var gr8 = icmMes[iso].pav.dados && icmMes[iso].pav.dados.grupos, md8 = icmMedia(l8, 4);
+            cd.blocos.planilha = relModPlanilhaPav(c, l8, gr8);
+            bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'auto', det: l8.length + ' linhas de 1 km (os dois sentidos) · ICM médio ' + n1(md8) + ' (' + icmClasse(md8)[2].toLowerCase() + ')', m: cd.blocos.planilha.m });
+          }
+          bl.push({ k: 'cons', nome: 'Considerações técnicas', st: 'igual', det: 'km e extensão do contrato como no mês anterior; o mês troca sozinho' });
         } else {
           var l = icmLinhasCt(iso, c);
           if (!icmTem(iso, 'npav')) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'sem a planilha do ICMWeb de ' + mesNome(iso, true) });
@@ -810,6 +862,15 @@
         }
         out.push({ c: c, k3: k3, bl: bl, cd: cd });
       });
+      // v346: o unifilar gerencial do 08A, depois dos capítulos (todos os km pavimentados levantados no mês)
+      var s393 = prod === '08A' ? ctX('ct-393') : null;
+      if (s393) {
+        var ru = icmMes[iso] && icmMes[iso].pav, lu = ru && ru.dados && ru.dados.linhas, cu = { blocos: {} }, bu;
+        if (!icmTem(iso, 'pav')) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'falta', det: 'sem a planilha do ICMWeb (pavimentado) de ' + mesNome(iso, true) };
+        else if (!lu) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'igual', det: 'lendo o ICM…', lendo: true };
+        else { cu.blocos.planilha = relModUnif(lu, iso); bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'auto', det: cu.blocos.planilha.n + ' km, cada um com a classe do pior sentido (como o unifilar do ICMWeb)', m: cu.blocos.planilha.m }; }
+        out.push({ c: s393, k3: '393', bl: [bu], cd: cu });
+      }
       return out;
     }
     // a imagem de um modelo de tabela (o mesmo desenho do "Baixar a imagem", com quebra de linha e cores das notas)
@@ -933,7 +994,7 @@
         md ? '<button type="button" class="btn" data-s="med">Medições do 393 ›</button>' : '') +
         '<div class="sup-cards">' +
         cartao('Nossa medição', msD && msUlt() ? 'Boletim do mês' : 'medição da supervisora', msResumo(), 'medsup') +
-        cartao('Relatórios', 'Produtos 02 e 08B', 'o site monta o Word a partir do enviado no mês anterior; os outros produtos nas próximas versões', 'rel') +   // v336
+        cartao('Relatórios', 'Produtos 02, 08A e 08B', 'o site monta o Word a partir do enviado no mês anterior; os outros produtos nas próximas versões', 'rel') +   // v336
         cartao('Previsto e realizado', PV_TODOS.length + ' contratos', 'acompanhamento financeiro, BDP e Curva S · até a medição que escolher', 'prev') +
         cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', (semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal') + ' · km nos relatórios: ' + kmOk + ' de ' + cons.length + ' · lista mestra', 'fichas') +
         cartao('Equipe da supervisora', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') +
@@ -943,7 +1004,7 @@
         cartao('Chuva e previsto (SIAC)', mesNome(mesSel), 'pluviometria de cada contrato e o previsto da Curva S', 'siac') +
         cartao('Textos-modelo', mesNome(mesSel), 'serviços executados, componente ambiental, OAE e o texto técnico dos 14, a partir do mês anterior', 'textos') +
         cartao('ART e certidões', 'da supervisora', 'ART do contrato e certidões com a validade de cada uma', 'art') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Os outros relatórios (01, 05A, 05B, 06, 07, 08A e os 14), os anexos e o PDF final da medição</li></ul></div>';
+        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>Os outros relatórios (01, 05A, 05B, 06, 07 e os 14), os anexos e o PDF final da medição</li></ul></div>';
     }
     function mesResumo() {
       mesCarrega();

@@ -271,8 +271,10 @@
       else if (e.tipo === 'p' && /^(Ttulo1|T[ií]tulo1|RTA1)$/i.test(e.estilo) && /CONSIDERA|TERMO/i.test(e.texto)) cap = null;
       var s = ehSecao(e); if (s && !c) sec = s;
       // a parte trocada inteira: o levantamento do 08B e (v337) o boletim de desempenho do 02
-      var reSec = prod === '08B' ? /LEVANTAMENTO/ : /BOLETIM/;
+      var reSec = /^08/.test(prod) ? /LEVANTAMENTO/ : /BOLETIM/;
       if (lev && (c || !cap || s && !reSec.test(s))) lev = null;
+      // v346: no 08A, o unifilar gerencial (capítulo de título 1 depois dos contratos) é a parte trocada do 393
+      if (prod === '08A' && e.tipo === 'p' && /^(Ttulo1|T[ií]tulo1|RTA1)$/i.test(e.estilo) && /UNIFILAR/i.test(e.texto)) { cap = '393'; sec = ''; vistos = {}; lev = { ct: '393', tipo: 'lev', i: i, imgs: [], tbls: [], graf: -1 }; slots.push(lev); return; }
       // v337: o mapa de localização (do contrato no capítulo; o do 393, fora dos capítulos, no 08B)
       e.imgs.forEach(function (rid) {
         var lg = mapaLeg(els, i); if (!/MAPA/i.test(lg)) return;
@@ -314,11 +316,11 @@
     var trocas = [], marcas = [], avisos = [];
     return pBuf.then(function (buf) {
       var zip = lerZip(buf), pega = function (n) { return zip.filter(function (a) { return a.nome === n; })[0]; };
-      var docA = pega('word/document.xml'), relA = pega('word/_rels/document.xml.rels'), ctA = pega('[Content_Types].xml'), stA = pega('word/settings.xml');
+      var docA = pega('word/document.xml'), relA = pega('word/_rels/document.xml.rels'), ctA = pega('[Content_Types].xml'), stA = pega('word/settings.xml'), coA = pega('docProps/core.xml');
       if (!docA || !relA || !ctA) throw new Error('o arquivo não é um relatório em Word (.docx)');
       var td = new TextDecoder();
-      return Promise.all([abrir(docA), abrir(relA), abrir(ctA), stA ? abrir(stA) : Promise.resolve(null)]).then(function (bs) {
-        var doc = td.decode(bs[0]), rels = td.decode(bs[1]), tipos = td.decode(bs[2]), sett = bs[3] ? td.decode(bs[3]) : null;
+      return Promise.all([abrir(docA), abrir(relA), abrir(ctA), stA ? abrir(stA) : Promise.resolve(null), coA ? abrir(coA) : Promise.resolve(null)]).then(function (bs) {
+        var doc = td.decode(bs[0]), rels = td.decode(bs[1]), tipos = td.decode(bs[2]), sett = bs[3] ? td.decode(bs[3]) : null, core = bs[4] ? td.decode(bs[4]) : null;
         // 1. número e mês, no texto todo
         var mA = MESES[Number(plano.mesAnt.slice(5, 7)) - 1], aA = plano.mesAnt.slice(0, 4), mN = MESES[Number(plano.mes.slice(5, 7)) - 1], aN = plano.mes.slice(0, 4);
         // v336: o número do relatório pode não ser o da medição (o 08B vai um à frente): vale o que o modelo diz, mais um
@@ -327,9 +329,67 @@
           var mo = /(\d{1,3})\s*[ºª°]\s*RELAT/i.exec(txt0);
           if (mo && Number(mo[1]) !== oA) { oA = Number(mo[1]); oN = oA + 1; marcas.push('O modelo é o ' + oA + 'º relatório (medição ' + plano.nAnt + 'ª): este ficou ' + oN + 'º. Confira se a numeração deste produto vai mesmo à frente da medição.'); }
         }
+        // v346: o 08A guarda mês, ano e número nas propriedades do Word (Title, Subject, Category) e mostra por campo DOCPROPERTY.
+        // A propriedade é trocada, e o resultado guardado de cada campo já recebe o valor novo e fica fora da troca de texto (senão o Word repete: "MAIOMAIO").
+        var props = {};
+        if (core) {
+          var nCo = 0, NOMES = { 'dc:title': 'Title', 'dc:subject': 'Subject', 'cp:category': 'Category' };
+          core = core.replace(/<(dc:title|dc:subject|cp:category)>([^<]*)<\/\1>/g, function (t0, tg, v) {
+            var w = v.trim(), nv = null;
+            if (tg === 'dc:title' && w && w.toLowerCase() === mA.toLowerCase()) nv = casa(w, mN);
+            else if (tg === 'dc:subject' && w === aA) nv = aN;
+            else if (tg === 'cp:category' && new RegExp('^' + oA + '\s*[ºª°]?$').test(w)) nv = w.replace(String(oA), String(oN));
+            if (nv == null) return t0;
+            props[NOMES[tg]] = { de: w, para: nv };
+            if (nv === w) return t0;
+            nCo++; return '<' + tg + '>' + nv + '</' + tg + '>';
+          });
+          if (nCo) trocas.push('Propriedades do Word (mês, ano e número que os campos do texto mostram): ' + nCo + (nCo > 1 ? ' trocadas.' : ' trocada.'));
+        }
+        var protegidos = [];
+        if (Object.keys(props).length) {
+          var reF = /<w:fldChar\b[^>]*w:fldCharType="(begin|separate|end)"[^>]*\/>|<w:instrText\b[^>]*>([^<]*)<\/w:instrText>/g, mf, pilha = [], faixas = [];
+          while ((mf = reF.exec(doc))) {
+            if (mf[1] === 'begin') pilha.push({ ins: '', sep: -1 });
+            else if (mf[1] === 'separate') { if (pilha.length) pilha[pilha.length - 1].sep = reF.lastIndex; }
+            else if (mf[1] === 'end') { var top = pilha.pop(); if (top && top.sep >= 0) { var nm = (/DOCPROPERTY\s+"?(\w+)/i.exec(top.ins) || [])[1]; if (nm && props[nm] != null) faixas.push({ a: top.sep, b: mf.index, v: props[nm], nm: nm }); } }
+            else if (mf[2] != null && pilha.length) pilha[pilha.length - 1].ins += mf[2];
+          }
+          // a capa usa controles de conteúdo ligados às mesmas propriedades (w:dataBinding): o conteúdo também é protegido
+          var reS = /<w:sdtPr>((?:(?!<\/w:sdtPr>)[\s\S])*)<\/w:sdtPr>(?:<w:sdtEndPr\/>|<w:sdtEndPr>(?:(?!<\/w:sdtEndPr>)[\s\S])*<\/w:sdtEndPr>)?<w:sdtContent>/g, ms2, XP = { category: 'Category', title: 'Title', subject: 'Subject' };
+          while ((ms2 = reS.exec(doc))) {
+            var xp = (/w:xpath="[^"]*:(category|title|subject)\[1\]"/.exec(ms2[1]) || [])[1], fimC = doc.indexOf('</w:sdtContent>', reS.lastIndex);
+            if (!xp || fimC < 0 || !props[XP[xp]]) continue;
+            if (faixas.some(function (f) { return f.a < fimC && reS.lastIndex < f.b; })) continue;
+            faixas.push({ a: reS.lastIndex, b: fimC, v: props[XP[xp]], nm: XP[xp], sdt: 1 });
+          }
+          faixas.sort(function (x, y) { return y.a - x.a; }).forEach(function (fx) {
+            // o resultado do campo pode ter mais que o valor ("45" + "º", "ABRIL" + "/"): só o valor antigo troca, o resto fica
+            var seg0 = doc.slice(fx.a, fx.b), tudo = '';
+            seg0.replace(/<w:t(?:\s[^>]*)?>([^<]*)<\/w:t>/g, function (t0, t) { tudo += desesc(t); return t0; });
+            var novoTxt = tudo.indexOf(fx.v.de) >= 0 ? tudo.replace(fx.v.de, fx.v.para) : fx.v.para;
+            var pri = true, seg = seg0.replace(/<w:t(\s[^>]*)?>([^<]*)<\/w:t>/g, function (t0, at) { var t = pri ? esc(novoTxt) : ''; pri = false; return '<w:t xml:space="preserve"' + String(at || '').replace(/\s*xml:space="preserve"/, '') + '>' + t + '</w:t>'; });
+            var marca = '\u0001' + protegidos.length + '\u0002';
+            // achado da 45ª: depois do campo do número sobrou um algarismo digitado ("45" + "4º" = "454º"); sai e fica marcado
+            if (fx.nm === 'Category' && !fx.sdt) {
+              var dep = doc.slice(fx.b, fx.b + 600), md = /^(<w:fldChar\b[^>]*\/>\s*<\/w:r>\s*<w:r\b[^>]*>\s*(?:<w:rPr>[\s\S]*?<\/w:rPr>)?\s*<w:t(?:\s[^>]*)?>)(\d{1,3})(<\/w:t>)/.exec(dep);
+              if (md) { doc = doc.slice(0, fx.b) + md[1] + md[3] + doc.slice(fx.b + md[0].length); marcas.push('Depois do número do relatório (campo) havia um "' + md[2] + '" digitado a mais; saiu.'); }
+            }
+            protegidos.push(seg); doc = doc.slice(0, fx.a) + marca + doc.slice(fx.b);
+          });
+        }
         var nOrd = 0, nMes = 0, regras = [
           { re: new RegExp('(^|[^\\d])' + oA + '(\\s*[ºª°])', 'g'), fn: function (m) { nOrd++; return m[1] + oN + m[2]; } },
+          // v346: achado da 45ª do 08A ("O 44º Relatório Mensal" no relatório 45): número perto do certo, mas errado, vira o do mês e fica marcado
+          { re: /(^|[^\d])(\d{1,3})(\s*[ºª°]\s*Relat[óo]rio\s+Mensal)/gi, fn: function (m) {
+            var v = Number(m[2]); if (v === oN || v === oA || Math.abs(v - oA) > 3) return m[0];
+            nOrd++; marcas.push('Estava "' + m[2] + 'º Relatório Mensal" (número errado no mês anterior); ficou "' + oN + 'º".'); return m[1] + oN + m[3];
+          } },
           { re: new RegExp('(^|[^A-Za-zÀ-ú])(' + mA + ')(\\s+de\\s+|\\s*/\\s*)(20\\d\\d)', 'gi'), fn: function (m, s) {
+            // v346 (Sol, B1): data completa ("27 de Abril de 2022") e ano longe do mês anterior são história: ficam como estão
+            var antes = s.slice(Math.max(0, m.index - 14), m.index + m[1].length);
+            if (/\d{1,2}\s*[º°]?\s+de\s*$/i.test(antes)) return m[0];
+            if (m[4] !== aA && Math.abs(Number(m[4]) - Number(aA)) > 1) { avisos.push('Ficou como estava: "' + m[2] + m[3] + m[4] + '" (parece uma data antiga, não o mês do relatório). Trecho: "…' + s.slice(Math.max(0, m.index - 60), m.index).trim() + '"'); return m[0]; }
             nMes++;
             if (m[4] !== aA) marcas.push('Estava "' + m[2] + m[3] + m[4] + '" (ano errado no mês anterior); ficou "' + casa(m[2], mN) + m[3] + aN + '". Trecho: "…' + s.slice(Math.max(0, m.index - 60), m.index).trim() + '"');
             return m[1] + casa(m[2], mN) + m[3] + aN;
@@ -338,6 +398,7 @@
         ];
         var i0 = doc.indexOf('<w:body>') + 8, i1 = doc.lastIndexOf('</w:body>');
         var corpo = trocaTextos(doc.slice(i0, i1), regras).xml;
+        if (protegidos.length) corpo = corpo.replace(/\u0001(\d+)\u0002/g, function (t0, n) { return protegidos[Number(n)]; });
         trocas.push('Número ' + (oA !== plano.nAnt ? 'do relatório' : 'da medição') + ': ' + oA + 'º → ' + oN + 'º (' + nOrd + ' lugares); mês: ' + mA + ' → ' + mN + (aA !== aN ? ' de ' + aN : '') + ' (' + nMes + ' lugares).');
         // 2. os blocos de cada contrato
         var els = elementos(corpo), slots = mapear(els, plano.produto, avisos), novas = [], depois = {}, k = 0, cts = plano.cts || {};
@@ -360,7 +421,7 @@
                 trocas.push(s.ct + ': mapa de localização (desenhado pelo site).');
                 // v338: depois do mapa geral do 393, o mapa dos contratos de pontos críticos como "Figura 1A" (só a legenda do 393 é numerada
                 // pelo Word; as outras foram digitadas, então um número automático repetiria o "Figura 2" do 437)
-                if (s.ct !== '393' || slots.some(function (x) { return x.ct === '393pc'; })) return;
+                if (s.ct !== '393' || plano.produto === '08A' || slots.some(function (x) { return x.ct === '393pc'; })) return;
                 return plano.mapa('393pc').then(function (png2) {
                   var nome2 = 'media/via230_' + (++k) + '.png', rid2 = 'rIdVia' + k, fd = t4.indexOf('</w:drawing>');
                   if (fd < 0) return;
@@ -405,16 +466,24 @@
             var ord1 = (s.sub ? [s.sub] : p02 ? ['bdp'] : ['planilha', 'diagrama']).filter(function (x) { return B[x]; }), ord2 = p02 ? [] : ['graficos', 'resumo'].filter(function (x) { return B[x]; });
             var tb = s.tbls || [];
             if (!s.imgs.length && !tb.length || !ord1.length && !ord2.length) return;
+            // v346: no 08A a imagem nova ocupa o lugar da velha (página deitada ou em pé, como estava no modelo)
+            var t0 = null; s.imgs.forEach(function (x) { var t = tamanho(els[x.i].xml, x.rid); if (!t) return; t0 = t0 ? { cx: Math.max(t0.cx, t.cx), cy: Math.min(t0.cy, t.cy) } : { cx: t.cx, cy: t.cy }; });   // largura da maior e altura da menor (a 1ª página divide com a legenda)
             var a1 = s.imgs.length ? s.imgs[0].i : tb[0], a2 = s.graf >= 0 ? s.graf : s.imgs.length ? s.imgs[s.imgs.length - 1].i : tb[tb.length - 1];
             tb.forEach(function (ti) { els[ti].vazio = true; });   // v337: no modelo feito com tabela do Word (RT-02 de junho), a tabela velha sai
+            var RE_BR = /<w:br\b[^>]*w:type="page"/, teveBr = false, doMod = ord1.some(function (x) { return B[x].doModelo; });
             s.imgs.forEach(function (x) {
               var el = els[x.i], t = tiraImagem(el.xml, x.rid); if (!t) return;
               el.xml = t;
-              if (!proprio(t).trim() && !caixas(t) && t.indexOf('<w:sectPr') < 0 && !/<w:drawing|<w:pict/.test(t)) el.vazio = true;
+              if (!proprio(t).trim() && !caixas(t) && t.indexOf('<w:sectPr') < 0 && !/<w:drawing|<w:pict/.test(t)) { el.vazio = true; if (RE_BR.test(t)) teveBr = true; }
             });
+            // v346: no 08A as quebras de página entre as imagens velhas também saem (senão sobra página em branco); o título seguinte já começa página
+            if (doMod && s.imgs.length) for (var q = s.imgs[0].i; q <= Math.min(els.length - 1, s.imgs[s.imgs.length - 1].i + 1); q++) {
+              var eq = els[q];
+              if (eq.tipo === 'p' && !eq.vazio && RE_BR.test(eq.xml) && !proprio(eq.xml).trim() && !caixas(eq.xml) && eq.xml.indexOf('<w:sectPr') < 0 && !/<w:drawing|<w:pict/.test(eq.xml)) { eq.vazio = true; teveBr = true; }
+            }
             var poe = function (onde, nomes) {
               nomes.forEach(function (nm) {
-                var bl2 = B[nm], larg = bl2.cm || 16;
+                var bl2 = B[nm], larg = bl2.doModelo && t0 ? t0.cx / 360000 : bl2.cm || 16;
                 fila = fila.then(function () {
                   if (bl2.m && plano.modo === 'tab') {
                     depois[onde] = (depois[onde] || '') + tabelaXml(bl2.m, { larg: larg * 567, fonte: plano.fonte, cab: bl2.cab || 0 });
@@ -424,7 +493,7 @@
                   return partes.reduce(function (pr, pt) {
                     return pr.then(function () {
                       return (pt.png ? Promise.resolve(pt.png) : plano.png(pt)).then(function (png) {
-                        var n2 = ++k, rid = 'rIdVia' + n2, cx = Math.round(larg * 360000), cy = Math.round(cx * png.h / png.w), lim = bl2.cyMax || 6300000;
+                        var n2 = ++k, rid = 'rIdVia' + n2, cx = Math.round(larg * 360000), cy = Math.round(cx * png.h / png.w), lim = bl2.doModelo && t0 ? t0.cy : bl2.cyMax || 6300000;
                         if (cy > lim) { cx = Math.round(cx * lim / cy); cy = lim; }
                         novas.push({ nome: 'word/media/via230_' + n2 + '.png', bytes: png.bytes, rid: rid });
                         depois[onde] = (depois[onde] || '') + imgPar(rid, cx, cy, 9000 + n2);
@@ -502,6 +571,7 @@
               else if (a === relA) saida.push({ nome: a.nome, bytes: enc.encode(rels) });
               else if (a === ctA) saida.push({ nome: a.nome, bytes: enc.encode(tipos) });
               else if (a === stA && sett) saida.push({ nome: a.nome, bytes: enc.encode(sett) });
+              else if (a === coA && core) saida.push({ nome: a.nome, bytes: enc.encode(core) });
               else saida.push(a);
             });
             novas.forEach(function (x) { saida.push({ nome: x.nome, bytes: x.bytes }); });
