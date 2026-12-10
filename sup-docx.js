@@ -213,8 +213,9 @@
     return fila.then(function () {
       // as seções: quebra só onde a orientação muda entre dois trechos com conteúdo; a primeira do miolo leva o reinício da numeração
       var cur = false, tem = !plano.numMiolo, pre = [];
+      var util = function (x) { return /<w:t(?: [^>]*)?>[^<]*[^\s<][^<]*<\/w:t>|<w:drawing>|<w:fldChar/.test(x) && (x.indexOf('<w:tbl>') < 0 || x.indexOf('<w:tr>') >= 0); };   // v356 (Sol): parágrafo vazio ou tabela sem linhas não abre seção
       saida.forEach(function (x, i) {
-        if (!x) return;
+        if (!x || !util(x)) return;
         if (ori[i] !== cur) { if (tem) pre[i] = par(sec(cur)); cur = ori[i]; }
         tem = true;
       });

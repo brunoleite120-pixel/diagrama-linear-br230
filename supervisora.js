@@ -674,7 +674,8 @@
     }
     // Produto 08B · ICMNP do contrato no mês: a planilha, o diagrama, os gráficos e o resumo
     function icmLinhasCt(iso, c, tipo) { var r = icmMes[iso] && icmMes[iso][tipo || 'npav'], li = r && r.dados && r.dados.linhas; return li ? icmDoCt(li, c).slice().sort(function (a, b) { return a[0] === b[0] ? icmLo(a) - icmLo(b) : a[0] < b[0] ? -1 : 1; }) : null; }
-    function icmLinhaRuim(x) { var e = Number(x[3]), n = x[4]; return !(e > 0) || !isFinite(e) || typeof n !== 'number' || !isFinite(n) || n < 0 || n > 100; }   // v355
+    // v355; v356 (Sol): também a extensão tem de bater com os marcos (km final − km inicial, tolerância de 50 m) e o trecho não pode ter início igual ao fim
+    function icmLinhaRuim(x) { var e = Number(x[3]), n = x[4], d = Math.abs(Number(x[2]) - Number(x[1])); return !(e > 0) || !isFinite(e) || !(d > 0) || Math.abs(e - d) > 0.05 || typeof n !== 'number' || !isFinite(n) || n < 0 || n > 100; }
     function icmRes(l) {
       var t = { b: 0, r: 0, u: 0, p: 0 }, tot = 0;
       l.forEach(function (x) { var e = Number(x[3]) || 0; if (typeof x[4] !== 'number') return; t[icmClasse(x[4])[1]] += e; tot += e; });
@@ -945,9 +946,11 @@
         ang = a2;
       });
       var meses = (icmLista || []).filter(function (x) { return x.tipo === 'npav' && String(x.mes).slice(0, 10) <= iso; }).map(function (x) { return String(x.mes).slice(0, 10); }).sort().slice(-10);
-      var bx = 320, bw = 420, bh = 200, by = 40, n = Math.max(1, meses.length), lb = bw / n, bars = '';
+      var bx = 320, bw = 420, bh = 200, by = 40, n = Math.max(1, meses.length), lb = bw / n, bars = '', invalidos = [];
       meses.forEach(function (m, i) {
         var lm = icmLinhasCt(m, c); if (!lm) return;
+        // v356 (Sol): mês guardado com linha inválida não entra no comparativo (a barra sai vazia, com o aviso)
+        if (lm.some(icmLinhaRuim) || !(icmRes(lm).tot > 0)) { invalidos.push(m); bars += '<text x="' + (bx + i * lb + lb / 2).toFixed(1) + '" y="' + (by + bh + 16) + '" text-anchor="middle" font-size="11" fill="#333">' + esc(mesNome(m, true)) + '</text><text x="' + (bx + i * lb + lb / 2).toFixed(1) + '" y="' + (by + bh - 6) + '" text-anchor="middle" font-size="10" fill="#C00000">inválido</text>'; return; }
         var r2 = icmRes(lm), y = by + bh;
         cl.forEach(function (x) { var hh = bh * r2.pc[x[0]] / 100; if (hh <= 0) return; y -= hh; bars += '<rect x="' + (bx + i * lb + lb * 0.18).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (lb * 0.64).toFixed(1) + '" height="' + hh.toFixed(1) + '" fill="' + COR_CL[x[0]] + '"/>'; });
         bars += '<text x="' + (bx + i * lb + lb / 2).toFixed(1) + '" y="' + (by + bh + 16) + '" text-anchor="middle" font-size="11" fill="#333">' + esc(mesNome(m, true)) + '</text>';
@@ -957,7 +960,7 @@
         '<text x="' + cx + '" y="24" text-anchor="middle" font-size="14" font-weight="700" fill="#000">ICMNP · ' + esc(numCt(c)) + ' · ' + esc(mesNome(iso, true)) + '</text>' + pz +
         '<text x="' + (bx + bw / 2) + '" y="24" text-anchor="middle" font-size="14" font-weight="700" fill="#000">Comparativo mês a mês (% da extensão)</text>' +
         '<line x1="' + bx + '" x2="' + (bx + bw) + '" y1="' + (by + bh) + '" y2="' + (by + bh) + '" stroke="#999"/>' + bars + leg + '</svg>';
-      return { svg: svg, cm: 16, nome: 'Gráficos', faltam: meses.filter(function (m) { return !icmLinhasCt(m, c); }) };
+      return { svg: svg, cm: 16, nome: 'Gráficos', faltam: meses.filter(function (m) { return !icmLinhasCt(m, c); }), invalidos: invalidos };
     }
     // ---------------- v350 (etapa 7 + 13): Produtos 14C, 14D e 14E montados do zero, na ordem dos capítulos do PDF da 46ª (o 14E do 314),
     // com o visual dos outros produtos: desde a v351 a moldura (capa, rosto, cabeçalho, estilos e termo) também é escrita pelo site (sup-docx.js), sem o Word do 08B do mês anterior ou do 14 que o site
@@ -1312,7 +1315,7 @@
             cd.kmDe = Math.min.apply(null, l.map(icmLo)); cd.kmAte = Math.max.apply(null, l.map(icmHi));   // v354: a faixa avaliada de fato
             bl.push({ k: 'planilha', nome: 'Planilha do levantamento', st: 'auto', det: l.length + ' trechos · ' + km(rs.tot) + ' km', m: cd.blocos.planilha.m });
             bl.push({ k: 'diagrama', nome: 'Diagrama', st: 'auto', det: 'um quadro por km, na cor do conceito', m: cd.blocos.diagrama.m });
-            bl.push({ k: 'graficos', nome: 'Gráficos', st: g.faltam.length ? 'igual' : 'auto', det: g.faltam.length ? 'lendo os meses anteriores…' : 'o mês e o comparativo dos últimos meses', svg: g.svg, lendo: !!g.faltam.length });
+            bl.push({ k: 'graficos', nome: 'Gráficos', st: g.faltam.length ? 'igual' : g.invalidos.length ? 'falta' : 'auto', det: g.faltam.length ? 'lendo os meses anteriores…' : g.invalidos.length ? 'o comparativo tem mês com linha inválida na planilha guardada (' + g.invalidos.map(function (m) { return mesNome(m, true); }).join(', ') + '): importe de novo a planilha desse mês' : 'o mês e o comparativo dos últimos meses', svg: g.svg, lendo: !!g.faltam.length });
             bl.push({ k: 'resumo', nome: 'Resumo e percentuais', st: 'auto', det: 'Bom ' + cd.pct.Bom + '% · Regular ' + cd.pct.Regular + '% · Ruim ' + cd.pct.Ruim + '% · Péssimo ' + cd.pct['Péssimo'] + '%', m: cd.blocos.resumo.m });
             cd.cons = cons08B(c, iso, cd.pct, rs.tot, cd.kmDe, cd.kmAte, l);   // v352; v353: km levantados; v354: faixa avaliada
             if (relZero(prod)) bl.push(cd.cons ? { k: 'cons', nome: 'Considerações técnicas', st: 'auto', det: 'km, SNV e empresa da ficha e os percentuais do mês', txt: cd.cons } : { k: 'cons', nome: 'Considerações técnicas', st: 'mao', det: 'sem o km do contrato no site: fica para preencher no Word' });
@@ -1461,12 +1464,12 @@
     // v353 (Sol): separa a extensão do contrato dos km levantados no mês e não afirma panelas (a planilha do site não traz o defeito)
     function cons08B(c, iso, pct, kmL, de, ate, l) {
       var a = c.kmIniContrato != null ? c.kmIniContrato : c.kmIni, b = c.kmFimContrato != null ? c.kmFimContrato : c.kmFim;
-      var div = (l || []).filter(function (x) { return icmHi(x) > b + 0.05 || icmLo(x) < a - 0.05; }).sort(function (x, y) { return (icmHi(y) - b) - (icmHi(x) - b); })[0];
+      var fx = icmFaixa(c), div = (l || []).filter(function (x) { return icmHi(x) > b + 0.05 || icmLo(x) < a - 0.05; }).sort(function (x, y) { return (icmHi(y) - b) - (icmHi(x) - b); })[0];
       if (a == null || b == null || !isFinite(a) || !isFinite(b)) return '';
       var t = introTxt(c.id, iso); if (!t) return '';
       // v354 (Sol): o trecho do contrato é a referência; o levantado é a faixa da planilha do mês (de onde a onde e quantos km)
       return t.replace('procedeu visitas no', 'acompanhou o').replace(/\.$/, '') + '. No levantamento do ICMNP do mês foram avaliados ' + km(kmL) + ' km, do km ' + km(de) + ' ao km ' + km(ate) + (Math.abs((b - a) - kmL) > 0.5 ? ' (a extensão do contrato é de ' + km(Math.round((b - a) * 100) / 100) + ' km)' : '') +
-        (div ? '; o segmento do km ' + km(icmLo(div)) + ' ao km ' + km(icmHi(div)) + ' (' + km(Number(div[3])) + ' km) passa do km ' + km(icmLo(div) < a ? a : b) + ' do contrato e entra inteiro, porque a maior parte dele está dentro do trecho' : '') + '; de acordo com as informações apresentadas acima, ' +
+        (div ? '; o segmento do km ' + km(icmLo(div)) + ' ao km ' + km(icmHi(div)) + ' (' + km(Number(div[3])) + ' km) passa do km ' + km(icmLo(div) < a ? a : b) + ' do contrato e entra inteiro, porque o ponto médio dele (km ' + km((icmLo(div) + icmHi(div)) / 2) + ') fica dentro da faixa do contrato usada para separar a planilha (km ' + km(fx[0]) + ' ao km ' + km(fx[1]) + ')' : '') + '; de acordo com as informações apresentadas acima, ' +
         pct.Bom + '% do trecho encontra-se Bom, ' + pct.Regular + '% do trecho encontra-se Regular, ' + pct.Ruim + '% do trecho encontra-se Ruim e ' + pct['Péssimo'] + '% Péssimo.';
     }
     // v349: Produto 07 · as pontes do 424 com serviço no mês (medição do 424 no site), uma tabela por ponte: código, serviço, unidade e quantidade
@@ -2700,6 +2703,7 @@
         if (r[cI] == null || r[cI] === '' || !isFinite(ki) || !isFinite(kf)) continue;
         var ic = cIC >= 0 ? numPl(r[cIC]) : null, ip = cIP >= 0 ? numPl(r[cIP]) : null;
         var ind = tipo === 'npav' ? numPl(r[cNP]) : cICM >= 0 && r[cICM] !== '' && r[cICM] != null ? numPl(r[cICM]) : 0.3 * ic + 0.7 * ip;
+        if (!(ind >= 0 && ind <= 100)) ind = NaN;   // v356 (Sol): nota fora de 0 a 100 fica vazia antes do arredondamento (e a linha é barrada no relatório)
         var cond = gcols.map(function (g) { for (var k = 0; k < 4; k++) if (String(r[g + k] == null ? '' : r[g + k]).trim()) return 'bruP'[k].toLowerCase(); return '-'; }).join('');
         var dt = cD >= 0 ? L.data(r[cD]) : '';
         if (dt) meses[dt.slice(0, 7)] = (meses[dt.slice(0, 7)] || 0) + 1;
