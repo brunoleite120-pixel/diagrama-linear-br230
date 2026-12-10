@@ -133,9 +133,9 @@
     var n = [0, 0, 0], nTab = 0, nFig = 0, paisagem = false, saida = [], fila = Promise.resolve();
     var larg = function () { return paisagem ? LARG_P : LARG; };
     var reinicia = !!plano.numMiolo, primeiroH1 = !!plano.numMiolo;
-    var sec = function (p) { var x = secao(p, { reinicia: reinicia }); reinicia = false; desde = false; return x; };
-    // v354 (Sol): "desde" = há conteúdo pedido desde a última quebra de seção (marcado na hora do item, também para imagem e mapa na fila)
-    var desde = !plano.numMiolo;
+    var sec = function (p) { var x = secao(p, { reinicia: reinicia }); reinicia = false; return x; };
+    // v355 (Sol): cada item guarda a orientação pedida (ori); as quebras de seção saem no fim, pelo que de fato foi escrito (imagem que falhou não abre seção)
+    var ori = [];
     var T = function (t, o) { return run(t, Object.assign({ sz: 24 }, o || {})); };
     var pTx = function (o) { o = o || {}; return '<w:pStyle w:val="Texto"/>' + (o.keep ? '<w:keepNext/>' : '') + (o.sem ? '<w:ind w:firstLine="0"/>' : '') + (o.al ? '<w:jc w:val="' + o.al + '"/>' : ''); };
     var titulo = function (lvl, t, quebra) {
@@ -150,6 +150,14 @@
       return '<w:p><w:pPr><w:pStyle w:val="Legenda"/></w:pPr>' + run(tipo + ' ') + campo('SEQ ' + id + ' \\* ARABIC', String(k)) + run((plano.sepLeg || '. ') + t) + '</w:p>';
     };
     // v352 (Sol): a altura máxima é a da seção onde a imagem entra (marcada na hora do item, não no fim da fila); imagem sem bytes ou sem tamanho não entra
+    // v355 (Sol): no navegador, a imagem é aberta de verdade (createImageBitmap) e o tamanho tem de bater com o informado; no Node fica a conferência dos bytes
+    var decodifica = function (png) {
+      if (!png || !png.bytes || typeof createImageBitmap !== 'function' || typeof Blob !== 'function') return png;
+      return createImageBitmap(new Blob([png.bytes])).then(function (bm) {
+        var ok = bm.width > 0 && bm.height > 0 && Math.abs(bm.width / bm.height - png.w / png.h) < 0.02 * (png.w / png.h); if (bm.close) bm.close();
+        if (!ok) throw new Error('a imagem aberta tem tamanho diferente do informado'); return png;
+      }, function () { throw new Error('a imagem não abre (arquivo corrompido)'); });
+    };
     var limite = function () { return paisagem ? 5000000 : 8000000; };
     var imagem = function (png, w, rotulo, cyMax) {
       if (!png || !png.bytes || !png.bytes.length || !isFinite(png.w) || !isFinite(png.h) || !(png.w > 0) || !(png.h > 0)) throw new Error('imagem vazia ou sem tamanho');
@@ -169,12 +177,10 @@
     };
     var falta = function (t) { return par(pTx({ sem: true }), T('[A preencher no Word: ' + t + ']', { hl: 'yellow' })); };
     // v354 (Sol): a troca de orientação só vira quebra de seção quando chega conteúdo (troca sem nada dentro não gera página)
-    var alvo = false, pre = [];
     (plano.corpo || []).forEach(function (it) {
       saida.push(''); var pos = saida.length - 1;
-      if (it.t === 'paisagem') { alvo = !!it.on; return; }
-      if (alvo !== paisagem) { if (desde) pre[pos] = par(sec(paisagem)); paisagem = alvo; }
-      desde = true;
+      if (it.t === 'paisagem') { paisagem = !!it.on; return; }
+      ori[pos] = paisagem;   // larg() e limite() já medem pela orientação pedida
       if (it.t === 'h1') { saida[pos] = titulo(0, it.x, !it.junto && !primeiroH1); primeiroH1 = false; }
       else if (it.t === 'h2') saida[pos] = titulo(1, it.x);
       else if (it.t === 'h3') saida[pos] = titulo(2, it.x);
@@ -192,20 +198,27 @@
           par('<w:spacing w:after="240"/><w:jc w:val="center"/>', T(it.det || 'As páginas do mês entram aqui no PDF final (aba Arquivos do contrato).', { i: true, sz: 20 }));
       } else if (it.t === 'img') {
         var wi = Math.min(it.larg || larg(), larg()), li = limite();
-        fila = fila.then(function () { return typeof it.png === 'function' ? it.png() : it.png; }).then(function (png) { saida[pos] = imagem(png, wi, it.nome, li); }).catch(function (er) {
-          if (it.opcional) avisos.push('Sem ' + it.opcional + ' (' + (er && er.message || er) + '): ficou a linha em branco.');
+        fila = fila.then(function () { return typeof it.png === 'function' ? it.png() : it.png; }).then(decodifica).then(function (png) { saida[pos] = imagem(png, wi, it.nome, li); }).catch(function (er) {
+          if (it.opcional) { avisos.push('Sem ' + it.opcional + ' (' + (er && er.message || er) + ').'); if (it.pend) saida[pos] = falta(it.pend); }
           else { avisos.push('Não deu para desenhar ' + (it.nome || 'uma figura') + ' (' + (er && er.message || er) + ').'); saida[pos] = falta(it.nome || 'figura'); }
         });
       }
       else if (it.t === 'mapa') {
         if (!plano.mapa) { saida[pos] = falta('mapa de situação do ' + it.ct + ' (desenhado pelo site ao montar no navegador)'); return; }
         var w = larg(), lm = limite();
-        fila = fila.then(function () { return plano.mapa(it.ct); }).then(function (png) { saida[pos] = imagem(png, w, 'Mapa ' + it.ct, lm); trocas.push('Mapa de situação do ' + it.ct + ' (desenhado pelo site).'); })
+        fila = fila.then(function () { return plano.mapa(it.ct); }).then(decodifica).then(function (png) { saida[pos] = imagem(png, w, 'Mapa ' + it.ct, lm); trocas.push('Mapa de situação do ' + it.ct + ' (desenhado pelo site).'); })
           .catch(function (er) { avisos.push('Não deu para desenhar o mapa do ' + it.ct + ' (' + (er && er.message || er) + ').'); saida[pos] = falta('mapa de situação do ' + it.ct); });
       }
     });
     return fila.then(function () {
-      if (paisagem) { saida.push(par(sec(true))); paisagem = false; }
+      // as seções: quebra só onde a orientação muda entre dois trechos com conteúdo; a primeira do miolo leva o reinício da numeração
+      var cur = false, tem = !plano.numMiolo, pre = [];
+      saida.forEach(function (x, i) {
+        if (!x) return;
+        if (ori[i] !== cur) { if (tem) pre[i] = par(sec(cur)); cur = ori[i]; }
+        tem = true;
+      });
+      if (cur) { saida.push(par(sec(true))); }
       // termo de encerramento: o Word conta as páginas
       var o = { sz: 24 }, ob = { sz: 24, b: true };
       var termo = titulo(0, 'TERMO DE ENCERRAMENTO', true) +

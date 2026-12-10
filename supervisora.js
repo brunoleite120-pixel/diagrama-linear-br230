@@ -674,6 +674,7 @@
     }
     // Produto 08B · ICMNP do contrato no mês: a planilha, o diagrama, os gráficos e o resumo
     function icmLinhasCt(iso, c, tipo) { var r = icmMes[iso] && icmMes[iso][tipo || 'npav'], li = r && r.dados && r.dados.linhas; return li ? icmDoCt(li, c).slice().sort(function (a, b) { return a[0] === b[0] ? icmLo(a) - icmLo(b) : a[0] < b[0] ? -1 : 1; }) : null; }
+    function icmLinhaRuim(x) { var e = Number(x[3]), n = x[4]; return !(e > 0) || !isFinite(e) || typeof n !== 'number' || !isFinite(n) || n < 0 || n > 100; }   // v355
     function icmRes(l) {
       var t = { b: 0, r: 0, u: 0, p: 0 }, tot = 0;
       l.forEach(function (x) { var e = Number(x[3]) || 0; if (typeof x[4] !== 'number') return; t[icmClasse(x[4])[1]] += e; tot += e; });
@@ -1300,7 +1301,9 @@
           if (!icmTem(iso, 'npav')) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'sem a planilha do ICMWeb de ' + mesNome(iso, true) });
           else if (!l) { icmCarregaMes(iso); bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'igual', det: 'lendo o ICMNP…', lendo: true }); }
           else if (!l.length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
-          else if (!(icmRes(l).tot > 0) || !(icmRes(l).pc.b + icmRes(l).pc.r + icmRes(l).pc.u + icmRes(l).pc.p > 99)) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'a planilha do mês tem linhas deste contrato, mas sem km classificados (nota ou extensão faltando)' });   // v354
+          // v355 (Sol): cada linha precisa de nota (0 a 100) e extensão positiva; uma linha ruim barra o Word (planilha, diagrama, resumo e texto saem das mesmas linhas)
+          else if (l.some(icmLinhaRuim)) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: l.filter(icmLinhaRuim).length + ' linha(s) da planilha deste contrato sem nota (0 a 100) ou com extensão zero ou negativa (km ' +
+            l.filter(icmLinhaRuim).slice(0, 4).map(function (x) { return km(icmLo(x)) + '–' + km(icmHi(x)); }).join('; ') + '): corrija a planilha do ICMWeb e importe de novo' });
           else {
             var rs = icmRes(l), g = relGraficos(c, iso);
             (icmLista || []).filter(function (x) { return x.tipo === 'npav' && String(x.mes).slice(0, 10) <= iso; }).slice(-10).forEach(function (x) { icmCarregaMes(String(x.mes).slice(0, 10)); });
@@ -1311,7 +1314,7 @@
             bl.push({ k: 'diagrama', nome: 'Diagrama', st: 'auto', det: 'um quadro por km, na cor do conceito', m: cd.blocos.diagrama.m });
             bl.push({ k: 'graficos', nome: 'Gráficos', st: g.faltam.length ? 'igual' : 'auto', det: g.faltam.length ? 'lendo os meses anteriores…' : 'o mês e o comparativo dos últimos meses', svg: g.svg, lendo: !!g.faltam.length });
             bl.push({ k: 'resumo', nome: 'Resumo e percentuais', st: 'auto', det: 'Bom ' + cd.pct.Bom + '% · Regular ' + cd.pct.Regular + '% · Ruim ' + cd.pct.Ruim + '% · Péssimo ' + cd.pct['Péssimo'] + '%', m: cd.blocos.resumo.m });
-            cd.cons = cons08B(c, iso, cd.pct, rs.tot, cd.kmDe, cd.kmAte);   // v352; v353: km levantados; v354: faixa avaliada
+            cd.cons = cons08B(c, iso, cd.pct, rs.tot, cd.kmDe, cd.kmAte, l);   // v352; v353: km levantados; v354: faixa avaliada
             if (relZero(prod)) bl.push(cd.cons ? { k: 'cons', nome: 'Considerações técnicas', st: 'auto', det: 'km, SNV e empresa da ficha e os percentuais do mês', txt: cd.cons } : { k: 'cons', nome: 'Considerações técnicas', st: 'mao', det: 'sem o km do contrato no site: fica para preencher no Word' });
           }
           if (!relZero(prod)) bl.push({ k: 'mapa', nome: 'Mapa do contrato', st: 'igual', det: 'o mesmo todo mês' });
@@ -1325,7 +1328,7 @@
         { k: 'fixos', nome: 'Apresentação, escopo, recursos e critérios do ICMNP', st: 'auto', det: 'textos e tabelas fixos da 46ª, escritos pelo site (Tabela 1, critérios, valores e fórmula)' },
         { k: 'mestra', nome: 'Identificação dos contratos (lista mestra)', st: P01_CTS.every(ctX) ? 'auto' : 'mao', det: 'a mesma do Produto 01' + (P01_CTS.every(ctX) ? '' : ' · fora do cadastro: ' + P01_CTS.filter(function (id) { return !ctX(id); }).join(', ')), m: relModMestra(iso) },
         { k: 'mapa', nome: 'Mapa da malha do lote', st: 'auto', det: 'mapa geral do 393, desenhado pelo site' },
-        { k: 'assin', nome: 'Assinatura da apresentação', st: 'auto', det: api.admin && api.admin() ? 'a imagem guardada de ' + Z08B_RESP + ' (se houver)' : 'linha em branco (a imagem da assinatura só o Administrador lê)' }] });
+        { k: 'assin', nome: 'Assinatura da apresentação', st: api.admin && api.admin() ? 'auto' : 'mao', det: api.admin && api.admin() ? 'a imagem guardada de ' + Z08B_RESP + ' (se houver)' : 'linha em branco (a imagem da assinatura só o Administrador lê)' }] });
       // v346: o unifilar gerencial do 08A, depois dos capítulos (todos os km pavimentados levantados no mês)
       var s393 = prod === '08A' ? ctX('ct-393') : null;
       if (s393) {
@@ -1392,7 +1395,9 @@
       C.push({ t: 'h1', x: 'APRESENTAÇÃO' });
       P('O ' + rf.n + 'º Relatório Mensal do Produto 8B foi elaborado pelo CONSÓRCIO MAGNA – ENECON - MAGNA ENGENHARIA LTDA - ENECON ENGENHARIA LTDA, em atendimento ao contrato 02 00393/2022, firmado com o DEPARTAMENTO NACIONAL DE INFRAESTRUTURA DE TRANSPORTES – DNIT – SUPERINTENDÊNCIA REGIONAL DO ESTADO DO PARÁ, visando atender ao Relatório Técnico 8B, que, de periodicidade mensal, deve conter as informações detalhadas das ações desenvolvidas na Atividade A.8.1 e A.8.2, relativas aos levantamentos de obtenção do Índice da Condição de Manutenção da Malha Rodoviária Pavimentada (ICM) e da Malha Rodoviária não Pavimentada (ICMNP). As informações incluídas no relatório deverão contemplar os principais requisitos exigidos na Instrução Normativa vigente.');
       var as = zAssin(Z08B_RESP);
-      if (as) C.push({ t: 'img', png: as, larg: 2600, opcional: 'assinatura de ' + Z08B_RESP });
+      // v355 (Sol): sem a imagem, a pendência aparece no Word (marca amarela) no lugar da assinatura
+      if (as) C.push({ t: 'img', png: as, larg: 2600, opcional: 'assinatura de ' + Z08B_RESP, pend: 'assinatura de ' + Z08B_RESP });
+      else C.push({ t: 'mao', x: 'assinatura de ' + Z08B_RESP + ' (a imagem guardada só entra quando o Administrador monta o relatório)' });
       C.push({ t: 'p', x: '_______________________________________________\n' + Z08B_RESP + '\nENGENHEIRO CIVIL', al: 'center', sem: true });
       C.push({ t: 'h2', x: 'DADOS DO RELATÓRIO' });
       P('Nº Relatório: RMP8B – ' + rf.n + 'º', { sem: true, b: true });
@@ -1454,13 +1459,14 @@
     }
     // o parágrafo das considerações técnicas do 08B (o de abertura do 05, com "percorreu" e os percentuais do mês)
     // v353 (Sol): separa a extensão do contrato dos km levantados no mês e não afirma panelas (a planilha do site não traz o defeito)
-    function cons08B(c, iso, pct, kmL, de, ate) {
+    function cons08B(c, iso, pct, kmL, de, ate, l) {
       var a = c.kmIniContrato != null ? c.kmIniContrato : c.kmIni, b = c.kmFimContrato != null ? c.kmFimContrato : c.kmFim;
+      var div = (l || []).filter(function (x) { return icmHi(x) > b + 0.05 || icmLo(x) < a - 0.05; }).sort(function (x, y) { return (icmHi(y) - b) - (icmHi(x) - b); })[0];
       if (a == null || b == null || !isFinite(a) || !isFinite(b)) return '';
       var t = introTxt(c.id, iso); if (!t) return '';
       // v354 (Sol): o trecho do contrato é a referência; o levantado é a faixa da planilha do mês (de onde a onde e quantos km)
       return t.replace('procedeu visitas no', 'acompanhou o').replace(/\.$/, '') + '. No levantamento do ICMNP do mês foram avaliados ' + km(kmL) + ' km, do km ' + km(de) + ' ao km ' + km(ate) + (Math.abs((b - a) - kmL) > 0.5 ? ' (a extensão do contrato é de ' + km(Math.round((b - a) * 100) / 100) + ' km)' : '') +
-        (ate > b + 0.05 || de < a - 0.05 ? '; a planilha do ICMWeb vai além do km do contrato porque o último segmento de 1 km é avaliado inteiro' : '') + '; de acordo com as informações apresentadas acima, ' +
+        (div ? '; o segmento do km ' + km(icmLo(div)) + ' ao km ' + km(icmHi(div)) + ' (' + km(Number(div[3])) + ' km) passa do km ' + km(icmLo(div) < a ? a : b) + ' do contrato e entra inteiro, porque a maior parte dele está dentro do trecho' : '') + '; de acordo com as informações apresentadas acima, ' +
         pct.Bom + '% do trecho encontra-se Bom, ' + pct.Regular + '% do trecho encontra-se Regular, ' + pct.Ruim + '% do trecho encontra-se Ruim e ' + pct['Péssimo'] + '% Péssimo.';
     }
     // v349: Produto 07 · as pontes do 424 com serviço no mês (medição do 424 no site), uma tabela por ponte: código, serviço, unidade e quantidade
@@ -2698,7 +2704,7 @@
         var dt = cD >= 0 ? L.data(r[cD]) : '';
         if (dt) meses[dt.slice(0, 7)] = (meses[dt.slice(0, 7)] || 0) + 1;
         var rd = function (v, n) { v = numPl(v); return isFinite(v) ? Math.round(v * Math.pow(10, n)) / Math.pow(10, n) : null; };
-        linhas.push([/^d/i.test(String(r[cS] || '')) ? 'D' : 'C', ki, kf, rd(cE >= 0 ? r[cE] : kf - ki, 3), rd(ind, 2), tipo === 'pav' ? rd(ic, 2) : null, tipo === 'pav' ? rd(ip, 2) : null, cond, dt,
+        linhas.push([/^d/i.test(String(r[cS] || '')) ? 'D' : 'C', ki, kf, rd(cE >= 0 ? r[cE] : Math.abs(kf - ki), 3), rd(ind, 2), tipo === 'pav' ? rd(ic, 2) : null, tipo === 'pav' ? rd(ip, 2) : null, cond, dt,
           rd(cLa >= 0 ? r[cLa] : null, 6), rd(cLo >= 0 ? r[cLo] : null, 6), cO >= 0 && r[cO] ? String(r[cO]).slice(0, 200) : '']);
       }
       if (!linhas.length) throw new Error('a planilha não tem nenhum km');
