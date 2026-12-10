@@ -412,6 +412,21 @@
     return tbl.slice(0, a) + rows[0] + novas.join('') + tbl.slice(b);
   }
   // ---------------------------------------------------------------- montar
+  // 3. termo de encerramento: as páginas contadas pelo Word (campo), não digitadas (v350: função, usada também pelos produtos 14)
+  function termoCampos(e, trocas, marcas, avisos) {
+    if (e.tipo !== 'p' || !/p[áa]ginas numeradas/i.test(e.texto)) return;
+    var ordT = /OrdText/.test(e.xml);   // v349: o 07 escrevia "Ducentésimo sexto"
+    var m = /^([\s\S]*?possui\s+)(\d+)\s*\(([^)]*)\)\s*(p[áa]ginas numeradas sequencialmente de 1 a\s*)(\d+)([\s\S]*)$/i.exec(e.texto);
+    if (!m) { avisos.push('Termo de encerramento num formato diferente: o número de páginas ficou como estava.'); return; }
+    var rp = (/<w:r\b[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(semCaixas(e.xml)) || [])[1] || '', ppr = (/^<w:p\b[^>]*>\s*(<w:pPr>[\s\S]*?<\/w:pPr>)/.exec(e.xml) || [])[1] || '';
+    rp = rp.replace(/<w:b\/>|<w:bCs\/>/g, '');
+    var r = function (t) { return '<w:r>' + rp + '<w:t xml:space="preserve">' + esc(t) + '</w:t></w:r>'; };
+    var fld = function (ins, t) { return '<w:fldSimple w:instr=" ' + ins + ' \\* MERGEFORMAT "><w:r>' + rp + '<w:t>' + esc(t) + '</w:t></w:r></w:fldSimple>'; };
+    e.xml = '<w:p>' + ppr + r(m[1]) + fld('NUMPAGES', m[2]) + r(' (') + fld('NUMPAGES \\* CardText', m[3]) + r(') ' + m[4]) + fld('NUMPAGES', m[5]) + r(m[6]) + '</w:p>';
+    if (m[2] !== m[5]) marcas.push('O termo de encerramento dizia ' + m[2] + ' e "de 1 a ' + m[5] + '"; agora o Word conta as páginas.');
+    if (ordT) marcas.push('O termo de encerramento escrevia o número de páginas como ordinal ("' + m[3] + '"); agora sai por extenso, como nos outros produtos.');
+    trocas.push('Termo de encerramento: o número de páginas é contado pelo Word (campo), não digitado.');
+  }
   function montar(arq, plano) {
     var pBuf = arq instanceof ArrayBuffer ? Promise.resolve(arq) : arq && arq.buffer instanceof ArrayBuffer && arq.byteLength != null ? Promise.resolve(arq.buffer.slice(arq.byteOffset, arq.byteOffset + arq.byteLength)) : arq.arrayBuffer();
     var trocas = [], marcas = [], avisos = [], anexos = [];
@@ -792,20 +807,7 @@
         });
         return fila.then(function () {
           // 3. termo de encerramento: as páginas contadas pelo Word (campo), não digitadas
-          els.forEach(function (e) {
-            if (e.tipo !== 'p' || !/p[áa]ginas numeradas/i.test(e.texto)) return;
-            var ordT = /OrdText/.test(e.xml);   // v349: o 07 escrevia "Ducentésimo sexto"
-            var m = /^([\s\S]*?possui\s+)(\d+)\s*\(([^)]*)\)\s*(p[áa]ginas numeradas sequencialmente de 1 a\s*)(\d+)([\s\S]*)$/i.exec(e.texto);
-            if (!m) { avisos.push('Termo de encerramento num formato diferente: o número de páginas ficou como estava.'); return; }
-            var rp = (/<w:r\b[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(semCaixas(e.xml)) || [])[1] || '', ppr = (/^<w:p\b[^>]*>\s*(<w:pPr>[\s\S]*?<\/w:pPr>)/.exec(e.xml) || [])[1] || '';
-            rp = rp.replace(/<w:b\/>|<w:bCs\/>/g, '');
-            var r = function (t) { return '<w:r>' + rp + '<w:t xml:space="preserve">' + esc(t) + '</w:t></w:r>'; };
-            var fld = function (ins, t) { return '<w:fldSimple w:instr=" ' + ins + ' \\* MERGEFORMAT "><w:r>' + rp + '<w:t>' + esc(t) + '</w:t></w:r></w:fldSimple>'; };
-            e.xml = '<w:p>' + ppr + r(m[1]) + fld('NUMPAGES', m[2]) + r(' (') + fld('NUMPAGES \\* CardText', m[3]) + r(') ' + m[4]) + fld('NUMPAGES', m[5]) + r(m[6]) + '</w:p>';
-            if (m[2] !== m[5]) marcas.push('O termo de encerramento dizia ' + m[2] + ' e "de 1 a ' + m[5] + '"; agora o Word conta as páginas.');
-            if (ordT) marcas.push('O termo de encerramento escrevia o número de páginas como ordinal ("' + m[3] + '"); agora sai por extenso, como nos outros produtos.');
-            trocas.push('Termo de encerramento: o número de páginas é contado pelo Word (campo), não digitado.');
-          });
+          els.forEach(function (e) { termoCampos(e, trocas, marcas, avisos); });
           // 4. remonta o corpo
           var novo = '', p = 0;
           els.forEach(function (e, i) { novo += corpo.slice(p, e.ini) + (e.vazio ? '' : e.xml) + (depois[i] || ''); p = e.fim; });
@@ -845,5 +847,173 @@
       });
     });
   }
-  raiz.SupRel = { montar: montar, tabelaXml: tabelaXml, zip: gravarZip, _int: { elementos: elementos, trocaTextos: trocaTextos, mapear: mapear, lerZip: lerZip, abrir: abrir } };
+  // ---------------------------------------------------------------- v350 (etapa 7 + 13): Produtos 14C, 14D e 14E montados do zero
+  // Os 14 da 46ª foram feitos por programa (PDF, sem Word). Resposta de 09/12: "do zero pela estrutura do PDF da 46ª, visual dos outros produtos".
+  // A casca vem de um Word dos outros produtos (o 08B do mês anterior) ou do 14 que o site montou no mês anterior: ficam a capa, a folha de rosto,
+  // o cabeçalho, o rodapé, os estilos e o termo de encerramento; o miolo inteiro é escrito pelo site, capítulo por capítulo, com os estilos da casca
+  // (título 1 e 2 numerados pelo próprio Word, texto, legenda). O sumário é refeito pelo Word ao abrir (campo TOC).
+  // plano.corpo = [{ t: 'h1'|'h2'|'p'|'pb'|'tab'|'leg'|'mapa'|'anexo'|'mao'|'quebra', x, m, cab, ct, nome, tipo }]
+  function abreBuf(arq) { return arq instanceof ArrayBuffer ? Promise.resolve(arq) : arq && arq.buffer instanceof ArrayBuffer && arq.byteLength != null ? Promise.resolve(arq.buffer.slice(arq.byteOffset, arq.byteOffset + arq.byteLength)) : arq.arrayBuffer(); }
+  function semRsid(x) { return x.replace(/\s(?:w14:paraId|w14:textId|w:rsid\w*)="[^"]*"/g, '').replace(/<w:lastRenderedPageBreak\/>/g, ''); }
+  function semMarcadores(x) { return x.replace(/<w:bookmarkStart\b[^>]*\/>|<w:bookmarkEnd\b[^>]*\/>/g, ''); }
+  function pprDe(x) { return (/^<w:p\b[^>]*>\s*(<w:pPr>[\s\S]*?<\/w:pPr>)/.exec(x) || [])[1] || ''; }
+  function rprDe(x) { return ((/<w:r\b[^>]*>\s*(<w:rPr>[\s\S]*?<\/w:rPr>)/.exec(semCaixas(x)) || [])[1] || '').replace(/<w:b\/>|<w:bCs\/>|<w:i\/>|<w:iCs\/>|<w:color\b[^>]*\/>|<w:highlight\b[^>]*\/>|<w:u\b[^>]*\/>/g, ''); }
+  function montar14(arq, plano) {
+    var trocas = [], marcas = [], avisos = [], anexos = [];
+    return abreBuf(arq).then(function (buf) {
+      var zip = lerZip(buf), pega = function (n) { return zip.filter(function (a) { return a.nome === n; })[0]; };
+      var docA = pega('word/document.xml'), relA = pega('word/_rels/document.xml.rels'), ctA = pega('[Content_Types].xml'), stA = pega('word/settings.xml'), syA = pega('word/styles.xml');
+      if (!docA || !relA || !ctA) throw new Error('o arquivo não é um relatório em Word (.docx)');
+      var td = new TextDecoder();
+      return Promise.all([abrir(docA), abrir(relA), abrir(ctA), stA ? abrir(stA) : Promise.resolve(null), syA ? abrir(syA) : Promise.resolve(null)]).then(function (bs) {
+        var doc = td.decode(bs[0]), rels = td.decode(bs[1]), tipos = td.decode(bs[2]), sett = bs[3] ? td.decode(bs[3]) : null, estilos = bs[4] ? td.decode(bs[4]) : '';
+        var i0 = doc.indexOf('<w:body>') + 8, i1 = doc.lastIndexOf('</w:body>'), corpo = doc.slice(i0, i1), els = elementos(corpo);
+        var RE_SUM = /^(Sum[aá]rio\d|Sumrio\d|TOC\d|Índice\d|ndice\d)/i, RE_H1 = /^(RTA1|Ttulo1|T[ií]tulo1|Heading1)$/i, RE_H2 = /^(RTA2|Ttulo2|T[ií]tulo2|Heading2)$/i;
+        var iSum = -1, iSumF = -1, iCorpo = -1, iTermo = -1, k;
+        for (k = 0; k < els.length; k++) if (els[k].tipo === 'p' && RE_SUM.test(els[k].estilo)) { if (iSum < 0) iSum = k; iSumF = k; } else if (iSum >= 0 && iSumF >= 0 && RE_H1.test(els[k].estilo)) break;
+        for (k = iSumF + 1; k < els.length; k++) if (els[k].tipo === 'p' && RE_H1.test(els[k].estilo)) { if (iCorpo < 0) iCorpo = k; if (/TERMO\s+DE\s+ENCERRAMENTO/i.test(els[k].texto)) iTermo = k; }
+        if (iSum < 0 || iCorpo < 0 || iTermo < 0) throw new Error('o Word escolhido não tem sumário, capítulos e termo de encerramento como os relatórios da medição. Use o 08B do mês anterior, ou o 14 que o site montou');
+        // os estilos da casca: título 1 e 2 (com a numeração do parágrafo, quando ela não vem do estilo), texto e legenda
+        var h1 = null, h2 = null, txt = null;
+        els.forEach(function (e, i) {
+          if (e.tipo !== 'p' || i < iCorpo) return;
+          if (!h1 && RE_H1.test(e.estilo)) h1 = e; else if (!h2 && RE_H2.test(e.estilo)) h2 = e;
+          else if (!txt && !e.estilo && i < iTermo && e.texto.trim().length > 120 && /w:firstLine="\d+"/.test(pprDe(e.xml)) && !e.imgs.length) txt = e;
+        });
+        if (!txt) txt = els[iTermo + 1] && els[iTermo + 1].tipo === 'p' ? els[iTermo + 1] : null;
+        // os títulos levam o número escrito (como no PDF da 46ª): a numeração automática da casca mistura listas (no 08B o 2.1 saía 1.3)
+        var estDe = function (e, fb) { var m = e && /<w:pStyle w:val="([^"]+)"/.exec(pprDe(e.xml)); return m ? m[1] : fb; };
+        var pH = function (e, fb, h1) { var st = estDe(e, ''); return '<w:pPr>' + (st ? '<w:pStyle w:val="' + st + '"/>' : '') + (h1 ? '<w:pageBreakBefore/>' : '<w:keepNext/>') + '<w:numPr><w:ilvl w:val="0"/><w:numId w:val="0"/></w:numPr>' + (st ? '' : '<w:spacing w:before="240" w:after="120"/>') + '<w:ind w:left="0" w:firstLine="0"/>' + (st ? '' : '<w:outlineLvl w:val="' + (h1 ? 0 : 1) + '"/>') + '</w:pPr>'; };
+        var pH1 = pH(h1, '', true), pH2 = pH(h2, '', false);
+        var pTx = txt ? semRsid(pprDe(txt.xml)).replace(/<w:rPr>[\s\S]*?<\/w:rPr>/g, '') : '<w:pPr><w:ind w:firstLine="709"/><w:jc w:val="both"/></w:pPr>';
+        var rTx = txt ? semRsid(rprDe(txt.xml)) : '';
+        if (!rTx) rTx = '<w:rPr><w:rFonts w:cs="Times New Roman"/><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr>';
+        var temLeg = /w:styleId="Legenda"/.test(estilos);
+        if (!h1 || !h2) avisos.push('A casca não tem ' + (!h1 ? 'título 1' : 'título 2') + ' no padrão dos relatórios: os títulos saíram com o estilo simples.');
+        var run = function (t, extra) { var rp = extra ? rTx.replace('</w:rPr>', extra + '</w:rPr>') : rTx; return String(t).split('\n').map(function (l, i) { return '<w:r>' + rp + (i ? '<w:br/>' : '') + '<w:t xml:space="preserve">' + esc(l) + '</w:t></w:r>'; }).join(''); };
+        var runH = function (t) { return '<w:r><w:t xml:space="preserve">' + esc(t) + '</w:t></w:r>'; };
+        var pTxSem = pTx.replace(/<w:ind\b[^>]*\/>/, '<w:ind w:firstLine="0"/>');
+        var nTab = 0, nFig = 0, n1 = 0, n2 = 0, novas = [], kImg = 0, fila = Promise.resolve(), saida = [];
+        (rels.match(/rIdVia(\d+)/g) || []).forEach(function (m) { var v = Number(/(\d+)/.exec(m)[1]); if (v > kImg) kImg = v; });
+        var legenda = function (tipo, t) {
+          var n = tipo === 'Figura' ? ++nFig : ++nTab;
+          var pp = temLeg ? '<w:pPr><w:pStyle w:val="Legenda"/><w:keepNext/><w:jc w:val="center"/></w:pPr>' : '<w:pPr><w:keepNext/><w:spacing w:before="120" w:after="60"/><w:jc w:val="center"/></w:pPr>';
+          return '<w:p>' + pp + runH(tipo + ' ') + '<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> SEQ ' + tipo + ' \\* ARABIC </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>' + n + '</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>' + runH('. ' + t) + '</w:p>';
+        };
+        var larg = 9000;
+        (function () { var sp = /<w:sectPr\b[\s\S]*?<\/w:sectPr>\s*$/.exec(corpo); var pg = sp && /<w:pgSz w:w="(\d+)"/.exec(sp[0]), mg = sp && /<w:pgMar\b[^>]*w:right="(\d+)"[^>]*w:left="(\d+)"/.exec(sp[0]); if (pg && mg) larg = Number(pg[1]) - Number(mg[1]) - Number(mg[2]) - 60; })();
+        (plano.corpo || []).forEach(function (it, j) {
+          saida.push('');
+          var pos = saida.length - 1;
+          if (it.t === 'h1') { n1++; n2 = 0; saida[pos] = '<w:p>' + pH1 + runH(n1 + '. ' + it.x) + (h1 ? '' : '') + '</w:p>'; }
+          else if (it.t === 'h2') saida[pos] = '<w:p>' + pH2 + runH(n1 + '.' + (++n2) + ' ' + it.x) + '</w:p>';
+          else if (it.t === 'p') saida[pos] = '<w:p>' + (it.sem ? pTxSem : pTx) + run(it.x, it.b ? '<w:b/><w:bCs/>' : '') + '</w:p>';
+          else if (it.t === 'pb') saida[pos] = '<w:p>' + pTxSem.replace('<w:pPr>', '<w:pPr><w:keepNext/>') + run(it.x, '<w:b/><w:bCs/>') + '</w:p>';
+          else if (it.t === 'leg') saida[pos] = legenda(it.tipo || 'Tabela', it.x);
+          else if (it.t === 'quebra') saida[pos] = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+          else if (it.t === 'tab') saida[pos] = tabelaXml(it.m, { larg: Math.min(larg, it.larg || larg), fonte: plano.fonte || 'Times New Roman', cab: it.cab || 0 }) + '<w:p><w:pPr><w:spacing w:before="0" w:after="0"/></w:pPr></w:p>';
+          else if (it.t === 'mao') saida[pos] = '<w:p>' + pTxSem + run('[A preencher no Word: ' + it.x + ']', '<w:highlight w:val="yellow"/>') + '</w:p>';
+          else if (it.t === 'anexo') {
+            anexos.push({ ct: it.ct, nome: it.nome, paginas: 0 });
+            saida[pos] = '<w:p><w:pPr><w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/></w:pPr><w:r><w:rPr><w:b/></w:rPr><w:t xml:space="preserve">[Anexo · ' + esc(it.nome) + ' · CT ' + esc(it.ct) + ']</w:t></w:r>' +
+              '<w:r><w:rPr><w:i/><w:sz w:val="20"/></w:rPr><w:br/><w:t xml:space="preserve">' + esc(it.det || 'As páginas do mês entram aqui no PDF final (aba Arquivos do contrato).') + '</w:t></w:r></w:p>';
+          } else if (it.t === 'mapa') {
+            if (!plano.mapa) { saida[pos] = '<w:p>' + pTxSem + run('[Mapa de situação: desenhado pelo site ao montar no navegador]', '<w:highlight w:val="yellow"/>') + '</w:p>'; return; }
+            fila = fila.then(function () {
+              return plano.mapa(it.ct).then(function (png) {
+                var n2 = ++kImg, rid = 'rIdVia' + n2, cx = Math.round(larg * 635), cy = Math.round(cx * png.h / png.w), lim = 8000000;
+                if (cy > lim) { cx = Math.round(cx * lim / cy); cy = lim; }
+                novas.push({ nome: 'word/media/via230_' + n2 + '.png', bytes: png.bytes, rid: rid });
+                saida[pos] = imgPar(rid, cx, cy, 9000 + n2);
+                trocas.push('Mapa de situação do ' + it.ct + ' (desenhado pelo site).');
+              }, function (er) { avisos.push('Não deu para desenhar o mapa do ' + it.ct + ' (' + (er && er.message || er) + ').'); saida[pos] = '<w:p>' + pTxSem + run('[Mapa de situação: não deu para desenhar]', '<w:highlight w:val="yellow"/>') + '</w:p>'; });
+            });
+          }
+        });
+        return fila.then(function () {
+          // capa: número, mês, código do produto e a folha de rosto com o título do produto e o contrato
+          var mN = MESES[Number(plano.mes.slice(5, 7)) - 1], aN = plano.mes.slice(0, 4), nCapa = 0, rosto = -1, rostoCt = -1, tituloSum = -1;
+          for (k = iSum - 1; k >= 0; k--) if (els[k].tipo === 'p' && els[k].texto.trim()) { tituloSum = k; break; }
+          for (k = tituloSum - 1; k >= 0; k--) if (els[k].tipo === 'p' && els[k].texto.trim()) { rosto = k; break; }
+          if (rosto >= 0 && /^CONTRATO\b/i.test(els[rosto].texto.trim())) { rostoCt = rosto; for (k = rosto - 1; k >= 0; k--) if (els[k].tipo === 'p' && els[k].texto.trim()) { rosto = k; break; } }
+          var regrasCapa = [
+            { re: /(^|[^\d])(\d{1,3})(\s*[ºª°]\s*RELAT[ÓO]RIO)/gi, fn: function (m) { nCapa++; return m[1] + plano.n + m[3]; } },
+            { re: /\bRT\s*[-–]\s*\d{1,2}[A-Z]?\b/g, fn: function () { nCapa++; return 'RT-' + plano.cod; } },
+            { re: /(JANEIRO|FEVEREIRO|MAR[ÇC]O|ABRIL|MAIO|JUNHO|JULHO|AGOSTO|SETEMBRO|OUTUBRO|NOVEMBRO|DEZEMBRO)(\s*\/\s*)(20\d\d)/gi, fn: function (m) { nCapa++; return casa(m[1], mN) + m[2] + aN; } }
+          ];
+          for (k = 0; k < tituloSum; k++) {
+            var e = els[k];
+            if (/DOCPROPERTY/.test(e.xml)) e.xml = semCampos(e.xml);
+            var rt = trocaTextos(e.xml, regrasCapa); e.xml = rt.xml;
+          }
+          if (rosto >= 0) {
+            els[rosto].xml = poeTexto(semCampos(els[rosto].xml), plano.titulo.toUpperCase());
+            var ctTxt = 'CONTRATO Nº ' + plano.ctNum + ' – ' + plano.ctEmp;
+            if (rostoCt >= 0) els[rostoCt].xml = poeTexto(semCampos(els[rostoCt].xml), ctTxt);
+            else els[rosto].depois = poeTexto(semRsid(els[rosto].xml).replace(/<w:sectPr\b[\s\S]*?<\/w:sectPr>/, ''), ctTxt);
+            trocas.push('Capa: ' + plano.n + 'º relatório RT-' + plano.cod + ', ' + mN + '/' + aN + ' (' + nCapa + ' trocas); folha de rosto com o título do produto e o contrato.');
+          } else avisos.push('A folha de rosto não foi achada na casca: o título do produto não entrou.');
+          // sumário: o do modelo sai; fica um campo que o Word monta ao abrir
+          var sumP = semRsid(pprDe(els[iSum].xml)).replace(/<w:rPr>[\s\S]*?<\/w:rPr>/g, '');
+          var toc = '<w:p>' + sumP + '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-3" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+            '<w:r><w:t xml:space="preserve">Ao abrir, responda Sim para o Word montar o sumário (ou clique aqui com o botão direito e escolha Atualizar campo).</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+          // termo de encerramento: o número de páginas por campo
+          // o título do termo segue a numeração escrita dos capítulos (a automática da casca recomeçaria do 1)
+          els[iTermo].xml = '<w:p>' + pH1 + runH((n1 + 1) + '. TERMO DE ENCERRAMENTO') + '</w:p>';
+          for (k = iTermo; k < els.length; k++) termoCampos(els[k], trocas, marcas, avisos);
+          // remonta: capa + título do sumário + campo + o que vem até o 1º capítulo + miolo do site + termo
+          var novo = '', p = 0;
+          els.forEach(function (e, i) {
+            var fora = (i >= iSum && i <= iSumF) || (i >= iCorpo && i < iTermo);
+            novo += corpo.slice(p, e.ini) + (fora ? '' : e.xml + (e.depois || ''));
+            if (i === iSumF) novo += toc;
+            if (i === iTermo - 1) novo += saida.join('');
+            p = e.fim;
+          });
+          novo += corpo.slice(p);
+          // marcadores de outro lugar (o sumário velho apontava para os títulos que saíram) não ficam soltos
+          var abertos = {}; (novo.match(/<w:bookmarkStart\b[^>]*w:id="(\d+)"/g) || []).forEach(function (m) { abertos[/w:id="(\d+)"/.exec(m)[1]] = 1; });
+          novo = novo.replace(/<w:bookmarkEnd\b[^>]*w:id="(\d+)"[^>]*\/>/g, function (m, id) { return abertos[id] ? m : ''; });
+          doc = doc.slice(0, i0) + novo + doc.slice(i1);
+          trocas.push('Miolo escrito pelo site: ' + (plano.corpo || []).filter(function (x) { return x.t === 'h1'; }).length + ' capítulos, ' + nTab + ' tabelas com legenda' + (anexos.length ? ', ' + anexos.length + ' marcas de anexo' : '') + '.');
+          return fechaDocx({ zip: zip, docA: docA, relA: relA, ctA: ctA, stA: stA, doc: doc, rels: rels, tipos: tipos, sett: sett, novas: novas, td: td }).then(function (bytes) {
+            return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, anexos: anexos, slots: [] };
+          });
+        });
+      });
+    });
+  }
+  // grava o .docx: imagens novas, imagens velhas sem uso fora, o Word atualiza os campos ao abrir
+  function fechaDocx(o) {
+    var doc = o.doc, rels = o.rels, tipos = o.tipos, sett = o.sett, zip = o.zip, td = o.td;
+    o.novas.forEach(function (x) { rels = rels.replace('</Relationships>', '<Relationship Id="' + x.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' + x.nome.slice(5) + '"/></Relationships>'); });
+    if (o.novas.length && !/Extension="png"/i.test(tipos)) tipos = tipos.replace(/(<Types\b[^>]*>)/, '$1<Default Extension="png" ContentType="image/png"/>');
+    var reR = /<Relationship\b[^>]*>/g, mm, sai = {}, rs = [];
+    while ((mm = reR.exec(rels))) { var id = (/Id="([^"]+)"/.exec(mm[0]) || [])[1], tg = (/Target="([^"]+)"/.exec(mm[0]) || [])[1]; if (id && tg) rs.push({ id: id, tg: tg, tag: mm[0] }); }
+    var outrosRels = zip.filter(function (a) { return /\.rels$/.test(a.nome) && a.nome !== 'word/_rels/document.xml.rels'; });
+    return Promise.all(outrosRels.map(abrir)).then(function (ob) {
+      var outros = ob.map(function (b) { return td.decode(b); }).join('\n');
+      rs.forEach(function (x) {
+        if (!/^media\//.test(x.tg) || doc.indexOf('"' + x.id + '"') >= 0) return;
+        if (rs.some(function (y) { return y !== x && y.tg === x.tg && doc.indexOf('"' + y.id + '"') >= 0; }) || outros.indexOf(x.tg) >= 0) return;
+        sai['word/' + x.tg] = 1; rels = rels.replace(x.tag, '');
+      });
+      if (sett && !/<w:updateFields\b/.test(sett)) {
+        var antes = ['<w:hdrShapeDefaults', '<w:footnotePr', '<w:endnotePr', '<w:compat', '<w:docVars', '<w:rsids', '<m:mathPr', '<w:themeFontLang', '<w:clrSchemeMapping', '<w:shapeDefaults', '<w:decimalSymbol', '<w:listSeparator', '</w:settings>'];
+        for (var q = 0; q < antes.length; q++) { var ix = sett.indexOf(antes[q]); if (ix >= 0) { sett = sett.slice(0, ix) + '<w:updateFields w:val="true"/>' + sett.slice(ix); break; } }
+      }
+      var enc = new TextEncoder(), saida = [];
+      zip.forEach(function (a) {
+        if (sai[a.nome]) return;
+        if (a === o.docA) saida.push({ nome: a.nome, bytes: enc.encode(doc) });
+        else if (a === o.relA) saida.push({ nome: a.nome, bytes: enc.encode(rels) });
+        else if (a === o.ctA) saida.push({ nome: a.nome, bytes: enc.encode(tipos) });
+        else if (a === o.stA && sett) saida.push({ nome: a.nome, bytes: enc.encode(sett) });
+        else saida.push(a);
+      });
+      o.novas.forEach(function (x) { saida.push({ nome: x.nome, bytes: x.bytes }); });
+      return gravarZip(saida);
+    });
+  }
+  raiz.SupRel = { montar: montar, montar14: montar14, tabelaXml: tabelaXml, zip: gravarZip, _int: { elementos: elementos, trocaTextos: trocaTextos, mapear: mapear, lerZip: lerZip, abrir: abrir } };
 })(typeof window !== 'undefined' ? window : globalThis);
