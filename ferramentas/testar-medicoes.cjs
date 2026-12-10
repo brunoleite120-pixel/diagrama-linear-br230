@@ -256,7 +256,8 @@ function desenho() {
   ok(!visivel.includes('02 00437'), 'nome original só fica fora da área');
   ok(!cards.includes('CT 314') && !cards.includes('CT 315'), 'vazia e sem análise ficam fora dos cartões');
   ok(/md-sem-pill">CT 314\/2026/.test(h) && /md-sem-pill">CT 315\/2026/.test(h), 'contratos vazios em pílulas tracejadas');
-  ok(visivel.includes('set/26 OAEs · jun/26 conservação'), 'resumo usa competência mais recente por tipo, incluindo 419');
+  // v297: a faixa de resumo abre em "Detalhes" a última medição no SIAC por tipo, um item por tipo (nome, mês e situação)
+  ok(h.includes('<div class="mr-tipo"><span>Conservação</span><b>jun/26</b>') && h.includes('<div class="mr-tipo"><span>OAEs</span><b>set/26</b>'), 'resumo usa competência mais recente por tipo, incluindo 419');
   ok(visivel.includes('R$ 1,81 mi medidode R$ 66,24 mi (PI vigente)'), 'medido e PI compactos na mesma linha');
   ok(h.includes('title="R$ 1.807.571,40" aria-label="R$ 1.807.571,40"'), 'valor compacto guarda valor completo em title e aria-label');
   ok(h.includes('<span>R$ 650.556,86</span>'), 'última medição mantém valor completo');
