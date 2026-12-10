@@ -71,7 +71,7 @@
     var W = paisagem ? LARG_P : LARG;
     // as três marcas numa linha (esquerda, meio e direita), com a linha cinza embaixo, na altura das do Word da 46ª
     var TAM = { magna: [1552575, 408940], enecon: [1609725, 419100], dnit: [1906270, 506730] };   // os tamanhos do cabeçalho da 46ª
-    var m = function (k, rid, id) { return desenho(rid, TAM[k][0], TAM[k][1], id, 'Marca ' + k); };
+    var b0 = paisagem ? 10 : 0, m = function (k, rid, id) { return desenho(rid, TAM[k][0], TAM[k][1], b0 + id, 'Marca ' + k); };   // v353: ids próprios em cada cabeçalho
     return XML + '<w:hdr ' + NS + '>' + par('<w:pStyle w:val="Cabealho"/><w:pBdr><w:bottom w:val="double" w:sz="4" w:space="4" w:color="999999"/></w:pBdr><w:tabs><w:tab w:val="center" w:pos="' + Math.round(W / 2) + '"/><w:tab w:val="right" w:pos="' + W + '"/></w:tabs><w:spacing w:after="0"/>',
       m('magna', 'rIdM', 1) + '<w:r><w:tab/></w:r>' + m('enecon', 'rIdE', 2) + '<w:r><w:tab/></w:r>' + m('dnit', 'rIdD', 3)) + '</w:hdr>';
   }
@@ -150,10 +150,14 @@
     // v352 (Sol): a altura máxima é a da seção onde a imagem entra (marcada na hora do item, não no fim da fila); imagem sem bytes ou sem tamanho não entra
     var limite = function () { return paisagem ? 5000000 : 8000000; };
     var imagem = function (png, w, rotulo, cyMax) {
-      if (!png || !png.bytes || !png.bytes.length || !(png.w > 0) || !(png.h > 0)) throw new Error('imagem vazia ou sem tamanho');
+      if (!png || !png.bytes || !png.bytes.length || !isFinite(png.w) || !isFinite(png.h) || !(png.w > 0) || !(png.h > 0)) throw new Error('imagem vazia ou sem tamanho');
+      // v353 (Sol): o formato pelo começo dos bytes (PNG ou JPEG); outro formato não entra
+      var bb = png.bytes, ext = bb[0] === 0x89 && bb[1] === 0x50 && bb[2] === 0x4E && bb[3] === 0x47 ? 'png' : bb[0] === 0xFF && bb[1] === 0xD8 ? 'jpeg' : '';
+      if (!ext) throw new Error('imagem num formato que o Word não recebe');
       var id = ++kImg, rid = 'rIdImg' + id, cx = Math.round(w * 635), cy = Math.round(cx * png.h / png.w), lim = cyMax || limite();
       if (cy > lim) { cx = Math.round(cx * lim / cy); cy = lim; }
-      imgs.push({ nome: 'word/media/img' + id + '.png', bytes: png.bytes, rid: rid });
+      if (!(cx > 0) || !(cy > 0) || !isFinite(cx) || !isFinite(cy)) throw new Error('imagem com tamanho inválido');
+      imgs.push({ nome: 'word/media/img' + id + '.' + ext, bytes: png.bytes, rid: rid });
       return par('<w:spacing w:before="60" w:after="60" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>', desenho(rid, cx, cy, 100 + id, rotulo || ('Figura ' + id)));
     };
     var falta = function (t) { return par(pTx({ sem: true }), T('[A preencher no Word: ' + t + ']', { hl: 'yellow' })); };
@@ -169,7 +173,8 @@
       else if (it.t === 'quebra') saida[pos] = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       else if (it.t === 'tab') saida[pos] = SR.tabelaXml(it.m, { larg: Math.min(larg(), it.larg || larg()), fonte: plano.fonte || 'Times New Roman', cab: it.cab || 0 }) + par('<w:spacing w:before="0" w:after="120" w:line="240" w:lineRule="auto"/>', '');
       else if (it.t === 'mao') saida[pos] = falta(it.x);
-      else if (it.t === 'paisagem') { if (!!it.on !== paisagem) { saida[pos] = par(sec(paisagem)); paisagem = !!it.on; } }
+      // v353 (Sol): sem nada escrito desde a frente (paisagem logo no começo), não fecha uma seção vazia: a próxima já leva o reinício da numeração
+      else if (it.t === 'paisagem') { if (!!it.on !== paisagem) { if (saida.slice(0, pos).some(Boolean)) saida[pos] = par(sec(paisagem)); paisagem = !!it.on; } }
       else if (it.t === 'anexo') {
         anexos.push({ ct: it.ct, nome: it.nome, paginas: 0 });
         saida[pos] = par('<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/>', T('[Anexo · ' + it.nome + ' · CT ' + it.ct + ']', { b: true })) +
