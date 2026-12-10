@@ -1,0 +1,217 @@
+/* v351 (10/12/2026): o Word dos relatórios da medição escrito do zero, sem modelo nem casca.
+   A moldura (capa, folha de rosto, índice, cabeçalho com as marcas Magna, Enecon e DNIT, rodapé e termo de encerramento) é a dos
+   relatórios enviados na 46ª, refeita aqui; o miolo vem do plano que cada produto monta (supervisora.js).
+   Precisa de sup-relatorios.js (zip e tabelas) e de sup-docx-logos.js (as marcas). */
+(function (raiz) {
+  'use strict';
+  var MESES = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+  // página A4 em retrato, como os relatórios da 46ª (margens do Produto 08B); em paisagem, a mesma folha deitada
+  var PG = { w: 11906, h: 16838, top: 1418, right: 1134, bottom: 993, left: 1701, header: 709, footer: 340 };
+  var LARG = PG.w - PG.left - PG.right, LARG_P = PG.h - 1418 - 993;
+  // a capa do contrato 393 (a mesma nos relatórios da 46ª)
+  var CAPA = {
+    orgao: ['REPÚBLICA FEDERATIVA DO BRASIL', 'MINISTÉRIO DOS TRANSPORTES, PORTOS E AVIAÇÃO CIVIL', 'DEPARTAMENTO NACIONAL DE INFRAESTRUTURA DE TRANSPORTES - DNIT', 'UNIDADE LOCAL ALTAMIRA - DNIT/PA – LOTE ÚNICO'],
+    tipo: 'RELATÓRIO DE SUPERVISÃO DE OBRAS',
+    trechos: [['BR-230/PA', 'ENTR. BR-422 (NOVO REPARTIMENTO) - INÍCIO TRAVESSIA RIO XINGÚ (BELO MONTE)', '262,40'], ['BR-230/PA', 'FIM TRAVESSIA RIO XINGÚ - ENTR BR-158/PA-415', '60,60'],
+      ['BR-230/PA', 'ENTR BR-158/230/PA-415(P/VITÓRIA DO XINGÚ) - ENTR BR-230-FIM TRAVESSIA', '17,70'], ['BR-230/PA', 'FIM TRAVESSIA URBANA DE ALTAMIRA - ENTR BR-163(A) (RURÓPOLIS)', '357,40']],
+    totais: [['TOTAL (km):', '698,10'], ['COINCIDENTE (km):', '0,00'], ['EXTENSÃO TOTAL (km):', '698,50']],
+    rosto: ['RELATÓRIO DE SUPERVISÃO DAS AÇÕES DE MANUTENÇÃO E RESTAURAÇÃO RODOVIÁRIA', 'U. L ALTAMIRA - DNIT/PA – LOTE ÚNICO'],
+    rodape: ['Supervisão e Apoio à Fiscalização na Execução das Ações de Manutenção e Restauração Rodoviária, sob a jurisdição da Superintendência Regional no Estado do Pará.', 'Direitos Autorais - Lei nº 9.610/98 - Art. 7º, Itens X e XI.'],
+    termo: 'O CONSÓRCIO MAGNA-ENECON, Supervisor do Lote Único, em atendimento ao Edital Pregão Eletrônico 051/2022, cujo objeto é a “Prestação de serviços técnicos especializados de supervisão e apoio a fiscalização na execução das ações de manutenção e restauração rodoviária, sob jurisdição da superintendência regional do DNIT no estado do Pará”, vem através desta declarar que este volume possui '
+  };
+  var NS = 'xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
+    'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" ' +
+    'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
+  var XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  function esc(s) { return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;'); }
+  function b64(s) { var b = atob(s), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function rpr(o) {
+    o = o || {};
+    return '<w:rPr>' + (o.f ? '<w:rFonts w:ascii="' + o.f + '" w:hAnsi="' + o.f + '" w:cs="' + o.f + '"/>' : '') + (o.b ? '<w:b/><w:bCs/>' : '') + (o.i ? '<w:i/><w:iCs/>' : '') +
+      (o.cor ? '<w:color w:val="' + o.cor + '"/>' : '') + (o.sz ? '<w:sz w:val="' + o.sz + '"/><w:szCs w:val="' + o.sz + '"/>' : '') + (o.hl ? '<w:highlight w:val="' + o.hl + '"/>' : '') + '</w:rPr>';
+  }
+  function run(t, o) { var rp = rpr(o); return String(t).split('\n').map(function (l, i) { return '<w:r>' + rp + (i ? '<w:br/>' : '') + '<w:t xml:space="preserve">' + esc(l) + '</w:t></w:r>'; }).join(''); }
+  function par(ppr, conteudo) { return '<w:p><w:pPr>' + (ppr || '') + '</w:pPr>' + (conteudo || '') + '</w:p>'; }
+  function campo(ins, txt, o) { return '<w:r>' + rpr(o) + '<w:fldChar w:fldCharType="begin"/></w:r><w:r>' + rpr(o) + '<w:instrText xml:space="preserve"> ' + ins + ' </w:instrText></w:r><w:r>' + rpr(o) + '<w:fldChar w:fldCharType="separate"/></w:r><w:r>' + rpr(o) + '<w:t xml:space="preserve">' + esc(txt) + '</w:t></w:r><w:r>' + rpr(o) + '<w:fldChar w:fldCharType="end"/></w:r>'; }
+  function desenho(rid, cx, cy, id, nome) {
+    return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + id + '" name="' + nome + '"/>' +
+      '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + id + '" name="' + nome + '"/><pic:cNvPicPr/></pic:nvPicPr>' +
+      '<pic:blipFill><a:blip r:embed="' + rid + '"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="' + cx + '" cy="' + cy + '"/></a:xfrm>' +
+      '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+  }
+  // ---------------------------------------------------------------- estilos (os nomes em inglês o Word mostra em português: Título 1, Legenda, Sumário 1)
+  function estilos() {
+    var h = function (id, nome, lvl, extra) {
+      return '<w:style w:type="paragraph" w:styleId="' + id + '"><w:name w:val="' + nome + '"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/>' +
+        '<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="' + (lvl ? 240 : 240) + '" w:after="' + (lvl ? 240 : 120) + '" w:line="' + (lvl ? 240 : 360) + '" w:lineRule="auto"/><w:jc w:val="' + (lvl ? 'left' : 'both') + '"/><w:outlineLvl w:val="' + lvl + '"/></w:pPr>' +
+        '<w:rPr><w:b/><w:bCs/><w:sz w:val="24"/><w:szCs w:val="24"/>' + (extra || '') + '</w:rPr></w:style>';
+    };
+    var toc = function (n, ind) {
+      return '<w:style w:type="paragraph" w:styleId="Sumario' + n + '"><w:name w:val="toc ' + n + '"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:unhideWhenUsed/>' +
+        '<w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="' + (LARG - 10) + '"/></w:tabs><w:spacing w:after="100"/><w:ind w:left="' + ind + '"/></w:pPr>' + (n === 1 ? '<w:rPr><w:b/><w:bCs/></w:rPr>' : '') + '</w:style>';
+    };
+    return XML + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+      '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="pt-BR" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>' +
+      '<w:pPrDefault><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
+      '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
+      '<w:style w:type="character" w:default="1" w:styleId="Fontepargpadro"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/></w:style>' +
+      '<w:style w:type="table" w:default="1" w:styleId="Tabelanormal"><w:name w:val="Normal Table"/><w:semiHidden/><w:tblPr><w:tblInd w:w="0" w:type="dxa"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="108" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="108" w:type="dxa"/></w:tblCellMar></w:tblPr></w:style>' +
+      h('Ttulo1', 'heading 1', 0) + h('Ttulo2', 'heading 2', 1) + h('Ttulo3', 'heading 3', 2) +
+      '<w:style w:type="paragraph" w:customStyle="1" w:styleId="Texto"><w:name w:val="Texto do relatório"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="120"/><w:ind w:firstLine="709"/><w:jc w:val="both"/></w:pPr><w:rPr><w:sz w:val="24"/><w:szCs w:val="24"/></w:rPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Legenda"><w:name w:val="caption"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="35"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="120" w:after="240" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:rPr><w:i/><w:iCs/><w:caps/><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:style>' +
+      toc(1, 0) + toc(2, 221) + toc(3, 442) +
+      '<w:style w:type="paragraph" w:styleId="Cabealho"><w:name w:val="header"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Rodap"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr></w:style>' +
+      '<w:style w:type="paragraph" w:styleId="Sumrio"><w:name w:val="TOC Heading"/><w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>' +
+      '</w:styles>';
+  }
+  // ---------------------------------------------------------------- cabeçalho e rodapé
+  function cabecalho(lg) {
+    // as três marcas numa linha (esquerda, meio e direita), com a linha cinza embaixo, na altura das do Word da 46ª
+    var TAM = { magna: [1552575, 408940], enecon: [1609725, 419100], dnit: [1906270, 506730] };   // os tamanhos do cabeçalho da 46ª
+    var m = function (k, rid, id) { return desenho(rid, TAM[k][0], TAM[k][1], id, 'Marca ' + k); };
+    return XML + '<w:hdr ' + NS + '>' + par('<w:pStyle w:val="Cabealho"/><w:pBdr><w:bottom w:val="double" w:sz="4" w:space="4" w:color="999999"/></w:pBdr><w:tabs><w:tab w:val="center" w:pos="' + Math.round(LARG / 2) + '"/><w:tab w:val="right" w:pos="' + LARG + '"/></w:tabs><w:spacing w:after="0"/>',
+      m('magna', 'rIdM', 1) + '<w:r><w:tab/></w:r>' + m('enecon', 'rIdE', 2) + '<w:r><w:tab/></w:r>' + m('dnit', 'rIdD', 3)) + '</w:hdr>';
+  }
+  function rodape(paginaDe) {
+    var o = { cor: '808080', sz: 16 };
+    return XML + '<w:ftr ' + NS + '>' +
+      par('<w:pStyle w:val="Rodap"/><w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="999999"/></w:pBdr><w:jc w:val="center"/>', run(CAPA.rodape[0], o)) +
+      par('<w:pStyle w:val="Rodap"/><w:jc w:val="center"/>', run(CAPA.rodape[1], o)) +
+      par('<w:pStyle w:val="Rodap"/><w:jc w:val="right"/>', paginaDe ? run('Página ', { sz: 18 }) + campo('PAGE', '1', { sz: 18 }) + run(' de ', { sz: 18 }) + campo('NUMPAGES', '1', { sz: 18 }) : campo('PAGE', '1', { sz: 18 })) +
+      '</w:ftr>';
+  }
+  function secao(paisagem, ultima) {
+    var w = paisagem ? PG.h : PG.w, h = paisagem ? PG.w : PG.h;
+    var mg = paisagem ? '<w:pgMar w:top="1701" w:right="1418" w:bottom="1134" w:left="1418" w:header="' + PG.header + '" w:footer="' + PG.footer + '" w:gutter="0"/>' : '<w:pgMar w:top="' + PG.top + '" w:right="' + PG.right + '" w:bottom="' + PG.bottom + '" w:left="' + PG.left + '" w:header="' + PG.header + '" w:footer="' + PG.footer + '" w:gutter="0"/>';
+    return '<w:sectPr><w:headerReference w:type="default" r:id="rIdH1"/><w:footerReference w:type="default" r:id="rIdF1"/><w:pgSz w:w="' + w + '" w:h="' + h + '"' + (paisagem ? ' w:orient="landscape"' : '') + '/>' + mg + '<w:cols w:space="708"/><w:docGrid w:linePitch="360"/></w:sectPr>';
+  }
+  // ---------------------------------------------------------------- capa, folha de rosto e índice
+  function capa(plano) {
+    var A = { f: 'Arial', b: true, sz: 24 }, x = '', mN = MESES[Number(plano.mes.slice(5, 7)) - 1] + '/' + plano.mes.slice(0, 4);
+    x += par('<w:spacing w:before="480"/><w:jc w:val="center"/>', '');
+    CAPA.orgao.forEach(function (t) { x += par('<w:jc w:val="center"/>', run(t, A)); });
+    x += par('<w:spacing w:before="720" w:after="720"/><w:jc w:val="center"/>', run(CAPA.tipo, A));
+    var cel = function (t, w, al) { return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/></w:tcPr>' + par('<w:spacing w:line="259" w:lineRule="auto"/><w:jc w:val="' + (al || 'left') + '"/>', run(t, { f: 'Arial', sz: 20 })) + '</w:tc>'; };
+    var tb = function (linhas, ws, jc) { return '<w:tbl><w:tblPr><w:tblW w:w="' + (ws[0] + ws[1]) + '" w:type="dxa"/><w:jc w:val="' + jc + '"/><w:tblLayout w:type="fixed"/><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid><w:gridCol w:w="' + ws[0] + '"/><w:gridCol w:w="' + ws[1] + '"/></w:tblGrid>' + linhas + '</w:tbl>'; };
+    var ws = [1950, LARG - 2050], ln = '';
+    CAPA.trechos.forEach(function (t, i) {
+      ln += '<w:tr>' + cel('Rodovia:', ws[0]) + cel(t[0], ws[1]) + '</w:tr><w:tr>' + cel('Trecho:', ws[0]) + cel(t[1], ws[1], 'both') + '</w:tr><w:tr>' + cel('Extensão (km):', ws[0]) + cel(t[2], ws[1]) + '</w:tr>';
+      if (i < CAPA.trechos.length - 1) ln += '<w:tr><w:trPr><w:trHeight w:val="120"/></w:trPr>' + cel('', ws[0]) + cel('', ws[1]) + '</w:tr>';
+    });
+    x += tb(ln, ws, 'left') + par('<w:spacing w:after="240"/>', '');
+    var wt = [2700, 1100], lt = '';
+    CAPA.totais.forEach(function (t) { lt += '<w:tr>' + cel(t[0], wt[0], 'right') + cel(t[1], wt[1], 'right') + '</w:tr>'; });
+    x += tb(lt, wt, 'center');
+    x += par('<w:spacing w:before="600"/><w:jc w:val="right"/>', run(plano.n + 'º RELATÓRIO PERIÓDICO RT-' + plano.cod, A));
+    x += par('<w:spacing w:before="1200"/><w:jc w:val="center"/>', run(mN, A));
+    // folha de rosto: o nome do relatório no alto e o título do produto embaixo
+    var T = { b: true, sz: 24 };
+    x += par('<w:pageBreakBefore/><w:spacing w:before="480" w:after="0"/><w:jc w:val="center"/>', run(CAPA.rosto[0], T));
+    x += par('<w:jc w:val="center"/>', run(CAPA.rosto[1], T));
+    var tit = [String(plano.titulo || '').toUpperCase()].concat(plano.subtitulo ? [String(plano.subtitulo).toUpperCase()] : []);
+    x += par('<w:spacing w:before="' + (plano.rostoAlto || 9600) + '"/><w:jc w:val="center"/>', run(tit[0], T));
+    for (var i = 1; i < tit.length; i++) x += par('<w:jc w:val="center"/>', run(tit[i], T));
+    // índice: o Word monta ao abrir (campo TOC)
+    x += par('<w:pageBreakBefore/><w:pStyle w:val="Sumrio"/><w:spacing w:after="240"/>', run('ÍNDICE', { b: true, sz: 28 }));
+    x += '<w:p><w:pPr><w:pStyle w:val="Sumario1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-' + (plano.niveisIndice || 3) + '" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+      '<w:r><w:t xml:space="preserve">Ao abrir, responda Sim para o Word montar o índice (ou clique aqui com o botão direito e escolha Atualizar campo).</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+    return x;
+  }
+  // ---------------------------------------------------------------- o documento inteiro
+  function gerar(plano) {
+    var SR = raiz.SupRel, lg = raiz.SUP_DOCX_LOGOS;
+    if (!SR || !lg) return Promise.reject(new Error('o gerador de Word não carregou (sup-relatorios.js e sup-docx-logos.js)'));
+    var trocas = [], marcas = [], avisos = [], anexos = [], imgs = [], kImg = 0;
+    var n = [0, 0, 0], nTab = 0, nFig = 0, paisagem = false, saida = [], fila = Promise.resolve();
+    var larg = function () { return paisagem ? LARG_P : LARG; };
+    var T = function (t, o) { return run(t, Object.assign({ sz: 24 }, o || {})); };
+    var pTx = function (o) { o = o || {}; return '<w:pStyle w:val="Texto"/>' + (o.keep ? '<w:keepNext/>' : '') + (o.sem ? '<w:ind w:firstLine="0"/>' : '') + (o.al ? '<w:jc w:val="' + o.al + '"/>' : ''); };
+    var titulo = function (lvl, t, quebra) {
+      n[lvl]++; for (var q = lvl + 1; q < 3; q++) n[q] = 0;
+      var num = lvl === 0 ? n[0] + '.' : n.slice(0, lvl + 1).join('.');
+      return par('<w:pStyle w:val="Ttulo' + (lvl + 1) + '"/>' + (quebra ? '<w:pageBreakBefore/>' : ''), run(num + ' ' + String(t).toUpperCase(), { b: true, sz: 24 }));
+    };
+    var legenda = function (tipo, t) {
+      var k = tipo === 'Figura' ? ++nFig : ++nTab;
+      return '<w:p><w:pPr><w:pStyle w:val="Legenda"/></w:pPr>' + run(tipo + ' ') + campo('SEQ ' + tipo + ' \\* ARABIC', String(k)) + run('. ' + t) + '</w:p>';
+    };
+    var imagem = function (png, w, rotulo, cyMax) {
+      var id = ++kImg, rid = 'rIdImg' + id, cx = Math.round(w * 635), cy = Math.round(cx * png.h / png.w), lim = cyMax || (paisagem ? 5200000 : 8000000);
+      if (cy > lim) { cx = Math.round(cx * lim / cy); cy = lim; }
+      imgs.push({ nome: 'word/media/img' + id + '.png', bytes: png.bytes, rid: rid });
+      return par('<w:spacing w:before="60" w:after="60" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>', desenho(rid, cx, cy, 100 + id, rotulo || ('Figura ' + id)));
+    };
+    var falta = function (t) { return par(pTx({ sem: true }), T('[A preencher no Word: ' + t + ']', { hl: 'yellow' })); };
+    (plano.corpo || []).forEach(function (it) {
+      saida.push(''); var pos = saida.length - 1;
+      if (it.t === 'h1') saida[pos] = titulo(0, it.x, !it.junto);
+      else if (it.t === 'h2') saida[pos] = titulo(1, it.x);
+      else if (it.t === 'h3') saida[pos] = titulo(2, it.x);
+      else if (it.t === 'p') saida[pos] = par(pTx({ sem: it.sem, al: it.al }), T(it.x, { b: it.b, i: it.i }));
+      else if (it.t === 'pb') saida[pos] = par(pTx({ sem: true, keep: true }), T(it.x, { b: true }));
+      else if (it.t === 'lista') saida[pos] = (it.itens || []).map(function (x, i) { return par('<w:pStyle w:val="Texto"/><w:ind w:left="709" w:hanging="284"/><w:spacing w:after="60"/>', T((it.num ? (i + 1) + '. ' : '• ') + x)); }).join('');
+      else if (it.t === 'leg') saida[pos] = legenda(it.tipo || 'Tabela', it.x);
+      else if (it.t === 'quebra') saida[pos] = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+      else if (it.t === 'tab') saida[pos] = SR.tabelaXml(it.m, { larg: Math.min(larg(), it.larg || larg()), fonte: plano.fonte || 'Times New Roman', cab: it.cab || 0 }) + par('<w:spacing w:before="0" w:after="120" w:line="240" w:lineRule="auto"/>', '');
+      else if (it.t === 'mao') saida[pos] = falta(it.x);
+      else if (it.t === 'paisagem') { if (!!it.on !== paisagem) { saida[pos] = par(secao(paisagem)); paisagem = !!it.on; } }
+      else if (it.t === 'anexo') {
+        anexos.push({ ct: it.ct, nome: it.nome, paginas: 0 });
+        saida[pos] = par('<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/>', T('[Anexo · ' + it.nome + ' · CT ' + it.ct + ']', { b: true })) +
+          par('<w:spacing w:after="240"/><w:jc w:val="center"/>', T(it.det || 'As páginas do mês entram aqui no PDF final (aba Arquivos do contrato).', { i: true, sz: 20 }));
+      } else if (it.t === 'img') saida[pos] = imagem(it.png, it.larg || larg(), it.nome);
+      else if (it.t === 'mapa') {
+        if (!plano.mapa) { saida[pos] = falta('mapa de situação do ' + it.ct + ' (desenhado pelo site ao montar no navegador)'); return; }
+        var w = larg();
+        fila = fila.then(function () {
+          return plano.mapa(it.ct).then(function (png) { saida[pos] = imagem(png, w, 'Mapa ' + it.ct); trocas.push('Mapa de situação do ' + it.ct + ' (desenhado pelo site).'); },
+            function (er) { avisos.push('Não deu para desenhar o mapa do ' + it.ct + ' (' + (er && er.message || er) + ').'); saida[pos] = falta('mapa de situação do ' + it.ct); });
+        });
+      }
+    });
+    return fila.then(function () {
+      if (paisagem) { saida.push(par(secao(true))); paisagem = false; }
+      // termo de encerramento: o Word conta as páginas
+      var o = { sz: 24 }, ob = { sz: 24, b: true };
+      var termo = titulo(0, 'TERMO DE ENCERRAMENTO', true) +
+        '<w:p><w:pPr><w:pStyle w:val="Texto"/></w:pPr>' + run(CAPA.termo, o) + campo('NUMPAGES', '1', ob) + run(' (', o) + campo('NUMPAGES \\* CardText \\* FirstCap', 'Um', o) + run(') páginas numeradas sequencialmente de 1 a ', o) + campo('NUMPAGES', '1', o) + run(', incluindo esta e é encerrado por este termo.', o) + '</w:p>';
+      var corpo = capa(plano) + saida.join('') + termo + secao(false, true);
+      var doc = XML + '<w:document ' + NS + '><w:body>' + corpo + '</w:body></w:document>';
+      var rels = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+        '<Relationship Id="rIdSt" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings" Target="settings.xml"/>' +
+        '<Relationship Id="rIdH1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header1.xml"/>' +
+        '<Relationship Id="rIdF1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' +
+        imgs.map(function (x) { return '<Relationship Id="' + x.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' + x.nome.slice(5) + '"/>'; }).join('') + '</Relationships>';
+      var relH = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+        '<Relationship Id="rIdM" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/marca-magna.png"/>' +
+        '<Relationship Id="rIdE" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/marca-enecon.jpeg"/>' +
+        '<Relationship Id="rIdD" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/marca-dnit.png"/></Relationships>';
+      var tipos = XML + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+        '<Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/>' +
+        '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+        '<Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>' +
+        '<Override PartName="/word/settings.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"/>' +
+        '<Override PartName="/word/header1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml"/>' +
+        '<Override PartName="/word/footer1.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml"/>' +
+        '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>';
+      var raizRels = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
+        '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>';
+      var core = XML + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
+        '<dc:title>' + esc(plano.n + 'º Relatório Periódico RT-' + plano.cod) + '</dc:title><dc:creator>Consórcio Magna/Enecon</dc:creator><cp:lastModifiedBy>VIA-230</cp:lastModifiedBy></cp:coreProperties>';
+      var sett = XML + '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:updateFields w:val="true"/><w:defaultTabStop w:val="708"/><w:hyphenationZone w:val="425"/><w:characterSpacingControl w:val="doNotCompress"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/></w:settings>';
+      var enc = new TextEncoder(), lista = [
+        { nome: '[Content_Types].xml', bytes: enc.encode(tipos) }, { nome: '_rels/.rels', bytes: enc.encode(raizRels) }, { nome: 'docProps/core.xml', bytes: enc.encode(core) },
+        { nome: 'word/document.xml', bytes: enc.encode(doc) }, { nome: 'word/_rels/document.xml.rels', bytes: enc.encode(rels) }, { nome: 'word/styles.xml', bytes: enc.encode(estilos()) },
+        { nome: 'word/settings.xml', bytes: enc.encode(sett) }, { nome: 'word/header1.xml', bytes: enc.encode(cabecalho(lg)) }, { nome: 'word/_rels/header1.xml.rels', bytes: enc.encode(relH) },
+        { nome: 'word/footer1.xml', bytes: enc.encode(rodape(plano.paginaDe)) },
+        { nome: 'word/media/marca-magna.png', bytes: b64(lg.magna.b64) }, { nome: 'word/media/marca-enecon.jpeg', bytes: b64(lg.enecon.b64) }, { nome: 'word/media/marca-dnit.png', bytes: b64(lg.dnit.b64) }
+      ].concat(imgs.map(function (x) { return { nome: x.nome, bytes: x.bytes }; }));
+      trocas.unshift('Escrito do zero pelo site: capa (' + plano.n + 'º relatório RT-' + plano.cod + ', ' + MESES[Number(plano.mes.slice(5, 7)) - 1] + '/' + plano.mes.slice(0, 4) + '), folha de rosto, índice, ' +
+        (plano.corpo || []).filter(function (x) { return x.t === 'h1'; }).length + ' capítulos, ' + nTab + ' tabelas e ' + nFig + ' figuras com legenda' + (anexos.length ? ', ' + anexos.length + ' marcas de anexo' : '') + ' e termo de encerramento (páginas contadas pelo Word).');
+      return SR.zip(lista).then(function (bytes) { return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, anexos: anexos, slots: [] }; });
+    });
+  }
+  raiz.SupDocx = { gerar: gerar, CAPA: CAPA, LARG: LARG, LARG_P: LARG_P };
+})(typeof window !== 'undefined' ? window : globalThis);

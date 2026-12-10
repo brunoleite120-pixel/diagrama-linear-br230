@@ -475,6 +475,17 @@
       });
       return srP;
     }
+    // v351: o Word escrito do zero, sem modelo (sup-docx.js e as marcas do cabeçalho em sup-docx-logos.js). Os produtos que já saem assim:
+    function relZero(prod) { return !!P14[prod]; }
+    var sdP = null;
+    function comDocx() {
+      if (window.SupDocx && window.SUP_DOCX_LOGOS) return Promise.resolve(window.SupDocx);
+      if (sdP) return sdP;
+      var um = function (src) { return new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = function () { sc.remove(); no(new Error('sem sinal para carregar o gerador de Word')); }; document.head.appendChild(sc); }); };
+      sdP = comRelatorios().then(function () { return Promise.all([window.SUP_DOCX_LOGOS ? 1 : um('sup-docx-logos.js'), window.SupDocx ? 1 : um('sup-docx.js')]); })
+        .then(function () { if (!window.SupDocx || !window.SUP_DOCX_LOGOS) throw new Error('gerador de Word incompleto'); return window.SupDocx; }, function (e) { sdP = null; throw e; });
+      return sdP;
+    }
     // v337: o mapa de localização desenhado pelo site (sup-mapa.js, porte do gerador de 04/12), carregado só na hora de montar
     var smP = null;
     function comMapa() {
@@ -946,8 +957,8 @@
       return { svg: svg, cm: 16, nome: 'Gráficos', faltam: meses.filter(function (m) { return !icmLinhasCt(m, c); }) };
     }
     // ---------------- v350 (etapa 7 + 13): Produtos 14C, 14D e 14E montados do zero, na ordem dos capítulos do PDF da 46ª (o 14E do 314),
-    // com o visual dos outros produtos: a casca (capa, rosto, cabeçalho, estilos e termo) vem do Word do 08B do mês anterior ou do 14 que o site
-    // montou; o miolo é escrito pelo site (sup-relatorios.js, montar14). Serviços, resumo e avanço físico vêm do SIAC (relatórios A e C de
+    // com o visual dos outros produtos: desde a v351 a moldura (capa, rosto, cabeçalho, estilos e termo) também é escrita pelo site (sup-docx.js), sem o Word do 08B do mês anterior ou do 14 que o site
+    // montou (até a v350 vinham de lá). O miolo também é escrito pelo site. Serviços, resumo e avanço físico vêm do SIAC (relatórios A e C de
     // cada medição, med_base.dados.siac.servicos): a medição usada é a última do SIAC que começou até o fim do mês do relatório.
     var P14 = {
       '14C': { ct: 'ct-061', cod: '14C', tit: 'Produto 14C - Supervisão e Apoio à Fiscalização de Obras de Contenções' },
@@ -1155,7 +1166,7 @@
       if (la) { var m11 = relModKv([['Responsáveis Técnicos', (val(s393, 'artResp') || 'Bruno Cavalcante Marques').toUpperCase()]].concat(la), ['Item', 'Informação']); TAB('Dados da ART da supervisão', m11, 1); B('art', 'Dados da ART', 'auto', 'ART ' + art + ' (dados da 46ª)', { m: m11 }); }
       else { MAO('dados da ART ' + art); B('art', 'Dados da ART', 'mao', 'a ART da ficha (' + art + ') não é a da 46ª: os dados ficam para preencher no Word'); }
       H2('ART'); ANX('ART da supervisão', '393');
-      B('termo', 'Termo de encerramento', 'auto', 'da casca; o número de páginas é contado pelo Word');
+      B('termo', 'Termo de encerramento', 'auto', 'escrito pelo site; o número de páginas é contado pelo Word');
       cd.corpo = corpo; cd.p14 = { cod: cf.cod, titulo: cf.tit, ctNum: numCt(c), ctEmp: String(c.executora || '').split(' (')[0].toUpperCase() };
       return [{ c: c, k3: k3, bl: bl, cd: cd }];
     }
@@ -1399,8 +1410,8 @@
     }
     function relPng(b) { return b.svg ? relSvgCanvas(b.svg).then(relBytes) : carregaLogos().then(function () { return relBytes(relCanvas(b.m)); }); }
     function relMontar(prod, modo) {
-      var rf = relRef(), mod = relModelo[prod];
-      if (!rf || !mod || relGera) return;
+      var rf = relRef(), mod = relModelo[prod], zero = relZero(prod);
+      if (!rf || (!mod && !zero) || relGera) return;
       var bs = relBlocos(prod, rf.iso), faltas = [];
       bs.forEach(function (x) { x.bl.forEach(function (b) { if (b.st === 'falta' || b.lendo) faltas.push(x.k3 + ' · ' + b.nome); }); });
       if (faltas.length) { api.toast('Ainda falta: ' + faltas.join('; ') + '.', 6000); return; }
@@ -1411,14 +1422,14 @@
       var plano = { produto: prod, nAnt: rf.n - 1, n: rf.n, mesAnt: mesSoma(rf.iso, -1).slice(0, 7), mes: rf.ref, modo: modo, fonte: prod === '02' || prod === '01' ? 'Calibri' : 'Times New Roman', cts: cts, png: relPng, mapa: relMapa(rf.ref) };
       // v349: o ano de cada contrato (cadastro), para corrigir títulos com o ano errado ("00437/2017" no 07)
       if (/^0[57]/.test(prod)) { plano.anos = {}; bs.forEach(function (x) { var m = /(\d{3})\s*\/\s*(\d{4})/.exec(String(x.c.numero || '')); if (m && x.k3 !== '393') plano.anos[m[1]] = m[2]; }); }
-      // v350: os 14 são escritos do zero sobre a casca (capa, estilos e termo de outro produto ou do 14 do mês anterior)
+      // v350: os 14 têm o miolo escrito pelo site; v351: e a moldura também (capa, rosto, índice, cabeçalho, rodapé e termo), sem casca
       var p14c = bs[0] && bs[0].cd && bs[0].cd.p14;
       if (P14[prod] && !p14c) { api.toast('O contrato deste produto não está no site: não dá para montar.', 6000); return; }
-      if (p14c) { plano.corpo = bs[0].cd.corpo; plano.cod = p14c.cod; plano.titulo = p14c.titulo; plano.ctNum = p14c.ctNum; plano.ctEmp = p14c.ctEmp; plano.fonte = 'Times New Roman'; plano.mapa = relMapa(rf.ref); }
+      if (p14c) { plano.corpo = bs[0].cd.corpo; plano.cod = p14c.cod; plano.titulo = p14c.titulo; plano.subtitulo = 'CONTRATO Nº ' + p14c.ctNum + ' – ' + p14c.ctEmp; plano.ctNum = p14c.ctNum; plano.ctEmp = p14c.ctEmp; plano.fonte = 'Times New Roman'; plano.mapa = relMapa(rf.ref); }
       relGera = modo; relRes[prod] = null; desenha('manter');
-      comRelatorios().then(function (SR) { return p14c ? SR.montar14(mod, plano) : SR.montar(mod, plano); }).then(function (r) {
-        var nome = rf.n + '_393_ R. PROD.' + prod + ' ' + MESES[Number(rf.ref.slice(5, 7)) - 1].toUpperCase() + '-' + rf.ref.slice(2, 4) + ' (site, ' + (modo === 'tab' ? 'tabelas do Word' : 'tabelas em imagem') + ').docx';
-        relRes[prod] = { r: r, modo: modo, nome: nome, de: mod.name };
+      (zero ? comDocx().then(function (SD) { return SD.gerar(plano); }) : comRelatorios().then(function (SR) { return SR.montar(mod, plano); })).then(function (r) {
+        var nome = rf.n + '_393_ R. PROD.' + prod + ' ' + MESES[Number(rf.ref.slice(5, 7)) - 1].toUpperCase() + '-' + rf.ref.slice(2, 4) + ' (site' + (zero ? '' : ', ' + (modo === 'tab' ? 'tabelas do Word' : 'tabelas em imagem')) + ').docx';
+        relRes[prod] = { r: r, modo: modo, nome: nome, de: mod ? mod.name : '' };
         api.salvarArq(nome, new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'Produto ' + prod + ' da ' + rf.n + 'ª montado: ' + nome);
       }, function (e) { relRes[prod] = { erro: e && e.message ? e.message : 'erro' }; }).then(function () { relGera = ''; desenha('manter'); });
     }
@@ -1457,14 +1468,14 @@
         if (prod === '02' && b.k === 'dren') prev = '<div class="sup-rb-lado">' + prev + relIcmLado(c, rf.iso) + '</div>';
       }
       var mod = relModelo[prod], res = relRes[prod], nF = cont.falta + todos.filter(function (t) { return t[1].lendo; }).length;
-      var pode = mod && !nF && !relGera;
+      var zero = relZero(prod), pode = (mod || zero) && !nF && !relGera;
       var opt = [0, 1, 2].map(function (k) { var n = artRef().n - k, iso = mesSoma(artRef().ref + '-01', -k); return '<option value="' + n + '"' + (n === rf.n ? ' selected' : '') + '>' + n + 'ª · ' + esc(mesNome(iso, true)) + (k === 1 ? ' (prova: refazer a enviada)' : '') + '</option>'; }).join('');
       var topo = '<div class="sup-rb-topo"><label class="sup-rb-mes">Relatório da <select data-rel-n="1" aria-label="Medição do relatório">' + opt + '</select></label>' +
-        '<label class="btn sup-up">' + (mod ? 'Trocar o Word modelo' : P14[prod] ? 'Escolher a casca (Word)' : 'Escolher o Word da ' + (rf.n - 1) + 'ª (modelo)') + '<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-rel-mod="' + prod + '"></label>' +
-        (P14[prod] ? '' : '<button type="button" class="btn" data-s="rel-word" data-p="' + prod + '" data-v="img"' + (pode ? '' : ' disabled') + '>' + (relGera === 'img' ? 'Montando…' : 'Baixar Word · tabelas em imagem') + '</button>') +
-        '<button type="button" class="btn primary" data-s="rel-word" data-p="' + prod + '" data-v="tab"' + (pode ? '' : ' disabled') + '>' + (relGera === 'tab' ? 'Montando…' : 'Baixar Word · tabelas do Word') + '</button></div>' +
-        '<p class="sup-nota">' + (mod ? 'Modelo: <b>' + esc(mod.name) + '</b> (' + (mod.size / 1048576).toFixed(1).replace('.', ',') + ' MB). ' : P14[prod] ? 'Os 14 da 46ª foram feitos por programa, sem Word: o site escreve o relatório inteiro. Da casca ficam a capa, o cabeçalho, os estilos e o termo: use o Word do 08B do mês anterior ou o ' + esc(prod.slice(0, 3)) + ' que o site montou no mês anterior. O arquivo não é guardado. ' : 'O modelo é o Word do mês anterior, do jeito que foi enviado: o site troca só o que muda e deixa o resto como está. O arquivo não é guardado. ') +
-        (nF ? '<b class="sup-falta">O Word libera quando não faltar nada (' + nF + ' ' + (nF === 1 ? 'bloco' : 'blocos') + ' em âmbar).</b>' : mod ? 'Pronto para montar.' : '') + '</p>';
+        (zero ? '' : '<label class="btn sup-up">' + (mod ? 'Trocar o Word modelo' : 'Escolher o Word da ' + (rf.n - 1) + 'ª (modelo)') + '<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-rel-mod="' + prod + '"></label>') +
+        (zero ? '' : '<button type="button" class="btn" data-s="rel-word" data-p="' + prod + '" data-v="img"' + (pode ? '' : ' disabled') + '>' + (relGera === 'img' ? 'Montando…' : 'Baixar Word · tabelas em imagem') + '</button>') +
+        '<button type="button" class="btn primary" data-s="rel-word" data-p="' + prod + '" data-v="tab"' + (pode ? '' : ' disabled') + '>' + (relGera === 'tab' ? 'Montando…' : zero ? 'Baixar Word' : 'Baixar Word · tabelas do Word') + '</button></div>' +
+        '<p class="sup-nota">' + (zero ? 'O site escreve o relatório inteiro, do zero: capa, folha de rosto, índice, capítulos, cabeçalho com as marcas, rodapé e termo de encerramento. Não precisa de Word modelo. ' : mod ? 'Modelo: <b>' + esc(mod.name) + '</b> (' + (mod.size / 1048576).toFixed(1).replace('.', ',') + ' MB). ' : 'O modelo é o Word do mês anterior, do jeito que foi enviado: o site troca só o que muda e deixa o resto como está. O arquivo não é guardado. ') +
+        (nF ? '<b class="sup-falta">O Word libera quando não faltar nada (' + nF + ' ' + (nF === 1 ? 'bloco' : 'blocos') + ' em âmbar).</b>' : mod || zero ? 'Pronto para montar.' : '') + '</p>';
       var rsd = '';
       if (res && res.erro) rsd = '<p class="sup-nota sup-falta">Não deu para montar: ' + esc(res.erro) + '.</p>';
       else if (res && res.r) {
