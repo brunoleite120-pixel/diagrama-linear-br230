@@ -157,7 +157,7 @@
       '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:top w:w="0" w:type="dxa"/><w:left w:w="40" w:type="dxa"/><w:bottom w:w="0" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr>' +
       '<w:tblGrid>' + cols.map(function (c) { return '<w:gridCol w:w="' + c + '"/>'; }).join('') + '</w:tblGrid>';
     var par = function (cel) {
-      var t = String(cel && cel.t != null ? cel.t : ''), al = cel && cel.al === 'r' ? 'right' : cel && cel.al === 'l' ? 'left' : 'center';
+      var t = String(cel && cel.t != null ? cel.t : '').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\uFFFE\uFFFF]/g, '').replace(/\r\n?/g, '\n').replace(/\t/g, ' '), al = cel && cel.al === 'r' ? 'right' : cel && cel.al === 'l' ? 'left' : 'center';
       var rpr = '<w:rPr><w:rFonts w:ascii="' + fonte + '" w:hAnsi="' + fonte + '" w:cs="' + fonte + '"/>' + (cel && cel.b ? '<w:b/><w:bCs/>' : '') + (cel && cel.cor ? '<w:color w:val="' + String(cel.cor).replace('#', '') + '"/>' : '') +
         '<w:sz w:val="' + hp + '"/><w:szCs w:val="' + hp + '"/></w:rPr>';
       return '<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="' + al + '"/>' + rpr + '</w:pPr>' +
