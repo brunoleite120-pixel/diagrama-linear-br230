@@ -189,6 +189,7 @@
       else if (it.t === 'lista') saida[pos] = (it.itens || []).map(function (x, i) { return par('<w:pStyle w:val="Texto"/><w:spacing w:after="60"/><w:ind w:left="709" w:hanging="284"/>', T((it.num ? (i + 1) + '. ' : (it.marca || '•') + ' ') + x)); }).join('');
       else if (it.t === 'leg') saida[pos] = legenda(it.tipo || 'Tabela', it.x);
       else if (it.t === 'quebra') saida[pos] = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+      else if (it.t === 'tab' && !(it.m && it.m.h && it.m.h.length)) saida[pos] = '';   // v357: tabela sem linhas não é gravada
       else if (it.t === 'tab') saida[pos] = SR.tabelaXml(it.m, { larg: Math.min(larg(), it.larg || larg()), fonte: plano.fonte || 'Times New Roman', cab: it.cab || 0 }) + par('<w:spacing w:before="0" w:after="120" w:line="240" w:lineRule="auto"/>', '');
       else if (it.t === 'mao') saida[pos] = falta(it.x);
       // v353 (Sol): sem nada escrito desde a frente (paisagem logo no começo), não fecha uma seção vazia: a próxima já leva o reinício da numeração
@@ -213,7 +214,8 @@
     return fila.then(function () {
       // as seções: quebra só onde a orientação muda entre dois trechos com conteúdo; a primeira do miolo leva o reinício da numeração
       var cur = false, tem = !plano.numMiolo, pre = [];
-      var util = function (x) { return /<w:t(?: [^>]*)?>[^<]*[^\s<][^<]*<\/w:t>|<w:drawing>|<w:fldChar/.test(x) && (x.indexOf('<w:tbl>') < 0 || x.indexOf('<w:tr>') >= 0); };   // v356 (Sol): parágrafo vazio ou tabela sem linhas não abre seção
+      // v357 (Sol): conta texto, desenho, campo, quebra de página explícita e tabela com linhas (mesmo só com cores)
+      var util = function (x) { return /<w:t(?: [^>]*)?>[^<]*[^\s<][^<]*<\/w:t>|<w:drawing>|<w:fldChar|<w:br w:type="page"\/>|<w:tr>/.test(x); };   // v356 (Sol): parágrafo vazio ou tabela sem linhas não abre seção
       saida.forEach(function (x, i) {
         if (!x || !util(x)) return;
         if (ori[i] !== cur) { if (tem) pre[i] = par(sec(cur)); cur = ori[i]; }

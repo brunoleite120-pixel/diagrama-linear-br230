@@ -675,7 +675,7 @@
     // Produto 08B · ICMNP do contrato no mês: a planilha, o diagrama, os gráficos e o resumo
     function icmLinhasCt(iso, c, tipo) { var r = icmMes[iso] && icmMes[iso][tipo || 'npav'], li = r && r.dados && r.dados.linhas; return li ? icmDoCt(li, c).slice().sort(function (a, b) { return a[0] === b[0] ? icmLo(a) - icmLo(b) : a[0] < b[0] ? -1 : 1; }) : null; }
     // v355; v356 (Sol): também a extensão tem de bater com os marcos (km final − km inicial, tolerância de 50 m) e o trecho não pode ter início igual ao fim
-    function icmLinhaRuim(x) { var e = Number(x[3]), n = x[4], d = Math.abs(Number(x[2]) - Number(x[1])); return !(e > 0) || !isFinite(e) || !(d > 0) || Math.abs(e - d) > 0.05 || typeof n !== 'number' || !isFinite(n) || n < 0 || n > 100; }
+    function icmLinhaRuim(x) { var e = Number(x[3]), n = x[4], d = Math.abs(Number(x[2]) - Number(x[1])); return !(e > 0) || !isFinite(e) || !(d > 0) || Math.abs(e - d) > 0.05 + 1e-9 || typeof n !== 'number' || !isFinite(n) || n < 0 || n > 100; }
     function icmRes(l) {
       var t = { b: 0, r: 0, u: 0, p: 0 }, tot = 0;
       l.forEach(function (x) { var e = Number(x[3]) || 0; if (typeof x[4] !== 'number') return; t[icmClasse(x[4])[1]] += e; tot += e; });
@@ -739,7 +739,7 @@
         { cels: ['SENTIDO', 'KM INICIAL', 'KM FINAL', 'EXTENSÃO (KM)', 'ICMNP', 'CONCEITO', 'DATA'].map(function (t, k) { return { c: k, t: t, b: 1, fill: '#D9D9D9' }; }) }];
       var lin = l.map(function (x) {
         var cl = icmClasse(x[4]);
-        return { cels: [x[0] === 'D' ? 'Decrescente' : 'Crescente', km(x[1]), km(x[2]), km(Number(x[3]) || 0), n1(x[4]), cl[2], dBr(x[8] || '')].map(function (t, k) { return { c: k, t: t, fill: k === 5 ? COR_CL[cl[1]] : null, b: k === 5 ? 1 : 0 }; }) };
+        return { cels: [x[0] === 'D' ? 'Decrescente' : 'Crescente', km(x[1]), km(x[2]), km(Number(x[3]) || 0), pc2(x[4]), cl[2], dBr(x[8] || '')].map(function (t, k) { return { c: k, t: t, fill: k === 5 ? COR_CL[cl[1]] : null, b: k === 5 ? 1 : 0 }; }) };
       });
       var mod = montaMod(w, cab.concat(lin), 'Calibri'), partes = [], i;
       for (i = 0; i < lin.length; i += 48) partes.push({ m: montaMod(w, cab.concat(lin.slice(i, i + 48)), 'Calibri') });
@@ -950,6 +950,8 @@
       meses.forEach(function (m, i) {
         var lm = icmLinhasCt(m, c); if (!lm) return;
         // v356 (Sol): mês guardado com linha inválida não entra no comparativo (a barra sai vazia, com o aviso)
+        // v357 (Sol): mês sem linha deste contrato é "sem levantamento" (não barra); só linha ruim é "inválido"
+        if (!lm.length) { bars += '<text x="' + (bx + i * lb + lb / 2).toFixed(1) + '" y="' + (by + bh + 16) + '" text-anchor="middle" font-size="11" fill="#333">' + esc(mesNome(m, true)) + '</text><text x="' + (bx + i * lb + lb / 2).toFixed(1) + '" y="' + (by + bh - 6) + '" text-anchor="middle" font-size="10" fill="#555">sem lev.</text>'; return; }
         if (lm.some(icmLinhaRuim) || !(icmRes(lm).tot > 0)) { invalidos.push(m); bars += '<text x="' + (bx + i * lb + lb / 2).toFixed(1) + '" y="' + (by + bh + 16) + '" text-anchor="middle" font-size="11" fill="#333">' + esc(mesNome(m, true)) + '</text><text x="' + (bx + i * lb + lb / 2).toFixed(1) + '" y="' + (by + bh - 6) + '" text-anchor="middle" font-size="10" fill="#C00000">inválido</text>'; return; }
         var r2 = icmRes(lm), y = by + bh;
         cl.forEach(function (x) { var hh = bh * r2.pc[x[0]] / 100; if (hh <= 0) return; y -= hh; bars += '<rect x="' + (bx + i * lb + lb * 0.18).toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + (lb * 0.64).toFixed(1) + '" height="' + hh.toFixed(1) + '" fill="' + COR_CL[x[0]] + '"/>'; });
@@ -1305,7 +1307,7 @@
           else if (!l) { icmCarregaMes(iso); bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'igual', det: 'lendo o ICMNP…', lendo: true }); }
           else if (!l.length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
           // v355 (Sol): cada linha precisa de nota (0 a 100) e extensão positiva; uma linha ruim barra o Word (planilha, diagrama, resumo e texto saem das mesmas linhas)
-          else if (l.some(icmLinhaRuim)) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: l.filter(icmLinhaRuim).length + ' linha(s) da planilha deste contrato sem nota (0 a 100) ou com extensão zero ou negativa (km ' +
+          else if (l.some(icmLinhaRuim)) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: l.filter(icmLinhaRuim).length + ' linha(s) da planilha deste contrato sem nota (0 a 100), com extensão zero ou negativa, ou com extensão que não bate com o km inicial e final (km ' +
             l.filter(icmLinhaRuim).slice(0, 4).map(function (x) { return km(icmLo(x)) + '–' + km(icmHi(x)); }).join('; ') + '): corrija a planilha do ICMWeb e importe de novo' });
           else {
             var rs = icmRes(l), g = relGraficos(c, iso);
