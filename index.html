@@ -101,19 +101,8 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .actions{display:flex;align-items:center;gap:8px;margin-left:auto}
 .save-state{font-size:12px;color:var(--ink-3);min-width:110px;text-align:right}
 .save-state.warn{color:var(--danger)}
-/* v247 (P1): estado curto no cabeçalho do computador e a faixa do problema no pé dele */
+/* v247 (P1): estado curto do cabeçalho; no computador o estado fica no pé da coluna (v290) e as regras da barra azul saíram na v358 */
 .save-curto{display:none}
-@media (min-width:1101px){
-  .save-curto{display:inline-flex;align-items:center;gap:6px;max-width:300px;font-size:12px;color:var(--ink-3);white-space:nowrap}
-  .save-curto span{overflow:hidden;text-overflow:ellipsis}
-  .save-curto i{flex:none;width:8px;height:8px;border-radius:50%;background:#1E9E55}
-  .save-curto.at i{background:var(--atencao)}
-  .save-curto.dg{color:var(--danger);font-weight:650}
-  .save-curto.dg i{background:var(--danger)}
-  .save-state{display:none}
-  .save-state.warn{display:block;position:absolute;left:0;right:0;bottom:0;height:28px;padding:0 20px;min-width:0;box-sizing:border-box;background:#FDECEA;border-top:1px solid #F0B4AC;font-size:12.5px;line-height:27px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .topbar.com-faixa{padding-bottom:38px}
-}
 /* NC em rascunho: a linha de estado leva até o item (a área de toque cresce sem aumentar a linha) */
 .ss-rasc{display:inline-block;margin:-8px -4px;padding:8px 4px;border:0;background:none;font:inherit;color:inherit;font-weight:650;text-decoration:underline;text-underline-offset:2px;cursor:pointer}
 
@@ -1066,24 +1055,12 @@ html.mp-cheio .vg-card{position:fixed;z-index:2100;right:16px;bottom:16px;left:a
 .esc-mais{width:100%;min-height:48px;margin-top:12px;border:1px dashed var(--line);border-radius:10px;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--ink-2)}
 .esc-aviso{width:100%;min-height:44px;margin-top:10px;border:0;border-radius:10px;background:var(--accent-soft);font:inherit;font-size:13.5px;font-weight:650;color:var(--accent)}
 @media (min-width:1101px){
-  .pgnav:not([hidden]){display:flex;order:20;flex:1 1 100%;align-items:stretch;gap:4px;height:52px;box-sizing:border-box;
-    margin:-2px calc(-20px - env(safe-area-inset-right,0px)) -10px calc(-20px - env(safe-area-inset-left,0px));
-    padding:0 calc(20px + env(safe-area-inset-right,0px)) 0 calc(20px + env(safe-area-inset-left,0px));border-top:1px solid var(--line)}
-  .pgnav button{display:inline-flex;align-items:center;gap:8px;padding:0 16px;border:0;border-bottom:3px solid transparent;background:none;
-    font-size:14px;font-weight:600;color:var(--ink-2);white-space:nowrap}
-  .pgnav button:hover{color:var(--ink)}
-  .pgnav button[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent)}
+  /* v358: as abas da 2ª linha da barra azul saíram (no computador as páginas ficam na barra do contrato, v303); ficam os ícones e os números */
   .pg-ic{position:relative;display:flex}
   .pg-ic svg{width:18px;height:18px}
   .pg-ic .gl-pend{position:absolute;top:-4px;right:-6px}
   .pg-n:not(:empty){display:inline-block;padding:1px 8px;border-radius:999px;background:var(--line);color:var(--ink-2);font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
   .pgnav button[aria-current="page"] .pg-n{background:var(--accent-soft);color:var(--accent)}
-  .pgnav [data-pg="pontos"]{order:1}.pgnav [data-pg="diagrama"]{order:2}.pgnav [data-pg="mapa"]{order:3}.pgnav [data-pg="galeria"]{order:4}
-  .pgnav .pg-sp{display:block;order:5;flex:1}
-  .pg-tools:not([hidden]){order:6;display:flex;align-items:center;padding-right:12px}
-  .pg-tools .preview-tools{flex-wrap:nowrap}
-  .pgnav .pg-foto{order:7;align-self:center;min-height:38px;padding:0 16px;border:1px solid var(--accent);border-radius:8px;color:var(--accent);background:var(--panel)}
-  .pgnav .pg-foto:hover{background:var(--accent-soft)}
   /* o PDF fica nas ferramentas do Diagrama; a troca Diagrama/Mapa, a Foto e a Galeria viraram abas */
   body[data-pg] #btnPdf,body[data-pg] #btnWide,body[data-pg] #viewSw,body[data-pg] #btnFoto,body[data-pg] #btnGaleria{display:none}
   body[data-pg] .so-pg{display:inline-flex}
@@ -2814,70 +2791,21 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
 .fct-d button:first-child{background:var(--dnit);border-color:var(--dnit);color:#fff}
 .fct-d button[aria-current="page"]:not(:first-child){border-color:var(--dnit);background:var(--dnit-suave)}
 .fct-add{flex:none;min-height:48px;border:1px dashed var(--line-campo);border-radius:10px;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--accent)}
-/* ---------- v278 (proposta única 5): computador. Uma barra só, em azul DNIT: marca · contrato ▾ · páginas · Foto · busca · estado · Menu.
-   As páginas são o mesmo #pgNav do celular (app.js aplicaPg): Visão geral sempre; com um contrato, os itens, o Diagrama, o Mapa e a
-   Galeria dele; Medições acompanha o contrato. O nome de quem entrou fica dentro do Menu. Abaixo de 1480 px as páginas descem
-   para uma segunda linha. Celular e tablet ficam como estavam ---------- */
+/* ---------- v278 (proposta única 5): no computador a barra era uma só, em azul DNIT. Desde a v290 o computador usa a coluna à
+   esquerda e a barra fica escondida; o desenho dela saiu na v358. Ficam a dica do Ctrl K escondida no celular e no tablet, o
+   atalho das Medições e as regras que valem para o Menu ---------- */
 .tb-kbd{display:none}
 body.nav-med .md-caminho .md-diagrama{display:none}   /* "Abrir contrato 424": o primeiro botão das páginas já leva ao contrato */
 @media (min-width:1101px){
-  .topbar{background:var(--dnit);border-bottom-color:var(--dnit);color:#fff;gap:8px 10px;padding-top:calc(8px + env(safe-area-inset-top,0px));padding-bottom:8px}
-  .topbar.com-faixa{padding-bottom:36px}
-  .brand{flex:none;gap:10px}
-  .brand img.dnit{height:32px;filter:brightness(0) invert(1)}
-  .brand h1{font-size:16px;line-height:1.15;color:#fff}
-  .brand .eyebrow.ul{margin-top:2px;font-size:10px;color:#D5DDF0}
-  .topbar .ctm-pop,.topbar .menu-pop{color:var(--ink)}
-  .tabs{display:contents}
-  .tabs .tab-visao,.tabs .tab-medicoes,.tabs .tab-prev{display:none}
-  .ctmenu{order:1;flex:0 1 auto;min-width:0}
-  .tabs .ctm-btn,.tabs .ctm-btn[aria-current="true"]{min-height:38px;max-width:240px;padding:0 8px 0 10px;gap:8px;border-radius:8px;border-color:#fff;background:#fff;color:var(--ink);font-size:14px;font-weight:650}
-  .tabs .ctm-btn[aria-expanded="true"]{box-shadow:0 0 0 2px rgba(255,255,255,.45)}
-  .ctm-btn .ctm-nome{display:block;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .ctm-btn small{display:none}
   .ctm-cor{display:block;flex:none;width:10px;height:10px;border-radius:3px}
   .ctm-t0{display:none}
   .ctm-t1{display:inline}
-  .ctm-btn .ctm-seta{flex:none;margin-left:0;color:var(--dnit)}
-  .pgnav:not([hidden]){order:2;flex:1 1 auto;min-width:0;align-items:center;gap:2px;height:auto;margin:0;padding:0;border-top:0}
-  .pgnav button{min-height:38px;padding:0 10px;gap:6px;border:0;border-radius:8px;font-size:14px;font-weight:500;color:#fff}
-  .pgnav button:hover{background:rgba(255,255,255,.14);color:#fff}
-  .pgnav button[aria-current="page"],.pgnav button[aria-current="page"]:hover{background:#fff;color:var(--dnit);font-weight:700}
   .pgnav button .pg-ic{display:none}
   .pgnav .pg-foto .pg-ic{display:flex}
   .pg-n:not(:empty){padding:1px 6px;background:rgba(255,255,255,.2);color:#fff;font-size:11.5px}
   .pgnav button[aria-current="page"] .pg-n{background:var(--dnit-suave);color:var(--dnit)}
-  body .topbar .pgnav [data-pg="geral"]{display:inline-flex!important;order:0}
-  .pgnav[data-modo="geral"] [data-pg="contratos"],.pgnav[data-modo="geral"] [data-pg="mapa"]{display:none!important}
-  body.nav-med .pgnav [data-pg="medicoes"]{display:inline-flex;order:5}
-  .pgnav .pg-sp{order:6}
-  .pgnav .pg-tools{display:none!important}
-  .pgnav .pg-foto,.pgnav .pg-foto:hover{order:7;min-height:38px;padding:0 14px;gap:8px;border:0;border-radius:8px;background:#fff;color:var(--dnit);font-weight:700}
-  .tabs .tab-busca{order:3;width:auto;min-height:38px;padding:0 10px;gap:8px;border-radius:8px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff}
-  .tabs .tab-busca:hover,.tabs .tab-busca[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:#fff;color:#fff}
-  .tb-kbd{display:inline;font:inherit;font-size:11.5px;padding:1px 6px;border:1px solid rgba(255,255,255,.5);border-radius:5px}
-  .actions{order:4;flex:none;gap:8px;margin-left:0}
-  .save-curto{max-width:230px;color:#E3E9F7}
-  .save-curto.at{color:#FFE3A3}
-  .save-curto.dg{color:#FFD0CA}
-  /* o nome de quem entrou fica dentro do Menu; sem código, o "Entrar" continua na barra */
-  .topbar #btnLogin{display:none}
-  body.publico .topbar #btnLogin:not([hidden]){display:inline-flex;min-height:38px;border-radius:8px;border-color:#fff;background:#fff;color:var(--dnit);font-weight:700}
   #menuLogin.so-compacto:not([hidden]){display:block}
   body.publico #menuLogin.so-compacto{display:none}
-  #btnMenu{min-height:38px;border-radius:8px;border:1px solid rgba(255,255,255,.5);background:transparent;color:#fff}
-  #btnMenu:hover,#btnMenu[aria-expanded="true"]{background:rgba(255,255,255,.16);border-color:#fff}
-  .topbar #btnPdf{min-height:38px;border-radius:8px;border-color:#fff;background:#fff;color:var(--dnit)}
-}
-/* de 1480 a 1639 px tudo cabe numa linha com o estado só no ponto (o texto inteiro fica na dica do ponto e no Menu) */
-@media (min-width:1480px) and (max-width:1639px){
-  .save-curto span{display:none}
-}
-/* abaixo de 1480 px as páginas descem para uma segunda linha da mesma barra */
-@media (min-width:1101px) and (max-width:1479px){
-  .pgnav:not([hidden]){order:20;flex:1 1 100%;margin:0 calc(-20px - env(safe-area-inset-right,0px)) -8px calc(-20px - env(safe-area-inset-left,0px));
-    padding:5px calc(20px + env(safe-area-inset-right,0px)) 5px calc(20px + env(safe-area-inset-left,0px));border-top:1px solid rgba(255,255,255,.2)}
-  .tabs .tab-busca{margin-left:auto}
 }
 /* ---------- v279 (proposta única 6): computador. A folha de contratos (v277) vira a janela de contratos e busca: campo em cima,
    a rodovia e os contratos à esquerda, os destinos do contrato escolhido à direita (app.js janelaCtHtml, jctMarca, jctTecla) ---------- */
@@ -2933,14 +2861,6 @@ body.nav-med .md-caminho .md-diagrama{display:none}   /* "Abrir contrato 424": o
    do botão até a barra de baixo ---------- */
 .menu-pop{overflow-x:hidden}
 .menu-versao{white-space:normal;overflow-wrap:anywhere}
-/* ---------- v282: no computador o aviso da outra aba ("Só consulta" / "Recarregar") fica na faixa de baixo da barra azul,
-   no lugar da faixa de estado, e não mais no meio da barra, por cima das abas. O app.js põe o aviso dentro da barra ---------- */
-@media (min-width:1101px){
-  .topbar .aba-bar{position:absolute;left:0;right:0;top:auto;bottom:0 !important;z-index:1;max-width:none;max-height:none;height:28px;margin:0;padding:0 20px;gap:12px;
-    flex-wrap:nowrap;justify-content:flex-start;overflow:hidden;background:#FDECEA;border:0;border-top:1px solid #F0B4AC;border-radius:0;box-shadow:none;color:var(--danger);font-size:12.5px}
-  .topbar .aba-bar .aba-txt{flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .topbar .aba-bar .btn{flex:none;min-height:0;height:22px;padding:0 10px;font-size:12px;line-height:20px}
-}
 /* ---------- v283: barra de filtro no padrão novo (aprovado em 03/12/2026): um cartão só, de borda fina e canto de 10 px, com
    44 px de altura; partes separadas por um fio; em cada parte, o rótulo pequeno em cima e o valor em negrito embaixo; a parte
    de resumo em azul claro (.az); seta pequena nas partes que abrem uma lista. A lista é a caixa de escolha de sempre, invisível
