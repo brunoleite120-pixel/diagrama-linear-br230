@@ -207,7 +207,7 @@
         var s = X.certSit(x[0]), c = X.s93(), at = c ? X.hist(c, 'cert_' + x[0]).slice(-1)[0] : null;
         var d = drv('cert-' + x[0], n, true), o = { k: x[0], nome: x[1], emp: x[2], sit: s, val: at ? at.v : '', d: d };
         // (Sol, F5 1ª rodada) a validade cadastrada é de uma certidão nova: o PDF enviado antes desse cadastro é da antiga
-        var reg = at ? String(at.em || at.desde || '') : '', env = d.arqs ? d.arqs.reduce(function (a2, f) { return String(f.criado || '') > a2 ? String(f.criado || '') : a2; }, '') : '';   // (Sol, 19ª) sem cortar a hora
+        var reg = at ? String(at.em || at.desde || '') : '', env = d.arqs ? d.arqs.reduce(function (a2, f) { var c2 = String(f.criado || ''); return a2 === null || c2 < a2 ? c2 : a2; }, null) || '' : '';   // (Sol, 22ª) o mais antigo do lote: cada PDF tem de ser posterior ao cadastro   // (Sol, 19ª) sem cortar a hora
         // (Sol, F5 2ª rodada) com a hora: o PDF enviado de manhã é anterior à validade cadastrada à tarde (data sem hora: compara o dia)
         var tR = Date.parse(reg), tE = Date.parse(env), cmp = reg.length > 10 && env.length > 10 && isFinite(tR) && isFinite(tE) ? tE <= tR : env.slice(0, 10) <= reg.slice(0, 10), dd2 = function (x) { return x.slice(0, 10).split('-').reverse().join('/') + (x.length > 15 ? ' ' + x.slice(11, 16) : ''); };
         if (d.arqs && (!reg || !env || reg.length <= 10 || env.length <= 10 || !isFinite(Date.parse(reg)) || !isFinite(Date.parse(env)))) o.velho = 'sem data e hora do envio ou do cadastro da validade para comprovar que o PDF é o da certidão nova: envie o PDF de novo';   // (Sol, 21ª)
@@ -439,7 +439,7 @@
       var d0 = st.dip[m.n]; if (!d0 || st.dipVai) return;
       st.dipVai = true; X.desenha();   // (Sol, 21ª) o seletor espera a releitura
       X.frescos().then(function () {
-        st.dipVai = false;
+        st.dipVai = false; X.desenha();   // (Sol, 22ª) o "Montando" some em todo caminho
         var rfA = X.relRef(); if (!rfA || rfA.n !== m.n) { api.toast('A medição escolhida mudou: as DIPs da ' + ordinal(m.n) + ' não foram baixadas nem enviadas.', 7000); X.desenha(); return; }
         var m2 = med(m.n);
         if (!dipPodeMontar(m2) || d0.chave !== dipChave(m2)) { api.toast('As DIPs mudaram (assinatura, equipe, período ou versão da medição): monte de novo.', 7000); X.desenha(); return; }
@@ -523,7 +523,13 @@
     // ---------------------------------------------------------------- o .zip: o da página Anexos (anxZip) com as pastas do SEI e o resto
     // (Sol, 20ª) a medição do clique (estado, versão, período e valor); o .zip para se ela mudou nas releituras
     function medChave(m) { return JSON.stringify([m.n, m.estado, m.versao || 0, m.ini, m.fim, m.total]); }
-    function extras(m, parcial, ch0) {
+    // (Sol, 22ª) as certidões que entraram no .zip (os arquivos de cada uma): conferidas de novo logo antes de salvar
+    function certIds(c) { return (c.d.arqs || []).map(function (f) { return f.id + ':' + (f.criado || ''); }).join(',') + '|' + c.val; }
+    function certConfere(m, inc) {
+      var cs = certs(m.n), ruins = Object.keys(inc).filter(function (k) { var c = cs.filter(function (x) { return x.k === k; })[0]; return !c || !c.d.arqs || c.velho || c.sit[1] === 'lar' || certIds(c) !== inc[k]; });
+      if (ruins.length) throw new Error('certidão mudou enquanto o .zip era montado (' + ruins.join(', ') + '): confira em ART e certidões e monte de novo');
+    }
+    function extras(m, parcial, ch0, inc) {
       var confere = function () { if (medChave(med(m.n)) !== ch0) throw new Error('a ' + ordinal(m.n) + ' mudou no banco (reaberta, fechada, outra versão, período ou valor): confira o pacote de novo'); };
       return function (raizZ, se) { X.anxProg('Conferindo as certidões e as DIPs no Drive…'); return esperaDrv(m, se).then(function () {
         confere();
@@ -546,7 +552,7 @@
         else if (E.dip.d.arqs && !E.dip.velho) baixa(E.dip.d, '04 DIPs/', '');
         else falta.push('DIPs' + (E.dip.velho ? ' (o PDF do Drive é de antes de fechar)' : ''));
         // (Sol, F5 2ª rodada) o .zip (inteiro ou parcial) leva só o que a tela aceita: certidão anterior à validade fica de fora
-        E.cert.cs.forEach(function (c) { if (c.d.arqs && !c.velho && c.sit[1] !== 'lar') baixa(c.d, '05 Certidões e ART/', c.nome.replace(/ \(.*\)/, '') + ' ' + c.emp); else falta.push(c.nome + ' ' + c.emp + (c.velho ? ' (PDF anterior à validade)' : c.sit[1] === 'lar' ? ' (' + c.sit[0] + ')' : ' (sem PDF)')); });
+        E.cert.cs.forEach(function (c) { if (c.d.arqs && !c.velho && c.sit[1] !== 'lar') { inc[c.k] = certIds(c); baixa(c.d, '05 Certidões e ART/', c.nome.replace(/ \(.*\)/, '') + ' ' + c.emp); } else falta.push(c.nome + ' ' + c.emp + (c.velho ? ' (' + c.velho + ')' : c.sit[1] === 'lar' ? ' (' + c.sit[0] + ')' : ' (sem PDF)')); });
         if (E.cert.art.arqs) baixa(E.cert.art, '05 Certidões e ART/', 'ART 393'); else falta.push('ART 393');
         return fila.then(function () {
           confere();
@@ -574,8 +580,8 @@
       var m = med(rf.n);
       if (!m.ref) return;
       if (!parcial && !estado(m).tudo) { api.toast('O pacote ainda não está completo: veja o que falta na lista.', 6000); return; }
-      var ch0 = medChave(m);
-      X.anxZip({ extras: extras(m, parcial, ch0), confere: function () { if (medChave(med(m.n)) !== ch0) throw new Error('a ' + ordinal(m.n) + ' mudou no banco (reaberta, fechada, outra versão, período ou valor): confira o pacote de novo'); }, nome: function (r) { return r + (parcial ? ' - pacote para o SEI (incompleto)' : ' - pacote para o SEI'); } });
+      var ch0 = medChave(m), inc = {};
+      X.anxZip({ extras: extras(m, parcial, ch0, inc), confere: function (se) { return esperaDrv(m, se).then(function () { certConfere(m, inc); if (medChave(med(m.n)) !== ch0) throw new Error('a ' + ordinal(m.n) + ' mudou no banco (reaberta, fechada, outra versão, período ou valor): confira o pacote de novo'); }); }, nome: function (r) { return r + (parcial ? ' - pacote para o SEI (incompleto)' : ' - pacote para o SEI'); } });
     }
 
     // ---------------------------------------------------------------- ações
