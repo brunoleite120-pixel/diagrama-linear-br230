@@ -95,6 +95,10 @@
     var api = X.api, esc = X.esc;
     // o que só vale nesta aba (arquivos escolhidos, PDF das DIPs, número da carta), por medição
     var st = { xlsx: {}, pdf: {}, dip: {}, num: {}, ver21: false, verCert: false, ent: {}, dipVai: false };
+    // (Neon) o que fica guardado vale só para quem estava entrando: trocou a pessoa, começa do zero
+    var stSe = null;
+    function sessao() { var se = X.anxSess(); if (se !== stSe) { stSe = se; st = { xlsx: {}, pdf: {}, dip: {}, num: {}, ver21: false, verCert: false, ent: {}, dipVai: false }; } return se; }
+    function ehAdm() { return !!(api.admin && api.admin()); }
 
     // ---------------------------------------------------------------- a medição do pacote
     // a que está em montagem; sem rascunho, a última fechada que ainda não foi entregue; senão a seguinte (a da página Anexos)
@@ -224,7 +228,7 @@
       E.rel = { ok: rp.ok === rp.tot, rp: rp };
       var pl = planilha(m);
       E.med = { ok: fech && !!pl.xlsx && !!pl.pdf, pl: pl, fech: fech };
-      var dd0 = dipPodeMontar(m) ? st.dip[n] || null : null, dd = dd0 && dd0.chave === dipChave(m) ? dd0 : null, dr = drv('decl-393-01', n, false);
+      var dd0 = ehAdm() && dipPodeMontar(m) ? st.dip[n] || null : null, dd = dd0 && dd0.chave === dipChave(m) ? dd0 : null, dr = drv('decl-393-01', n, false);
       // (Sol, F5 2ª rodada) o PDF das DIPs no Drive só vale se foi enviado depois de a medição ser fechada (na versão de agora)
       var drVelho = dr.arqs ? X.dipVale(n, dr.arqs) : '';   // (Sol, 18ª) a mesma regra do anexo do P01
       E.dip = { ok: !!dd || (!!dr.arqs && !drVelho), mem: dd, d: dr, velho: drVelho };
@@ -247,7 +251,7 @@
     function bt(rot, s, attrs, prim) { return '<button type="button" class="btn small' + (prim ? ' primary' : '') + '" data-s="' + s + '"' + (attrs || '') + '>' + rot + '</button>'; }
     function up(rot, attr, accept, off) { return '<label class="btn small sup-anx-up' + (off ? ' sup-anx-off' : '') + '">' + rot + '<input type="file" accept="' + accept + '" ' + attr + (off ? ' disabled' : '') + '></label>'; }
     function pagina() {
-      css(); X.msCarrega();
+      sessao(); css(); X.msCarrega();
       var desc = 'O que vai para o processo, com os nomes do SEI. O .zip só sai com tudo pronto; o que falta diz onde resolver.';
       if (X.msErr()) return X.tit('Pacote para o SEI', desc) + '<p class="sup-nota sup-falta">' + esc(X.msErr()) + '</p>';
       if (!X.meds()) return X.tit('Pacote para o SEI', 'Lendo a medição…');
@@ -269,7 +273,7 @@
       var fz = X.faltas(), sMed = m.estado === 'fechada' ? ['ok', 'fechada'] : m.estado === 'rascunho' ? ['', 'rascunho · falta fechar'] : ['', 'não começou'];
       var passo = function (cls, num, tit, sub, v) { return '<li class="' + cls + '"' + (v ? ' data-s="pg" data-v="' + v + '" tabindex="0"' : '') + '><i>' + (cls === 'ok' ? '✓' : num) + '</i><span><b>' + tit + '</b><small>' + esc(sub) + '</small></span></li>'; };
       h += '<ol class="pac-tri" aria-label="Passos do mês">' +
-        passo(fz === 0 ? 'ok' : '', 1, 'Dados do mês', fz == null ? 'lendo…' : fz ? fz + (fz === 1 ? ' pendência' : ' pendências') + ' em Relatórios' : 'sem pendência', 'rel') +
+        passo(fz === 0 ? 'ok' : '', 1, 'Dados do mês', fz == null ? 'lendo…' : fz ? fz + (fz === 1 ? ' pendência' : ' pendências') + ' em Relatórios' : 'sem pendência', 'dmes') +
         passo(sMed[0], 2, 'Nossa medição', sMed[1], 'medsup') +
         passo(E.rel.ok ? 'ok' : '', 3, 'Relatórios e anexos', E.rel.rp.ok + ' de ' + E.rel.rp.tot + ' com PDF final', 'anx') +
         passo(ent && !ent.gravando ? 'ok' : 'cur', 4, 'Pacote para o SEI', ent ? (ent.gravando ? 'gravando a entrega…' : 'entregue') : E.tudo ? 'pronto para baixar' : 'falta ' + faltaZip.length + (faltaZip.length === 1 ? ' peça' : ' peças'), '') +
@@ -439,10 +443,11 @@
     // a equipe guardada é a de hoje: só monta as DIPs da medição em andamento (ou da última fechada ainda não entregue)
     // (Sol, 20ª) antes de baixar ou enviar as DIPs: relê assinaturas, equipe e medição; mudou ou não deu para ler, para com o motivo
     function dipConfere(m, faz) {
-      var d0 = st.dip[m.n]; if (!d0 || st.dipVai) return;
+      var d0 = st.dip[m.n], se0 = sessao(); if (!d0 || st.dipVai || !ehAdm()) return;
       st.dipVai = true; X.desenha();   // (Sol, 21ª) o seletor espera a releitura
       X.frescos().then(function () {
         st.dipVai = false; X.desenha();   // (Sol, 22ª) o "Montando" some em todo caminho
+        if (X.anxSess() !== se0 || st.dip[m.n] !== d0) { api.toast('A pessoa entrando mudou: as DIPs não foram baixadas nem enviadas.', 7000); return; }
         var rfA = X.relRef(); if (!rfA || rfA.n !== m.n) { api.toast('A medição escolhida mudou: as DIPs da ' + ordinal(m.n) + ' não foram baixadas nem enviadas.', 7000); X.desenha(); return; }
         var m2 = med(m.n);
         if (!dipPodeMontar(m2) || d0.chave !== dipChave(m2)) { api.toast('As DIPs mudaram (assinatura, equipe, período ou versão da medição): monte de novo.', 7000); X.desenha(); return; }
@@ -596,6 +601,7 @@
 
     // ---------------------------------------------------------------- ações
     function acao(a, b) {
+      sessao();
       var rf = X.relRef(); if (!rf) return;
       var m = med(rf.n);
       if (a === 'pac-zip') zip(false);
@@ -616,8 +622,8 @@
       } else if (a === 'pac-dip') {
         if (st.dipVai || !(api.admin && api.admin())) return;
         st.dipVai = true; X.desenha();
-        var chD = dipChave(m);
-        dipPdf(m).then(function (r) { r.chave = chD; if (dipChave(med(m.n)) !== chD) throw new Error('a equipe ou o período mudou enquanto as DIPs eram montadas: monte de novo'); st.dip[m.n] = r; api.salvarArq(r.nome, r.blob, 'DIPs da ' + m.n + 'ª em PDF: ' + r.pags + ' páginas' + (r.sem ? ' (' + r.sem + (r.sem === 1 ? ' pessoa sem' : ' pessoas sem') + ' imagem da assinatura)' : '') + '.'); }).catch(function (e) { api.toast('Não deu para montar as DIPs: ' + ((e && e.message) || 'erro') + '.', 7000); }).then(function () { st.dipVai = false; X.desenha(); });
+        var chD = dipChave(m), seD = sessao(), stD = st;
+        dipPdf(m).then(function (r) { r.chave = chD; if (X.anxSess() !== seD || st !== stD) throw new Error('a pessoa entrando mudou'); if (dipChave(med(m.n)) !== chD) throw new Error('a equipe ou o período mudou enquanto as DIPs eram montadas: monte de novo'); st.dip[m.n] = r; api.salvarArq(r.nome, r.blob, 'DIPs da ' + m.n + 'ª em PDF: ' + r.pags + ' páginas' + (r.sem ? ' (' + r.sem + (r.sem === 1 ? ' pessoa sem' : ' pessoas sem') + ' imagem da assinatura)' : '') + '.'); }).catch(function (e) { api.toast('Não deu para montar as DIPs: ' + ((e && e.message) || 'erro') + '.', 7000); }).then(function () { st.dipVai = false; X.desenha(); });
       } else if (a === 'pac-dip-baixa') { dipConfere(m, function (d) { api.salvarArq(d.nome, d.blob, 'DIPs salvas: ' + d.nome); }); }
       else if (a === 'pac-dip-p01') {
         dipConfere(m, function (d2) {
@@ -658,6 +664,7 @@
       setTimeout(espera, 1500);
     }
     function muda(t) {
+      sessao();
       var rf = X.relRef(); if (!rf) return;
       var n = rf.n, fl = t.files && t.files[0];
       if (t.hasAttribute('data-pac-xlsx')) { t.value = ''; if (fl) { if (!/\.xlsx$/i.test(fl.name)) { api.toast('Escolha o Excel (.xlsx) da medição.', 5000); return; } if (confereArq(fl, n)) { st.xlsx[n] = { fl: fl, versao: med(n).versao, estado: med(n).estado }; X.desenha(); } } return; }

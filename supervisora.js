@@ -268,7 +268,7 @@
       if (pg.indexOf('rel:') === 0) return relProdPg(pg.slice(4));
       if (pg === 'anx') return anxPg();
       if (pg === 'pacote') return pacPg();
-      if (pg === 'audit') return tit('Conferir uma planilha', 'Escolha o Excel da medição (o montado pelo site ou o da equipe) e o site passa as 10 regras da auditoria do Elaborador: #REF!, restos de outro contrato, saldo negativo, conta linha a linha, memória × Boletim.', relAudBt()) + relAudHtml();   // v373 (F5): sup-pacote.js
+      if (pg === 'audit') { msCarrega(); } if (pg === 'audit') return tit('Conferir uma planilha', 'Escolha o Excel da medição (o montado pelo site ou o da equipe) e o site passa as 10 regras da auditoria do Elaborador: #REF!, restos de outro contrato, saldo negativo, conta linha a linha, memória × Boletim.', relAudBt()) + relAudHtml();   // v373 (F5): sup-pacote.js
       if (pg === 'km') return kmRel();
       if (pg === 'mapas') return mapasPg();
       if (pg === 'mestra') return mestra();
@@ -367,6 +367,7 @@
     var relAud = null, relAudVai = false, auP = null, relAudN = null;
     // (Sol, 16ª rodada) o parecer vale só para a medição conferida: trocou o seletor, ele some da tela (volta ao voltar)
     function relAudMed(n) { var m = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0]; return n + '|' + (m ? m.estado + '|' + (m.versao || 0) : '-'); }
+    function relAudTodo() { return relAud; }   // (Neon) o último parecer, de qualquer medição
     function relAudCur() { var r = relRef(); return relAud && r && relAud.n === r.n && relAud.med === relAudMed(r.n) ? relAud : null; }   // (Sol, 18ª) outra versão: o parecer some
     function comAuditoria() {
       if (window.SupAuditoria) return Promise.resolve(window.SupAuditoria);
@@ -1690,7 +1691,7 @@
           return new Promise(function (ok, no) { var im = new Image(); im.onload = function () { var cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0); ok(cv); }; im.onerror = function () { no(new Error('imagem da assinatura')); }; im.src = x.img; });
         }).then(relBytes);
       };
-      fn._rev = p.id + '@' + (assin ? (assin[p.id] ? String(assin[p.id].em || 'tem') : 'sem') : '?');   // (Sol, 12ª rodada)
+      fn._rev = p.id + '@' + assinMuda + '@' + (assin ? (assin[p.id] ? String(assin[p.id].em || 'tem') : 'sem') : '?');   // (Sol, 12ª rodada)
       return fn;
     }
     function corpo08B(bs, rf) {
@@ -2652,7 +2653,7 @@
     function anxSlug(t) { return anxSemAc(t).replace(/^\[\d+\]-\d+_/, '').replace(/\.pdf$/, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
     function anxNum(nm) { var m = /^\[(\d+)\]/.exec(nm || ''); return m ? Number(m[1]) : 0; }
     function anxTam(b) { return b >= 1048576 ? String(Math.round(b / 104857.6) / 10).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
-    function anxNaTela() { return pg === 'anx' || pg === 'pacote'; }   // v373: o Pacote para o SEI usa as mesmas leituras
+    function anxNaTela() { return pg === 'anx' || pg === 'rel' || pg === 'pacote'; }   // (Neon) 'rel' abre a mesma página   // v373: o Pacote para o SEI usa as mesmas leituras
     function anxPode() { return !!(api.docs && api.docs.pode && api.docs.pode()); }
     // um redesenho só para várias respostas do Drive que chegam juntas
     function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && (anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); }, 150); }
@@ -2829,12 +2830,15 @@
       return '<div class="sup-hb sup-rel-pc"><label class="btn sup-up"' + (relAudVai ? ' aria-disabled="true"' : '') + '>Conferir uma planilha (.xlsx)<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-rel-xlsx="1"' + (relAudVai ? ' disabled' : '') + '></label></div>';
     }
     function relAudHtml() {
-      var relAud = relAudCur();   // (Sol, 16ª rodada) o parecer só da medição escolhida
+      var relAud = relAudCur(), outra = '';   // (Sol, 16ª rodada) o parecer só da medição escolhida
+      // (Neon) na página Conferir: o parecer de outra medição (pelo nome do arquivo) aparece, avisando que não vale para a do seletor
+      var rS = relRef(), aT = relAud ? null : relAudTodo();
+      if (!relAud && pg === 'audit' && aT && rS && aT.n !== rS.n && aT.med === relAudMed(aT.n)) { relAud = aT; outra = '<p class="sup-nota sup-falta">Este parecer é da ' + aT.n + 'ª (pelo nome do arquivo); a medição escolhida no alto é a ' + rS.n + 'ª, e ele não entra nos Relatórios dela.</p>'; }
       if (relAudVai) return '<p class="sup-nota">Conferindo a planilha…</p>';
-      if (relAud && relAud.err) return '<p class="sup-nota sup-falta">Não deu para conferir ' + esc(relAud.nome) + ': ' + esc(relAud.err) + '.</p>';
+      if (relAud && relAud.err) return outra + '<p class="sup-nota sup-falta">Não deu para conferir ' + esc(relAud.nome) + ': ' + esc(relAud.err) + '.</p>';
       if (!relAud || !relAud.r) return '';
       var r = relAud.r, G2 = { erro: ['lar', 'corrigir'], aviso: ['az', 'conferir'], ok: ['ok', 'ok'] };
-      return '<section class="sup-rel-pc sup-rel-aud"><h4 class="sup-sub">Conferência da planilha · ' + esc(relAud.nome) + '</h4><p class="sup-nota"><span class="sup-sel ' + (r.erros ? 'lar' : r.avisos ? 'az' : 'ok') + '">' + esc(r.status) + '</span> ' +
+      return outra + '<section class="sup-rel-pc sup-rel-aud"><h4 class="sup-sub">Conferência da planilha · ' + esc(relAud.nome) + '</h4><p class="sup-nota"><span class="sup-sel ' + (r.erros ? 'lar' : r.avisos ? 'az' : 'ok') + '">' + esc(r.status) + '</span> ' +
         r.erros + ' para corrigir · ' + r.avisos + ' para conferir · ' + (r.checks.length - r.erros - r.avisos) + ' ok' + (typeof r.total === 'number' ? ' · valor do mês ' + dinheiro(Math.round(r.total * 100) / 100) : '') + '</p>' +
         '<div class="sup-tab"><table><thead><tr><th>Regra</th><th>O que confere</th><th>Situação</th><th>O que achou</th></tr></thead><tbody>' + r.checks.map(function (c) {
           return '<tr><td><b>' + esc(c.cod) + '</b></td><td>' + esc(c.tit) + '</td><td><span class="sup-sel ' + G2[c.grau][0] + '">' + G2[c.grau][1] + '</span></td><td>' + esc(c.det) + '</td></tr>';
@@ -3256,7 +3260,7 @@
         anxPdf: function () { return anxPdf; }, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel,
         frescos: function () { var rf = relRef(); return dadosFrescos(rf ? rf.iso : null); },   // (Sol, 20ª) relê assinaturas, meses e a medição antes de baixar ou enviar
-        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?'; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
+        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?|' + assinMuda; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
         faltas: function () {   // os "erro" de O que falta (sem a planilha, que tem passo próprio); null enquanto lê
           var rf = relRef(); if (!rf || !mesRows || !icmLista || !msD) return null;
           try { var n = 0; relFaltas(rf.iso, rf).forEach(function (g) { if (g[0] !== 'Planilha') g[1].forEach(function (i) { if (i.nv === 'erro') n++; }); }); return n; } catch (e) { return null; }
@@ -3699,7 +3703,7 @@
       var p = pessoa(eqT(), id); if (!p || !file) return;
       api.toast('Enviando a assinatura de ' + p.nome + '…');
       prepAssin(file).then(function (url) {
-        return api.assinGravar(id, p.nome, url).then(function () { assinMuda++; imgs[id] = url; api.toast('Assinatura de ' + p.nome + ' guardada.'); carregaAssin(true); });
+        return api.assinGravar(id, p.nome, url).then(function () { assinMuda++; if (assin) assin[id] = { pessoa: id, em: 'aba-' + assinMuda }; imgs[id] = url; api.toast('Assinatura de ' + p.nome + ' guardada.'); carregaAssin(true); });
       }).catch(function (er) { api.toast('Não deu para guardar a assinatura: ' + (er && er.message ? er.message : 'erro') + '.', 6000); });
     }
     function assinVer(id, prod) {
@@ -3711,7 +3715,7 @@
     var assinMuda = 0;   // (Sol, 25ª) quantas assinaturas esta aba trocou ou apagou (o banco confirmou)
     function assinApagar(id) {
       var p = pessoa(eqT(), id); if (!p || !window.confirm('Apagar a imagem da assinatura de ' + p.nome + '?')) return;
-      api.assinGravar(id, p.nome, null).then(function () { assinMuda++; delete imgs[id]; api.toast('Assinatura apagada.'); carregaAssin(true); }, function (er) { api.toast('Não deu para apagar: ' + (er && er.message ? er.message : 'erro') + '.', 6000); });
+      api.assinGravar(id, p.nome, null).then(function () { assinMuda++; if (assin) delete assin[id]; delete imgs[id]; api.toast('Assinatura apagada.'); carregaAssin(true); }, function (er) { api.toast('Não deu para apagar: ' + (er && er.message ? er.message : 'erro') + '.', 6000); });
     }
     function eqEdita() { eqR = JSON.parse(JSON.stringify(eqAtual())); eqSujo = false; dipVer = null; desenha('manter'); }
     function eqGrava() {
