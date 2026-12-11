@@ -135,6 +135,7 @@
     // dados.entrega na medição fechada (nível 2), e o med_sup_reabrir recusar a medição entregue. Basta trocar estas duas funções.
     function entLer(n) {
       var c = X.s93(), h = c ? X.hist(c, 'entrega_' + n) : [], at = h.length ? h[h.length - 1] : null;
+      if (at && at.v && at.em && api.supRecusadaDesde && api.supRecusadaDesde(String(at.em).slice(0, 19))) return null;   // (Sol, 18ª) recusada pelo banco
       // (Sol, F5 1ª rodada) "entregue" só depois de a ficha chegar ao banco; enquanto está na fila, fica "gravando"
       return at && at.v ? { processo: at.v, data: at.desde || '', por: at.por || '', em: at.em || '', n: h.length, gravando: !!(api.supSalvo && !api.supSalvo()) } : null;
     }
@@ -203,7 +204,7 @@
         // (Sol, F5 1ª rodada) a validade cadastrada é de uma certidão nova: o PDF enviado antes desse cadastro é da antiga
         var reg = at ? String(at.em || at.desde || '') : '', env = d.arqs ? d.arqs.reduce(function (a2, f) { return String(f.criado || '') > a2 ? String(f.criado || '') : a2; }, '').slice(0, 10) : '';
         // (Sol, F5 2ª rodada) com a hora: o PDF enviado de manhã é anterior à validade cadastrada à tarde (data sem hora: compara o dia)
-        var cmp = reg.length > 10 && env.length > 10 ? env < reg : env.slice(0, 10) < reg.slice(0, 10), dd2 = function (x) { return x.slice(0, 10).split('-').reverse().join('/') + (x.length > 15 ? ' ' + x.slice(11, 16) : ''); };
+        var tR = Date.parse(reg), tE = Date.parse(env), cmp = reg.length > 10 && env.length > 10 && isFinite(tR) && isFinite(tE) ? tE < tR : env.slice(0, 10) < reg.slice(0, 10), dd2 = function (x) { return x.slice(0, 10).split('-').reverse().join('/') + (x.length > 15 ? ' ' + x.slice(11, 16) : ''); };
         if (d.arqs && reg && env && cmp) o.velho = 'o PDF (' + dd2(env) + ') é anterior à validade cadastrada (' + dd2(reg) + '): envie o PDF da certidão nova';
         return o;
       });
@@ -214,10 +215,9 @@
       E.rel = { ok: rp.ok === rp.tot, rp: rp };
       var pl = planilha(m);
       E.med = { ok: fech && !!pl.xlsx && !!pl.pdf, pl: pl, fech: fech };
-      var dd0 = st.dip[n] || null, dd = dd0 && dd0.chave === dipChave(m) ? dd0 : null, dr = drv('decl-393-01', n, false);
+      var dd0 = dipPodeMontar(m) ? st.dip[n] || null : null, dd = dd0 && dd0.chave === dipChave(m) ? dd0 : null, dr = drv('decl-393-01', n, false);
       // (Sol, F5 2ª rodada) o PDF das DIPs no Drive só vale se foi enviado depois de a medição ser fechada (na versão de agora)
-      var drEnv = dr.arqs ? dr.arqs.reduce(function (a2, f) { return String(f.criado || '') > a2 ? String(f.criado || '') : a2; }, '') : '';
-      var drVelho = dr.arqs && (!fech || !m.fechadaEm || !drEnv || drEnv < m.fechadaEm) ? 'o PDF das DIPs no Drive foi enviado antes de a ' + ordinal(n) + ' ser fechada (período ou equipe podem ter mudado): monte e envie de novo' : '';
+      var drVelho = dr.arqs ? X.dipVale(n, dr.arqs) : '';   // (Sol, 18ª) a mesma regra do anexo do P01
       E.dip = { ok: !!dd || (!!dr.arqs && !drVelho), mem: dd, d: dr, velho: drVelho };
       var cs = certs(n), art = drv('art-393', n, true);
       var cv = cs.filter(function (c) { return c.sit[1] === 'lar'; }).length, cp = cs.filter(function (c) { return !c.d.arqs || c.velho; }).length;
@@ -225,7 +225,7 @@
       E.of = { ok: fech && m.total != null };
       E.ck = { ok: !!m.ref };
       E.tudo = E.rel.ok && E.med.ok && E.dip.ok && E.cert.ok && E.of.ok && E.ck.ok;
-      E.algum = rp.ok > 0 || !!pl.xlsx || !!pl.pdf || E.dip.ok || cs.some(function (c) { return c.d.arqs && !c.velho; }) || !!art.arqs || E.of.ok;
+      E.algum = rp.ok > 0 || !!pl.xlsx || !!pl.pdf || E.dip.ok || cs.some(function (c) { return c.d.arqs && !c.velho && c.sit[1] !== 'lar'; }) || !!art.arqs || E.of.ok;
       return E;
     }
 
@@ -426,7 +426,7 @@
       return { n: String(m.n), ini: m.ini, fim: m.fim, data: y + '-' + z2(mm) + '-01' };
     }
     // (Sol, F5 1ª rodada) as DIPs montadas valem para o período, a versão e a equipe com que foram montadas
-    function dipChave(m) { var e = X.eqAtual(); return JSON.stringify([m.n, m.ini, m.fim, m.versao || 0, e && e.dips, dipCfg(m)]); }
+    function dipChave(m) { var e = X.eqAtual(); return JSON.stringify([m.n, m.ini, m.fim, m.versao || 0, e, dipCfg(m)]); }   // (Sol, 18ª) a equipe inteira (nomes, empresas, vínculos)
     // a equipe guardada é a de hoje: só monta as DIPs da medição em andamento (ou da última fechada ainda não entregue)
     function dipPodeMontar(m) {
       // (Sol, F5 2ª rodada) a medição de trabalho: a em montagem; sem ela, a última fechada ainda não entregue; senão a seguinte
@@ -524,9 +524,9 @@
         else if (E.dip.d.arqs && !E.dip.velho) baixa(E.dip.d, '04 DIPs/', '');
         else falta.push('DIPs' + (E.dip.velho ? ' (o PDF do Drive é de antes de fechar)' : ''));
         // (Sol, F5 2ª rodada) o .zip (inteiro ou parcial) leva só o que a tela aceita: certidão anterior à validade fica de fora
-        E.cert.cs.forEach(function (c) { if (c.d.arqs && !c.velho) baixa(c.d, '05 Certidões e ART/', c.nome.replace(/ \(.*\)/, '') + ' ' + c.emp); else falta.push(c.nome + ' ' + c.emp + (c.velho ? ' (PDF anterior à validade)' : '')); });
-        if (E.cert.art.arqs) baixa(E.cert.art, '05 Certidões e ART/', 'ART 393');
-        return fila.then(function () { return out; });
+        E.cert.cs.forEach(function (c) { if (c.d.arqs && !c.velho && c.sit[1] !== 'lar') baixa(c.d, '05 Certidões e ART/', c.nome.replace(/ \(.*\)/, '') + ' ' + c.emp); else falta.push(c.nome + ' ' + c.emp + (c.velho ? ' (PDF anterior à validade)' : c.sit[1] === 'lar' ? ' (' + c.sit[0] + ')' : ' (sem PDF)')); });
+        if (E.cert.art.arqs) baixa(E.cert.art, '05 Certidões e ART/', 'ART 393'); else falta.push('ART 393');
+        return fila.then(function () { if (falta.length) api.toast('Ficaram de fora do .zip: ' + falta.join('; ') + '.', 12000); return out; });
       }); };
     }
     // espera as leituras do Drive das peças do pacote (DIPs no P01, certidões, ART) terminarem; o anxZip limpa a lista antes
@@ -573,7 +573,7 @@
         if (st.dipVai || !(api.admin && api.admin())) return;
         st.dipVai = true; X.desenha();
         var chD = dipChave(m);
-        dipPdf(m).then(function (r) { r.chave = chD; if (dipChave(m) !== chD) throw new Error('a equipe ou o período mudou enquanto as DIPs eram montadas: monte de novo'); st.dip[m.n] = r; api.salvarArq(r.nome, r.blob, 'DIPs da ' + m.n + 'ª em PDF: ' + r.pags + ' páginas' + (r.sem ? ' (' + r.sem + (r.sem === 1 ? ' pessoa sem' : ' pessoas sem') + ' imagem da assinatura)' : '') + '.'); }).catch(function (e) { api.toast('Não deu para montar as DIPs: ' + ((e && e.message) || 'erro') + '.', 7000); }).then(function () { st.dipVai = false; X.desenha(); });
+        dipPdf(m).then(function (r) { r.chave = chD; if (dipChave(med(m.n)) !== chD) throw new Error('a equipe ou o período mudou enquanto as DIPs eram montadas: monte de novo'); st.dip[m.n] = r; api.salvarArq(r.nome, r.blob, 'DIPs da ' + m.n + 'ª em PDF: ' + r.pags + ' páginas' + (r.sem ? ' (' + r.sem + (r.sem === 1 ? ' pessoa sem' : ' pessoas sem') + ' imagem da assinatura)' : '') + '.'); }).catch(function (e) { api.toast('Não deu para montar as DIPs: ' + ((e && e.message) || 'erro') + '.', 7000); }).then(function () { st.dipVai = false; X.desenha(); });
       } else if (a === 'pac-dip-baixa') { var d = st.dip[m.n] && st.dip[m.n].chave === dipChave(m) ? st.dip[m.n] : null; if (d) api.salvarArq(d.nome, d.blob, 'DIPs salvas: ' + d.nome); }
       else if (a === 'pac-dip-p01') {
         var d2 = st.dip[m.n] && st.dip[m.n].chave === dipChave(m) ? st.dip[m.n] : null; if (!d2) { api.toast('As DIPs mudaram (equipe, período ou versão): monte de novo.', 6000); X.desenha(); return; }
@@ -598,7 +598,9 @@
       delete st.ent[m.n];
       api.toast('Gravando a entrega da ' + m.n + 'ª…', 3000); X.desenha();
       // (Sol, F5 1ª rodada) a confirmação vem quando a gravação chega ao banco (a fila de envio esvazia)
-      var t0 = Date.now(), espera = function () {
+      var t0 = Date.now(), i0 = new Date(t0 - 1000).toISOString(), espera = function () {
+        // (Sol, 18ª) fila vazia não basta: a gravação pode ter sido recusada pelo banco
+        if (api.supRecusadaDesde && api.supRecusadaDesde(i0)) { api.toast('O banco recusou a entrega da ' + m.n + 'ª: ela NÃO foi registrada (ficou em Menu › Alterações guardadas). Recarregue a página e tente de novo.', 12000); X.desenha(); return; }
         if (!api.supSalvo || api.supSalvo()) { api.toast(m.n + 'ª marcada como entregue: processo ' + proc + '.', 5000); X.desenha(); return; }
         if (Date.now() - t0 > 120000) { api.toast('A entrega da ' + m.n + 'ª ainda não chegou ao banco (sem conexão?). Ela sobe sozinha quando a conexão voltar; confira antes de fechar o site.', 9000); X.desenha(); return; }
         setTimeout(espera, 1500);

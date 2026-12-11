@@ -59,7 +59,12 @@
       if (!l) return { st: 'ler', txt: 'lendo…' };
       var ns = l.filter(function (m) { return m.c === cid && String(m.ref || '').slice(0, 7) === iso.slice(0, 7); }).map(function (m) { return Number(m.n) || 0; });
       return ns.length ? { st: 'ok', txt: Math.max.apply(null, ns) + 'ª no SIAC ✓', tt: 'medição da construtora no SIAC (abre o Previsto e realizado do contrato nessa medição)', ir: 'prev:' + cid, pvN: Math.max.apply(null, ns) }
-        : { st: 'falta', txt: 'falta no SIAC', tt: 'a medição deste mês da construtora ainda não está no banco (abre o Previsto e realizado do contrato)', ir: 'prev:' + cid };
+        : (function () {
+          var ant = l.filter(function (m) { return m.c === cid && String(m.ref || '').slice(0, 7) < iso.slice(0, 7); }).map(function (m) { return Number(m.n) || 0; });
+          var pa = ant.length ? Math.max.apply(null, ant) : 0;
+          return { st: 'falta', txt: 'falta no SIAC', tt: 'a medição deste mês da construtora ainda não está no banco (abre o Previsto e realizado do contrato)', ir: 'prev:' + cid,
+            pvAte: pa, pvFalta: 'A medição de ' + x.mesNome(iso) + ' de ' + x.ctRot(cid) + ' ainda não está no SIAC: a tabela vai ' + (pa ? 'até a ' + pa + 'ª' : 'até a última que houver') + '. Confira o limite antes de copiar ou exportar.' };
+        })();
     }
     if (col === 'icm') {
       var t = x.icmDe(cid);
@@ -308,7 +313,7 @@
       var k = b.dataset.k, cid = b.dataset.cid || '';
       if (k === 'icm' && !cid) { x.abrirItem('icm', '', iso); return; }
       var o = casa(x, cid, k, iso);
-      if (o.ir) x.abrirItem(o.ir, cid, iso, { avTab: o.av, pvN: o.pvN });
+      if (o.ir) x.abrirItem(o.ir, cid, iso, { avTab: o.av, pvN: o.pvN, pvAte: o.pvAte, pvFalta: o.pvFalta });
       return;
     }
     if (a === 'dm-ler') { x.mesCarrega(true); x.msCarrega(true); x.icmCarregaLista(true); x.api.toast('Lendo de novo…', 2500); return; }
