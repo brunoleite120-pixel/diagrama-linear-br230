@@ -231,7 +231,7 @@
       if (ci + 1 >= cont.length) return false;
       var a = plano.corpo[cont[ci]], b = plano.corpo[cont[ci + 1]];
       for (var q = cont[ci] + 1; q < cont[ci + 1]; q++) if (plano.corpo[q].t === 'paisagem') return false;
-      if (b.t === 'h1' && !b.junto) return false;
+      if ((b.t === 'h1' && !b.junto) || b.t === 'quebra') return false;
       return !!a;
     };
     var hiper = function (url, txt, o) {
