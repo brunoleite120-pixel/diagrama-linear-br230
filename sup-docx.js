@@ -34,18 +34,40 @@
   function run(t, o) { var rp = rpr(o); return String(t == null ? '' : t).replace(/\r\n?/g, '\n').replace(/\t/g, ' ').split('\n').map(function (l, i) { return '<w:r>' + rp + (i ? '<w:br/>' : '') + '<w:t xml:space="preserve">' + esc(l) + '</w:t></w:r>'; }).join(''); }
   function par(ppr, conteudo) { return '<w:p><w:pPr>' + (ppr || '') + '</w:pPr>' + (conteudo || '') + '</w:p>'; }
   function campo(ins, txt, o) { return '<w:r>' + rpr(o) + '<w:fldChar w:fldCharType="begin"/></w:r><w:r>' + rpr(o) + '<w:instrText xml:space="preserve"> ' + ins + ' </w:instrText></w:r><w:r>' + rpr(o) + '<w:fldChar w:fldCharType="separate"/></w:r><w:r>' + rpr(o) + '<w:t xml:space="preserve">' + esc(txt) + '</w:t></w:r><w:r>' + rpr(o) + '<w:fldChar w:fldCharType="end"/></w:r>'; }
-  // v361: o número de páginas por extenso. O CardText do Word escreve "cinqüenta" (com trema): de 50 a 59 o campo monta "Cinquenta e …" com IF, INT e MOD.
+  // v361/v362: o número de páginas por extenso, montado com palavras fixas (o CardText do Word escreve "cinqüenta", com trema, e não muda
+  // a caixa em campo de fórmula). Só contas sem separador de lista (INT, -, *, /), para abrir igual em Word em português e em inglês. 1 a 999.
   function campoX(partes, txt, o) {
     var r = function (x) { return '<w:r>' + rpr(o) + x + '</w:r>'; };
     return r('<w:fldChar w:fldCharType="begin"/>') + partes.map(function (p) { return typeof p === 'string' ? r('<w:instrText xml:space="preserve">' + esc(p) + '</w:instrText>') : p.x; }).join('') +
       r('<w:fldChar w:fldCharType="separate"/>') + r('<w:t xml:space="preserve">' + esc(txt) + '</w:t>') + r('<w:fldChar w:fldCharType="end"/>');
   }
-  function extenso(o) {
-    var N = function () { return { x: campo('PAGEREF _FimTermo', '1', o) }; };
-    var mod = { x: campoX([' = MOD(', N(), ';10) '], '0', o) }, modT = { x: campoX([' = MOD(', N(), ';10) \\* CardText \\* Lower '], '', o) };
-    var dentro = { x: campoX([' IF ', mod, ' = 0 "" " e ', modT, '" '], '', o) }, dez = { x: campoX([' = INT(', N(), '/10) '], '0', o) };
-    return campoX([' IF ', dez, ' = 5 "Cinquenta', dentro, '" "', { x: campo('PAGEREF _FimTermo \\* CardText \\* FirstCap', 'Um', o) }, '" '], 'Um', o);
+  var EXT_U = ['', 'um', 'dois', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove'],
+    EXT_T = ['dez', 'onze', 'doze', 'treze', 'quatorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove'],
+    EXT_D = ['', '', 'vinte', 'trinta', 'quarenta', 'cinquenta', 'sessenta', 'setenta', 'oitenta', 'noventa'],
+    EXT_C = ['', 'cento', 'duzentos', 'trezentos', 'quatrocentos', 'quinhentos', 'seiscentos', 'setecentos', 'oitocentos', 'novecentos'];
+  function extensoCampo(N, o) {
+    var cap = function (t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; };
+    var num = function (partes) { return { x: campoX([' = '].concat(partes, [' ']), '0', o) }; };
+    var C = function () { return num(['INT(', N(), '/100)']); },
+      R = function () { return num([N(), ' - INT(', N(), '/100)*100']); },
+      D = function () { return num(['INT((', N(), ' - INT(', N(), '/100)*100)/10)']); },
+      U = function () { return num([N(), ' - INT(', N(), '/10)*10']); };
+    // IF em cadeia: valor = k → partes do k; o último fica como "senão"
+    var cadeia = function (val, casos, senao) {
+      if (!casos.length) return senao;
+      var k = casos[0];
+      return [{ x: campoX([' IF ', val(), ' = ' + k[0] + ' "'].concat(k[1], ['" "'], cadeia(val, casos.slice(1), senao), ['" ']), '', o) }];
+    };
+    var unid = function (mai) { return cadeia(U, EXT_U.slice(1).map(function (w, i) { return [i + 1, [mai ? cap(w) : w]]; }), ['']); };
+    var resto = function (mai) {   // 0 a 99
+      var dez = cadeia(D, EXT_D.slice(2).map(function (w, i) { return [i + 2, [mai ? cap(w) : w]]; }), ['']);
+      var e = [{ x: campoX([' IF ', U(), ' = 0 "" " e "'], '', o) }];
+      return [{ x: campoX([' IF ', R(), ' < 10 "'].concat(unid(mai), ['" "'], [{ x: campoX([' IF ', R(), ' < 20 "'].concat(cadeia(U, EXT_T.map(function (w, i) { return [i, [mai ? cap(w) : w]]; }), ['']), ['" "'], dez, e, unid(false), ['" ']), '', o) }], ['" ']), '', o) }];
+    };
+    var cent = cadeia(C, EXT_C.slice(1).map(function (w, i) { return [i + 1, i === 0 ? [{ x: campoX([' IF ', R(), ' = 0 "Cem" "Cento" '], '', o) }] : [cap(w)]]; }), ['']);
+    return campoX([' IF ', C(), ' = 0 "'].concat(resto(true), ['" "'], cent, [{ x: campoX([' IF ', R(), ' = 0 "" " e "'], '', o) }], resto(false), ['" ']), '', o);
   }
+  function extenso(o) { return extensoCampo(function () { return { x: campo('PAGEREF _FimTermo', '1', o) }; }, o); }
   function desenho(rid, cx, cy, id, nome) {
     return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + id + '" name="' + esc(nome) + '"/>' +
       '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + id + '" name="' + esc(nome) + '"/><pic:cNvPicPr/></pic:nvPicPr>' +
