@@ -12,10 +12,12 @@
   var PREF = 'https://anexo.invalid/';
   function L() { var x = raiz.PDFLib; if (!x) throw new Error('a biblioteca de PDF não carregou'); return x; }
   function abre(bytes) { return L().PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false }); }
+  // (Sol, 4ª rodada) PDF cifrado (mesmo o que abre sem senha) sairia em branco: é recusado já na contagem e na junção
+  function abreAnexo(bytes) { return abre(bytes).then(function (d) { if (d.isEncrypted) { var e = new Error('está protegido (o pdf-lib não lê PDF cifrado e a página sairia em branco): abra e salve pela impressora "Microsoft Print to PDF" e envie de novo'); e.protegido = true; throw e; } return d; }); }
   function rot(p) { var a = Number(p.getRotation().angle) || 0; return ((Math.round(a / 90) * 90) % 360 + 360) % 360; }
   // páginas de um PDF (com o tamanho visível, já girado)
   function contar(bytes) {
-    return abre(bytes).then(function (d) {
+    return abreAnexo(bytes).then(function (d) {
       return { paginas: d.getPageCount(), pags: d.getPages().map(function (p) { var c = p.getCropBox(), r = rot(p); return r % 180 ? { w: c.height, h: c.width } : { w: c.width, h: c.height }; }) };
     });
   }
@@ -96,7 +98,7 @@
   }
   function comAnotacoes(bytes, nomeArq) {
     var P = L(), N = P.PDFName, muda = false;
-    return abre(bytes).then(function (src) {
+    return abreAnexo(bytes).then(function (src) {
       // v372 (Sol, 2ª rodada): campo preenchido sem aparência (ou o PDF pede "refazer aparências"): o pdf-lib gera a aparência, como o leitor faria
       var af = src.catalog.lookupMaybe(N.of('AcroForm'), P.PDFDict);
       if (af) {
@@ -212,7 +214,8 @@
           cadeia = cadeia.then(function () {
             prog('Trazendo ' + sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ' de ' + sl.nArq + ')' : '') + '…');
             return sl.arquivo(fi);
-          }).then(function (bytes) { prog('Juntando ' + sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ' de ' + sl.nArq + ')' : '') + '…'); return comAnotacoes(bytes, sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ')' : '')); }).then(function (src) {
+          }).then(function (bytes) { prog('Juntando ' + sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ' de ' + sl.nArq + ')' : '') + '…'); var nmA = sl.nomeArq ? sl.nomeArq(fi) : sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ')' : '');
+            return comAnotacoes(bytes, nmA).catch(function (e) { if (e && e.protegido) e.message = nmA + ' ' + e.message; throw e; }); }).then(function (src) {
             var sp = src.getPages();
             // a CropBox com os cantos em ordem (há PDF com a caixa invertida); o pdf-lib leva o canto de baixo à origem
             var caixas = sp.map(function (p) { var c = p.getCropBox(), x0 = Math.min(c.x, c.x + c.width), y0 = Math.min(c.y, c.y + c.height); return { left: x0, bottom: y0, right: x0 + Math.abs(c.width), top: y0 + Math.abs(c.height) }; });
