@@ -2822,6 +2822,32 @@
       });
     }
     // (Sol, 4ª rodada) as impressões digitais dos anexos de um relatório; o PDF pronto guarda as dele e fica velho se a lista mudar
+    // (Sol, 11ª rodada) a impressão dos DADOS do relatório: o plano que o site monta agora (sem as páginas reservadas e a marca);
+    // se um cadastro, o ICM ou o SIAC mudar depois do Word, o plano muda e o PDF daquele Word deixa de valer
+    var anxDfpMemo = {};
+    function anxDfp(id, rf) {
+      var k = id + '|' + rf.n, m = anxDfpMemo[k];
+      if (m && Date.now() - m.t < 1500) return m.v;
+      var pp = relPlano(id, 'tab', rf), v;
+      if (!pp || pp.erro || pp.faltas || !pp.plano) v = 'x';
+      else {
+        var t = JSON.stringify(pp.plano, function (kk, x) {
+          if (kk === 'anexoPags' || kk === 'marcaRel') return undefined;
+          if (x && typeof x === 'object') {
+            if (typeof Blob !== 'undefined' && x instanceof Blob) return 'blob:' + x.size + ':' + x.type;
+            if (x instanceof ArrayBuffer) return 'ab:' + x.byteLength;
+            if (ArrayBuffer.isView(x)) { var h0 = 0x811c9dc5, b = new Uint8Array(x.buffer, x.byteOffset, x.byteLength); for (var j = 0; j < b.length; j += 97) { h0 ^= b[j]; h0 = Math.imul(h0, 16777619) >>> 0; } return 'u8:' + b.length + ':' + h0; }
+            if (typeof x.then === 'function') return 'promessa';
+            if (typeof HTMLCanvasElement !== 'undefined' && x instanceof HTMLCanvasElement) return 'canvas:' + x.width + 'x' + x.height;
+          }
+          return typeof x === 'function' ? undefined : x;
+        }), h = 0x811c9dc5;
+        for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
+        v = t.length + '-' + ('0000000' + h.toString(16)).slice(-8);
+      }
+      anxDfpMemo[k] = { t: Date.now(), v: v };
+      return v;
+    }
     function anxFps(d) { return d.sits.map(function (st) { return st.ok ? anxFp(st) : '-'; }).join(','); }
     function anxVelho(id, rf, e) {
       if (!e || !e.fim || e.fim.fps == null) return '';
@@ -2829,11 +2855,14 @@
       if (d.erro) return d.lendo ? 'lendo' : 'incerto';
       if (d.sits.some(function (st) { return st.lendo; })) return 'lendo';
       if (d.sits.some(function (st) { return !st.ok || st.incerto || st.aviso; })) return 'incerto';   // (Sol, 6ª rodada) envio parado no meio também   // (Sol, 5ª rodada) sem certeza da lista, não sai
-      return anxFps(d) !== e.fim.fps ? 'velho' : '';
+      if (anxFps(d) !== e.fim.fps) return 'velho';
+      return e.fim.dfp && anxDfp(id, rf) !== e.fim.dfp ? 'velho' : '';
     }
     // (Sol, 5ª rodada) no clique de Baixar e do .zip a lista do Drive é lida de novo e só então o PDF pronto é conferido
     function anxReconfere(ids, rf, se) {
-      anxDocs = {};
+      // (Sol, 11ª rodada) de outra pessoa (sessão antiga): não mexe na lista nem no progresso de quem entrou
+      if (anxSess() !== se) return Promise.reject(new Error('a pessoa entrando mudou'));
+      anxDocs = {}; anxDfpMemo = {};
       return new Promise(function (ok, no) {
         var t0 = Date.now();
         (function vai() {
@@ -2886,7 +2915,7 @@
         var nome = relNomeBase(id, rf) + ' (site, para o PDF final).docx', soma = ns.reduce(function (a, x) { return a + x; }, 0);
         var blob = new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
         // (Sol, 9ª rodada) Word novo: o PDF de antes saiu de outro Word e deixa de valer (não baixa nem vai no .zip)
-        anxUltW[k0] = { gid: gid, nome: nome };
+        anxDfpMemo = {}; anxUltW[k0] = { gid: gid, nome: nome, dfp: anxDfp(id, rf) };
         anxPdf[k0] = { fase: 'pdf', word: { blob: blob, nome: nome, gid: gid }, anexo: soma, fimAnt: ant0.fim ? ant0.fim.nome : (ant0.fimAnt || '') };
         api.salvarArq(nome, blob, 'P' + id + ': ' + (soma ? 'Word com ' + soma + (soma === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word pronto (sem anexo)') + '. Abra no Word, confira e salve em PDF.');
       }, function (e) { if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', fim: ant0.fim, word: ant0.word }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
@@ -2899,7 +2928,7 @@
       var d; try { d = anxProntos(id, rf); } catch (e) { api.toast('P' + id + ': ' + e.message + '.', 6000); return; }
       var k0 = id + '|' + rf.n, ant = anxPdf[k0] || {}, mio, prog = function (t) { if (anxSess() === se) anxProg(t); };
       anxPdf[k0] = { fase: 'juntando', word: ant.word, fim: ant.fim, fimAnt: ant.fimAnt }; prog('Lendo ' + fl.name + '…');
-      var fpsUsado = '';
+      var fpsUsado = '', dfpUsado = '';
       comPdf().then(function () { return fl.arrayBuffer(); }).then(function (b) { mio = new Uint8Array(b); return anxFresco(id, rf, se); }).then(function (d2) { d = d2; fpsUsado = anxFps(d); return anxContaTodos(id, d, se); }).then(function (ns) {
         return window.SupPdf.juntar(mio, { prod: id, n: rf.n, prog: prog, slots: d.sls.map(function (sl, k) {
           return { nome: sl.nome + ' · CT ' + sl.ct, n: ns[k], fp: anxFp(d.sits[k]), nArq: d.sits[k].arqs.length, nomeArq: function (i) { return anxNomeVer(d.sits[k].arqs[i].nome); }, arquivo: function (i) { return anxBaixa(d.sits[k].dono, d.sits[k].arqs[i], 'Trazendo ' + sl.nome, se); } };
@@ -2909,12 +2938,14 @@
         // (Sol, 9ª rodada) com um Word baixado nesta aba, só vale o PDF desse Word (o de um Word anterior é recusado)
         var uw = anxUltW[k0];
         if (uw && r.gid !== uw.gid) throw new Error('este PDF não é do último Word baixado (' + uw.nome + '): salve em PDF o Word mais novo e envie esse');
+        anxDfpMemo = {}; dfpUsado = anxDfp(id, rf);
+        if (uw && uw.dfp !== dfpUsado) throw new Error('os dados do relatório mudaram depois do Word (cadastro, ICM ou SIAC): baixe o Word de novo e refaça o PDF');
         prog('Conferindo os anexos no Drive…'); return anxAindaVale(id, rf, se, fpsUsado).then(function () { return r; }); }).then(function (r) {
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
         var nome = relNomeBase(id, rf) + '.pdf', blob = new Blob([r.bytes], { type: 'application/pdf' });
         // o Word guardado só vai junto se for o mesmo que gerou este PDF (identidade na marca do relatório)
         var w = ant.word && r.gid && ant.word.gid === r.gid ? ant.word : null;
-        anxPdf[k0] = { fase: 'pronto', word: ant.word, fim: { blob: blob, nome: nome, total: r.total, miolo: r.miolo, anexo: r.anexo, word: w, fps: fpsUsado } };
+        anxPdf[k0] = { fase: 'pronto', word: ant.word, fim: { blob: blob, nome: nome, total: r.total, miolo: r.miolo, anexo: r.anexo, word: w, fps: fpsUsado, dfp: dfpUsado } };
         api.salvarArq(nome, blob, 'PDF final do P' + id + ': ' + r.total + ' páginas (' + r.miolo + ' do Word e ' + r.anexo + ' dos anexos).');
       }, function (e) { mio = null; if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', word: ant.word, fim: ant.fim, fimAnt: ant.fimAnt }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
     }
@@ -2941,11 +2972,12 @@
         anxProg('Montando o .zip…');
         return comPdf().then(function (SP) { return SP.zip(itens); }).then(function (z) {
           // (Sol, 6ª rodada) a lista lida de novo depois de montar: se algo mudou durante a montagem, o .zip não sai
+          if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
           anxProg('Conferindo os anexos no Drive…');
           return anxReconfere(ids, rf, se).then(function () {
             // (Sol, 7ª rodada) os PDFs que entraram: o mesmo PDF ainda guardado e os anexos dele iguais aos de agora; envio no meio cancela
             var mud = usados.filter(function (u) { var e = anxPdf[u.id + '|' + rf.n]; return anxEnv || !e || e.fim !== u.fim || anxVelho(u.id, rf, { fim: u.fim }); }).map(function (u) { return u.p; });
-            if (mud.length) throw new Error('os anexos mudaram enquanto o .zip era montado (' + mud.join(', ') + '): refaça esses e monte de novo');
+            if (mud.length) throw new Error('os anexos ou os dados mudaram enquanto o .zip era montado (' + mud.join(', ') + '): refaça esses e monte de novo');
             return z;
           });
         }).then(function (z) {
@@ -2962,7 +2994,7 @@
       anxReconfere([id], rf, se).then(function () {
         var e = anxPdf[id + '|' + rf.n], v = e && anxVelho(id, rf, e);
         if (anxEnv || !e || e.fim !== fim0) throw new Error('um anexo foi enviado enquanto o PDF era conferido: veja a lista e refaça se for preciso');
-        if (v) throw new Error(v === 'velho' ? 'os anexos mudaram depois deste PDF: baixe o Word de novo e refaça' : 'a lista dos anexos não está completa ou o Drive não respondeu (veja a lista acima)');
+        if (v) throw new Error(v === 'velho' ? 'os anexos ou os dados do relatório mudaram depois deste PDF: baixe o Word de novo e refaça' : 'a lista dos anexos não está completa ou o Drive não respondeu (veja a lista acima)');
         if (e && e.fim) api.salvarArq(e.fim.nome, e.fim.blob, 'PDF final salvo: ' + e.fim.nome);
       }).catch(function (er) { if (anxSess() === se) api.toast('P' + id + ': ' + ((er && er.message) || 'erro') + '.', 7000); }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
     }
@@ -2975,7 +3007,7 @@
         var acoes = cel ? '' : '<button type="button" class="btn small" data-s="anx-word" data-p="' + esc(p.id) + '"' + (trava || anxOcupa ? ' disabled' : '') + '>1 · Baixar o Word</button>' +
           '<label class="btn small sup-anx-up' + (trava || anxOcupa ? ' sup-anx-off' : '') + '">2 · Enviar o PDF do Word<input type="file" accept="application/pdf,.pdf" data-anx-pdf="' + esc(p.id) + '"' + (trava || anxOcupa ? ' disabled' : '') + '></label>';
         var st = e.fase === 'erro' || velho ? '<span class="sup-anx-ic falta" aria-label="erro"></span>' : e.fim && vst ? '<span class="sup-anx-ic" aria-label="esperando a lista do Drive">…</span>' : e.fim ? '<span class="sup-anx-ic ok" aria-label="pronto">✓</span>' : e.fase === 'erro' ? '<span class="sup-anx-ic falta" aria-label="erro"></span>' : '<span class="sup-anx-ic">' + (e.fase === 'pdf' ? '2' : '1') + '</span>';
-        var ok = e.fim && velho ? '<small class="sup-anx-arq sup-falta">' + esc(e.fim.nome) + ': os anexos mudaram depois deste PDF (baixe o Word de novo e refaça)</small>' : e.fim ? '<small class="sup-anx-arq"><b>' + esc(e.fim.nome) + '</b> · ' + e.fim.miolo + ' + ' + e.fim.anexo + ' = ' + e.fim.total + ' p.' + (e.fim.word ? ' · no .zip vai o Word como saiu do site (o que foi mudado no Word aparece só no PDF)' : ' (o Word dele não está nesta aba: o .zip leva só o PDF)') + (vst ? ' · ' + (vst === 'lendo' ? 'conferindo a lista do Drive…' : 'a lista dos anexos está incompleta ou sem resposta do Drive: o PDF não sai até ela ficar certa') : cel ? '' : ' <button type="button" class="btn small" data-s="anx-baixa" data-p="' + esc(p.id) + '">Baixar</button>') + '</small>' : '';
+        var ok = e.fim && velho ? '<small class="sup-anx-arq sup-falta">' + esc(e.fim.nome) + ': os anexos ou os dados do relatório mudaram depois deste PDF (baixe o Word de novo e refaça)</small>' : e.fim ? '<small class="sup-anx-arq"><b>' + esc(e.fim.nome) + '</b> · ' + e.fim.miolo + ' + ' + e.fim.anexo + ' = ' + e.fim.total + ' p.' + (e.fim.word ? ' · no .zip vai o Word como saiu do site (o que foi mudado no Word aparece só no PDF)' : ' (o Word dele não está nesta aba: o .zip leva só o PDF)') + (vst ? ' · ' + (vst === 'lendo' ? 'conferindo a lista do Drive…' : 'a lista dos anexos está incompleta ou sem resposta do Drive: o PDF não sai até ela ficar certa') : cel ? '' : ' <button type="button" class="btn small" data-s="anx-baixa" data-p="' + esc(p.id) + '">Baixar</button>') + '</small>' : '';
         var det = e.fase === 'erro' ? '<small class="sup-anx-arq sup-falta">' + esc(e.erro) + '</small>' + (ok && !vst ? ok.replace('<small class="sup-anx-arq">', '<small class="sup-anx-arq">O de antes continua valendo: ') : ok)
           : e.fim ? ok
           : e.fase === 'pdf' ? '<small class="sup-anx-arq">' + (e.anexo ? 'Word baixado com ' + e.anexo + (e.anexo === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word baixado') + '. Abra no Word, confira e salve em PDF (Arquivo › Salvar como › PDF); depois envie esse PDF aqui.' + (e.fimAnt ? ' O PDF de antes (' + esc(e.fimAnt) + ') saiu de um Word anterior e não vale mais.' : '') + '</small>'
