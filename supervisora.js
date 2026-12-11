@@ -200,7 +200,7 @@
     // Cadastros que valem todo mês; Consultas. Itens: [página, rótulo, recuado]; ['', rótulo] é só o nome do passo
     function navG() {
       var rf = relRef(), tt = rf ? 'Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso, true) : 'O mês';
-      return [[tt, [['painel', 'Painel do mês'], ['dmes', '1 · Dados do mês'], ['medsup', '2 · Nossa medição'], ['', '3 · Relatórios e anexos'], ['rel', 'Relatórios', 1], ['anx', 'Anexos', 1]]],
+      return [[tt, [['painel', 'Painel do mês'], ['dmes', '1 · Dados do mês'], ['medsup', '2 · Nossa medição'], ['anx', '3 · Relatórios e anexos']]],
         ['Cadastros (valem todo mês)', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe e DIPs'], ['art', 'ART e certidões'], ['textos', 'Textos-modelo']]],
         ['Consultas', [['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação'], ['icm', 'ICM do mês']]]];
       // F3: as páginas Equipes das construtoras, Avaliações e check lists e Chuva abrem pela grade de Dados do mês (casa → contrato e item)
@@ -224,7 +224,7 @@
       return '<label class="sup-selmed"><span>Medição</span><select data-sel-med="1" aria-label="Medição em que todas as páginas trabalham">' + o + '</select></label>';
     }
     function html() {
-      var on = pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 || pg === 'constr' || pg === 'aval' || pg === 'siac' ? 'dmes' : pg.indexOf('prev:') === 0 ? 'prev' : pg.indexOf('rel:') === 0 ? 'rel' : pg, ge = on === 'geral';
+      var on = pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 || pg === 'constr' || pg === 'aval' || pg === 'siac' ? 'dmes' : pg.indexOf('prev:') === 0 ? 'prev' : pg.indexOf('rel:') === 0 || pg === 'rel' ? 'anx' : pg, ge = on === 'geral';
       var r = msRasc(), u = msUlt(), nm = r ? r.n : u ? u.n + 1 : null, md = api.medicoes();
       var aba = function (rot, attr, cur) { return '<button type="button" ' + attr + (cur ? ' aria-current="page"' : '') + '>' + rot + '</button>'; };
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022</small></div>' +
@@ -249,7 +249,7 @@
       if (pg === 'fichas') return fichas();
       if (pg.indexOf('ficha:') === 0) return ficha(ctX(pg.slice(6)));
       if (pg === 'art') return artPg();
-      if (pg === 'rel') return relPg();
+      if (pg === 'rel') return anxPg();   // v375 (F4): Relatórios e Anexos numa página
       if (pg.indexOf('rel:') === 0) return relProdPg(pg.slice(4));
       if (pg === 'anx') return anxPg();
       if (pg === 'km') return kmRel();
@@ -534,7 +534,7 @@
       var e3 = prontos === rels.length ? ['pronto', 'ok'] : [prontos + ' de ' + rels.length, prontos ? 'az' : 'lar'];
       var f2 = !(m && m.estado === 'fechada'), f3 = prontos !== rels.length;
       var e4 = !f2 && !f3 ? ['pode montar', 'az'] : ['espera ' + (f2 && f3 ? 'o 2 e o 3' : f2 ? 'o 2' : 'o 3'), ''];
-      var passos = [['1', 'Dados do mês', e1, 'dmes'], ['2', 'Nossa medição', e2, 'medsup'], ['3', 'Relatórios e anexos', e3, 'rel'], ['4', 'Pacote para o SEI', e4, 'anx'], ['5', 'Entregue', ['—', ''], '']];
+      var passos = [['1', 'Dados do mês', e1, 'dmes'], ['2', 'Nossa medição', e2, 'medsup'], ['3', 'Relatórios e anexos', e3, 'anx'], ['4', 'Pacote para o SEI', e4, 'anx'], ['5', 'Entregue', ['—', ''], '']];
       var atual = e1[1] !== 'ok' ? 0 : e2[1] !== 'ok' ? 1 : e3[1] !== 'ok' ? 2 : 3;
       var trilha = '<ol class="sup-trilha" aria-label="Os passos do mês">' + passos.map(function (x, k) {
         return '<li' + (k === atual ? ' aria-current="step" class="on"' : x[2][1] === 'ok' ? ' class="ok"' : '') + '>' + (x[3] ? '<button type="button" data-s="pg" data-v="' + x[3] + '">' : '<span>') +
@@ -553,14 +553,14 @@
         return '<section class="sup-pcard"><div class="sup-pcard-h"><i aria-hidden="true">' + x[0] + '</i><b>' + esc(x[1]) + '</b><span class="sup-sel ' + x[2][1] + '">' + esc(x[2][0]) + '</span></div>' + corpoC + '<div class="sup-pcard-pe">' + bt + '</div></section>';
       };
       var c3 = '<ul class="sup-plist"><li>PDF final pronto: <b>' + prontos + ' de ' + rels.length + '</b>' + (prontos ? ' (' + rels.filter(function (id) { var e = anxPdf[id + '|' + rf.n]; return e && e.fim; }).map(function (id) { return 'P' + id; }).join(', ') + ')' : '') + '</li>' +
-        '<li>Cada relatório: a prévia em Relatórios; o Word (com as páginas reservadas) e o PDF final em Anexos.</li></ul>';
-      var c4 = '<ul class="sup-plist"><li>O .zip com os PDFs finais e os Words sai em Anexos.</li><li>DIPs, ofício, check list e certidões: ainda fora do site (próxima etapa).</li></ul>';
+        '<li>Cada relatório numa linha: dados, anexos, Word, PDF do Word e PDF final.</li></ul>';
+      var c4 = '<ul class="sup-plist"><li>O .zip com os PDFs finais e os Words sai em Relatórios e anexos.</li><li>DIPs, ofício, check list e certidões: ainda fora do site (próxima etapa).</li></ul>';
       var c2 = (m ? '<p class="sup-nota">A ' + rf.n + 'ª está ' + (m.estado === 'fechada' ? 'fechada' : 'em rascunho') + (m.por ? ' · ' + esc(m.por) : '') + '.</p>' : '') + lst(p2, 4);
       return tit('Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso), 'Tudo o que falta para entregar a medição e os relatórios, na ordem do trabalho. Cada linha leva ao lugar certo. A medição se troca no alto da coluna.') +
         trilha + '<div class="sup-pcards">' +
         cart(passos[0], lst(p1, 6), '<button type="button" class="btn primary" data-s="pg" data-v="dmes">Abrir a grade do mês</button>') +
         cart(passos[1], c2, '<button type="button" class="btn" data-s="pg" data-v="medsup">Abrir a medição</button>') +
-        cart(passos[2], c3, '<button type="button" class="btn" data-s="pg" data-v="rel">Abrir os relatórios</button> <button type="button" class="btn" data-s="pg" data-v="anx">Anexos</button>') +
+        cart(passos[2], c3, '<button type="button" class="btn" data-s="pg" data-v="anx">Abrir os relatórios e anexos</button>') +
         cart(passos[3], c4, '<button type="button" class="btn" data-s="pg" data-v="anx">Ir para o .zip</button>') + '</div>' +
         '<section class="sup-pcard sup-pcard-l"><div class="sup-pcard-h"><b>Cadastros que pedem atenção</b><span class="sup-cinza">não são do mês, mas travam algum relatório</span></div>' + lst(cad, 8) + '</section>';
     }
@@ -2713,8 +2713,10 @@
       msCarrega(); mesCarrega(); icmCarregaLista();
       var rf = relRef();
       if (!rf || !mesRows) return tit('Anexos', 'Lendo a medição e os meses…');
-      var topo = tit('Anexos da ' + rf.n + 'ª · ' + mesNome(rf.iso, true), 'o que entra no lugar de cada marca "[Anexo · …]" dos relatórios, na ordem do Word, e de onde vem. O site só lê o Drive das construtoras; o da supervisão é enviado aqui.',
-        '');   // v373 (F1): a medição vem do seletor único da coluna
+      // v375 (F4 do caminho do mês, prancha Sup 30): Relatórios e Anexos numa página. Uma linha por relatório: dados, anexos, Word, PDF do
+      // Word e final; abrir a linha mostra os anexos dele (o envio continua igual); a prévia bloco a bloco pelo botão da linha
+      var topo = tit('Relatórios e anexos da ' + rf.n + 'ª · ' + mesNome(rf.iso, true), 'Uma linha por relatório, da esquerda para a direita: os dados, os anexos (o que entra no lugar de cada marca "[Anexo · …]"), o Word com as páginas reservadas, o PDF dele e o PDF final. Abra a linha para ver e enviar os anexos. O site só lê o Drive das construtoras; o da supervisão é enviado aqui.',
+        relAudBt());
       if (!anxPode()) return topo + '<p class="sup-nota">Seu acesso não abre os documentos das medições no Drive (veem o Administrador, o engenheiro, o auxiliar e o analista liberado).</p>';
       var tot = 0, falt = 0, lendo = 0, erros = 0, h = '', semAnx = [], prods = [];
       RELS.forEach(function (x) {
@@ -2734,13 +2736,54 @@
             (arqs ? '<small class="sup-anx-arq">' + arqs + '</small>' : '') + (!st.ok && st.txt ? '<small class="sup-anx-arq ' + (st.lendo ? 'sup-cinza' : 'sup-falta') + '">' + esc(st.txt) + '</small>' : '') + (!st.ok && !st.lendo && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + (st.ok && st.incerto ? '<small class="sup-anx-arq sup-falta">' + esc(st.incerto) + '</small>' : '') + (st.ok && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + '</span>' +
             (st.ok ? '<span class="sup-sel ' + (st.cls === 'cin' ? 'sup-anx-cin' : st.cls) + '">' + esc(st.fonte) + '</span>' : st.lendo ? '' : '<span class="sup-sel lar">falta · ' + esc(st.orig) + '</span>') + up + '</li>';
         });
+        pr.lin = lin;   // v375 (F4): a lista vai para dentro da linha do relatório
         h += '<section class="sup-anx-g"><h4 class="sup-sub">P' + esc(x[0]) + ' · ' + esc(x[1]) + (sls ? ' <small class="sup-cinza">' + sls.length + (sls.length === 1 ? ' anexo' : ' anexos') + '</small>' : '') + '</h4>' + (lin.indexOf('<li') >= 0 ? '<ul class="sup-anx">' + lin + '</ul>' : lin) + '</section>';
       });
       var res = '<p class="sup-nota">' + (lendo ? 'Procurando no Drive… ' : '') + tot + ' anexos nos relatórios' + (falt ? ' · <b class="sup-falta">' + falt + ' faltam</b>' : lendo ? '' : ' · nenhum falta') +
         (erros ? ' · ' + erros + ' sem resposta do Drive <button type="button" class="btn small" data-s="anx-tenta">Tentar de novo</button>' : lendo ? '' : ' <button type="button" class="btn small" data-s="anx-tenta">Ler o Drive de novo</button>') +
         '. O P06 ainda não é feito pelo site; os anexos dele entram quando ele for.</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
       if (semAnx.length) h += '<p class="sup-nota">Sem anexo: ' + esc(semAnx.join(', ')) + '.</p>';
-      return topo + res + h + anxPdfHtml(rf, prods);
+      return topo + relAudHtml() + res + relAnxHtml(rf, prods);
+    }
+    // v375 (F4): "Conferir uma planilha" veio da página Relatórios
+    function relAudBt() {
+      return '<div class="sup-hb sup-rel-pc"><label class="btn sup-up"' + (relAudVai ? ' aria-disabled="true"' : '') + '>Conferir uma planilha (.xlsx)<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-rel-xlsx="1"' + (relAudVai ? ' disabled' : '') + '></label></div>';
+    }
+    function relAudHtml() {
+      if (relAudVai) return '<p class="sup-nota">Conferindo a planilha…</p>';
+      if (relAud && relAud.err) return '<p class="sup-nota sup-falta">Não deu para conferir ' + esc(relAud.nome) + ': ' + esc(relAud.err) + '.</p>';
+      if (!relAud || !relAud.r) return '';
+      var r = relAud.r, G2 = { erro: ['lar', 'corrigir'], aviso: ['az', 'conferir'], ok: ['ok', 'ok'] };
+      return '<section class="sup-rel-pc sup-rel-aud"><h4 class="sup-sub">Conferência da planilha · ' + esc(relAud.nome) + '</h4><p class="sup-nota"><span class="sup-sel ' + (r.erros ? 'lar' : r.avisos ? 'az' : 'ok') + '">' + esc(r.status) + '</span> ' +
+        r.erros + ' para corrigir · ' + r.avisos + ' para conferir · ' + (r.checks.length - r.erros - r.avisos) + ' ok' + (typeof r.total === 'number' ? ' · valor do mês ' + dinheiro(Math.round(r.total * 100) / 100) : '') + '</p>' +
+        '<div class="sup-tab"><table><thead><tr><th>Regra</th><th>O que confere</th><th>Situação</th><th>O que achou</th></tr></thead><tbody>' + r.checks.map(function (c) {
+          return '<tr><td><b>' + esc(c.cod) + '</b></td><td>' + esc(c.tit) + '</td><td><span class="sup-sel ' + G2[c.grau][0] + '">' + G2[c.grau][1] + '</span></td><td>' + esc(c.det) + '</td></tr>';
+        }).join('') + '</tbody></table></div><p class="sup-nota">As mesmas 10 regras da auditoria do Elaborador da equipe. A planilha não é guardada: a conferência vale só nesta tela.</p></section>';
+    }
+    var anxAberto = {}, anxTodos = false;
+    function relAnxHtml(rf, prods) {
+      var cel = anxCel(), prontos = 0, h = '', G = relFaltas(rf.iso, rf), it = [];
+      G.forEach(function (g) { it = it.concat(g[1]); });
+      prods.forEach(function (p) {
+        var L = anxLinhaPdf(rf, p, cel); if (L.pronto) prontos++;
+        var m = it.filter(function (i) { return i.prods.indexOf(p.id) >= 0; }), ne = m.filter(function (i) { return i.nv === 'erro'; }).length, na = m.filter(function (i) { return i.nv === 'aviso'; }).length;
+        var dados = ne ? '<span class="sup-sel lar">' + ne + (ne === 1 ? ' falta' : ' faltam') + '</span>' : na ? '<span class="sup-sel az">conferir</span>' : '<span class="sup-sel ok">pronto</span>';
+        var anx = !p.n ? '<span class="sup-cinza">sem anexo</span>' : p.lendo ? '<span class="sup-cinza">lendo…</span>' : '<span class="sup-sel ' + (p.falt ? 'lar' : 'ok') + '">' + (p.n - p.falt) + ' de ' + p.n + '</span>';
+        var st = L.st, det = L.det, acoes = L.acoes;
+        var ab = anxTodos || anxAberto[p.id], tem = p.lin && p.lin.indexOf('<li') >= 0;
+        h += '<li class="sup-anx-li sup-ra-li' + (ab ? ' on' : '') + '">' + st + '<span class="sup-anx-t"><b>P' + esc(p.x[0]) + ' · ' + esc(p.x[1]) + '</b>' +
+          '<span class="sup-ra-pills">dados ' + dados + ' · anexos ' + anx + '</span>' + det + '</span>' +
+          '<span class="sup-ra-bts"><button type="button" class="btn small" data-s="pg" data-v="rel:' + esc(p.id) + '">Prévia</button>' +
+          (tem || p.err ? '<button type="button" class="btn small" data-s="anx-abre" data-p="' + esc(p.id) + '" aria-expanded="' + !!ab + '">' + (ab ? 'Fechar' : 'Anexos') + '</button>' : '') + acoes + '</span></li>' +
+          (ab && (tem || p.lin) ? '<li class="sup-ra-anx"><ul class="sup-anx">' + (tem ? p.lin : '<li class="sup-anx-li">' + p.lin + '</li>') + '</ul></li>' : '');
+      });
+      var fora = RELS.filter(function (x) { return !relZero(x[3] || x[0]); }).map(function (x) { return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic"></span><span class="sup-anx-t"><b>P' + esc(x[0]) + ' · ' + esc(x[1]) + '</b><small class="sup-anx-arq sup-cinza">ainda não sai pelo site</small></span></li>'; }).join('');
+      return '<section class="sup-anx-g sup-anx-pdf">' +
+        (cel ? '<p class="sup-nota">Juntar os PDFs só no computador: os anexos chegam a centenas de páginas.</p>' :
+          '<p class="sup-nota">1) "Baixar o Word": o site conta as páginas de cada anexo e entrega o Word com essas páginas reservadas (a numeração, o índice e o termo de encerramento já saem certos). 2) Abra no Word, confira, salve em PDF e envie: o site põe cada página de anexo no lugar dela e devolve o PDF final.</p>') +
+        '<p class="sup-ra-topo"><button type="button" class="btn small" data-s="anx-todos" aria-pressed="' + anxTodos + '">' + (anxTodos ? 'Fechar todos os anexos' : 'Ver todos os anexos') + '</button></p>' +
+        (anxOcupa ? '<p class="sup-nota" id="supAnxPdfProg" role="status">' + esc(anxOcupa) + '</p>' : '') +
+        '<ul class="sup-anx">' + h + fora + '</ul>' + (prontos && !cel ? '<p><button type="button" class="btn primary" data-s="anx-zip"' + (anxOcupa ? ' disabled' : '') + '>Baixar o .zip da ' + rf.n + 'ª (' + prontos + (prontos === 1 ? ' relatório' : ' relatórios') + ')</button></p>' : '') + '</section>';
     }
     function anxTenta() {
       Object.keys(pvErr).forEach(function (k) { if (pvErr[k]) { pvErr[k] = ''; delete pvDados[k]; } });
@@ -3105,11 +3148,11 @@
       }).catch(function (er) { if (anxSess() === se) api.toast('P' + id + ': ' + ((er && er.message) || 'erro') + '.', 7000); }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
     }
     // a parte da página: um relatório por linha, com os dois passos e o resultado
-    function anxPdfHtml(rf, prods) {
-      var cel = anxCel(), prontos = 0, h = '';
-      prods.forEach(function (p) {
+    // v375 (F4): a parte da linha do relatório com o Word, o PDF e o final (a mesma regra de antes, agora usada na página única)
+    function anxLinhaPdf(rf, p, cel) {
+      var pronto = false;
         var e = anxPdf[p.id + '|' + rf.n] || {}, vst = anxVelho(p.id, rf, e), velho = vst === 'velho', trava = p.falt ? 'faltam ' + p.falt + (p.falt === 1 ? ' anexo' : ' anexos') : p.lendo ? 'procurando os anexos…' : p.err ? p.err : '';
-        if (e.fim && !vst) prontos++;   // (Sol, 5ª rodada) só conta como pronto com a lista conferida
+        if (e.fim && !vst) pronto = true;   // (Sol, 5ª rodada) só conta como pronto com a lista conferida
         var acoes = cel ? '' : '<button type="button" class="btn small" data-s="anx-word" data-p="' + esc(p.id) + '"' + (trava || anxOcupa ? ' disabled' : '') + '>1 · Baixar o Word</button>' +
           '<label class="btn small sup-anx-up' + (trava || anxOcupa ? ' sup-anx-off' : '') + '">2 · Enviar o PDF do Word<input type="file" accept="application/pdf,.pdf" data-anx-pdf="' + esc(p.id) + '"' + (trava || anxOcupa ? ' disabled' : '') + '></label>';
         var st = e.fase === 'erro' || velho ? '<span class="sup-anx-ic falta" aria-label="erro"></span>' : e.fim && vst ? '<span class="sup-anx-ic" aria-label="esperando a lista do Drive">…</span>' : e.fim ? '<span class="sup-anx-ic ok" aria-label="pronto">✓</span>' : e.fase === 'erro' ? '<span class="sup-anx-ic falta" aria-label="erro"></span>' : '<span class="sup-anx-ic">' + (e.fase === 'pdf' ? '2' : '1') + '</span>';
@@ -3118,6 +3161,12 @@
           : e.fim ? ok
           : e.fase === 'pdf' ? '<small class="sup-anx-arq">' + (e.anexo ? 'Word baixado com ' + e.anexo + (e.anexo === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word baixado') + '. Abra no Word, confira e salve em PDF (Arquivo › Salvar como › PDF); depois envie esse PDF aqui.' + (e.fimAnt ? ' O PDF de antes (' + esc(e.fimAnt) + ') saiu de um Word anterior e não vale mais.' : '') + '</small>'
           : trava ? '<small class="sup-anx-arq sup-cinza">' + esc(trava) + '</small>' : '<small class="sup-anx-arq sup-cinza">' + (p.n ? p.n + (p.n === 1 ? ' anexo' : ' anexos') + ' prontos' : 'sem anexo: o PDF final é o do Word') + '</small>';
+      return { st: st, det: det, acoes: acoes, pronto: pronto };
+    }
+    function anxPdfHtml(rf, prods) {
+      var cel = anxCel(), prontos = 0, h = '';
+      prods.forEach(function (p) {
+        var L = anxLinhaPdf(rf, p, cel), st = L.st, det = L.det, acoes = L.acoes; if (L.pronto) prontos++;
         h += '<li class="sup-anx-li">' + st + '<span class="sup-anx-t"><b>P' + esc(p.x[0]) + ' · ' + esc(p.x[1]) + '</b>' + det + '</span>' + acoes + '</li>';
       });
       return '<section class="sup-anx-g sup-anx-pdf"><h4 class="sup-sub">PDF final de cada relatório <small class="sup-cinza">miolo do Word + anexos, com o termo certo</small></h4>' +
@@ -3173,7 +3222,7 @@
           '</ul><p class="sup-nota">Ao abrir, o Word pergunta se atualiza os campos: responda Sim para o sumário e o termo de encerramento contarem as páginas.</p></section>';
       }
       return tit('Produto ' + prod + ' · ' + REL_TIT[prod] + ' · ' + rf.n + 'ª', todos.length + ' blocos · ' + cont.auto + ' automáticos, ' + cont.copia + ' copiados, ' + (relZero(prod) ? (cont.mao ? cont.mao + ' a preencher no Word, ' : '') : cont.igual + ' ficam como no mês anterior, ') + cont.falta + ' faltam' + (cont.anexo ? ', ' + cont.anexo + ' vão como anexo' : ''),
-          '<button type="button" class="btn small" data-s="pg" data-v="rel">‹ Relatórios</button>') +
+          '<button type="button" class="btn small" data-s="pg" data-v="anx">‹ Relatórios e anexos</button>') +
         topo + '<div class="sup-rb-g"><nav class="sup-rb-col" aria-label="Blocos do relatório">' + col + '</nav><div class="sup-rb-c">' + prev + '</div></div>' + rsd;
     }
     function tit(t, d, bts) { return '<div class="sup-h"><div><h3>' + esc(t) + '</h3>' + (d ? '<p>' + d + '</p>' : '') + '</div>' + (bts || '') + '</div>'; }
@@ -5055,6 +5104,8 @@
         else if (/^dm-/.test(a)) { if (window.SupDadosMes) window.SupDadosMes.acao(dmCtx(), a, b); }   // F3: a grade Dados do mês
         // v372: os botões da página Anexos (o "Tentar de novo" da v370 ficava dentro do mesAcao e nunca era chamado)
         else if (a === 'anx-tenta') anxTenta();
+        else if (a === 'anx-abre') { anxAberto[b.dataset.p] = !anxAberto[b.dataset.p]; desenha('manter'); }
+        else if (a === 'anx-todos') { anxTodos = !anxTodos; anxAberto = {}; desenha('manter'); }
         else if (a === 'anx-word') anxWord(b.dataset.p);
         else if (a === 'anx-baixa') anxBaixaPdf(b.dataset.p);
         else if (a === 'anx-zip') anxZip();
