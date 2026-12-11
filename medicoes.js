@@ -1645,12 +1645,17 @@
       if (!e) return null;
       var L = [faixaXls(E, tituloCt(c), 6, E.czC), faixaXls(E, 'ACOMPANHAMENTO EMPENHO CONTRATUAL', 6, E.czC)];
       L.push(['UnidadeGestora', 'Número doDocumento', 'Valor doEmpenho', 'ValorAjustes', 'ValorConsumido', 'Saldo'].map(function (t) { return { v: t, e: E.bc }; }));
-      (Array.isArray(e.notas) ? e.notas : []).forEach(function (x) { L.push([{ v: '393003', e: E.b }, { v: x.ne || '', e: E.b }, { v: '—', e: E.b }, { v: '—', e: E.b }, { v: '—', e: E.b }, { v: numero(x.saldo), e: E.bRs }]); });
+      // v367: com a lista inteira das notas do SIAC (empenho.linhas), cada nota sai com valor, ajustes, consumido e saldo; sem ela, só as notas com saldo
+      var lin = Array.isArray(e.linhas) && e.linhas.length ? e.linhas : null;
+      if (lin) lin.forEach(function (x) { L.push([{ v: x.ug || '393003', e: E.b }, { v: x.ne || '', e: E.b }, { v: numero(x.valor), e: E.bRs }, { v: numero(x.ajustes), e: E.bRs }, { v: numero(x.consumido), e: E.bRs }, { v: numero(x.saldo), e: E.bRs }]); });
+      else (Array.isArray(e.notas) ? e.notas : []).forEach(function (x) { L.push([{ v: '393003', e: E.b }, { v: x.ne || '', e: E.b }, { v: '—', e: E.b }, { v: '—', e: E.b }, { v: '—', e: E.b }, { v: numero(x.saldo), e: E.bRs }]); });
       var rt = L.length + 1;
       L.push([{ v: 'TOTAL', e: E.czC }, { e: E.czC }, { v: numero(e.empenhado), e: E.czRs }, { v: numero(e.ajustes), e: E.czRs }, { v: numero(e.consumido), e: E.czRs }, { v: numero(e.saldo), e: E.czRs }]);
       L.push([]);
       L.push([{ v: 'Observação: Estas são as informações disponíveis no SIAC até fechamento do presente relatório.', e: E.txt }]);
-      L.push([{ v: 'O site lê do SIAC o total e as notas que ainda têm saldo' + (e.atualizado ? ' (atualizado em ' + dataTxt(String(e.atualizado).slice(0, 10)) + ')' : '') + '; as notas já zeradas não aparecem nas linhas, mas estão no total.', e: E.sub }]);
+      var dl = lin ? (e.linhas_consulta || e.consulta) : null;
+      if (lin) L.push([{ v: 'Notas de empenho do contrato no SIAC' + (dl ? ', lidas em ' + dataTxt(String(dl).slice(0, 10)) : '') + '.', e: E.sub }]);
+      else L.push([{ v: 'O site lê do SIAC o total e as notas que ainda têm saldo' + (e.atualizado ? ' (atualizado em ' + dataTxt(String(e.atualizado).slice(0, 10)) + ')' : '') + '; as notas já zeradas não aparecem nas linhas, mas estão no total.', e: E.sub }]);
       return { nome: 'Empenho', cols: [16, 22, 18, 18, 18, 18], linhas: L, mesclar: ['A1:F1', 'A2:F2', 'A' + rt + ':B' + rt] };
     }
     function abaBdp(P, c, d, m) {

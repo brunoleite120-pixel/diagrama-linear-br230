@@ -8076,13 +8076,15 @@
     reader.readAsText(file);
   }
   // cada MP do arquivo: igual | nova | retificada | volta (igual a uma versão guardada)
+  var SIAC_MP_BANCO = ['etapas', 'processo', 'processo_carga', 'pagamento', 'bdp'];
   function compararCarga(c, arq, cur, vers, cred) {
     var atual = {}, lista = [], pedidos = [];
     ((cur && cur.mps) || []).forEach(function (m) { atual[m.n] = m; });
     Object.keys(arq.mps).map(Number).sort(function (a, b) { return a - b; }).forEach(function (n) {
       var m = arq.mps[n], d = m.dados, oc = m.ocorr || [], as = ocAssin(oc), a = atual[n];
       // v331: as etapas lidas no SIAC (Pendências e Aprovar Medição) não vêm no arquivo da carga: ficam as do banco
-      if (a && a.dados && a.dados.siac && a.dados.siac.etapas && d.siac && typeof d.siac === 'object' && !d.siac.etapas) d.siac.etapas = a.dados.siac.etapas;
+      // v367: o mesmo para o que a conferência do SIAC e do SEI mantém no banco: processo de suporte, pagamento e BDP ficam os do banco
+      if (a && a.dados && a.dados.siac && typeof a.dados.siac === 'object' && d.siac && typeof d.siac === 'object') SIAC_MP_BANCO.forEach(function (k) { if (a.dados.siac[k] !== undefined) d.siac[k] = a.dados.siac[k]; });
       var e = { n: n, dados: d, ocorr: oc, as: as, mes: d.med.mes || '', total: Number(d.med.total) || 0, antes: a ? { total: Number(a.dados.med.total) || 0, ocorr: Number(a.ocorr) || 0, v: a.v, em: a.em, por: a.por } : null };
       if (a && igualJson(a.dados, d) && ocIgual(as, a)) e.tipo = 'igual';
       else {
@@ -8098,7 +8100,9 @@
     var base = arq.base;
     if (!base && cur) { base = cur.base; lista.forEach(function (e) { base = window.MedMP.juntarBase(base, e.dados, null); }); }
     // v331: o andamento por serviço (relatórios A e C do SIAC) não vem no arquivo da carga: fica o do banco
-    if (base && cur && cur.base && cur.base.siac && cur.base.siac.servicos && !(base.siac && base.siac.servicos)) base.siac = Object.assign({}, base.siac || {}, { servicos: cur.base.siac.servicos });
+    // v367: e todo o resto do SIAC do contrato (ficha, empenho, garantia, aditivos, processo base, data da consulta) também fica o do banco,
+    // que a conferência do SIAC mantém em dia; o arquivo da carga só completa o que o banco ainda não tem (contrato novo)
+    if (base && cur && cur.base && cur.base.siac && typeof cur.base.siac === 'object') base = Object.assign({}, base, { siac: Object.assign({}, base.siac || {}, cur.base.siac) });
     return Promise.all(pedidos).then(function () {
       return {
         lista: lista, base: base, semBase: !cur, baseMuda: !cur || !igualJson(cur.base, base),
