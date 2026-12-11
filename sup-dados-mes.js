@@ -58,8 +58,8 @@
       var l = x.constr();
       if (!l) return { st: 'ler', txt: 'lendo…' };
       var ns = l.filter(function (m) { return m.c === cid && String(m.ref || '').slice(0, 7) === iso.slice(0, 7); }).map(function (m) { return Number(m.n) || 0; });
-      return ns.length ? { st: 'ok', txt: Math.max.apply(null, ns) + 'ª no SIAC ✓', tt: 'medição da construtora no SIAC (entra em Nossa medição)', ir: 'medsup' }
-        : { st: 'falta', txt: 'falta no SIAC', tt: 'a medição deste mês da construtora ainda não está no banco', ir: 'medsup' };
+      return ns.length ? { st: 'ok', txt: Math.max.apply(null, ns) + 'ª no SIAC ✓', tt: 'medição da construtora no SIAC (abre o Previsto e realizado do contrato)', ir: 'prev:' + cid }
+        : { st: 'falta', txt: 'falta no SIAC', tt: 'a medição deste mês da construtora ainda não está no banco (abre o Previsto e realizado do contrato)', ir: 'prev:' + cid };
     }
     if (col === 'icm') {
       var t = x.icmDe(cid);

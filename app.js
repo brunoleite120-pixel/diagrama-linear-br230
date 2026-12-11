@@ -6654,6 +6654,8 @@
       // v306: o 393 fica fora de state.contracts, então o campo vai direto para a fila (applyOps o reaplica até subir)
       sup393: function () { return (banco.sup || []).filter(function (x) { return x.id === 'ct-393'; })[0] || (banco.sup || [])[0] || null; },
       gravarSup: function (campo, v) { return supGrava(campo, v); },
+      // v374 (Sol, F5): a ficha do 393 já chegou ao banco (nada dela esperando na fila de envio)
+      supSalvo: function () { return !banco.pend.some(function (x) { return x && x.t === 'contrato_campos' && x.id === 'ct-393'; }); },
       admin: function () { return isAdmin() && !readOnly(); },
       assinLista: function () { return window.Banco.supAssinLista(banco.login.codigo); },
       assinLer: function (ids) { return window.Banco.supAssinLer(banco.login.codigo, ids); },
