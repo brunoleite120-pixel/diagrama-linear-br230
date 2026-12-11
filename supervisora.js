@@ -2930,7 +2930,8 @@
         anxUltW[k0] = { gid: gid, nome: nome, dfp: dfpW };
         anxPdf[k0] = { fase: 'pdf', word: { blob: blob, nome: nome, gid: gid }, anexo: soma, fimAnt: ant0.fim ? ant0.fim.nome : (ant0.fimAnt || '') };
         api.salvarArq(nome, blob, 'P' + id + ': ' + (soma ? 'Word com ' + soma + (soma === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word pronto (sem anexo)') + '. Abra no Word, confira e salve em PDF.');
-      }, function (e) { if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', fim: ant0.fim, word: ant0.word }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
+      // (Sol, 13ª rodada) .catch: o erro do último passo (dados mudaram, sessão) também cai aqui e libera a tela
+      }).catch(function (e) { if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', fim: ant0.fim, word: ant0.word }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
     }
     // passo 2: o PDF salvo pelo Word volta, e o site desenha os anexos nas páginas reservadas
     function anxJunta(id, fl) {
@@ -2954,12 +2955,15 @@
         if (uw && uw.dfp !== dfpUsado) throw new Error('os dados do relatório mudaram depois do Word (cadastro, ICM ou SIAC): baixe o Word de novo e refaça o PDF');
         prog('Conferindo os anexos no Drive…'); return anxAindaVale(id, rf, se, fpsUsado).then(function () { return r; }); }).then(function (r) {
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
+        // (Sol, 13ª rodada) depois da última reconferência (assinaturas e Drive lidos de novo): a impressão dos dados de novo, sem memória
+        anxDfpMemo = {}; var dAgora = anxDfp(id, rf), uw2 = anxUltW[k0];
+        if (dAgora !== dfpUsado || (uw2 && uw2.dfp !== dAgora)) throw new Error('os dados do relatório mudaram enquanto o PDF era montado (cadastro, assinatura, ICM ou SIAC): baixe o Word de novo e refaça o PDF');
         var nome = relNomeBase(id, rf) + '.pdf', blob = new Blob([r.bytes], { type: 'application/pdf' });
         // o Word guardado só vai junto se for o mesmo que gerou este PDF (identidade na marca do relatório)
         var w = ant.word && r.gid && ant.word.gid === r.gid ? ant.word : null;
         anxPdf[k0] = { fase: 'pronto', word: ant.word, fim: { blob: blob, nome: nome, total: r.total, miolo: r.miolo, anexo: r.anexo, word: w, fps: fpsUsado, dfp: dfpUsado } };
         api.salvarArq(nome, blob, 'PDF final do P' + id + ': ' + r.total + ' páginas (' + r.miolo + ' do Word e ' + r.anexo + ' dos anexos).');
-      }, function (e) { mio = null; if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', word: ant.word, fim: ant.fim, fimAnt: ant.fimAnt }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
+      }).catch(function (e) { mio = null; if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', word: ant.word, fim: ant.fim, fimAnt: ant.fimAnt }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
     }
     // o .zip da medição: "47º MP - JUN 26", com as subpastas da 46ª; cada PDF final e o Word dele
     function anxZip() {
