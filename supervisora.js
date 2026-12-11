@@ -678,6 +678,13 @@
     function icmLinhaRuim(x) { var e = Number(x[3]), n = x[4], d = Math.abs(Number(x[2]) - Number(x[1])); return !(e > 0) || !isFinite(e) || !(d > 0) || Math.abs(e - d) > 0.05 + 1e-9 || typeof n !== 'number' || !isFinite(n) || n < 0 || n > 100; }
     // v359 (Sol): o mesmo km duas vezes no mesmo sentido (linha repetida na planilha) barra o relatório
     function icmDuplicadas(l) { var v = {}, d = []; l.forEach(function (x) { var k = x[0] + '|' + Math.round(icmLo(x) * 100) + '|' + Math.round(icmHi(x) * 100); if (v[k]) d.push(x); v[k] = 1; }); return d; }
+    // v360 (Sol): um aviso só para linha inválida e km repetido, com os km de cada caso (antes, só repetição dizia "0 linha(s) (km )")
+    function icmAvisoRuim(l) {
+      var r = l.filter(icmLinhaRuim), d = icmDuplicadas(l), t = [], f = function (v) { return v.slice(0, 4).map(function (x) { return km(icmLo(x)) + '–' + km(icmHi(x)) + (x[0] === 'D' ? ' decr.' : ' cresc.'); }).join('; '); };
+      if (r.length) t.push(r.length + ' linha(s) sem nota (0 a 100), com extensão zero ou negativa, ou com extensão que não bate com o km inicial e final (km ' + f(r) + ')');
+      if (d.length) t.push(d.length + ' km levantado(s) mais de uma vez no mesmo sentido (km ' + f(d) + '): o relatório não escolhe sozinho qual levantamento vale');
+      return t.join('; ') + '. Corrija a planilha do ICMWeb e importe de novo.';
+    }
     function icmRes(l) {
       var t = { b: 0, r: 0, u: 0, p: 0 }, tot = 0;
       l.forEach(function (x) { var e = Number(x[3]) || 0; if (typeof x[4] !== 'number') return; t[icmClasse(x[4])[1]] += e; tot += e; });
@@ -1308,8 +1315,7 @@
           else if (!l8.length && relZero(prod)) { cd.semLev = true; bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'auto', det: 'a planilha do ICMWeb de ' + mesNome(iso, true) + ' não tem km deste contrato: o capítulo diz que não houve levantamento no mês' }); }
           else if (!l8.length) bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
           // v359: no 08A do zero, as mesmas validações do 08B (nota, extensão, linha repetida)
-          else if (relZero(prod) && (l8.some(icmLinhaRuim) || icmDuplicadas(l8).length)) bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'falta', det: (l8.filter(icmLinhaRuim).length ? l8.filter(icmLinhaRuim).length + ' linha(s) sem ICM (0 a 100) ou com extensão que não bate com os km' : '') +
-            (icmDuplicadas(l8).length ? (l8.some(icmLinhaRuim) ? '; ' : '') + icmDuplicadas(l8).length + ' km repetido(s) no mesmo sentido' : '') + ' (km ' + l8.filter(icmLinhaRuim).concat(icmDuplicadas(l8)).slice(0, 4).map(function (x) { return km(icmLo(x)) + '–' + km(icmHi(x)); }).join('; ') + '): corrija a planilha do ICMWeb e importe de novo' });
+          else if (relZero(prod) && (l8.some(icmLinhaRuim) || icmDuplicadas(l8).length)) bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'falta', det: icmAvisoRuim(l8) });
           else {
             var gr8 = icmMes[iso].pav.dados && icmMes[iso].pav.dados.grupos, md8 = icmMedia(l8, 4);
             cd.blocos.planilha = relModPlanilhaPav(c, l8, gr8);
@@ -1325,8 +1331,7 @@
           else if (!l) { icmCarregaMes(iso); bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'igual', det: 'lendo o ICMNP…', lendo: true }); }
           else if (!l.length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
           // v355 (Sol): cada linha precisa de nota (0 a 100) e extensão positiva; uma linha ruim barra o Word (planilha, diagrama, resumo e texto saem das mesmas linhas)
-          else if (l.some(icmLinhaRuim) || icmDuplicadas(l).length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: l.filter(icmLinhaRuim).length + ' linha(s) da planilha deste contrato sem nota (0 a 100), com extensão zero ou negativa, ou com extensão que não bate com o km inicial e final (km ' +
-            l.filter(icmLinhaRuim).slice(0, 4).map(function (x) { return km(icmLo(x)) + '–' + km(icmHi(x)); }).join('; ') + '): corrija a planilha do ICMWeb e importe de novo' });
+          else if (l.some(icmLinhaRuim) || icmDuplicadas(l).length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: icmAvisoRuim(l) });
           else {
             var rs = icmRes(l), g = relGraficos(c, iso);
             (icmLista || []).filter(function (x) { return x.tipo === 'npav' && String(x.mes).slice(0, 10) <= iso; }).slice(-10).forEach(function (x) { icmCarregaMes(String(x.mes).slice(0, 10)); });
@@ -1358,8 +1363,15 @@
         var ru = icmMes[iso] && icmMes[iso].pav, lu = ru && ru.dados && ru.dados.linhas, cu = { blocos: {} }, bu;
         if (!icmTem(iso, 'pav')) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'falta', det: 'sem a planilha do ICMWeb (pavimentado) de ' + mesNome(iso, true) };
         else if (!lu) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'igual', det: 'lendo o ICM…', lendo: true };
-        else if (relZero(prod) && (lu.some(icmLinhaRuim) || icmDuplicadas(lu).length)) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'falta', det: 'a planilha do mês tem ' + (lu.filter(icmLinhaRuim).length + icmDuplicadas(lu).length) + ' linha(s) inválida(s) ou repetida(s): corrija no ICMWeb e importe de novo' };   // v359
-        else { cu.blocos.planilha = relModUnif(lu, iso); bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'auto', det: cu.blocos.planilha.n + ' km, cada um com a classe do pior sentido (como o unifilar do ICMWeb)', m: cu.blocos.planilha.m }; }
+        else if (relZero(prod) && (lu.some(icmLinhaRuim) || icmDuplicadas(lu).length)) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'falta', det: icmAvisoRuim(lu) };   // v359
+        else {
+          // v360 (Sol): km que entram só no unifilar (o meio cai fora das faixas dos contratos) e os trechos sem levantamento, para o texto dizer
+          var dentro = []; REL_CTS['08A'].forEach(function (id) { var cc = ctX(id); if (cc) dentro = dentro.concat(icmDoCt(lu, cc)); });
+          var fora = lu.filter(function (x) { return dentro.indexOf(x) < 0 && typeof x[4] === 'number'; });
+          cu.fora = { km: fora.reduce(function (a, x) { var k = Math.round(icmLo(x)); if (a.indexOf(k) < 0) a.push(k); return a; }, []).sort(function (a, b) { return a - b; }), ext: fora.reduce(function (a, x) { return a + (Number(x[3]) || 0); }, 0) };
+          var pos = icmUnifLinhas(lu).map(function (x) { return x.k; }); cu.lacunas = [];
+          for (var q = 1; q < pos.length; q++) if (pos[q] - pos[q - 1] > 1.5) cu.lacunas.push([pos[q - 1] + 1, pos[q]]);
+          cu.blocos.planilha = relModUnif(lu, iso); bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'auto', det: cu.blocos.planilha.n + ' km, cada um com a classe do pior sentido (como o unifilar do ICMWeb)', m: cu.blocos.planilha.m }; }
         out.push({ c: s393, k3: '393', bl: [bu], cd: cu });
       }
       return out;
@@ -1597,21 +1609,23 @@
         C.push({ t: 'h3', x: 'LEVANTAMENTO DE CAMPO' });
         if (!x.cd.semLev) P('A seguir são apresentadas as planilhas contendo as informações levantadas em campo. Para a realização do levantamento do ICM foram necessários dois avaliadores e um motorista para o veículo. A partir do levantamento é gerada a planilha a seguir. Por questões de segurança, o levantamento não foi realizado pelo condutor do veículo, o qual foi operado com velocidade média de 80 km/h.');
         var fx = icmFaixa(c), trecho = 'do km ' + km(fx[0]) + ' ao km ' + km(fx[1]);
-        if (x.cd.semLev) P('A planilha do ICMWeb de ' + mesNome(rf.iso) + ' não traz km avaliados no trecho deste contrato (' + trecho + '): não houve levantamento do ICM neste trecho no mês.');
+        if (x.cd.semLev) P('Não há levantamento do ICM registrado no ICMWeb na competência de ' + mesNome(rf.iso) + ' para o trecho deste contrato (' + trecho + ').');
         else if (b.planilha) C.push({ t: 'paisagem', on: true }, { t: 'leg', x: 'PLANILHA ICM - DIAGRAMA ' + num }, { t: 'tab', m: b.planilha.m, cab: 3 }, { t: 'paisagem', on: false });
         else C.push({ t: 'mao', x: 'planilha do ICM de ' + mesNome(rf.iso, true) + ' do ' + num });
         C.push({ t: 'h3', x: 'CONSIDERAÇÕES TÉCNICAS' });
-        if (x.cd.semLev) P('Em ' + mesNome(rf.iso) + ' não houve levantamento do ICM no trecho do contrato Nº ' + num + ' (' + trecho + '); a avaliação deste trecho volta no próximo levantamento.');
+        if (x.cd.semLev) P('Sem levantamento do ICM registrado no ICMWeb na competência de ' + mesNome(rf.iso) + ' no trecho do contrato Nº ' + num + ' (' + trecho + ').');
         else P(x.cd.cons || ('[A preencher no Word: considerações técnicas do ' + num + ']'));
       });
       C.push({ t: 'h1', x: 'UNIFILAR GERENCIAL' });
       P('A seguir é apresentado o diagrama unifilar do trecho levantado, com a classe de cada km dada pelo pior dos dois sentidos. Os dados são obtidos no servidor do DNIT, no site: https://icmweb.labtrans.ufsc.br/unifilar');
+      if (un && un.cd.lacunas && un.cd.lacunas.length) P((un.cd.lacunas.length > 1 ? 'Os trechos ' : 'O trecho ') + un.cd.lacunas.map(function (g) { return 'do km ' + Math.round(g[0]) + ' ao km ' + Math.round(g[1]); }).join(', ').replace(/, ([^,]*)$/, ' e $1') + (un.cd.lacunas.length > 1 ? ' não têm' : ' não tem') + ' levantamento registrado no ICMWeb na competência e não ' + (un.cd.lacunas.length > 1 ? 'aparecem' : 'aparece') + ' no unifilar.');
+      if (un && un.cd.fora && un.cd.fora.km.length) P('O unifilar traz todos os km levantados no mês. ' + (un.cd.fora.km.length > 1 ? 'Os km ' : 'O km ') + un.cd.fora.km.join(', ').replace(/, ([^,]*)$/, ' e $1') + (un.cd.fora.km.length > 1 ? ' aparecem' : ' aparece') + ' só aqui (' + km(Math.round(un.cd.fora.ext * 100) / 100) + ' km somados nos dois sentidos): o meio de cada um fica fora das faixas dos contratos dos capítulos acima.');
       if (un) C.push({ t: 'leg', x: 'UNIFILAR GERENCIAL – ' + M + '/' + A }, { t: 'tab', m: un.cd.blocos.planilha.m, cab: 2, larg: 7000 });
       else C.push({ t: 'mao', x: 'unifilar gerencial de ' + mesNome(rf.iso, true) });
       C.push({ t: 'h1', x: 'CONSIDERAÇÕES FINAIS' });
       P('As atividades de manutenção rodoviária, rodovias pavimentadas e não pavimentadas, são acompanhadas pela supervisão conforme os preceitos executivos do DNIT, que visam permitir aos usuários da rodovia uma trafegabilidade aceitável.');
       var semL = cts.filter(function (x) { return !x.falta && x.cd.semLev; });
-      if (semL.length) P('Não houve levantamento do ICM em ' + mesNome(rf.iso) + ' no' + (semL.length > 1 ? 's contratos' : ' contrato') + ' ' + semL.map(function (x) { return 'Nº ' + numCt(x.c); }).join(', ').replace(/, ([^,]*)$/, ' e $1') + ' (a planilha do ICMWeb do mês não traz km desse' + (semL.length > 1 ? 's trechos' : ' trecho') + ').');
+      if (semL.length) P('Sem levantamento do ICM registrado no ICMWeb na competência de ' + mesNome(rf.iso) + ' no' + (semL.length > 1 ? 's contratos' : ' contrato') + ' ' + semL.map(function (x) { return 'Nº ' + numCt(x.c); }).join(', ').replace(/, ([^,]*)$/, ' e $1') + '.');
       lev.forEach(function (x) {
         var q = x.cd.pctN, ru = q.u + q.p, pior = ru >= 50 ? 'ruim ou péssima (' + pc2(ru) + '% somados)' : q.r + ru >= 50 ? 'regular ou pior (' + pc2(q.r + ru) + '% somados)' : 'boa (' + pc2(q.b) + '%)';
         P('No contrato Nº ' + numCt(x.c) + ', o levantamento de ' + mesNome(rf.iso) + ' indica condição predominantemente ' + pior + ': ' + pc2(q.b) + '% Bom, ' + pc2(q.r) + '% Regular, ' + pc2(q.u) + '% Ruim e ' + pc2(q.p) + '% Péssimo da extensão avaliada' +
