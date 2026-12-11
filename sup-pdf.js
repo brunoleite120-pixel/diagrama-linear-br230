@@ -85,6 +85,15 @@
     }
     return false;
   }
+  // a aparência normal que dá para desenhar: /AP /N um fluxo, ou o estado /AS dentro dele (Sol, 3ª rodada: /AP vazio não conta)
+  function apNormal(P, src, d) {
+    var ap = d.lookupMaybe(P.PDFName.of('AP'), P.PDFDict); if (!ap) return null;
+    var nn = ap.get(P.PDFName.of('N')), nv = nn && src.context.lookup(nn), ref = null;
+    if (nv instanceof P.PDFDict && !(nv instanceof P.PDFStream)) { var as = d.get(P.PDFName.of('AS')); ref = as ? nv.get(as) : null; }
+    else ref = nn;
+    var fx = ref && src.context.lookup(ref);
+    return fx instanceof P.PDFStream && ref instanceof P.PDFRef ? ref : null;
+  }
   function comAnotacoes(bytes, nomeArq) {
     var P = L(), N = P.PDFName, muda = false;
     return abre(bytes).then(function (src) {
@@ -92,11 +101,14 @@
       var af = src.catalog.lookupMaybe(N.of('AcroForm'), P.PDFDict);
       if (af) {
         var na = af.lookupMaybe(N.of('NeedAppearances'), P.PDFBool), refaz = !!(na && na.asBoolean());
-        var semAp = src.getPages().some(function (pag) { var an = pag.node.Annots(); if (!an) return false; for (var j = 0; j < an.size(); j++) { var d = an.lookupMaybe(j, P.PDFDict); if (d && String(d.get(N.of('Subtype'))) === '/Widget' && !d.get(N.of('AP')) && valorCampo(P, d)) return true; } return false; });
+        var semAp = src.getPages().some(function (pag) { var an = pag.node.Annots(); if (!an) return false; for (var j = 0; j < an.size(); j++) { var d = an.lookupMaybe(j, P.PDFDict); if (d && String(d.get(N.of('Subtype'))) === '/Widget' && !apNormal(P, src, d) && valorCampo(P, d)) return true; } return false; });
         if (refaz || semAp) {
           try {
             var form = src.getForm();
-            if (refaz) form.getFields().forEach(function (fd) { try { form.markFieldAsDirty(fd.ref); } catch (e) { /* campo que o pdf-lib não conhece: fica a aparência que tem */ } });
+            // com "refazer aparências", todos; senão, só os campos com algum widget sem aparência utilizável (o /AP vazio também)
+            form.getFields().forEach(function (fd) {
+              try { if (refaz || fd.acroField.getWidgets().some(function (w) { return !apNormal(P, src, w.dict); })) form.markFieldAsDirty(fd.ref); } catch (e) { /* campo que o pdf-lib não conhece: fica a aparência que tem */ }
+            });
             form.updateFieldAppearances();
           } catch (e) { /* sem como gerar: a conferência de baixo recusa o que ficou sem aparência */ }
         }
@@ -112,17 +124,12 @@
           if (f & 2 || f & 32) continue;   // escondida, ou "não mostrar"
           var rc0 = d.lookupMaybe(N.of('Rect'), P.PDFArray), R0 = rc0 ? [0, 1, 2, 3].map(function (q) { var v = rc0.lookup(q); return v && v.asNumber ? v.asNumber() : 0; }) : [0, 0, 0, 0];
           if (!(Math.abs(R0[2] - R0[0]) > 0.5) || !(Math.abs(R0[3] - R0[1]) > 0.5)) continue;   // sem área (assinatura vazia, por exemplo)
-          var ap = d.lookupMaybe(N.of('AP'), P.PDFDict);
-          if (!ap) {
+          var fxRef = apNormal(P, src, d);
+          if (!fxRef) {
             if (st === '/Widget' && !valorCampo(P, d)) continue;   // campo vazio: nada a desenhar
             throw new Error((nomeArq ? nomeArq + ', ' : '') + 'página ' + (pgi + 1) + ': tem ' + (st === '/Widget' ? 'um campo preenchido' : 'uma anotação (' + st.slice(1) + ')') + ' que o site não consegue desenhar. Abra o anexo e salve pela impressora "Microsoft Print to PDF" (fica tudo no papel) e envie de novo');
           }
-          var nn = ap.get(N.of('N')), ref = null;
-          var nv = nn && src.context.lookup(nn);
-          if (nv instanceof P.PDFDict && !(nv instanceof P.PDFStream)) { var as = d.get(N.of('AS')); ref = as ? nv.get(as) : null; }
-          else ref = nn;
-          var fx = ref && src.context.lookup(ref);
-          if (!fx || !(fx instanceof P.PDFStream) || !(ref instanceof P.PDFRef)) continue;
+          var ref = fxRef, fx = src.context.lookup(ref);
           var rc = d.lookupMaybe(N.of('Rect'), P.PDFArray); if (!rc) continue;
           var R = [0, 1, 2, 3].map(function (q) { var v = rc.lookup(q); return v && v.asNumber ? v.asNumber() : 0; });
           var bb = fx.dict.lookupMaybe(N.of('BBox'), P.PDFArray); if (!bb) continue;
