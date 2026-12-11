@@ -6657,7 +6657,7 @@
       // v374 (Sol, F5): a ficha do 393 já chegou ao banco (nada dela esperando na fila de envio)
       supSalvo: function () { return !banco.pend.some(function (x) { return x && x.t === 'contrato_campos' && x.id === 'ct-393'; }); },
       // (Sol, 18ª) o banco recusou de vez uma gravação da ficha do 393 depois deste instante (fica em Alterações guardadas)
-      supRecusadaDesde: function (iso) { return recusadas().some(function (x) { return x && x.op && x.op.t === 'contrato_campos' && x.op.id === 'ct-393' && String(x.em) >= String(iso); }); },
+      supRecusadaDesde: function (iso, marca) { return recusadas().some(function (x) { return x && x.op && x.op.t === 'contrato_campos' && x.op.id === 'ct-393' && String(x.em) >= String(iso) && (!marca || JSON.stringify(x.op).indexOf(marca) >= 0); }); },   // (Sol, 19ª) marca = o trecho que só a operação procurada tem
       admin: function () { return isAdmin() && !readOnly(); },
       assinLista: function () { return window.Banco.supAssinLista(banco.login.codigo); },
       assinLer: function (ids) { return window.Banco.supAssinLer(banco.login.codigo, ids); },

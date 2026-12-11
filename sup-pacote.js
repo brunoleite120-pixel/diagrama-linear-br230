@@ -135,7 +135,7 @@
     // dados.entrega na medição fechada (nível 2), e o med_sup_reabrir recusar a medição entregue. Basta trocar estas duas funções.
     function entLer(n) {
       var c = X.s93(), h = c ? X.hist(c, 'entrega_' + n) : [], at = h.length ? h[h.length - 1] : null;
-      if (at && at.v && at.em && api.supRecusadaDesde && api.supRecusadaDesde(String(at.em).slice(0, 19))) return null;   // (Sol, 18ª) recusada pelo banco
+      if (at && at.v && at.em && api.supRecusadaDesde && api.supRecusadaDesde(String(at.em).slice(0, 19), String(at.em))) return null;   // (Sol, 18ª/19ª) só a recusa desta entrega
       // (Sol, F5 1ª rodada) "entregue" só depois de a ficha chegar ao banco; enquanto está na fila, fica "gravando"
       return at && at.v ? { processo: at.v, data: at.desde || '', por: at.por || '', em: at.em || '', n: h.length, gravando: !!(api.supSalvo && !api.supSalvo()) } : null;
     }
@@ -202,7 +202,7 @@
         var s = X.certSit(x[0]), c = X.s93(), at = c ? X.hist(c, 'cert_' + x[0]).slice(-1)[0] : null;
         var d = drv('cert-' + x[0], n, true), o = { k: x[0], nome: x[1], emp: x[2], sit: s, val: at ? at.v : '', d: d };
         // (Sol, F5 1ª rodada) a validade cadastrada é de uma certidão nova: o PDF enviado antes desse cadastro é da antiga
-        var reg = at ? String(at.em || at.desde || '') : '', env = d.arqs ? d.arqs.reduce(function (a2, f) { return String(f.criado || '') > a2 ? String(f.criado || '') : a2; }, '').slice(0, 10) : '';
+        var reg = at ? String(at.em || at.desde || '') : '', env = d.arqs ? d.arqs.reduce(function (a2, f) { return String(f.criado || '') > a2 ? String(f.criado || '') : a2; }, '') : '';   // (Sol, 19ª) sem cortar a hora
         // (Sol, F5 2ª rodada) com a hora: o PDF enviado de manhã é anterior à validade cadastrada à tarde (data sem hora: compara o dia)
         var tR = Date.parse(reg), tE = Date.parse(env), cmp = reg.length > 10 && env.length > 10 && isFinite(tR) && isFinite(tE) ? tE < tR : env.slice(0, 10) < reg.slice(0, 10), dd2 = function (x) { return x.slice(0, 10).split('-').reverse().join('/') + (x.length > 15 ? ' ' + x.slice(11, 16) : ''); };
         if (d.arqs && reg && env && cmp) o.velho = 'o PDF (' + dd2(env) + ') é anterior à validade cadastrada (' + dd2(reg) + '): envie o PDF da certidão nova';
@@ -426,7 +426,7 @@
       return { n: String(m.n), ini: m.ini, fim: m.fim, data: y + '-' + z2(mm) + '-01' };
     }
     // (Sol, F5 1ª rodada) as DIPs montadas valem para o período, a versão e a equipe com que foram montadas
-    function dipChave(m) { var e = X.eqAtual(); return JSON.stringify([m.n, m.ini, m.fim, m.versao || 0, e, dipCfg(m)]); }   // (Sol, 18ª) a equipe inteira (nomes, empresas, vínculos)
+    function dipChave(m) { var e = X.eqAtual(); return JSON.stringify([m.n, m.ini, m.fim, m.versao || 0, e, dipCfg(m), X.assinRev ? X.assinRev() : '']); }   // (Sol, 19ª) e a revisão das assinaturas   // (Sol, 18ª) a equipe inteira (nomes, empresas, vínculos)
     // a equipe guardada é a de hoje: só monta as DIPs da medição em andamento (ou da última fechada ainda não entregue)
     function dipPodeMontar(m) {
       // (Sol, F5 2ª rodada) a medição de trabalho: a em montagem; sem ela, a última fechada ainda não entregue; senão a seguinte
@@ -526,7 +526,11 @@
         // (Sol, F5 2ª rodada) o .zip (inteiro ou parcial) leva só o que a tela aceita: certidão anterior à validade fica de fora
         E.cert.cs.forEach(function (c) { if (c.d.arqs && !c.velho && c.sit[1] !== 'lar') baixa(c.d, '05 Certidões e ART/', c.nome.replace(/ \(.*\)/, '') + ' ' + c.emp); else falta.push(c.nome + ' ' + c.emp + (c.velho ? ' (PDF anterior à validade)' : c.sit[1] === 'lar' ? ' (' + c.sit[0] + ')' : ' (sem PDF)')); });
         if (E.cert.art.arqs) baixa(E.cert.art, '05 Certidões e ART/', 'ART 393'); else falta.push('ART 393');
-        return fila.then(function () { if (falta.length) api.toast('Ficaram de fora do .zip: ' + falta.join('; ') + '.', 12000); return out; });
+        return fila.then(function () {
+          // (Sol, 19ª) a lista do que ficou de fora vai dentro do .zip (o aviso de download apaga a mensagem da tela)
+          if (falta.length) out.push({ nome: R + 'LEIA - o que ficou de fora.txt', blob: new Blob(['Pacote da ' + m.n + 'ª: ficaram de fora deste .zip\r\n\r\n' + falta.map(function (x) { return '- ' + x; }).join('\r\n') + '\r\n'], { type: 'text/plain' }) });
+          return out;
+        });
       }); };
     }
     // espera as leituras do Drive das peças do pacote (DIPs no P01, certidões, ART) terminarem; o anxZip limpa a lista antes
@@ -600,7 +604,8 @@
       // (Sol, F5 1ª rodada) a confirmação vem quando a gravação chega ao banco (a fila de envio esvazia)
       var t0 = Date.now(), i0 = new Date(t0 - 1000).toISOString(), espera = function () {
         // (Sol, 18ª) fila vazia não basta: a gravação pode ter sido recusada pelo banco
-        if (api.supRecusadaDesde && api.supRecusadaDesde(i0)) { api.toast('O banco recusou a entrega da ' + m.n + 'ª: ela NÃO foi registrada (ficou em Menu › Alterações guardadas). Recarregue a página e tente de novo.', 12000); X.desenha(); return; }
+        var at2 = (X.s93() ? X.hist(X.s93(), 'entrega_' + m.n) || [] : []).slice(-1)[0];
+        if (api.supRecusadaDesde && at2 && at2.em && api.supRecusadaDesde(i0, String(at2.em))) { api.toast('O banco recusou a entrega da ' + m.n + 'ª: ela NÃO foi registrada (ficou em Menu › Alterações guardadas). Recarregue a página e tente de novo.', 12000); X.desenha(); return; }
         if (!api.supSalvo || api.supSalvo()) { api.toast(m.n + 'ª marcada como entregue: processo ' + proc + '.', 5000); X.desenha(); return; }
         if (Date.now() - t0 > 120000) { api.toast('A entrega da ' + m.n + 'ª ainda não chegou ao banco (sem conexão?). Ela sobe sozinha quando a conexão voltar; confira antes de fechar o site.', 9000); X.desenha(); return; }
         setTimeout(espera, 1500);

@@ -480,6 +480,7 @@
       if (!file || relAudVai) return;
       relAudVai = true; desenha('manter');
       var refA = relRef();   // (Sol, 17ª) a medição do clique, não a de quando a leitura termina
+      var mnA = /^(\d+)\s*[ªa°º]/i.exec(String(file.name || '').trim()), nA = mnA ? +mnA[1] : refA ? refA.n : null, medA = relAudMed(nA);   // (Sol, 19ª) número, estado e versão no clique
       Promise.all([comLeitor(), comAuditoria()]).then(function (x) {
         return x[0].ler(file).then(function (w) {
           // (Sol, 16ª rodada) sem o número no nome do arquivo, vale a medição do seletor (não a em montagem)
@@ -488,7 +489,7 @@
           var ant = ((msD && msD.meds) || []).filter(function (m) { return m.estado === 'fechada' && m.n === N - 1; })[0];
           return x[1].auditar(w.abas, { nome: file.name, n: N, acumAnt: ant && ant.dados && typeof ant.dados.acum === 'number' ? ant.dados.acum : null });
         });
-      }).then(function (r) { relAud = { nome: file.name, r: r, n: relAudN, med: relAudMed(relAudN) }; }, function (e) { relAud = { nome: file.name, err: e && e.message ? e.message : 'erro', n: relAudN, med: relAudMed(relAudN) }; })
+      }).then(function (r) { relAud = relAudMed(nA) !== medA ? { nome: file.name, err: 'a ' + nA + 'ª mudou (reaberta, fechada ou outra versão) durante a conferência: confira de novo', n: nA, med: relAudMed(nA) } : { nome: file.name, r: r, n: nA, med: medA }; }, function (e) { relAud = { nome: file.name, err: e && e.message ? e.message : 'erro', n: nA, med: relAudMed(nA) }; })
         .then(function () { relAudVai = false; desenha('manter'); });
     }
     function relPg() {
@@ -2728,9 +2729,11 @@
     // (Sol, 18ª rodada) o PDF das DIPs vale se foi enviado depois de a medição ser fechada (instantes, com a hora); '' = vale
     function dipVale(n, arqs) {
       var m = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0];
-      var env = (arqs || []).reduce(function (a2, f2) { var t = Date.parse(f2.criado || ''); return isFinite(t) && t > a2 ? t : a2; }, 0), fe = m && m.fechada_em ? Date.parse(m.fechada_em) : NaN;
+      var fe = m && m.fechada_em ? Date.parse(m.fechada_em) : NaN;
       if (!m || m.estado !== 'fechada') return 'as DIPs valem depois de fechar a ' + n + 'ª (período e equipe ainda podem mudar)';
-      if (!isFinite(fe) || !env || env < fe) return 'o PDF das DIPs foi enviado antes de a ' + n + 'ª ser fechada (período ou equipe podem ter mudado)';
+      // (Sol, 19ª rodada) cada arquivo do lote, não só o mais novo
+      var ruim = (arqs || []).filter(function (f2) { var t = Date.parse(f2.criado || ''); return !isFinite(fe) || !isFinite(t) || t <= fe; });
+      if (!(arqs || []).length || ruim.length) return (ruim.length ? anxNomeVer(ruim[0].nome) + (ruim.length > 1 ? ' e mais ' + (ruim.length - 1) : '') + ': ' : '') + 'enviado antes de a ' + n + 'ª ser fechada (período ou equipe podem ter mudado); envie o lote inteiro de novo';
       return '';
     }
     function anxNomeVer(nm) { return String(nm || '').replace(/^\d{14} \S+(?: U[0-9a-f]+)?(?: P\d+)? - /, '').replace(/^\[\d+\]-\d+_/, '').replace(/_+/g, ' '); }
@@ -3244,7 +3247,7 @@
         relRef: relRef, artRef: artRef, relN: function (n) { var a = artRef(); if (n !== undefined && n !== null && a) { mesSel = mesSoma(a.ref + '-01', n - a.n); mesAuto = n === a.n; relRes = {}; } return mesAuto ? null : (relRef() || {}).n; }, RELS: RELS, relZero: relZero, relNomeBase: relNomeBase, ANX_ZIP: ANX_ZIP,
         anxPdf: function () { return anxPdf; }, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel,
-        dipVale: dipVale, artSit: artSit, CERTS: CERTS, certSit: certSit, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
+        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?'; var o = {}; Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
         faltas: function () {   // os "erro" de O que falta (sem a planilha, que tem passo próprio); null enquanto lê
           var rf = relRef(); if (!rf || !mesRows || !icmLista || !msD) return null;
           try { var n = 0; relFaltas(rf.iso, rf).forEach(function (g) { if (g[0] !== 'Planilha') g[1].forEach(function (i) { if (i.nv === 'erro') n++; }); }); return n; } catch (e) { return null; }
@@ -3252,7 +3255,7 @@
     }
     function pacObj() { if (!pacX && window.SupPacote) pacX = window.SupPacote(pacCtx()); return pacX; }
     // a mesma leitura do sup-pacote.js (entLer), aqui sem carregar o módulo: ficha.entrega_<n> do 393
-    function pacEntregue(n) { var h = hist(ctX('ct-393'), 'entrega_' + n), at = h.length ? h[h.length - 1] : null; if (at && at.v && at.em && api.supRecusadaDesde && api.supRecusadaDesde(String(at.em).slice(0, 19))) return null;   // (Sol, 18ª) recusada pelo banco: não vale
+    function pacEntregue(n) { var h = hist(ctX('ct-393'), 'entrega_' + n), at = h.length ? h[h.length - 1] : null; if (at && at.v && at.em && api.supRecusadaDesde && api.supRecusadaDesde(String(at.em).slice(0, 19), String(at.em))) return null;   // (Sol, 18ª/19ª) só a recusa desta entrega (a que leva o instante dela)
       return at && at.v ? { processo: at.v, data: at.desde || '', gravando: !!(api.supSalvo && !api.supSalvo()) } : null; }
     function pacPg() {
       mesCarrega(); icmCarregaLista();
@@ -4728,6 +4731,9 @@
           });
         }).catch(function () { return r; });
       }).then(function (r) {
+        // (Sol, 19ª) antes de baixar: a medição ainda é a mesma (estado e versão) de quando o Excel começou
+        var mY = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0];
+        if ((mY ? mY.estado : 'novo') !== xInfo.estado || (mY ? mY.versao || 0 : 0) !== xInfo.versao) throw new Error('a ' + ordinal(n) + ' mudou (reaberta, fechada ou outra versão) enquanto o Excel era montado: monte de novo');
         msXl = { n: n, res: r, estado: xInfo.estado, versao: xInfo.versao, total: xInfo.total }; desenha('manter');
         return api.salvarArq ? api.salvarArq(r.nome, new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'Planilha da ' + ordinal(n) + ' pronta: ' + r.nome) : null;
       }).catch(function (er) { msXl = { n: n, err: 'Não deu para montar a planilha: ' + (er && er.message || er) + '.' }; desenha('manter'); });
@@ -5008,8 +5014,9 @@
       if (!ls.length) return cab + par + '<p class="sup-nota">Este contrato ainda não tem medições do SIAC no site.</p>';
       var todas = ls, ate = pvAteN(cid, todas);
       ls = todas.filter(function (x) { return x.n <= ate; }); u = ls[ls.length - 1];
-      var sel = '<label class="sup-pv-ate">Até a medição <select data-pva="' + esc(cid) + '">' + todas.slice().reverse().map(function (x) {
-        return '<option value="' + x.n + '"' + (x.n === ate ? ' selected' : '') + '>' + x.n + 'ª · ' + esc(mesNome(x.ref + '-01', true)) + '</option>';
+      var escolher = pvAte[cid] === -1;   // (Sol, 19ª) vindo da grade sem a medição do mês: o limite tem de ser escolhido
+      var sel = '<label class="sup-pv-ate">Até a medição <select data-pva="' + esc(cid) + '">' + (escolher ? '<option value="-1" selected>— escolha —</option>' : '') + todas.slice().reverse().map(function (x) {
+        return '<option value="' + x.n + '"' + (x.n === ate && !escolher ? ' selected' : '') + '>' + x.n + 'ª · ' + esc(mesNome(x.ref + '-01', true)) + '</option>';
       }).join('') + '</select></label>';
       var bd = pvBdp(r, ate), nb = ((r && r.mps) || []).filter(function (x) { return x.dados && x.dados.siac && x.dados.siac.bdp; }).length;
       var bdp = '<h4 class="sup-sub">Notas do BDP (seis últimas até a ' + ate + 'ª)</h4>' + (bd.length ?
@@ -5031,6 +5038,7 @@
         ['Saldo do PI', saldo != null ? dinheiro(saldo) : '—'], ['Meses que faltam no prazo', String(rest)], ['Para terminar no prazo', rest && saldo != null ? dinheiro(r2(saldo / rest)) + ' por mês' : '—']
       ].map(function (x) { return '<div class="sup-f ro"><span>' + esc(x[0]) + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('') + '</div>';
       return cab + par + '<div class="sup-pv-sel">' + sel + '<small>a tabela, a curva e o BDP vão até esta medição</small></div>' +
+        (escolher ? '<p class="sup-nota sup-falta">A medição do mês escolhido na grade ainda não está no SIAC e não há uma anterior: escolha até qual medição vai a tabela antes de copiar ou exportar.</p>' : '') +
         '<h4 class="sup-sub">Acompanhamento financeiro contratual</h4>' +
         '<div class="sup-pv-bts"><button type="button" class="btn" data-s="pv-copiar" data-cid="' + esc(cid) + '">Copiar no formato do relatório</button><button type="button" class="btn" data-s="pv-img" data-cid="' + esc(cid) + '">Baixar a imagem da tabela</button><button type="button" class="btn" data-s="pv-png" data-cid="' + esc(cid) + '">Baixar a Curva S (imagem)</button></div>' +
         tab + '<p class="sup-nota">"Copiar no formato do relatório" leva a tabela com a faixa cinza, as bordas e os títulos da 46ª: cole no Word ou no Excel. A imagem é a mesma tabela pronta para colar como figura.</p>' +
@@ -5250,6 +5258,7 @@
         else if (a === 'av-tab') { avTab = b.dataset.v; desenha('manter'); }
         else if (/^ms-/.test(a)) msAcao(a, b);
         else if (a === 'pv-salvar') pvSalvar(b.dataset.cid);
+        else if (/^pv-(copiar|png|img|bdp-copiar|bdp-img)$/.test(a) && pvAte[b.dataset.cid] === -1) api.toast('Escolha antes até qual medição vai a tabela.', 5000);
         else if (a === 'pv-copiar') pvCopiar(b.dataset.cid);
         else if (a === 'pv-png') pvPng(b.dataset.cid);
         else if (a === 'pv-img') pvImg(b.dataset.cid);
