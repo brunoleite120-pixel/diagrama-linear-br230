@@ -3256,7 +3256,7 @@
         anxPdf: function () { return anxPdf; }, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel,
         frescos: function () { var rf = relRef(); return dadosFrescos(rf ? rf.iso : null); },   // (Sol, 20ª) relê assinaturas, meses e a medição antes de baixar ou enviar
-        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?'; var o = {}; Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
+        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?'; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
         faltas: function () {   // os "erro" de O que falta (sem a planilha, que tem passo próprio); null enquanto lê
           var rf = relRef(); if (!rf || !mesRows || !icmLista || !msD) return null;
           try { var n = 0; relFaltas(rf.iso, rf).forEach(function (g) { if (g[0] !== 'Planilha') g[1].forEach(function (i) { if (i.nv === 'erro') n++; }); }); return n; } catch (e) { return null; }
@@ -3699,7 +3699,7 @@
       var p = pessoa(eqT(), id); if (!p || !file) return;
       api.toast('Enviando a assinatura de ' + p.nome + '…');
       prepAssin(file).then(function (url) {
-        return api.assinGravar(id, p.nome, url).then(function () { imgs[id] = url; api.toast('Assinatura de ' + p.nome + ' guardada.'); carregaAssin(true); });
+        return api.assinGravar(id, p.nome, url).then(function () { assinMuda++; imgs[id] = url; api.toast('Assinatura de ' + p.nome + ' guardada.'); carregaAssin(true); });
       }).catch(function (er) { api.toast('Não deu para guardar a assinatura: ' + (er && er.message ? er.message : 'erro') + '.', 6000); });
     }
     function assinVer(id, prod) {
@@ -3708,9 +3708,10 @@
       if (imgs[id] || !api.assinLer) { mostra(); return; }
       api.assinLer([id]).then(function (r) { (r || []).forEach(function (x) { imgs[x.pessoa] = x.img; }); mostra(); }, function () { mostra(); });
     }
+    var assinMuda = 0;   // (Sol, 25ª) quantas assinaturas esta aba trocou ou apagou (o banco confirmou)
     function assinApagar(id) {
       var p = pessoa(eqT(), id); if (!p || !window.confirm('Apagar a imagem da assinatura de ' + p.nome + '?')) return;
-      api.assinGravar(id, p.nome, null).then(function () { delete imgs[id]; api.toast('Assinatura apagada.'); carregaAssin(true); }, function (er) { api.toast('Não deu para apagar: ' + (er && er.message ? er.message : 'erro') + '.', 6000); });
+      api.assinGravar(id, p.nome, null).then(function () { assinMuda++; delete imgs[id]; api.toast('Assinatura apagada.'); carregaAssin(true); }, function (er) { api.toast('Não deu para apagar: ' + (er && er.message ? er.message : 'erro') + '.', 6000); });
     }
     function eqEdita() { eqR = JSON.parse(JSON.stringify(eqAtual())); eqSujo = false; dipVer = null; desenha('manter'); }
     function eqGrava() {
