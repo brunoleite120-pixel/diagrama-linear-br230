@@ -1535,12 +1535,14 @@
       // v353 (Sol): só o nome completo exato e uma pessoa só; nome repetido ou parecido fica com a linha em branco
       var alvo = zSemAc(nome).replace(/\s+/g, ' ').trim(), ps = eqAtual().pessoas.filter(function (x) { return zSemAc(x.nome).replace(/\s+/g, ' ').trim() === alvo; }), p = ps.length === 1 ? ps[0] : null;
       if (!p || !api.assinLer || !api.admin || !api.admin()) return null;
-      return function () {
+      var fn = function () {
         return api.assinLer([p.id]).then(function (r) {
           var x = (r || []).filter(function (y) { return y && y.pessoa === p.id; })[0]; if (!x || !x.img) throw new Error('sem a imagem da assinatura');   // v354: a resposta tem de ser da pessoa pedida
           return new Promise(function (ok, no) { var im = new Image(); im.onload = function () { var cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight; var g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(im, 0, 0); ok(cv); }; im.onerror = function () { no(new Error('imagem da assinatura')); }; im.src = x.img; });
         }).then(relBytes);
       };
+      fn._rev = p.id + '@' + (assin ? (assin[p.id] ? String(assin[p.id].em || 'tem') : 'sem') : '?');   // (Sol, 12ª rodada)
+      return fn;
     }
     function corpo08B(bs, rf) {
       var M = MES_UP(rf.iso), A = rf.iso.slice(0, 4), C = [], P = function (x, o) { var it = { t: 'p', x: x }; for (var q in o || {}) it[q] = o[q]; C.push(it); };
@@ -2808,6 +2810,7 @@
     }
     // (Sol, 2ª rodada) antes de montar, a lista do Drive é lida de novo: um arquivo trocado depois que a página abriu entra (ou acusa)
     function anxFresco(id, rf, se) {
+      if (anxSess() !== se) return Promise.reject(new Error('a pessoa entrando mudou'));   // (Sol, 12ª rodada) antes de limpar a lista
       anxDocs = {};
       return new Promise(function (ok, no) {
         var t0 = Date.now();
@@ -2828,10 +2831,14 @@
     function anxDfp(id, rf) {
       var k = id + '|' + rf.n, m = anxDfpMemo[k];
       if (m && Date.now() - m.t < 1500) return m.v;
-      var pp = relPlano(id, 'tab', rf), v;
-      if (!pp || pp.erro || pp.faltas || !pp.plano) v = 'x';
-      else {
-        var t = JSON.stringify(pp.plano, function (kk, x) {
+      var pp = relPlano(id, 'tab', rf), v = !pp || pp.erro || pp.faltas || !pp.plano ? 'x' : anxDfpDe(pp.plano);
+      anxDfpMemo[k] = { t: Date.now(), v: v };
+      return v;
+    }
+    function anxDfpDe(plano) {
+      var v;
+      {
+        var t = JSON.stringify(plano, function (kk, x) {
           if (kk === 'anexoPags' || kk === 'marcaRel') return undefined;
           if (x && typeof x === 'object') {
             if (typeof Blob !== 'undefined' && x instanceof Blob) return 'blob:' + x.size + ':' + x.type;
@@ -2840,12 +2847,13 @@
             if (typeof x.then === 'function') return 'promessa';
             if (typeof HTMLCanvasElement !== 'undefined' && x instanceof HTMLCanvasElement) return 'canvas:' + x.width + 'x' + x.height;
           }
-          return typeof x === 'function' ? undefined : x;
+          // (Sol, 12ª rodada) imagem buscada na hora (assinatura): entra a revisão dela (quem, quando gravada, ou "sem")
+          if (typeof x === 'function') return x._rev ? 'fn:' + x._rev : undefined;
+          return x;
         }), h = 0x811c9dc5;
         for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }
         v = t.length + '-' + ('0000000' + h.toString(16)).slice(-8);
       }
-      anxDfpMemo[k] = { t: Date.now(), v: v };
       return v;
     }
     function anxFps(d) { return d.sits.map(function (st) { return st.ok ? anxFp(st) : '-'; }).join(','); }
@@ -2863,7 +2871,7 @@
       // (Sol, 11ª rodada) de outra pessoa (sessão antiga): não mexe na lista nem no progresso de quem entrou
       if (anxSess() !== se) return Promise.reject(new Error('a pessoa entrando mudou'));
       anxDocs = {}; anxDfpMemo = {};
-      return new Promise(function (ok, no) {
+      return assinFresca().then(function () { anxDfpMemo = {}; return new Promise(function (ok, no) {
         var t0 = Date.now();
         (function vai() {
           if (anxSess() !== se) { no(new Error('a pessoa entrando mudou')); return; }
@@ -2872,7 +2880,7 @@
           if (Date.now() - t0 > 90000) { no(new Error('o Drive demorou para responder: tente de novo')); return; }
           setTimeout(vai, 400);
         })();
-      });
+      }); });
     }
     // (Sol, 6ª rodada) logo antes de salvar: a lista lida de novo tem de ter os mesmos anexos usados na montagem, sem incerteza
     function anxAindaVale(id, rf, se, fps) {
@@ -2894,7 +2902,8 @@
       var d; try { d = anxProntos(id, rf); } catch (e) { api.toast('P' + id + ': ' + e.message + '.', 6000); return; }
       var k0 = id + '|' + rf.n, ns, ant0 = anxPdf[k0] || {}, gid = anxGid(), prog = function (t) { if (anxSess() === se) anxProg(t); };
       anxPdf[k0] = { fase: 'word', fim: ant0.fim, word: ant0.word }; prog('Preparando o P' + id + '…');
-      comPdf().then(function () { return anxFresco(id, rf, se); }).then(function (d2) {
+      var dfpW = '';
+      comPdf().then(function () { return assinFresca(); }).then(function () { return anxFresco(id, rf, se); }).then(function (d2) {
         d = d2;
         // (Sol, 3ª rodada) o plano é refeito com a lista nova; os anexos do plano têm de ser os mesmos, na mesma ordem
         pp = relPlano(id, 'tab', rf);
@@ -2909,13 +2918,16 @@
         // a marca do relatório leva a identidade deste Word: o PDF que voltar fica junto do Word certo no .zip
         pp.plano.marcaRel = 'https://anexo.invalid/' + encodeURIComponent(id) + '/' + rf.n + '/rel/' + gid;
         prog('Escrevendo o Word do P' + id + '…');
+        dfpW = anxDfpDe(pp.plano);   // (Sol, 12ª rodada) a impressão do plano que o gerador recebe
         return comDocx().then(function (SD) { return SD.gerar(pp.plano); });
       }).then(function (r) {
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
         var nome = relNomeBase(id, rf) + ' (site, para o PDF final).docx', soma = ns.reduce(function (a, x) { return a + x; }, 0);
         var blob = new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
         // (Sol, 9ª rodada) Word novo: o PDF de antes saiu de outro Word e deixa de valer (não baixa nem vai no .zip)
-        anxDfpMemo = {}; anxUltW[k0] = { gid: gid, nome: nome, dfp: anxDfp(id, rf) };
+        anxDfpMemo = {};
+        if (anxDfp(id, rf) !== dfpW) throw new Error('os dados do relatório mudaram enquanto o Word era montado: baixe o Word de novo');
+        anxUltW[k0] = { gid: gid, nome: nome, dfp: dfpW };
         anxPdf[k0] = { fase: 'pdf', word: { blob: blob, nome: nome, gid: gid }, anexo: soma, fimAnt: ant0.fim ? ant0.fim.nome : (ant0.fimAnt || '') };
         api.salvarArq(nome, blob, 'P' + id + ': ' + (soma ? 'Word com ' + soma + (soma === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word pronto (sem anexo)') + '. Abra no Word, confira e salve em PDF.');
       }, function (e) { if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', fim: ant0.fim, word: ant0.word }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
@@ -2938,7 +2950,7 @@
         // (Sol, 9ª rodada) com um Word baixado nesta aba, só vale o PDF desse Word (o de um Word anterior é recusado)
         var uw = anxUltW[k0];
         if (uw && r.gid !== uw.gid) throw new Error('este PDF não é do último Word baixado (' + uw.nome + '): salve em PDF o Word mais novo e envie esse');
-        anxDfpMemo = {}; dfpUsado = anxDfp(id, rf);
+        anxDfpMemo = {}; dfpUsado = anxDfp(id, rf);   // assinFresca já rodou em anxFresco/anxReconfere desta junção
         if (uw && uw.dfp !== dfpUsado) throw new Error('os dados do relatório mudaram depois do Word (cadastro, ICM ou SIAC): baixe o Word de novo e refaça o PDF');
         prog('Conferindo os anexos no Drive…'); return anxAindaVale(id, rf, se, fpsUsado).then(function () { return r; }); }).then(function (r) {
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
@@ -2962,7 +2974,7 @@
         var sem = [], velhos = [], itens = [], usados = [];
         RELS.forEach(function (x) {
           var id = x[3] || x[0], e = anxPdf[id + '|' + rf.n]; if (!e || !e.fim) return;
-          var v = anxVelho(id, rf, e); if (v) { velhos.push('P' + x[0] + (v === 'velho' ? ' (anexo mudou)' : ' (lista incompleta ou sem resposta do Drive)')); return; }
+          var v = anxVelho(id, rf, e); if (v) { velhos.push('P' + x[0] + (v === 'velho' ? ' (anexos ou dados mudaram)' : ' (lista incompleta ou sem resposta do Drive)')); return; }
           var pa = raiz + '/' + (ANX_ZIP[x[0]] || 'PRODUTO ' + x[0]) + '/';
           itens.push({ nome: pa + e.fim.nome, blob: e.fim.blob }); usados.push({ id: id, p: 'P' + x[0], fim: e.fim });
           if (e.fim.word) itens.push({ nome: pa + e.fim.word.nome, blob: e.fim.word.blob }); else sem.push('P' + x[0]);   // o par do PDF, não o Word baixado depois
@@ -3231,6 +3243,11 @@
         data: dy + '-' + String(dm).padStart(2, '0') + '-01' };
     }
     function dataExt(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + ' de ' + MES_EXT[Number(m[2]) - 1] + ' de ' + m[1] : ''; }
+    // (Sol, 12ª rodada) a lista das assinaturas lida agora (só o Administrador as vê), antes do Word e na reconferência
+    function assinFresca() {
+      if (!api.assinLista || !api.admin || !api.admin()) return Promise.resolve();
+      return api.assinLista().then(function (r) { assin = {}; (r || []).forEach(function (x) { assin[x.pessoa] = x; }); assinErr = ''; });
+    }
     function carregaAssin(forca) {
       if (assinVai || (assin && !forca) || !api.assinLista) return;
       assinVai = true;
