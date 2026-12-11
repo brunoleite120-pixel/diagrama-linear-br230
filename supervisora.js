@@ -409,7 +409,7 @@
           if (!t) return;
           vistos++;
           if (!(t.servicos || []).length) { tx.push([cid, 'sem a lista de serviços']); return; }
-          var s = [].concat(t.servicos || [], [t.ambiental || '', t.oae || '']).join(' \n '), pr = [];
+          var s = [].concat(t.servicos || [], [t.ambiental || '', t.oaeTeve === 'sim' ? t.oae || '' : '']).join(' \n '), pr = [];
           MESES.forEach(function (m) { if (m.toLowerCase() !== mt && new RegExp('(^|[^A-Za-zÀ-ú])' + m + '(?![A-Za-zÀ-ú])', 'i').test(s)) pr.push('cita ' + m.toLowerCase()); });
           (s.replace(/\d{3}\/20\d\d/g, ' ').match(/\b20\d\d\b/g) || []).forEach(function (y) { if (y !== ano && pr.indexOf('cita ' + y) < 0) pr.push('cita ' + y); });
           var meu = (String((c && c.numero) || '').match(/(\d{3})\/\d{4}/) || [])[1];
@@ -487,14 +487,21 @@
     // v367: relatório de mês passado: "época" = só as medições processadas no SIAC até a data de corte (padrão: fim do mês seguinte),
     // "hoje" = tudo daquela competência que o SIAC tem hoje. No mês em montagem não há corte.
     var relCorte = { modo: 'epoca', data: '' };
+    var relProdCur = '', REL_CORTE = { '01': 1, '02': 1 };
     function relPassado() { var r = artRef(), rf = relRef(); return !!(r && rf && rf.n < r.n); }
-    function relCorteData() { if (!relPassado() || relCorte.modo !== 'epoca') return ''; var rf = relRef(); return relCorte.data || fimMes(mesSoma(rf.iso, 1)); }
+    function relCorteData() { if (!REL_CORTE[relProdCur] || !relPassado() || relCorte.modo !== 'epoca') return ''; var rf = relRef(); return relCorte.data || fimMes(mesSoma(rf.iso, 1)); }
     function fimMes(iso) { var d = new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0); return iso.slice(0, 7) + '-' + String(d.getDate()).padStart(2, '0'); }
-    function relLs(r, p, iso) { var ct = relCorteData(); return pvLinhas(r, p).filter(function (x) { return x.ref && x.ref <= iso.slice(0, 7) && (!ct || !x.proc || x.proc <= ct); }); }
+    function relLs(r, p, iso) {
+      var ct = relCorteData(), ls = pvLinhas(r, p).filter(function (x) { return x.ref && x.ref <= iso.slice(0, 7) && (!ct || !/^\d{4}-\d{2}-\d{2}$/.test(x.proc) || x.proc <= ct); });
+      if (!ct) return ls;
+      // v367 (Neon): medição antiga reprocessada depois do corte sai da tabela; os acumulados do executado se refazem sem ela (o previsto segue o mês)
+      var aE = 0, aR = 0, aT = 0; return ls.map(function (x) { var y = {}; for (var k in x) y[k] = x[k]; aE = r2(aE + x.e); aR = r2(aR + x.rj + x.aj); aT = r2(aT + x.t); y.acE = aE; y.acR = aR; y.acT = aT; return y; });
+    }
     function relObsSiac() {
       var ct = relCorteData();
       if (ct) return 'Observação: medições processadas no SIAC até ' + dBr(ct) + ', data de fechamento considerada para este relatório.';
-      if (relPassado()) return 'Observação: informações do SIAC consultado em ' + dBr(hoje()) + ', depois do fechamento deste relatório (inclui medições processadas mais tarde).';
+      if (relPassado()) { var dc = Object.keys(pvDados).map(function (k) { var b = pvDados[k] && pvDados[k].base; return String((b && b.siac && b.siac.consulta) || '').slice(0, 10); }).filter(Boolean).sort().pop();
+        return 'Observação: informações do SIAC ' + (dc ? 'lido pelo site em ' + dBr(dc) : 'como estão hoje no site') + ', depois do fechamento deste relatório (inclui medições processadas mais tarde).'; }
       return 'Observação: Estas são as informações disponíveis no SIAC até o fechamento do presente relatório.';
     }
     var COR_NT = { '3': '#0070C0', '2': '#BF8F00', '1': '#C00000', '0': '#C00000' };
@@ -777,7 +784,7 @@
     function bdpCai(fx, x, y) { return fx.some(function (f) { return f !== 'erro' && (f[1] == null ? f[0] >= x - 1e-9 && f[0] < y - 1e-9 : f[0] < y - 1e-9 && f[1] > x + 1e-9); }); }
     function relModBdp(c, iso) {
       var kk = bdpKm(c); if (!kk) return null;
-      var nao = bdpNaoDe(c, iso) || {}; if (nao.ok === 'todos') nao = {};   // v367: "todos atendidos" ignora km que tenham sobrado digitados
+      var nao = bdpNaoDe(c, iso) || {}; if (nao.ok !== 'houve') nao = {};   // v367: os km só contam com "Houve km não atendido" (sobra digitada com outra resposta não vale)
       var FX = ['fd', 'veg', 'dren'].map(function (k) { return bdpFaixas(nao[k]); });
       var w = [58, 18, 58, 118, 118, 118], G = '#D9D9D9', C = function (t, k, o) { var x = { c: k, t: t }; if (o) for (var p in o) x[p] = o[p]; return x; };
       var cab = [
@@ -905,6 +912,7 @@
     // Tabela "Informações administrativas" (Tabela 3 do 393; 12, 15, 18… das construtoras): processo e mês, dados da supervisora,
     // dados da executora, prazos (os confirmados no site, com os aditivos), valores (PI vigente e o reajuste somado até a medição) e a última medição
     // v367: 437/438 sem serviço de OAE no mês: a frase é do site (a escolha "Houve serviço de OAE no mês?" manda no texto)
+    var OAE_NEG = /n[ãa]o\s+(foi\s+executad|houve|executou|teve|ocorreu)/i;
     function oaeNao(cid, iso) { var c = ctX(cid); return 'No mês de ' + mesNome(iso) + ', o contrato Nº ' + (c ? numCt(c) : cid.replace('ct-', '')) + ' não executou serviço de reabilitação de OAE.'; }
     function relModAdm(c, iso, r, ls) {
       var s93 = ctX('ct-393') || {}, sup = c.id === 'ct-393', T = P01_TXT[c.id] || {}, sc = (r && r.base && r.base.siac) || {}, fx = sc.ficha || {}, p = pvParam(c, r);
@@ -1280,6 +1288,7 @@
     }
     // os blocos de cada contrato, com a origem de cada um (o que a coluna da esquerda mostra e o que o Word recebe)
     function relBlocos(prod, iso) {
+      relProdCur = prod;
       if (P14[prod]) return rel14(prod, iso);   // v350
       var out = [];
       // v353 (Sol): o contrato esperado que não está no cadastro do site aparece como falta (antes sumia do relatório sem aviso)
@@ -1292,7 +1301,7 @@
         if (prod === '02') {
           var r = pvDados[c.id], p = r ? pvParam(c, r) : null, ls = r ? relLs(r, p, iso) : null;
           if (!r) { pvCarrega(c.id); bl.push({ k: 'fin', nome: 'Valores previstos e realizados', st: pvErr[c.id] ? 'falta' : 'igual', det: pvErr[c.id] ? 'não deu para ler as medições' : 'lendo as medições…', lendo: !pvErr[c.id] }); }
-          else if (!ls.length) bl.push({ k: 'fin', nome: 'Valores previstos e realizados', st: 'falta', det: 'nenhuma medição do SIAC até ' + mesNome(iso, true) });
+          else if (!ls.length) bl.push({ k: 'fin', nome: 'Valores previstos e realizados', st: relZero(prod) ? 'mao' : 'falta', det: 'nenhuma medição do SIAC até ' + mesNome(iso, true) + (relCorteData() ? ' processada até ' + dBr(relCorteData()) : '') + (relZero(prod) ? ': o financeiro e a Curva S ficam para preencher no Word' : '') });
           else {
             cd.blocos.fin = { m: pvModFin(c, ls), nome: 'acompanhamento financeiro' };
             bl.push({ k: 'fin', nome: 'Valores previstos e realizados', st: 'auto', det: 'até a ' + ls[ls.length - 1].n + 'ª medição (SIAC)', m: cd.blocos.fin.m });
@@ -1303,16 +1312,16 @@
           if (pi && pf) { cd.prazos = { ini: dBr(pi), fim: dBr(pf), prazo: dias(pi, pf) + ' DIAS' }; bl.push({ k: 'prazos', nome: 'Prazos e tendências', st: 'auto', det: dBr(pi) + ' a ' + dBr(pf) + ' · ' + dias(pi, pf) + ' dias' }); }
           else bl.push({ k: 'prazos', nome: 'Prazos e tendências', st: relZero(prod) ? 'mao' : 'igual', det: 'sem início ou fim confirmado no cadastro' + (relZero(prod) ? ': fica para preencher no Word' : '') });
           var av = relParte(c.id, iso, 'aval');
-          if (av) cd.blocos.aval = { m: relModAval(c, iso), nome: 'resumo das avaliações', cyMax: 7600000 };
+          if (av) cd.blocos.aval = { m: relModAval(c, iso), nome: 'resumo das avaliações', cyMax: 7600000, copia: !av.conf };
           bl.push({ k: 'aval', nome: 'Resumo das avaliações', st: relEst(av), det: av ? (av.conf ? 'conferido' : 'copiado do mês anterior, falta conferir') : 'sem avaliação em ' + mesNome(iso, true), m: cd.blocos.aval && cd.blocos.aval.m });
           [['check', 'Check list geral'], ['dren', 'Check list de drenagem'], ['amb', 'Check list ambiental']].forEach(function (x) {
             var pp = relParte(c.id, iso, x[0]);
             if (pp) cd.blocos[x[0]] = { m: relModCk(c, iso, x[0]), nome: x[1].toLowerCase(), cyMax: 8100000, copia: !pp.conf };
             bl.push({ k: x[0], nome: x[1], st: relEst(pp), det: pp ? (pp.conf ? 'conferido' : 'copiado do mês anterior, falta conferir') : 'sem este check list em ' + mesNome(iso, true), m: cd.blocos[x[0]] && cd.blocos[x[0]].m });
           });
-          var bd = relModBdp(c, iso), bn7 = bdpNaoDe(c, iso) || {}, bOk = bn7.ok === 'todos' || (bd && bd.nNao > 0);
-          if (bd) { cd.blocos.bdp = bd; if (relZero(prod) && !bOk) cd.bdpPend = bn7.ok === 'houve' ? 'houve' : 'def'; }
-          bl.push(bd && relZero(prod) && !bOk ? { k: 'bdp', nome: 'Boletim de desempenho', st: 'mao', det: bn7.ok === 'houve' ? 'marcado "houve km não atendido", mas nenhum km digitado na Avaliação do mês: sai com marca amarela' : 'falta responder "Km não atendidos?" na Avaliação do mês: a grade sai toda atendida, com marca amarela', m: bd.m }
+          var bd = relModBdp(c, iso), bn7 = bdpNaoDe(c, iso) || {}, bErr = bn7.ok === 'houve' && ['fd', 'veg', 'dren'].some(function (k) { return bdpFaixas(bn7[k]).indexOf('erro') >= 0; }), bOk = !bErr && (bn7.ok === 'todos' || (bn7.ok === 'houve' && bd && bd.nNao > 0));
+          if (bd) { cd.blocos.bdp = bd; if (relZero(prod) && !bOk) cd.bdpPend = bErr ? 'erro' : bn7.ok === 'houve' ? 'houve' : 'def'; }
+          bl.push(bd && relZero(prod) && !bOk ? { k: 'bdp', nome: 'Boletim de desempenho', st: 'mao', det: bErr ? 'há km escrito de um jeito que o site não entendeu na Avaliação do mês: sai com marca amarela' : bn7.ok === 'houve' ? 'marcado "houve km não atendido", mas nenhum km válido dentro do trecho na Avaliação do mês: sai com marca amarela' : 'falta responder "Km não atendidos?" na Avaliação do mês: a grade sai toda atendida, com marca amarela', m: bd.m }
             : bd ? { k: 'bdp', nome: 'Boletim de desempenho', st: 'auto', det: 'km ' + km(bd.kk[0]) + ' a ' + km(bd.kk[1]) + ' · ' + km(Math.max(bd.ext[0], bd.ext[1], bd.ext[2])) + ' km · ' +
             (bd.nNao ? bd.nNao + ' km com item não atendido (marcado na Avaliação do mês)' : 'todos atendidos (nada marcado como não atendido na Avaliação do mês)'), m: bd.m }
             : { k: 'bdp', nome: 'Boletim de desempenho', st: relZero(prod) ? 'mao' : 'igual', det: relZero(prod) ? 'sem o km do contrato na ficha: fica para preencher no Word' : 'sem o km do contrato na ficha: fica o do mês anterior' });
@@ -1914,7 +1923,7 @@
           else C.push({ t: 'mao', x: k[1].toLowerCase() + ' de ' + mesNome(rf.iso, true) + ' do ' + num + ' (Construtoras no mês)' });
         });
         C.push({ t: 'h2', x: 'BOLETIM DE DESEMPENHO' });
-        if (b.bdp && cd.bdpPend) C.push({ t: 'mao', x: cd.bdpPend === 'houve' ? 'conferir: no ' + num + ' foi marcado que houve km não atendido, mas nenhum km foi digitado na Avaliação do mês; a grade abaixo saiu toda atendida' : 'conferir: no ' + num + ' ninguém respondeu "Km não atendidos?" na Avaliação do mês; a grade abaixo saiu toda atendida' });
+        if (b.bdp && cd.bdpPend) C.push({ t: 'mao', x: cd.bdpPend === 'erro' ? 'conferir: no ' + num + ' há km não atendido escrito de um jeito que o site não entendeu (Avaliação do mês); a grade abaixo pode estar incompleta' : cd.bdpPend === 'houve' ? 'conferir: no ' + num + ' foi marcado que houve km não atendido, mas nenhum km válido dentro do trecho foi digitado na Avaliação do mês; a grade abaixo saiu toda atendida' : 'conferir: no ' + num + ' ninguém respondeu "Km não atendidos?" na Avaliação do mês; a grade abaixo saiu toda atendida' });
         if (b.bdp && b.bdp.mCab) C.push({ t: 'leg', x: 'BOLETIM DE DESEMPENHO – CONTRATO Nº ' + num }, { t: 'tab', m: b.bdp.mCab }, { t: 'tab', m: b.bdp.mGrade, cab: 1 });
         else if (b.bdp) C.push({ t: 'leg', x: 'BOLETIM DE DESEMPENHO – CONTRATO Nº ' + num }, { t: 'tab', m: b.bdp.m, cab: 2 });
         else C.push({ t: 'mao', x: 'boletim de desempenho do ' + num + ' (sem o km do contrato na ficha)' });
@@ -1931,15 +1940,15 @@
         if (cd.ambiental && cd.ambCopia) C.push({ t: 'mao', x: 'conferir: o componente ambiental do ' + num + ' foi copiado do mês anterior e ainda não foi conferido em Textos do mês' });
         if (cd.ambiental) P(cd.ambiental); else C.push({ t: 'mao', x: 'componente ambiental de ' + mesNome(rf.iso, true) + ' do ' + num + ' (Textos do mês)' });
         var av = relParte(c.id, rf.iso, 'aval');
-        fim.push({ num: num, av: !!av, cop: !!(av && !av.conf), cond: av ? mediaExata(av.cond, AV_COND) : null, serv: av ? mediaExata(av.serv, AV_SERV) : null });
+        fim.push({ num: num, av: !!av, cop: !!(av && !av.conf), ckc: ['check', 'dren', 'amb'].filter(function (k) { return b[k] && b[k].copia; }).length + (cd.ambiental && cd.ambCopia ? 1 : 0), cond: av ? mediaExata(av.cond, AV_COND) : null, serv: av ? mediaExata(av.serv, AV_SERV) : null });
       });
       C.push({ t: 'h1', x: 'CONSIDERAÇÕES FINAIS' });
       P('Os contratos supervisionados foram acompanhados no mês pela equipe da supervisora, com as fichas de avaliação, os check lists, o boletim de desempenho, o controle pluviométrico e o componente ambiental apresentados no capítulo de cada contrato.');
       var f2 = function (m) { return m.v.toFixed(2).replace('.', ','); }, um = function (nome, m) { return !m ? nome + ' sem notas lançadas' : m.x ? nome + ' não se aplica' : nome + ' ' + f2(m) + ' (nota ' + Math.floor(m.v + 0.5) + ')'; };
       var lin = fim.map(function (o) { return 'Nº ' + o.num + ': ' + (o.av ? um('condições técnicas e operacionais', o.cond) + ' e ' + um('serviços executados', o.serv) : 'sem ficha de avaliação no mês'); });
       if (lin.length) { P('As avaliações médias de ' + mesNome(rf.iso) + ' (notas de 0 a 3; entre parênteses, a nota arredondada da ficha) foram:'); C.push({ t: 'lista', itens: lin.map(function (t, i, l) { return t + (i < l.length - 1 ? ';' : '.'); }) }); }
-      var cop = fim.filter(function (o) { return o.cop; });
-      if (cop.length) C.push({ t: 'mao', x: 'conferir: a ficha de avaliação do' + (cop.length > 1 ? 's contratos ' : ' contrato ') + cop.map(function (o) { return o.num; }).join(', ') + ' foi copiada do mês anterior e ainda não foi conferida em Construtoras no mês' });
+      var cop = fim.filter(function (o) { return o.cop || o.ckc; });
+      if (cop.length) C.push({ t: 'mao', x: 'conferir: há ficha de avaliação, check list ou componente ambiental copiado do mês anterior e ainda não conferido no' + (cop.length > 1 ? 's contratos ' : ' contrato ') + cop.map(function (o) { return o.num; }).join(', ') + ' (marcas amarelas nos capítulos)' });
       var bx = fim.filter(function (o) { return (o.cond && o.cond.v != null && o.cond.v < 2) || (o.serv && o.serv.v != null && o.serv.v < 2); });
       if (bx.length) P('Fica' + (bx.length > 1 ? 'm' : '') + ' abaixo de satisfatório (média menor que 2) o' + (bx.length > 1 ? 's contratos ' : ' contrato ') + bx.map(function (o) { return 'Nº ' + o.num; }).join(', ').replace(/, ([^,]*)$/, ' e $1') + ', que ' + (bx.length > 1 ? 'seguem' : 'segue') + ' em acompanhamento pela supervisão.');
       return C;
@@ -2249,6 +2258,7 @@
         } else {
           teve = cd.oaeTeve === 'sim' ? true : cd.oaeTeve === 'nao' ? false : null;   // v367: a escolha manda no texto
           if (teve === false) P(oaeNao(c.id, rf.iso));
+          else if (teve === true && cd.oae && OAE_NEG.test(cd.oae)) C.push({ t: 'mao', x: 'conferir: no ' + num + ' está marcado que houve serviço de OAE, mas a frase do mês diz que não houve (Textos do mês)' });
           else if (teve === true && cd.oae) { cd.oae = cd.oae.replace(/([Ss]ervi[çc]o de )?[Rr]eforma de pontes?\b(?!\s+(?:sobre|do|da|dos|das)\b)/g, function (m, a) { return (a || '') + 'reabilitação de OAE'; }); P(cd.oae); }
           else C.push({ t: 'mao', x: teve ? 'descrição do serviço de reabilitação de OAE de ' + mesNome(rf.iso, true) + ' no ' + num + ' (marcado "Sim" em Textos do mês, mas sem a descrição)' : 'serviço de reabilitação de OAE de ' + mesNome(rf.iso, true) + ' no ' + num + ' (responda em Textos do mês: Houve serviço de OAE no mês?)' });
         }
@@ -2462,10 +2472,10 @@
       var zero = relZero(prod), pode = (mod || zero) && !nF && !relGera;
       var opt = [0, 1, 2].map(function (k) { var n = artRef().n - k, iso = mesSoma(artRef().ref + '-01', -k); return '<option value="' + n + '"' + (n === rf.n ? ' selected' : '') + '>' + n + 'ª · ' + esc(mesNome(iso, true)) + (k === 1 ? ' (prova: refazer a enviada)' : '') + '</option>'; }).join('');
       var cte = relCorteData();
-      var corte = !relPassado() ? '' : '<div class="sup-rb-corte"><label class="sup-rb-mes">Dados do SIAC <select data-rel-corte="modo" aria-label="Dados do SIAC">' +
+      var corte = !relPassado() || !REL_CORTE[prod] ? '' : '<div class="sup-rb-corte"><label class="sup-rb-mes">Dados do SIAC <select data-rel-corte="modo" aria-label="Dados do SIAC">' +
         '<option value="epoca"' + (relCorte.modo === 'epoca' ? ' selected' : '') + '>Retrato da época</option><option value="hoje"' + (relCorte.modo === 'hoje' ? ' selected' : '') + '>SIAC de hoje</option></select></label>' +
         (relCorte.modo === 'epoca' ? '<label class="sup-rb-mes">medições processadas até <input type="date" data-rel-corte="data" value="' + esc(cte) + '"></label>' : '') +
-        '<span class="sup-cinza">' + (relCorte.modo === 'epoca' ? 'como a equipe viu no fechamento: medições processadas no SIAC depois dessa data ficam de fora' : 'tudo desta competência que o SIAC tem hoje, inclusive o processado depois') + '. O empenho é sempre o da última consulta.</span></div>';
+        '<span class="sup-cinza">' + (relCorte.modo === 'epoca' ? 'como a equipe viu no fechamento: medições processadas no SIAC depois dessa data ficam de fora' : 'tudo desta competência que o SIAC tem hoje, inclusive o processado depois') + '.' + (prod === '01' ? ' O empenho é sempre o da última consulta.' : '') + '</span></div>';
       var topo = corte + '<div class="sup-rb-topo"><label class="sup-rb-mes">Relatório da <select data-rel-n="1" aria-label="Medição do relatório">' + opt + '</select></label>' +
         (zero ? '' : '<label class="btn sup-up">' + (mod ? 'Trocar o Word modelo' : 'Escolher o Word da ' + (rf.n - 1) + 'ª (modelo)') + '<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-rel-mod="' + prod + '"></label>') +
         (zero ? '' : '<button type="button" class="btn" data-s="rel-word" data-p="' + prod + '" data-v="img"' + (pode ? '' : ' disabled') + '>' + (relGera === 'img' ? 'Montando…' : 'Baixar Word · tabelas em imagem') + '</button>') +
@@ -2907,7 +2917,7 @@
       if (!t) return t;
       var a = MESES[Number(de.slice(5, 7)) - 1], b = MESES[Number(para.slice(5, 7)) - 1], re = new RegExp('(^|[^A-Za-zÀ-ú])(' + a + ')(?![A-Za-zÀ-ú])', 'gi');
       var tr = function (x) { return String(x).replace(re, function (m, p, w) { return p + (w === w.toUpperCase() ? b.toUpperCase() : w[0] === w[0].toUpperCase() ? b[0].toUpperCase() + b.slice(1) : b); }); };
-      var o = JSON.parse(JSON.stringify(t)); delete o.intro46; delete o.ctrl; delete o.oaeTeve;   // v362 (Neon): o controle tecnológico é de cada mês
+      var o = JSON.parse(JSON.stringify(t)); delete o.intro46; delete o.ctrl; if (o.oaeTeve !== 'sim') delete o.oae; delete o.oaeTeve;   // v367: só passa a descrição de um mês com serviço   // v362 (Neon): o controle tecnológico é de cada mês
       o.servicos = (o.servicos || []).map(tr); if (o.ambiental) o.ambiental = tr(o.ambiental); if (o.oae) o.oae = tr(o.oae);
       return o;
     }
@@ -3054,7 +3064,7 @@
       var bdpEd = !kb ? '' : '<div class="sup-bdp-nao"><h5>Boletim de desempenho (Produto 02) · km ' + km(kb[0]) + ' a ' + km(kb[1]) + '</h5>' +
         (ed ? '<label class="sup-bdp-l"><span><b>Km não atendidos?</b></span><select data-mbd="ok"><option value=""' + (!bn.ok ? ' selected' : '') + '>A definir</option><option value="todos"' + (bn.ok === 'todos' ? ' selected' : '') + '>Todos atendidos</option><option value="houve"' + (bn.ok === 'houve' ? ' selected' : '') + '>Houve km não atendido</option></select></label>'
           : '<p><b>Km não atendidos?</b> ' + (bn.ok === 'todos' ? 'todos atendidos' : bn.ok === 'houve' ? 'houve' : '<em class="sup-falta">a definir</em>') + '</p>') +
-        (bn.ok !== 'houve' && !(bn.fd || bn.veg || bn.dren) ? '<p class="sup-nota">' + (bn.ok === 'todos' ? 'Todos os km saem atendidos (nota 1).' : 'Enquanto estiver "A definir", o boletim sai todo atendido, mas com marca amarela no Word.') + ' Vale só para ' + esc(mesNome(mesSel)) + '.</p>' :
+        (bn.ok !== 'houve' ? '<p class="sup-nota">' + (bn.ok === 'todos' ? 'Todos os km saem atendidos (nota 1).' : 'Enquanto estiver "A definir", o boletim sai todo atendido, mas com marca amarela no Word.') + ' Vale só para ' + esc(mesNome(mesSel)) + '.</p>' :
         '<p class="sup-nota">Para cada km não atendido, escreva o km ou a faixa (ex.: 512, 515-517): ele sai com 0 e fica fora da extensão atendida. Vale só para ' + esc(mesNome(mesSel)) + '.</p>' +
         [['fd', 'Faixa de domínio'], ['veg', 'Controle da vegetação'], ['dren', 'Dispositivos de drenagem']].map(function (x) {
           var v = bn[x[0]] || '', ruim = bdpFaixas(v).indexOf('erro') >= 0;
@@ -3357,6 +3367,7 @@
     function mesGrava(cid) {
       var r = mesRow(cid, mesSel), d = mesR, st = f.querySelector('.sup-st'); if (!d || mesGrav) return;
       mesLimpa(d); mesGrav = true; mesMsg = ''; if (st) st.textContent = 'Salvando…';
+      [].forEach.call(f.querySelectorAll('[data-mt],[data-mtc],[data-mtp],[data-me],[data-mn],[data-mk],[data-mbd],[data-mc]'), function (x) { x.disabled = true; });   // v367 (Sol): o que se digitasse durante a gravação se perdia
       mesGuarda(cid, d, r ? r.versao : 0).then(function () {
         mesGrav = false; mesR = null; mesSujo = false; api.toast(ctRot(cid) + ' · ' + mesNome(mesSel) + ' salvo.'); desenha('manter');
       }, function (e) {
@@ -3375,7 +3386,7 @@
         function (e) { mesGrav = false; api.toast('Não deu para marcar: ' + erroTxt(e) + '.', 6000); mesCarrega(true); });
     }
     function mesCampo(t) {
-      var d = mesR; if (!d) return;
+      var d = mesR; if (!d || mesGrav) return;
       if (t.hasAttribute('data-mtc')) { if (!d.tec) return; d.tec.paras = String(t.value).split(/\n\s*\n/).map(function (x) { return x.replace(/\s+/g, ' ').trim(); }).filter(Boolean); }
       else if (t.hasAttribute('data-mtp')) { var tp0 = d.tec && (d.tec.pontos || [])[Number(t.getAttribute('data-i'))]; if (!tp0) return; tp0[t.getAttribute('data-mtp')] = t.getAttribute('data-mtp') === 'txt' ? t.value.replace(/\s+/g, ' ').trim() : t.value; }
       else if (t.getAttribute('data-me') === 'inst') { if (!d.equipe) return; d.equipe.inst = t.value; }
@@ -3389,6 +3400,7 @@
       else if (t.hasAttribute('data-mt')) {
         if (!d.textos) return; var mk = t.getAttribute('data-mt');
         if (mk === 'servicos') d.textos.servicos = t.value.split('\n'); else d.textos[mk] = t.value;
+        if (mk === 'oaeTeve' && t.value === 'sim' && OAE_NEG.test(d.textos.oae || '')) d.textos.oae = '';   // v367 (Sol): não reabre com a frase de ausência
         var pv = f.querySelector('.sup-txt-prev'), cx = cidAt(); if (pv && mk === 'servicos') pv.innerHTML = '<b>Produto ' + (TEM_OAE[cx] ? '05B' : '05A') + ' · Serviços executados</b>' + txtPrev(cx, { servicos: limpaServ(d.textos.servicos) }, mesSel);
       }
       else return;
@@ -3411,9 +3423,9 @@
       var d = mesR; if (!d) return;
       if (a === 'mes-parte') {
         var k = b.dataset.k, r0 = mesRow(cid, mesSoma(mesSel, -1)), base = r0 && r0.dados && r0.dados[k];
-        if (k === 'textos') d[k] = base ? trocaMes(base, mesSoma(mesSel, -1), mesSel) : { servicos: [], ambiental: TXT_AMB, oae: TEM_OAE[cid] ? 'No mês de ' + MES_UP(mesSel) + ', não foi executado serviço de reabilitação de OAE.' : '' };
+        if (k === 'textos') d[k] = base ? trocaMes(base, mesSoma(mesSel, -1), mesSel) : { servicos: [], ambiental: TXT_AMB, oae: '' };
         else d[k] = base ? JSON.parse(JSON.stringify(base)) : k === 'tec' ? { paras: [], pontos: [] } : k === 'equipe' ? { pessoas: [], equip: [] } : k === 'aval' ? { cond: {}, serv: {} } : { itens: {} };   // check, dren e amb: { itens }
-        d[k].conf = true; delete d[k].fonte;
+        d[k].conf = !base; delete d[k].fonte;   // v367 (Sol): o copiado do mês anterior pede conferência
       } else if (a === 'mes-add' && b.dataset.l === 'tec') { d.tec.pontos = d.tec.pontos || []; d.tec.pontos.push({ tit: 'Ponto ' + String(d.tec.pontos.length + 1).padStart(2, '0') + ' - KM ', txt: '' }); }
       else if (a === 'mes-rm' && b.dataset.l === 'tec') { if (!window.confirm('Tirar este ponto do texto?')) return; d.tec.pontos.splice(Number(b.dataset.i), 1); }
       else if (a === 'mes-add') { if (b.dataset.l === 'pes') d.equipe.pessoas.push({ nome: '', frente: 'CAMPO', funcao: '' }); else d.equipe.equip.push({ nome: '', frente: 'CAMPO', qtd: 1 }); }
