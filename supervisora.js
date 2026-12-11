@@ -195,9 +195,16 @@
     // Medição da supervisora, a coluna Montagem / Cadastros
     // v327 (08/12/2026): o menu volta a ser o das pranchas Sup 5 a Sup 10 aprovadas (na v307–v311 eu tinha juntado tudo em
     // "Construtoras no mês" sem perguntar). Km nos relatórios e lista mestra ficam dentro de Fichas, como na Sup 6
-    var NAV_G = [['Montagem', [['medsup', 'Nossa medição'], ['rel', 'Relatórios'], ['anx', 'Anexos'], ['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação']]],
-      ['Cadastros', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe e DIPs'], ['constr', 'Equipes das construtoras'], ['aval', 'Avaliações e check lists'],
-        ['icm', 'ICM do mês'], ['siac', 'Chuva (SIAC)'], ['textos', 'Textos-modelo'], ['art', 'ART e certidões']]]];
+    // v373 (F2 do caminho do mês, prancha Sup 27): o menu na ordem do trabalho. "Fechar a Nª" com o Painel e os passos 1 a 3 (os passos
+    // com mais de uma página mostram as páginas embaixo, até virarem uma página só: grade do mês no F3, Relatórios e anexos no F4);
+    // Cadastros que valem todo mês; Consultas. Itens: [página, rótulo, recuado]; ['', rótulo] é só o nome do passo
+    function navG() {
+      var rf = relRef(), tt = rf ? 'Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso, true) : 'O mês';
+      return [[tt, [['painel', 'Painel do mês'], ['', '1 · Dados do mês'], ['constr', 'Equipes das construtoras', 1], ['aval', 'Avaliações e check lists', 1], ['siac', 'Chuva (SIAC)', 1],
+        ['textos', 'Textos do mês', 1], ['icm', 'ICM do mês', 1], ['medsup', '2 · Nossa medição'], ['', '3 · Relatórios e anexos'], ['rel', 'Relatórios', 1], ['anx', 'Anexos', 1]]],
+        ['Cadastros (valem todo mês)', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe e DIPs'], ['art', 'ART e certidões']]],
+        ['Consultas', [['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação']]]];
+    }
     function navNum(k) {
       if (k === 'fichas') return String(lista().length);
       if (k === 'equipe') return String(eqAtual().pessoas.length);
@@ -212,7 +219,7 @@
       var cur = relRef(), o = '';
       for (var k = 0; k < 12; k++) {
         var n = a.n - k, iso = mesSoma(a.ref + '-01', -k); if (n < 1) break;
-        o += '<option value="' + iso + '"' + (cur && cur.n === n ? ' selected' : '') + '>' + n + 'ª · ' + esc(mesNome(iso, true)) + (k === 0 ? (msRasc() ? ' · em montagem' : ' · a próxima') : '') + '</option>';
+        o += '<option value="' + iso + '"' + (cur && cur.n === n ? ' selected' : '') + '>' + n + 'ª · ' + esc(mesNome(iso, true)) + (k === 0 ? ' (atual)' : '') + '</option>';
       }
       return '<label class="sup-selmed"><span>Medição</span><select data-sel-med="1" aria-label="Medição em que todas as páginas trabalham">' + o + '</select></label>';
     }
@@ -223,14 +230,15 @@
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022</small></div>' +
         '<nav class="sup-abas" aria-label="Partes do contrato 393">' + aba('Visão geral', 'data-s="pg" data-v="geral"', ge) +
         (md ? aba('Medições', 'data-s="med"', false) : '') +
-        aba('Medição da supervisora' + (nm ? ' <small>' + nm + 'ª</small>' : ''), 'data-s="pg" data-v="medsup"', !ge) + '</nav>' +
+        aba('Medição da supervisora' + (nm ? ' <small>' + nm + 'ª</small>' : ''), 'data-s="pg" data-v="painel"', !ge) + '</nav>' +
         '<span class="sup-km">km 301,1 a 999,8 · Consórcio Magna/Enecon</span>' +
         '<button type="button" class="esc-x" data-close aria-label="Fechar">×</button></div>' +
-        '<div class="sup-corpo' + (ge ? ' sup-ge' : '') + '">' + (ge ? '' : '<nav class="sup-nav" aria-label="Montagem e cadastros da medição">' + selMedHtml() + NAV_G.map(function (g) {
+        '<div class="sup-corpo' + (ge ? ' sup-ge' : '') + '">' + (ge ? '' : '<nav class="sup-nav" aria-label="Passos do mês, cadastros e consultas da medição">' + selMedHtml() + navG().map(function (g) {
           return '<span class="sup-cap">' + esc(g[0]) + '</span>' + g[1].map(function (x) {
-            var nn = x[0] === 'medsup' ? '' : navNum(x[0]);
-            var rot = x[0] === 'medsup' && nm ? x[1] + ' <small>' + nm + 'ª' + (r ? ' · rascunho' : '') + '</small>' : esc(x[1]) + (nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');   // v373 (F1): sem os selos "novo"
-            return '<button type="button" data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + rot + '</button>';
+            if (!x[0]) return '<span class="sup-cap sup-cap-p">' + esc(x[1]) + '</span>';
+            var nn = x[0] === 'medsup' ? '' : navNum(x[0]), rfN = relRef(), mN = rfN && msD && (msD.meds || []).filter(function (m) { return m.n === rfN.n; })[0];
+            var rot = x[0] === 'medsup' ? esc(x[1]) + (mN ? ' <small>' + (mN.estado === 'rascunho' ? 'rascunho' : 'fechada') + '</small>' : '') : esc(x[1]) + (nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');   // v373 (F1): sem os selos "novo"
+            return '<button type="button"' + (x[2] ? ' class="sup-nsub"' : '') + ' data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + rot + '</button>';
           }).join('');
         }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
         '<div class="sup-pg">' + corpo() + '</div></div>';
@@ -250,6 +258,7 @@
       if (pg === 'aval' || pg === 'siac' || pg === 'textos') return partePg(pg);
       if (pg === 'icm') return icmPg();
       if (pg === 'medsup') return msPg();
+      if (pg === 'painel') return painelPg();
       if (pg === 'prev') return prevPg();
       if (pg.indexOf('prev:') === 0) return prevCt(pg.slice(5));
       if (pg.indexOf('mes:') === 0) return mesCt(pg.slice(4));
@@ -415,6 +424,7 @@
       // planilha
       var rs = msRasc();
       if (!msD) add('Planilha', 'aviso', 'Lendo a Nossa medição…', ['01'], 'medsup');
+      else if (ref && ((msD.meds || []).filter(function (m) { return m.n === ref.n && m.estado === 'fechada'; })[0])) add('Planilha', 'ok', 'A ' + ref.n + 'ª está fechada em Nossa medição.', ['01'], 'medsup');   // v373 (F2): medição anterior escolhida no seletor
       else if (!rs || !ref || rs.n !== ref.n) add('Planilha', 'erro', 'A ' + (ref ? ref.n + 'ª' : 'medição do mês') + ' ainda não começou em Nossa medição.', ['01'], 'medsup');
       else {
         var cop = Object.keys((rs.dados && rs.dados.cop) || {}).filter(function (l) { return rs.dados.cop[l]; }).length;
@@ -499,6 +509,58 @@
         '<div class="sup-rel"><div class="sup-tab sup-rel-l"><table><thead><tr><th>Produto</th><th></th><th class="sup-rel-pc">Montagem</th><th class="n sup-rel-pc">Faltam</th><th class="n sup-rel-pc">Anexos</th><th>Situação</th><th class="sup-rel-pc"></th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         '<aside class="sup-rel-f sup-rel-pc"><h4>O que falta para a ' + ref.n + 'ª</h4><p class="sup-nota">O que o site sabe hoje. Âmbar trava o relatório; azul é para conferir. Cada linha leva ao cadastro.</p>' + falta + '</aside></div>' +
         aud + '<p class="sup-nota sup-rel-cel">No celular, só a situação. A conferência e a montagem são no computador.</p>';
+    }
+    // ---------------- v373 (F2 do caminho do mês, prancha Sup 28): o Painel do mês, a primeira página da Medição da supervisora.
+    // A trilha 1 a 5 e um cartão por passo com o que falta; o "O que falta" dos Relatórios se distribui pelo passo a que pertence
+    // (pela página a que cada linha leva) e o que não é do mês fica em "Cadastros que pedem atenção"
+    var PAIN_P1 = { constr: 1, aval: 1, siac: 1, textos: 1, icm: 1 };
+    function painelPg() {
+      msCarrega(); mesCarrega(); icmCarregaLista();
+      var rf = relRef();
+      if (!rf || !mesRows) return tit('Painel do mês', 'Lendo a medição e os meses…');
+      var G = relFaltas(rf.iso, rf), p1 = [], p2 = [], cad = [];
+      G.forEach(function (g) { g[1].forEach(function (i) {
+        var ir = String(i.ir || ''), x = { nv: i.nv, txt: i.txt, ir: ir };
+        if (PAIN_P1[ir] || ir.indexOf('mes:') === 0 || g[0] === 'Textos') p1.push(x); else if (ir === 'medsup' || g[0] === 'Planilha') p2.push(x); else cad.push(x);
+      }); });
+      var conta = function (l, nv) { return l.filter(function (i) { return i.nv === nv; }).length; };
+      var m = msD && (msD.meds || []).filter(function (x) { return x.n === rf.n; })[0];
+      var rels = RELS.filter(function (x) { return x[2] === 3; }).map(function (x) { return x[3] || x[0]; });
+      var prontos = rels.filter(function (id) { var e = anxPdf[id + '|' + rf.n]; return e && e.fim; }).length;
+      var e1 = conta(p1, 'erro') ? ['falta', 'lar'] : conta(p1, 'aviso') ? ['conferir', 'az'] : ['completo', 'ok'];
+      var e2 = !m ? ['não começou', 'lar'] : m.estado === 'fechada' ? ['fechada', 'ok'] : ['rascunho', 'az'];
+      var e3 = prontos === rels.length ? ['pronto', 'ok'] : [prontos + ' de ' + rels.length, prontos ? 'az' : 'lar'];
+      var f2 = !(m && m.estado === 'fechada'), f3 = prontos !== rels.length;
+      var e4 = !f2 && !f3 ? ['pode montar', 'az'] : ['espera ' + (f2 && f3 ? 'o 2 e o 3' : f2 ? 'o 2' : 'o 3'), ''];
+      var passos = [['1', 'Dados do mês', e1, 'constr'], ['2', 'Nossa medição', e2, 'medsup'], ['3', 'Relatórios e anexos', e3, 'rel'], ['4', 'Pacote para o SEI', e4, 'anx'], ['5', 'Entregue', ['—', ''], '']];
+      var atual = e1[1] !== 'ok' ? 0 : e2[1] !== 'ok' ? 1 : e3[1] !== 'ok' ? 2 : 3;
+      var trilha = '<ol class="sup-trilha" aria-label="Os passos do mês">' + passos.map(function (x, k) {
+        return '<li' + (k === atual ? ' aria-current="step" class="on"' : x[2][1] === 'ok' ? ' class="ok"' : '') + '>' + (x[3] ? '<button type="button" data-s="pg" data-v="' + x[3] + '">' : '<span>') +
+          '<i aria-hidden="true">' + (x[2][1] === 'ok' ? '✓' : x[0]) + '</i><b>' + esc(x[1]) + '</b><small>' + esc(x[2][0]) + '</small>' + (x[3] ? '</button>' : '</span>') + '</li>';
+      }).join('') + '</ol>';
+      var NV = { erro: ['lar', '!'], aviso: ['az', 'i'], ok: ['ok', '✓'] };
+      var lst = function (l, max) {
+        var v = l.filter(function (i) { return i.nv !== 'ok'; }), ok = l.length - v.length, mx = max || 6;
+        if (!l.length) return '<p class="sup-nota">Nada pendente.</p>';
+        return '<ul class="sup-rf">' + v.slice(0, mx).map(function (i) {
+          return '<li class="' + NV[i.nv][0] + '"><i aria-hidden="true">' + NV[i.nv][1] + '</i><span>' + esc(i.txt) + '</span>' +
+            (i.ir ? '<button type="button" class="btn small" data-s="pg" data-v="' + esc(i.ir) + '" data-mes="' + rf.iso + '" aria-label="Abrir">›</button>' : '') + '</li>';
+        }).join('') + '</ul>' + (v.length > mx ? '<p class="sup-nota">e mais ' + (v.length - mx) + ' (veja em Relatórios).</p>' : '') + (ok ? '<p class="sup-nota sup-ok">✓ ' + ok + (ok === 1 ? ' item em dia' : ' itens em dia') + '</p>' : '');
+      };
+      var cart = function (x, corpoC, bt) {
+        return '<section class="sup-pcard"><div class="sup-pcard-h"><i aria-hidden="true">' + x[0] + '</i><b>' + esc(x[1]) + '</b><span class="sup-sel ' + x[2][1] + '">' + esc(x[2][0]) + '</span></div>' + corpoC + '<div class="sup-pcard-pe">' + bt + '</div></section>';
+      };
+      var c3 = '<ul class="sup-plist"><li>PDF final pronto: <b>' + prontos + ' de ' + rels.length + '</b>' + (prontos ? ' (' + rels.filter(function (id) { var e = anxPdf[id + '|' + rf.n]; return e && e.fim; }).map(function (id) { return 'P' + id; }).join(', ') + ')' : '') + '</li>' +
+        '<li>Cada relatório: a prévia em Relatórios; o Word (com as páginas reservadas) e o PDF final em Anexos.</li></ul>';
+      var c4 = '<ul class="sup-plist"><li>O .zip com os PDFs finais e os Words sai em Anexos.</li><li>DIPs, ofício, check list e certidões: ainda fora do site (próxima etapa).</li></ul>';
+      var c2 = (m ? '<p class="sup-nota">A ' + rf.n + 'ª está ' + (m.estado === 'fechada' ? 'fechada' : 'em rascunho') + (m.por ? ' · ' + esc(m.por) : '') + '.</p>' : '') + lst(p2, 4);
+      return tit('Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso), 'Tudo o que falta para entregar a medição e os relatórios, na ordem do trabalho. Cada linha leva ao lugar certo. A medição se troca no alto da coluna.') +
+        trilha + '<div class="sup-pcards">' +
+        cart(passos[0], lst(p1, 6), '<button type="button" class="btn primary" data-s="pg" data-v="constr">Abrir os dados do mês</button>') +
+        cart(passos[1], c2, '<button type="button" class="btn" data-s="pg" data-v="medsup">Abrir a medição</button>') +
+        cart(passos[2], c3, '<button type="button" class="btn" data-s="pg" data-v="rel">Abrir os relatórios</button> <button type="button" class="btn" data-s="pg" data-v="anx">Anexos</button>') +
+        cart(passos[3], c4, '<button type="button" class="btn" data-s="pg" data-v="anx">Ir para o .zip</button>') + '</div>' +
+        '<section class="sup-pcard sup-pcard-l"><div class="sup-pcard-h"><b>Cadastros que pedem atenção</b><span class="sup-cinza">não são do mês, mas travam algum relatório</span></div>' + lst(cad, 8) + '</section>';
     }
     // ---------------- v336 (etapa 3, prancha Sup 19): o Produto 02 e o Produto 08B montados pelo site sobre o Word do mês anterior (sup-relatorios.js).
     // A página do relatório aberto: os blocos de cada contrato à esquerda (de onde veio cada um), a prévia no meio e, na drenagem, o ICM ao lado.
@@ -2681,6 +2743,8 @@
     function anxTenta() {
       Object.keys(pvErr).forEach(function (k) { if (pvErr[k]) { pvErr[k] = ''; delete pvDados[k]; } });
       anxDocs = {};   // (Sol, 3ª rodada) lê tudo de novo: serve também para um arquivo posto direto no Drive
+      // (Sol, 15ª rodada) e os dados dos relatórios também (ICM, meses, medições), sem esperar: a tela redesenha quando chegarem
+      var rf = relRef(); if (rf) dadosFrescos(rf.iso).then(null, function () { }).then(function () { desenha('manter'); });
       desenha('manter');
     }
     function anxB64(blob) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { var t = String(r.result); ok(t.slice(t.indexOf(',') + 1)); }; r.onerror = function () { no(r.error); }; r.readAsDataURL(blob); }); }
@@ -2739,7 +2803,7 @@
     // 2) a pessoa salva esse Word em PDF no Word ("Salvar como PDF") e envia aqui; 3) o site desenha as páginas dos anexos nos lugares
     // reservados (sup-pdf.js, pdf-lib) e entrega o PDF final. A numeração, o índice e o termo saem do Word já certos. Só no computador.
     // (Sol, 10ª rodada) o último Word baixado nesta aba, por relatório e medição: fica mesmo quando um envio apaga os PDFs prontos
-    var anxPdf = {}, anxUltW = {}, anxOcupa = '', anxCache = {}, anxCacheTam = 0, anxPgs = {}, spP = null;
+    var anxRelendo = false, anxPdf = {}, anxUltW = {}, anxOcupa = '', anxCache = {}, anxCacheTam = 0, anxPgs = {}, spP = null;
     var ANX_ZIP = { '01': '01 - PRODUTO 01 - Coordenação-Geral', '02': '02 - PRODUTO 02 - Acompanhamento Técnico e Controle de Obras',
       '05A': '03 - PRODUTO 05A - Supervisão da Execução das Obras e Serviços de Conservação', '05B': '03 - PRODUTO 05B - Supervisão da Execução das Obras e Serviços de Conservação',
       '06': '04 - PRODUTO 06 - Supervisão da Execução dos Programas de Sinalização e Segurança', '07': '05 - PRODUTO 7 - Supervisão e Apoio à Fiscalização de Obras e Serviços de Reabilitação de OAE',
@@ -2914,6 +2978,12 @@
       var se = anxSess(), rf = relRef(); if (!rf || anxOcupa || relGera) return;
       if (anxEnv) { api.toast('Espere terminar o envio do anexo.', 4000); return; }
       var pp = relPlano(id, 'tab', rf);
+      // (Sol, 15ª rodada) faltando algo (ICM importado em outra aba, por exemplo), relê os dados do banco uma vez antes de recusar
+      if ((pp.faltas || pp.erro) && !anxRelendo) {
+        anxRelendo = true; anxProg('Relendo os dados do relatório…');
+        dadosFrescos(rf.iso).then(null, function () { }).then(function () { if (anxSess() !== se) { anxRelendo = false; return; } anxProg(''); anxWord(id); anxRelendo = false; desenha('manter'); });
+        return;
+      }
       if (pp.faltas) { api.toast('Ainda falta no relatório: ' + pp.faltas.join('; ') + '.', 7000); return; }
       if (pp.erro) { api.toast('Não dá para montar o P' + id + ': ' + pp.erro + '.', 6000); return; }
       if (pp.chOut.length && !window.confirm('A chuva de ' + mesNome(rf.iso) + ' ainda não está no SIAC para ' + pp.chOut.join(', ') + '.\n\nMontar assim mesmo, com a chuva do último mês que tem e a legenda dizendo de que mês ela é?')) return;
@@ -3281,6 +3351,9 @@
       }
       if (api.mesLer) ps.push(api.mesLer().then(function (r) { var o = {}; (r || []).forEach(function (x) { o[x.contrato + '|' + String(x.mes).slice(0, 10)] = x; }); mesRows = o; }));
       if (api.medSupLer) ps.push(api.medSupLer().then(function (r) { if (r) msD = r; }));
+      // (Sol, 15ª rodada) as medições das construtoras (a competência de cada uma escolhe a pasta dos anexos): uma retirada em outra aba
+      // muda a lista; as já lidas nesta aba são lidas de novo
+      if (api.medLer) Object.keys(pvDados).forEach(function (cid) { ps.push(api.medLer(cid).then(function (r) { pvDados[cid] = r || { mps: [] }; pvErr[cid] = ''; })); });
       return Promise.all(ps).then(function () { anxDfpMemo = {}; }, function (e) { throw new Error('não deu para reler os dados do relatório no banco (' + ((e && e.message) || 'sem conexão') + '): tente de novo'); });
     }
     function carregaAssin(forca) {
@@ -3802,7 +3875,7 @@
       constr: ['Equipes das construtoras', 'Cada construtora, cada mês: pessoas e equipamentos (Produto 01, quadro de equipe e equipamentos). O mês novo começa igual ao anterior; o que veio copiado fica com contorno azul até alguém conferir.'],
       aval: ['Avaliações e check lists', 'As notas de 0 a 3 de cada construtora e os check lists geral, de drenagem e ambiental (Produto 02). O mês novo começa com as notas do anterior, para conferir.'],
       siac: ['Chuva (SIAC)', 'Do SIAC: a pluviometria de cada contrato (importando o arquivo que o SIAC baixa). O previsto da Curva S fica em Previsto e realizado.'],
-      textos: ['Textos-modelo', 'O texto do mês anterior é o modelo: o site troca mês, contrato, km, SNV, extensão e empresa; vocês editam o resto (Produtos 05A, 05B, 02 e 07). Nos contratos de pontos críticos, o resumo e a descrição dos pontos dos Produtos 14.']
+      textos: ['Textos do mês', 'O texto do mês anterior é o modelo: o site troca mês, contrato, km, SNV, extensão e empresa; vocês editam o resto (Produtos 05A, 05B, 02 e 07). Nos contratos de pontos críticos, o resumo e a descrição dos pontos dos Produtos 14.']
     };
     var AV_TABS = [['aval', 'Avaliação'], ['check', 'Check list geral'], ['dren', 'Drenagem'], ['amb', 'Ambiental']];
     function cidAt() { return pg.indexOf('mes:') === 0 ? pg.slice(4) : mesCid; }
