@@ -134,14 +134,37 @@
     function camposDe(c) { return CAMPOS.concat(api.conserva(c) ? KMREL : []); }
     function cheios(c) { var cs = camposDe(c); return { n: cs.filter(function (x) { return String(val(c, x[0]) || '').trim(); }).length, t: cs.length }; }
     // os prazos e valores que o site já tem (do SIAC): o início, o fim da execução e da vigência confirmados, o PI inicial e o vigente
-    function prazo(c, tipo) {
-      var l = (Array.isArray(c.prazos) ? c.prazos : []).filter(function (x) { return x && x.sit === 'conf' && x.data; }), r = null;
+    // v368: a data que vale é a mais recente entre a ficha do SIAC e os prazos confirmados do cadastro do contrato (a mesma regra da
+    // aba Contrato em Medições); o cadastro pode estar à frente do SIAC (TA assinado e publicado que o SIAC ainda não lançou, como o
+    // 3º TA do 709) e, sem prazos no cadastro (393), vale o SIAC
+    function fichaSiac(c) {
+      var f = api.siacFicha ? api.siacFicha(c) : null;
+      if (f) return f;
+      var r = c && pvDados[c.id];
+      return (r && r.base && r.base.siac && r.base.siac.ficha) || null;
+    }
+    function prazoInfo(c, tipo) {
+      var l = (Array.isArray(c.prazos) ? c.prazos : []).filter(function (x) { return x && x.sit === 'conf' && x.data; }), r = null, fonte = '', rot = '';
       l.forEach(function (x) {
-        if (tipo === 'ini' && !x.fim && /in[ií]cio/i.test(x.rotulo || '')) r = r || x.data;
-        if (tipo === 'exec' && (x.fim === 'exec' || x.fim === 'ambos')) r = x.data;
-        if (tipo === 'vig' && (x.fim === 'vig' || x.fim === 'ambos')) r = x.data;
+        if (tipo === 'ini' && !x.fim && /in[ií]cio/i.test(x.rotulo || '')) { if (!r) { r = x.data; fonte = x.fonte || ''; rot = x.rotulo || ''; } }
+        if ((tipo === 'exec' && (x.fim === 'exec' || x.fim === 'ambos')) || (tipo === 'vig' && (x.fim === 'vig' || x.fim === 'ambos'))) {
+          if (!r || String(x.data) >= String(r)) { r = x.data; fonte = x.fonte || ''; rot = x.rotulo || ''; }
+        }
       });
-      return r || '';
+      var f = fichaSiac(c) || {}, sv = tipo === 'exec' ? f.termino_execucao : tipo === 'vig' ? f.termino_vigencia : f.inicio_servicos;
+      sv = /^\d{4}-\d{2}-\d{2}/.test(String(sv || '')) ? String(sv).slice(0, 10) : '';
+      if (sv && (!r || (tipo === 'ini' ? false : sv > String(r)))) return { data: sv, siac: sv, deSiac: true, fonte: 'SIAC', rot: '' };
+      if (!r) return { data: '', siac: sv, deSiac: false, fonte: '', rot: '' };
+      return { data: String(r), siac: sv, deSiac: !!sv && sv === String(r).slice(0, 10), fonte: fonte, rot: rot };
+    }
+    function prazo(c, tipo) { return prazoInfo(c, tipo).data; }
+    // v368: de onde veio a data, para a ficha e a lista de fichas ("fora do SIAC" quando o cadastro está à frente do SIAC)
+    function prazoNota(c, tipo) {
+      var p = prazoInfo(c, tipo);
+      if (!p.data) return '';
+      if (p.deSiac) return 'SIAC';
+      if (!p.siac) return p.fonte || 'cadastro do contrato';   // sem a ficha do SIAC carregada: só a fonte do cadastro, sem dizer que está fora
+      return (p.rot ? p.rot : 'cadastro do contrato') + (p.fonte ? ' (' + p.fonte + ')' : '') + ' · ainda fora do SIAC; no SIAC: ' + dBr(p.siac);
     }
     function valor(c, tipo) {
       var l = (Array.isArray(c.valores) ? c.valores : []).filter(function (x) { return x && x.sit === 'conf' && typeof x.valor === 'number'; }), r = null;
@@ -2471,18 +2494,18 @@
         var x = cheios(c), fz = String(val(c, 'fiscal')).trim(), rs = String(val(c, 'resp')).trim();
         return '<tr data-s="pg" data-v="ficha:' + esc(c.id) + '" tabindex="0"><td><span class="sup-ct"><i style="background:' + api.ctCor(c) + '"></i><b>' + esc(api.ctNumero(c) || api.ctNome(c)) + '</b></span><small>' + esc(api.ctNome(c)) + '</small></td>' +
           '<td>' + esc(c.executora || '') + '</td><td>' + (fz ? esc(fz) : '<em class="sup-falta">a preencher</em>') + '</td><td>' + (rs ? esc(rs) : '<em class="sup-falta">a preencher</em>') + '</td>' +
-          '<td class="n">' + esc(dBr(prazo(c, 'exec'))) + '</td><td class="n"><span class="sup-sel' + (x.n === x.t ? ' ok' : '') + '">' + x.n + ' de ' + x.t + '</span></td></tr>';
+          '<td class="n">' + esc(dBr(prazo(c, 'exec'))) + (prazoInfo(c, 'exec').siac && prazoInfo(c, 'exec').data && !prazoInfo(c, 'exec').deSiac ? '<small class="sup-orig" title="' + esc(prazoNota(c, 'exec')) + '">fora do SIAC</small>' : '') + '</td><td class="n"><span class="sup-sel' + (x.n === x.t ? ' ok' : '') + '">' + x.n + ' de ' + x.t + '</span></td></tr>';
       }).join('');
       return tit('Fichas dos contratos', 'Uma por contrato. O que vem do SIAC continua vindo do SIAC (prazos e valores); o resto é cadastrado uma vez e cada troca fica guardada. Toque num contrato para abrir a ficha.',
           '<button type="button" class="btn primary" data-s="pg" data-v="mestra">Gerar a lista mestra</button>') +
-        '<div class="sup-tab sup-fichas"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Fiscal</th><th>Responsável técnico</th><th class="n">Término (SIAC)</th><th class="n">Ficha</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<div class="sup-tab sup-fichas"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Fiscal</th><th>Responsável técnico</th><th class="n">Término da execução</th><th class="n">Ficha</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         '<div class="sup-kmrel">' + kmRel() + '</div>';   // v336: sup-sub punha tudo em maiúsculas
     }
     function siacHtml(c) {
       var xs = [['Nº do contrato', c.numero || ''], ['Empresa executora', c.executora || ''], ['Km do contrato', c.kmIniContrato != null ? km(c.kmIniContrato) + ' a ' + km(c.kmFimContrato) : c.kmIni != null ? km(c.kmIni) + ' a ' + km(c.kmFim) : ''],
-        ['Início dos serviços', dBr(prazo(c, 'ini'))], ['Fim da execução', dBr(prazo(c, 'exec'))], ['Fim da vigência', dBr(prazo(c, 'vig'))],
+        ['Início dos serviços', dBr(prazo(c, 'ini')), prazoNota(c, 'ini')], ['Fim da execução', dBr(prazo(c, 'exec')), prazoNota(c, 'exec')], ['Fim da vigência', dBr(prazo(c, 'vig')), prazoNota(c, 'vig')],
         ['PI inicial', valor(c, 'ini') != null ? dinheiro(valor(c, 'ini')) : ''], ['PI vigente', valor(c, 'vig') != null ? dinheiro(valor(c, 'vig')) : '']];
-      return '<div class="sup-grid">' + xs.map(function (x) { return '<div class="sup-f ro"><span>' + esc(x[0]) + '</span><b>' + (x[1] ? esc(x[1]) : '<em class="sup-falta">não há no site</em>') + '</b><small class="sup-orig az">site / SIAC</small></div>'; }).join('') + '</div>';
+      return '<div class="sup-grid">' + xs.map(function (x) { var o = x.length > 2 ? x[2] : 'site / SIAC'; return '<div class="sup-f ro"><span>' + esc(x[0]) + '</span><b>' + (x[1] ? esc(x[1]) : '<em class="sup-falta">não há no site</em>') + '</b><small class="sup-orig' + (o && o !== 'SIAC' && o !== 'site / SIAC' ? '' : ' az') + '">' + esc(o || 'site / SIAC') + '</small></div>'; }).join('') + '</div>';
     }
     function ficha(c) {
       if (!c) return tit('Ficha', 'Contrato não encontrado.');

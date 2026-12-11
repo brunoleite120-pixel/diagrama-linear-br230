@@ -6612,6 +6612,7 @@
       salvarArq: function (nomeArq, blob, msg) { return saveBlob(nomeArq, blob, msg); },   // v313: o Excel da medição
       libsPdf: ensureLibs,   // v338: o PDF dos mapas de situação
       medLer: function (cid) { return window.Banco.medicoes(banco.login.codigo, cid); },   // v314: executado e reajuste do SIAC para o previsto e realizado
+      siacFicha: function (c) { var m = medObj(); return m && m.siacFicha ? m.siacFicha(c) : null; },   // v368: término do SIAC para a ficha da Supervisão
       medicoes: function () {
         var c = (banco.sup || []).filter(function (x) { return parte(x, 'med'); })[0];
         return c && temMedicoes() ? function () { if (medObj() && medicoes.irPara) medicoes.irPara(c.id); abrirMedicoes(); } : null;

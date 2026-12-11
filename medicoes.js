@@ -2524,6 +2524,8 @@
       carregar: carregar,
       // v209: os números de um contrato para o painel do editor e a entrada direto no contrato (aba Medições, Pagamentos ou Contrato)
       resumo: function (c) { try { return resumoCt(c); } catch (e) { return null; } },
+      // v368: a ficha do SIAC do contrato (término da execução e da vigência) para a Supervisão comparar com os prazos do cadastro
+      siacFicha: function (c) { try { var d = dado(c); return d ? fichaS(d) : null; } catch (e) { return null; } },
       // v223: o contrato aberto em Medições ('' na lista de contratos), para o menu Dados e a galeria não usarem o do editor, que está escondido
       aberto: function () { return cid && contrato(cid) ? cid : ''; },
       // v246: a parte aberta do contrato ('med', 'pag' ou 'ct') e se o contrato tem medições carregadas (o botão do cabeçalho troca de contrato sem sair de Medições)
