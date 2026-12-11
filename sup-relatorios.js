@@ -149,7 +149,7 @@
   // ---------------------------------------------------------------- tabela do Word a partir do modelo do site ({ w:[px], h:[px], cel:[{ r, c, cs, rs, t, b, al, fill, cor }] })
   function tabelaXml(m, o) {
     var W = m.w.reduce(function (a, b) { return a + b; }, 0), larg = Math.max(2000, Math.round(o.larg || 9000)), s = larg / (W * 15);
-    var pt = Math.max(5, Math.min(10, Math.round(9 * s * 2) / 2)), hp = Math.round(pt * 2), fonte = o.fonte || 'Calibri';
+    var pt = m.pt || Math.max(5, Math.min(10, Math.round(9 * s * 2) / 2)), hp = Math.round(pt * 2), fonte = o.fonte || 'Calibri';
     var cols = m.w.map(function (w) { return Math.max(100, Math.round(w / W * larg)); }), oc = {};
     m.cel.forEach(function (x) { for (var r = x.r; r < x.r + (x.rs || 1); r++) for (var c = x.c; c < x.c + (x.cs || 1); c++) oc[r + ',' + c] = x; });
     var brd = '<w:tblBorders>' + ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (b) { return '<w:' + b + ' w:val="single" w:sz="4" w:space="0" w:color="000000"/>'; }).join('') + '</w:tblBorders>';
@@ -173,7 +173,7 @@
         var cont = cel && cel.r !== r, fill = cel && cel.fill ? String(cel.fill).replace('#', '') : 'FFFFFF';
         x += '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (cs > 1 ? '<w:gridSpan w:val="' + cs + '"/>' : '') +
           (cel && (cel.rs || 1) > 1 ? (cont ? '<w:vMerge/>' : '<w:vMerge w:val="restart"/>') : '') +
-          '<w:shd w:val="clear" w:color="auto" w:fill="' + fill + '"/><w:vAlign w:val="center"/></w:tcPr>' + par(cont ? null : cel) + '</w:tc>';
+          '<w:shd w:val="clear" w:color="auto" w:fill="' + fill + '"/>' + (cel && cel.vert ? '<w:textDirection w:val="btLr"/>' : '') + '<w:vAlign w:val="center"/></w:tcPr>' + par(cont ? null : cel) + '</w:tc>';
         c += cs;
       }
       x += '</w:tr>';

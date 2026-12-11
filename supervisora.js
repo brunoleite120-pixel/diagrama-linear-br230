@@ -476,7 +476,7 @@
       return srP;
     }
     // v351: o Word escrito do zero, sem modelo (sup-docx.js e as marcas do cabeçalho em sup-docx-logos.js). Os produtos que já saem assim:
-    function relZero(prod) { return !!P14[prod] || prod === '08B'; }   // v352: 08B
+    function relZero(prod) { return !!P14[prod] || prod === '08B' || prod === '08A'; }   // v352: 08B; v359: 08A
     var sdP = null;
     function comDocx() {
       if (window.SupDocx && window.SUP_DOCX_LOGOS) return Promise.resolve(window.SupDocx);
@@ -676,6 +676,8 @@
     function icmLinhasCt(iso, c, tipo) { var r = icmMes[iso] && icmMes[iso][tipo || 'npav'], li = r && r.dados && r.dados.linhas; return li ? icmDoCt(li, c).slice().sort(function (a, b) { return a[0] === b[0] ? icmLo(a) - icmLo(b) : a[0] < b[0] ? -1 : 1; }) : null; }
     // v355; v356 (Sol): também a extensão tem de bater com os marcos (km final − km inicial, tolerância de 50 m) e o trecho não pode ter início igual ao fim
     function icmLinhaRuim(x) { var e = Number(x[3]), n = x[4], d = Math.abs(Number(x[2]) - Number(x[1])); return !(e > 0) || !isFinite(e) || !(d > 0) || Math.abs(e - d) > 0.05 + 1e-9 || typeof n !== 'number' || !isFinite(n) || n < 0 || n > 100; }
+    // v359 (Sol): o mesmo km duas vezes no mesmo sentido (linha repetida na planilha) barra o relatório
+    function icmDuplicadas(l) { var v = {}, d = []; l.forEach(function (x) { var k = x[0] + '|' + Math.round(icmLo(x) * 100) + '|' + Math.round(icmHi(x) * 100); if (v[k]) d.push(x); v[k] = 1; }); return d; }
     function icmRes(l) {
       var t = { b: 0, r: 0, u: 0, p: 0 }, tot = 0;
       l.forEach(function (x) { var e = Number(x[3]) || 0; if (typeof x[4] !== 'number') return; t[icmClasse(x[4])[1]] += e; tot += e; });
@@ -749,39 +751,47 @@
     var COND_COL = { b: 0, r: 1, u: 2, p: 3 };
     function relModPlanilhaPav(c, l, grupos) {
       var G = (grupos && grupos.length ? grupos : ['Panela', 'Remendo', 'Trincamento', 'Roçada', 'Drenagem', 'Sin. Vertical', 'Sin. Horizontal']).slice(0, 7), nP = 3;
-      var w = [92, 22, 46, 64, 46, 46, 52], k, cz = '#D9D9D9';
-      G.forEach(function () { w.push(26, 26, 26, 26); });
-      w.push(62, 64, 64, 34, 34, 36, 70);
+      // v359: larguras pelo texto de cada coluna (data, coordenadas e "BR-230" numa linha só) e as 4 classes de cada grupo estreitas, com o título em pé
+      // (em 1/15 de twip: no Word paisagem, letra de 6 pt como a planilha da equipe, cerca de 40 linhas por página)
+      var w = [59, 16, 31, 47, 29, 29, 23], k, cz = '#D9D9D9';
+      G.forEach(function () { w.push(15, 15, 15, 15); });
+      w.push(45, 45, 49, 25, 25, 27, 53);
       var c0 = 7, cF = c0 + G.length * 4, C = function (t, col, o) { var x = { c: col, t: t, fill: cz, b: 1 }; if (o) for (var q in o) x[q] = o[q]; return x; };
       var h1 = [C('Contrato', 0, { rs: 3 }), C('UF', 1, { rs: 3 }), C('Rodovia', 2, { rs: 3 }), C('Sentido', 3, { rs: 3 }), C('km inicial', 4, { rs: 3 }), C('km final', 5, { rs: 3 }), C('Extensão (km)', 6, { rs: 3 }),
         C('CONDIÇÃO DO PAVIMENTO', c0, { cs: nP * 4 }), C('CONDIÇÃO DA CONSERVAÇÃO', c0 + nP * 4, { cs: (G.length - nP) * 4 }),
         C('Data', cF, { rs: 3 }), C('Latitude', cF + 1, { rs: 3 }), C('Longitude', cF + 2, { rs: 3 }), C('IC', cF + 3, { rs: 3 }), C('IP', cF + 4, { rs: 3 }), C('ICM', cF + 5, { rs: 3 }), C('Observação', cF + 6, { rs: 3 })];
       var h2 = G.map(function (g, i) { return C(g, c0 + i * 4, { cs: 4 }); }), h3 = [];
-      G.forEach(function (g, i) { ['Bom', 'Reg.', 'Ruim', 'Péss.'].forEach(function (t, j) { h3.push(C(t, c0 + i * 4 + j)); }); });
-      var cab = [{ h: 18, cels: h1 }, { h: 18, cels: h2 }, { h: 18, cels: h3 }], num = '02 00393/2022';
+      G.forEach(function (g, i) { ['Bom', 'Regular', 'Ruim', 'Péssimo'].forEach(function (t, j) { h3.push(C(t, c0 + i * 4 + j, { vert: 1 })); }); });
+      var cab = [{ h: 14, cels: h1 }, { h: 14, cels: h2 }, { h: 36, cels: h3 }], num = '02 00393/2022';
       var lin = l.map(function (x) {
         var cs = [num, 'PA', 'BR-230', x[0] === 'D' ? 'Decrescente' : 'Crescente', km(x[1]), km(x[2]), km(Number(x[3]) || 0)].map(function (t, j) { return { c: j, t: t }; });
         var cd7 = String(x[7] || '');
         G.forEach(function (g, i) { for (var j = 0; j < 4; j++) cs.push({ c: c0 + i * 4 + j, t: COND_COL[cd7.charAt(i)] === j ? 'X' : '', b: 1 }); });   // a grade inteira, como na planilha do ICMWeb
         cs.push({ c: cF, t: dBr(x[8] || '') }, { c: cF + 1, t: x[9] != null ? String(x[9]).replace('.', ',') : '' }, { c: cF + 2, t: x[10] != null ? String(x[10]).replace('.', ',') : '' },
           { c: cF + 3, t: km(x[5]) }, { c: cF + 4, t: km(x[6]) }, { c: cF + 5, t: km(x[4]), b: 1 }, { c: cF + 6, t: x[11] || '', al: 'l' });
-        return { h: 16, cels: cs };
+        return { h: 12, cels: cs };
       });
       var partes = [], P = Math.ceil(lin.length / Math.max(1, Math.ceil(lin.length / 84)));   // partes iguais de até 84 linhas (a equipe põe ~82 por página)
-      for (k = 0; k < lin.length; k += P) partes.push({ m: montaMod(w, cab.concat(lin.slice(k, k + P)), 'Calibri') });
-      return { m: montaMod(w, cab.concat(lin), 'Calibri'), cab: 3, partes: partes, doModelo: 1, nome: 'Planilha ICM (levantamento de campo)' };
+      for (k = 0; k < lin.length; k += P) { partes.push({ m: montaMod(w, cab.concat(lin.slice(k, k + P)), 'Calibri') }); partes[partes.length - 1].m.pt = 6; }
+      var mt = montaMod(w, cab.concat(lin), 'Calibri'); mt.pt = 6;
+      return { m: mt, cab: 3, partes: partes, doModelo: 1, nome: 'Planilha ICM (levantamento de campo)' };
     }
     // a classe de cada km é a do pior dos dois sentidos (conferido com o unifilar do ICMWeb da 46ª: km 324 Ruim, 325 Regular)
     function icmUnifLinhas(li) {
       var p = {};
-      (li || []).forEach(function (x) { if (typeof x[4] !== 'number') return; var k = Math.round(icmLo(x) * 100) / 100, a = p[k]; if (!a) a = p[k] = { k: k, v: x[4], obs: [] }; else if (x[4] > a.v) a.v = x[4]; if (x[11]) a.obs.push(x[11]); });
+      (li || []).forEach(function (x) {
+        if (typeof x[4] !== 'number') return;
+        var k = Math.round(icmLo(x) * 100) / 100, a = p[k], sd = x[0] === 'D' ? 'Decrescente' : 'Crescente';
+        if (!a) a = p[k] = { k: k, v: x[4], sd: sd, sds: {}, obs: [] }; else if (x[4] > a.v) { a.v = x[4]; a.sd = sd; } else if (x[4] === a.v && a.sd !== sd) a.sd = 'Os dois';
+        a.sds[sd] = 1; if (x[11]) a.obs.push(x[11]);
+      });
       return Object.keys(p).map(function (k) { return p[k]; }).sort(function (a, b) { return a.k - b.k; });
     }
     function relModUnif(li, iso) {
       var u = icmUnifLinhas(li), w = [30, 62, 62, 46, 76, 70, 140], cz = '#D9D9D9', ma = iso.slice(5, 7) + '/' + iso.slice(0, 4);
       var cab = [{ h: 26, cels: [{ c: 0, cs: 7, t: 'Unifilar Gerencial · ' + mesNome(iso) + ' · BR-230/PA', b: 1 }] },
-        { h: 18, cels: ['UF', 'Rodovia', 'Mês/Ano', 'km', 'Sentido', 'ICM', 'Observações'].map(function (t, j) { return { c: j, t: t, b: 1, fill: cz }; }) }];
-      var lin = u.map(function (x) { var cl = icmClasse(x.v); return { h: 16, cels: ['PA', 'BR-230', ma, String(Math.round(x.k)), 'Crescente', cl[2], x.obs.join('; ').slice(0, 60)].map(function (t, j) { return { c: j, t: t, al: j === 6 ? 'l' : null, fill: j === 5 ? COR_CL[cl[1]] : null, cor: j === 5 && (cl[1] === 'p' || cl[1] === 'b') ? '#FFFFFF' : null }; }) }; });
+        { h: 18, cels: ['UF', 'Rodovia', 'Mês/Ano', 'km', 'Sentido do pior', 'ICM', 'Observações'].map(function (t, j) { return { c: j, t: t, b: 1, fill: cz }; }) }];
+      var lin = u.map(function (x) { var cl = icmClasse(x.v); return { h: 16, cels: ['PA', 'BR-230', ma, String(Math.round(x.k)), Object.keys(x.sds).length > 1 ? x.sd : x.sd + ' (só)', cl[2], x.obs.join('; ').slice(0, 60)].map(function (t, j) { return { c: j, t: t, al: j === 6 ? 'l' : null, fill: j === 5 ? COR_CL[cl[1]] : null, cor: j === 5 && (cl[1] === 'p' || cl[1] === 'b') ? '#FFFFFF' : null }; }) }; });
       var partes = [], P = 37, k;
       for (k = 0; k < lin.length; k += P) partes.push({ m: montaMod(w, (k ? [cab[1]] : cab).concat(lin.slice(k, k + P)), 'Calibri') });
       return { m: montaMod(w, cab.concat(lin), 'Calibri'), cab: 2, partes: partes, doModelo: 1, nome: 'Unifilar gerencial', n: u.length };
@@ -1294,20 +1304,28 @@
           var l8 = icmLinhasCt(iso, c, 'pav');
           if (!icmTem(iso, 'pav')) bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'falta', det: 'sem a planilha do ICMWeb (pavimentado) de ' + mesNome(iso, true) });
           else if (!l8) { icmCarregaMes(iso); bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'igual', det: 'lendo o ICM…', lendo: true }); }
+          // v359: no 08A do zero, contrato sem km na planilha do mês não barra: o capítulo diz que não houve levantamento (na 47ª a Tabela 8, do 310, saiu em branco)
+          else if (!l8.length && relZero(prod)) { cd.semLev = true; bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'auto', det: 'a planilha do ICMWeb de ' + mesNome(iso, true) + ' não tem km deste contrato: o capítulo diz que não houve levantamento no mês' }); }
           else if (!l8.length) bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
+          // v359: no 08A do zero, as mesmas validações do 08B (nota, extensão, linha repetida)
+          else if (relZero(prod) && (l8.some(icmLinhaRuim) || icmDuplicadas(l8).length)) bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'falta', det: (l8.filter(icmLinhaRuim).length ? l8.filter(icmLinhaRuim).length + ' linha(s) sem ICM (0 a 100) ou com extensão que não bate com os km' : '') +
+            (icmDuplicadas(l8).length ? (l8.some(icmLinhaRuim) ? '; ' : '') + icmDuplicadas(l8).length + ' km repetido(s) no mesmo sentido' : '') + ' (km ' + l8.filter(icmLinhaRuim).concat(icmDuplicadas(l8)).slice(0, 4).map(function (x) { return km(icmLo(x)) + '–' + km(icmHi(x)); }).join('; ') + '): corrija a planilha do ICMWeb e importe de novo' });
           else {
             var gr8 = icmMes[iso].pav.dados && icmMes[iso].pav.dados.grupos, md8 = icmMedia(l8, 4);
             cd.blocos.planilha = relModPlanilhaPav(c, l8, gr8);
             bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'auto', det: l8.length + ' linhas de 1 km (os dois sentidos) · ICM médio ' + n1(md8) + ' (' + icmClasse(md8)[2].toLowerCase() + ')', m: cd.blocos.planilha.m });
           }
-          bl.push({ k: 'cons', nome: 'Considerações técnicas', st: 'igual', det: 'km e extensão do contrato como no mês anterior; o mês troca sozinho' });
+          if (relZero(prod) && cd.blocos.planilha) {
+            var rs8 = icmRes(l8); cd.pctN = { b: rs8.pc.b, r: rs8.pc.r, u: rs8.pc.u, p: rs8.pc.p }; cd.kmLev = rs8.tot; cd.cons = cons08A(c, iso, l8);
+            bl.push(cd.cons ? { k: 'cons', nome: 'Considerações técnicas', st: 'auto', det: 'trecho do contrato e o levantamento do mês (km, ICM médio e classes)', txt: cd.cons } : { k: 'cons', nome: 'Considerações técnicas', st: 'mao', det: 'sem o km do contrato no site: fica para preencher' });
+          } else if (!relZero(prod)) bl.push({ k: 'cons', nome: 'Considerações técnicas', st: 'igual', det: 'km e extensão do contrato como no mês anterior; o mês troca sozinho' });
         } else {
           var l = icmLinhasCt(iso, c);
           if (!icmTem(iso, 'npav')) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'sem a planilha do ICMWeb de ' + mesNome(iso, true) });
           else if (!l) { icmCarregaMes(iso); bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'igual', det: 'lendo o ICMNP…', lendo: true }); }
           else if (!l.length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
           // v355 (Sol): cada linha precisa de nota (0 a 100) e extensão positiva; uma linha ruim barra o Word (planilha, diagrama, resumo e texto saem das mesmas linhas)
-          else if (l.some(icmLinhaRuim)) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: l.filter(icmLinhaRuim).length + ' linha(s) da planilha deste contrato sem nota (0 a 100), com extensão zero ou negativa, ou com extensão que não bate com o km inicial e final (km ' +
+          else if (l.some(icmLinhaRuim) || icmDuplicadas(l).length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: l.filter(icmLinhaRuim).length + ' linha(s) da planilha deste contrato sem nota (0 a 100), com extensão zero ou negativa, ou com extensão que não bate com o km inicial e final (km ' +
             l.filter(icmLinhaRuim).slice(0, 4).map(function (x) { return km(icmLo(x)) + '–' + km(icmHi(x)); }).join('; ') + '): corrija a planilha do ICMWeb e importe de novo' });
           else {
             var rs = icmRes(l), g = relGraficos(c, iso);
@@ -1329,8 +1347,8 @@
       // v349: no 07, o diário de obra da própria supervisora, depois dos contratos (anexo do PDF final)
       if (prod === '07' && ctX('ct-393')) out.push({ c: ctX('ct-393'), k3: '393', bl: [{ k: 'anexo', nome: 'Diário de obra da supervisora', st: 'anexo', det: 'RDO da supervisão: sai do Word e entra no PDF final' }], cd: {} });
       // v352: no 08B do zero, a parte que não é de um contrato (textos fixos da 46ª, lista mestra e mapa geral)
-      if (prod === '08B' && relZero(prod) && ctX('ct-393')) out.unshift({ c: ctX('ct-393'), k3: '393', cd: {}, bl: [
-        { k: 'fixos', nome: 'Apresentação, escopo, recursos e critérios do ICMNP', st: 'auto', det: 'textos e tabelas fixos da 46ª, escritos pelo site (Tabela 1, critérios, valores e fórmula)' },
+      if ((prod === '08B' || prod === '08A') && relZero(prod) && ctX('ct-393')) out.unshift({ c: ctX('ct-393'), k3: '393', cd: {}, bl: [
+        { k: 'fixos', nome: 'Apresentação, escopo, recursos e critérios do ' + (prod === '08A' ? 'ICM' : 'ICMNP'), st: 'auto', det: 'textos e tabelas fixos da 46ª, escritos pelo site (Tabela 1, critérios, valores e fórmula)' },
         { k: 'mestra', nome: 'Identificação dos contratos (lista mestra)', st: P01_CTS.every(ctX) ? 'auto' : 'mao', det: 'a mesma do Produto 01' + (P01_CTS.every(ctX) ? '' : ' · fora do cadastro: ' + P01_CTS.filter(function (id) { return !ctX(id); }).join(', ')), m: relModMestra(iso) },
         { k: 'mapa', nome: 'Mapa da malha do lote', st: 'auto', det: 'mapa geral do 393, desenhado pelo site' },
         { k: 'assin', nome: 'Assinatura da apresentação', st: api.admin && api.admin() ? 'auto' : 'mao', det: api.admin && api.admin() ? 'a imagem guardada de ' + Z08B_RESP + ' (se houver)' : 'linha em branco (a imagem da assinatura só o Administrador lê)' }] });
@@ -1340,6 +1358,7 @@
         var ru = icmMes[iso] && icmMes[iso].pav, lu = ru && ru.dados && ru.dados.linhas, cu = { blocos: {} }, bu;
         if (!icmTem(iso, 'pav')) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'falta', det: 'sem a planilha do ICMWeb (pavimentado) de ' + mesNome(iso, true) };
         else if (!lu) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'igual', det: 'lendo o ICM…', lendo: true };
+        else if (relZero(prod) && (lu.some(icmLinhaRuim) || icmDuplicadas(lu).length)) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'falta', det: 'a planilha do mês tem ' + (lu.filter(icmLinhaRuim).length + icmDuplicadas(lu).length) + ' linha(s) inválida(s) ou repetida(s): corrija no ICMWeb e importe de novo' };   // v359
         else { cu.blocos.planilha = relModUnif(lu, iso); bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'auto', det: cu.blocos.planilha.n + ' km, cada um com a classe do pior sentido (como o unifilar do ICMWeb)', m: cu.blocos.planilha.m }; }
         out.push({ c: s393, k3: '393', bl: [bu], cd: cu });
       }
@@ -1474,6 +1493,132 @@
         (div ? '; o segmento do km ' + km(icmLo(div)) + ' ao km ' + km(icmHi(div)) + ' (' + km(Number(div[3])) + ' km) passa do km ' + km(icmLo(div) < a ? a : b) + ' do contrato e entra inteiro, porque o ponto médio dele (km ' + km((icmLo(div) + icmHi(div)) / 2) + ') fica dentro da faixa do contrato usada para separar a planilha (km ' + km(fx[0]) + ' ao km ' + km(fx[1]) + ')' : '') + '; de acordo com as informações apresentadas acima, ' +
         pct.Bom + '% do trecho encontra-se Bom, ' + pct.Regular + '% do trecho encontra-se Regular, ' + pct.Ruim + '% do trecho encontra-se Ruim e ' + pct['Péssimo'] + '% Péssimo.';
     }
+    // ---------------- v359: Produto 08A escrito do zero (sup-docx.js), na ordem do 08A enviado na 46ª. Textos fixos da 46ª; a Tabela 1 (que lá era
+    // desenho) foi lida do próprio desenho; critérios do IP e do IC e as fórmulas viraram tabela e texto; planilha, unifilar e considerações vêm do ICM do mês.
+    var Z08A_T1 = [['230BPA1400', 'ENTR BR-422 (NOVO REPARTIMENTO)', 'RIO ARATAÚ', '301,1', '383,4', '82,3'], ['230BPA1405', 'RIO ARATAÚ', 'INÍCIO TRECHO PAVIMENTADO', '383,4', '388,4', '5'],
+      ['230BPA1410', 'INÍCIO TRECHO PAVIMENTADO', 'RIO PACAJÁ (PACAJÁ)', '388,4', '406,7', '18,3'], ['230BPA1420', 'RIO PACAJÁ (PACAJÁ)', 'RIO ANAPÚ (ANAPÚ)', '406,7', '488,3', '81,6'],
+      ['230BPA1440', 'RIO ANAPÚ (ANAPÚ)', 'ENTR PA-167(A)/258 (P/ SENADOR JOSÉ PORFÍRIO)', '488,3', '555,1', '66,8'], ['230BPA1460', 'ENTR PA-167(A)/258 (P/ SENADOR JOSÉ PORFÍRIO)', 'INÍCIO TRAVESSIA RIO XINGÚ (BELO MONTE)', '555,1', '563,5', '8,4'],
+      ['230BPA1480', 'FIM TRAVESSIA RIO XINGÚ', 'INÍCIO DA PONTE SOBRE O CANAL DE FUGA DA UHE BELO MONTE', '563,9', '573,2', '9,3'], ['230BPA1482', 'INÍCIO DA PONTE SOBRE O CANAL DE FUGA DA UHE BELO MONTE', 'FINAL DA PONTE SOBRE O CANAL DE FUGA DA UHE BELO MONTE', '573,2', '573,8', '0,6'],
+      ['230BPA1485', 'FINAL DA PONTE SOBRE O CANAL DE FUGA DA UHE BELO MONTE', 'ENTR BR-158/PA-415(A)', '573,8', '624,5', '50,7'], ['230BPA1495', 'ENTR BR-158/PA-415(A)', 'ENTR PA-415(B) (P/VITÓRIA DO XINGU)', '624,5', '626,6', '2,1'],
+      ['230BPA1497', 'ENTR PA-415(B) (P/VITÓRIA DO XINGU)', 'FIM TRAVESSIA URBANA DE ALTAMIRA', '626,6', '642,2', '15,6'], ['230BPA1500', 'FIM TRAVESSIA URBANA DE ALTAMIRA', 'BRASIL NOVO', '642,2', '697,6', '55,4'],
+      ['230BPA1520', 'BRASIL NOVO', 'MEDICILÂNDIA', '697,6', '741,5', '43,9'], ['230BPA1525', 'MEDICILÂNDIA', 'FIM DA PAVIMENTAÇÃO', '741,5', '743,6', '2,1']];
+    function zTab1Pav() {
+      var cz = '#7F7F7F', H = function (t, c, o) { var x = { c: c, t: t, b: 1, fill: cz, cor: '#FFFFFF' }; for (var q in o || {}) x[q] = o[q]; return x; }, L = [];
+      L.push({ h: 18, cels: [H('BR', 0, { rs: 2 }), H('UF', 1, { rs: 2 }), H('CÓDIGO', 2, { rs: 2 }), H('SUBTRECHO', 3, { cs: 2 }), H('SEGMENTO - KM', 5, { cs: 2 }), H('EXT.', 7, { rs: 2 }), H('SUPERFÍCIE', 8, { rs: 2 }), H('FEDERAL COINCIDENTE', 9, { rs: 2 })] });
+      L.push({ h: 18, cels: [H('INÍCIO', 3), H('FIM', 4), H('INÍCIO', 5), H('FIM', 6)] });
+      Z08A_T1.forEach(function (x) { L.push({ h: 16, cels: [{ c: 0, t: '230' }, { c: 1, t: 'PA' }, { c: 2, t: x[0], al: 'l' }, { c: 3, t: x[1], al: 'l' }, { c: 4, t: x[2], al: 'l' }, { c: 5, t: x[3] }, { c: 6, t: x[4] }, { c: 7, t: x[5] }, { c: 8, t: 'PAV' }, { c: 9, t: '-' }] }); });
+      return zTab([26, 22, 72, 108, 108, 36, 36, 32, 58, 62], L);
+    }
+    function zTab1TotPav() {
+      var L = [['TOTAL =', '442,10', 'KM'], ['TOTAL COINCIDENTE =', '0', 'KM'], ['EXTENSÃO MENSAL =', '884,2', 'KM'], ['QUANT. MESES =', '36', 'MESES'], ['EXTENSÃO TOTAL =', '31.831,20', 'KM']].map(function (x) { return { h: 16, cels: [{ c: 0, t: x[0], b: 1, al: 'r' }, { c: 1, t: x[1] }, { c: 2, t: x[2] }] }; });
+      return zTab([130, 70, 60], L);
+    }
+    function zTabIP() {
+      var H = function (t, c, o) { var x = { c: c, t: t, b: 1, fill: '#D9D9D9' }; for (var q in o || {}) x[q] = o[q]; return x; }, L = [];
+      L.push({ h: 18, cels: [H('Índice do Pavimento (IP)', 0, { cs: 5 })] });
+      L.push({ h: 16, cels: [H('Patologia', 0), H('Baixo', 1), H('Médio', 2), H('Alto', 3), H('Unidade', 4)] });
+      [['Panela', 'Panela < 2', '2 < Panela < 5', 'Panela > 5', 'Quantidade / km'], ['Remendo', 'Remendo < 2', '2 < Remendo < 5', 'Remendo > 5', 'Quantidade / km'],
+        ['Trincamento', 'Trincamento < 10%', '10% < Trincamento < 50%', 'Trincamento > 50%', '% da área']].forEach(function (x) { L.push({ cels: x.map(function (t, k) { return { c: k, t: t }; }) }); });
+      return zTab([90, 110, 130, 110, 100], L);
+    }
+    function zTabIC() {
+      var H = function (t, c, o) { var x = { c: c, t: t, b: 1, fill: '#D9D9D9' }; for (var q in o || {}) x[q] = o[q]; return x; }, L = [];
+      L.push({ h: 18, cels: [H('Índice da Conservação (IC)', 0, { cs: 4 })] });
+      L.push({ h: 16, cels: [H('Serviço', 0), H('Bom', 1), H('Regular', 2), H('Ruim', 3)] });
+      [['Roçada', 'Vegetação rasteira com altura máxima de 30 cm', 'Vegetação acima de 30 cm, mas que não afeta a visibilidade da sinalização vertical', 'Vegetação alta que afeta a visibilidade da sinalização vertical'],
+        ['Drenagem', 'Dispositivos superficiais íntegros e caiados', 'Dispositivos superficiais com quebras localizadas e sem caiação', 'Dispositivos quebrados ou ausentes'],
+        ['Sinalização', 'Elementos verticais e horizontais visíveis e em boas condições', 'Elementos verticais e horizontais parcialmente faltantes e desgastados', 'Elementos verticais e horizontais faltantes e desgastados']].forEach(function (x) {
+        L.push({ cels: x.map(function (t, k) { return { c: k, t: t }; }) });
+      });
+      return zTab([90, 150, 150, 150], L);
+    }
+    // as considerações de cada contrato: o texto da 46ª (trecho do contrato) e o que o levantamento do mês mostra (km nos dois sentidos, ICM médio e classes)
+    function cons08A(c, iso, l) {
+      var t = introTxt(c.id, iso); if (!t) return '';
+      var rs = icmRes(l), md = icmMedia(l, 4), kC = 0, kD = 0;
+      l.forEach(function (x) { if (x[0] === 'D') kD += Number(x[3]) || 0; else kC += Number(x[3]) || 0; });
+      var de = Math.min.apply(null, l.map(icmLo)), ate = Math.max.apply(null, l.map(icmHi));
+      return t.replace('procedeu visitas no', 'percorreu o').replace(/\.$/, '') + '. No levantamento do ICM do mês, do km ' + km(de) + ' ao km ' + km(ate) + ', foram avaliados ' + km(Math.round(rs.tot * 100) / 100) + ' km' +
+        (kC && kD ? ' (' + km(Math.round(kC * 100) / 100) + ' km no sentido crescente e ' + km(Math.round(kD * 100) / 100) + ' km no decrescente)' : '') + ', com ICM médio de ' + n1(md) + ' (' + icmClasse(md)[2] + '); ' +
+        pc2(rs.pc.b) + '% da extensão avaliada encontra-se Bom, ' + pc2(rs.pc.r) + '% Regular, ' + pc2(rs.pc.u) + '% Ruim e ' + pc2(rs.pc.p) + '% Péssimo.';
+    }
+    function corpo08A(bs, rf) {
+      var M = MES_UP(rf.iso), A = rf.iso.slice(0, 4), C = [], P = function (x, o) { var it = { t: 'p', x: x }; for (var q in o || {}) it[q] = o[q]; C.push(it); };
+      var cts = bs.filter(function (x) { return x.k3 !== '393'; }), un = bs.filter(function (x) { return x.k3 === '393' && x.cd && x.cd.blocos && x.cd.blocos.planilha && x.cd.blocos.planilha.n != null; })[0];
+      C.push({ t: 'h1', x: 'APRESENTAÇÃO' });
+      P('O ' + rf.n + 'º Relatório Mensal do Produto 8A foi elaborado pelo CONSÓRCIO MAGNA – ENECON - MAGNA ENGENHARIA LTDA - ENECON ENGENHARIA LTDA, em atendimento ao contrato 02 00393/2022, firmado com o DEPARTAMENTO NACIONAL DE INFRAESTRUTURA DE TRANSPORTES – DNIT – SUPERINTENDÊNCIA REGIONAL DO ESTADO DO PARÁ, visando atender ao Relatório Técnico 8A, que, de periodicidade mensal, deve conter as informações detalhadas das ações desenvolvidas na Atividade A.8.1 e A.8.2, relativas aos levantamentos de obtenção do Índice da Condição de Manutenção da Malha Rodoviária Pavimentada (ICM) e da Malha Rodoviária não Pavimentada (ICMNP). As informações incluídas no relatório deverão contemplar os principais requisitos exigidos na Instrução Normativa vigente.');
+      var as = zAssin(Z08B_RESP);
+      if (as) C.push({ t: 'img', png: as, larg: 2600, opcional: 'assinatura de ' + Z08B_RESP, pend: 'assinatura de ' + Z08B_RESP });
+      else C.push({ t: 'mao', x: 'assinatura de ' + Z08B_RESP + ' (a imagem guardada só entra quando o Administrador monta o relatório)' });
+      C.push({ t: 'p', x: '_______________________________________________\n' + Z08B_RESP + '\nENGENHEIRO CIVIL', al: 'center', sem: true });
+      C.push({ t: 'h2', x: 'DADOS DO RELATÓRIO' });
+      P('Nº Relatório: RMP8A – ' + rf.n + 'º', { sem: true, b: true });
+      C.push({ t: 'lista', itens: ['Nº Contrato: 02 00393 / 2022', 'Período: ' + M + '/' + A, 'Objetivo: Relatório de Levantamento do Índice de Condição da Manutenção da Malha Rodoviária Pavimentada – ICM – Produto 8A.'], marca: '✓' });
+      var lev = cts.filter(function (x) { return !x.falta && x.cd.kmLev; }), tot = lev.reduce(function (a, x) { return a + x.cd.kmLev; }, 0);
+      P('Em ' + M + ' de ' + A + ', a equipe técnica do consórcio MAGNA - ENECON realizou o levantamento do ICM da malha pavimentada do Lote Único' + (lev.length ? ', com ' + km(Math.round(tot * 100) / 100) + ' km avaliados nos dois sentidos, nos contratos ' + lev.map(function (x) { return 'Nº ' + numCt(x.c); }).join(', ').replace(/, ([^,]*)$/, ' e $1') : '') + '.');
+      P('Na tabela seguinte serão apresentados os trechos rodoviários constantes no Edital Pregão Eletrônico nº 051/2022 - DNIT aos serviços de Supervisão, Lote Único.');
+      C.push({ t: 'leg', x: 'RESUMO SEGMENTOS RODOVIÁRIOS RODOVIAS PAVIMENTADA LOTE ÚNICO' }, { t: 'tab', m: zTab1Pav(), cab: 2 }, { t: 'tab', m: zTab1TotPav(), larg: 3900 });
+      C.push({ t: 'h2', x: 'ESCOPO DO SERVIÇO DE SUPERVISÃO' }, { t: 'h3', x: 'PRODUTO 8A – LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA PAVIMENTADA – ICM' }, { t: 'h3', x: 'DESCRIÇÃO DO PRODUTO' });
+      P('O Relatório Técnico 8A contém informações detalhadas das ações desenvolvidas na Atividade A.8.1, relativas aos levantamentos expeditos de obtenção do Índice de Condição de Manutenção da Malha Rodoviária Pavimentada, assim como os critérios de cálculo das avaliações do IP, IC e de cálculo e de classificação do ICM.');
+      C.push({ t: 'h2', x: 'RECURSOS MOBILIZADOS' }, { t: 'h3', x: 'PRODUTO 8A - LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA PAVIMENTADA – ICM' });
+      P('As inspeções técnicas realizadas em campo, visando a supervisão das atividades de conservação e manutenção rodoviária, em Rodovias Pavimentadas, são realizadas por engenheiros e técnicos com experiência significativa no ramo rodoviário, em particular nos contratos de manutenção e restauração. Os profissionais possuem, atualmente, conhecimento detalhado sobre os trechos contratados, identificando não conformidades dos elementos rodoviários e problemas potenciais que possam comprometer a segurança do tráfego e a integridade do corpo estradal.');
+      C.push({ t: 'h1', x: 'PANORAMA E CARACTERÍSTICAS DOS EMPREENDIMENTOS' }, { t: 'h2', x: 'IDENTIFICAÇÃO DOS CONTRATOS DAS OBRAS E PROJETOS' });
+      P('Os contratos do Lote Único de Supervisão englobam ações de manutenção e de restauração rodoviária, seja na malha pavimentada, seja na malha não pavimentada. As atividades de manutenção estão divididas em Contratos de Manutenção do tipo “PATO” – Plano Anual de Trabalho e Orçamento e Reconstrução.');
+      P('A seguir é apresentada a relação dos contratos fiscalizados por este Consórcio, Lote Único.');
+      C.push({ t: 'paisagem', on: true }, { t: 'leg', x: 'IDENTIFICAÇÃO DOS CONTRATOS SUPERVISIONADOS' }, { t: 'tab', m: relModMestra(rf.iso), cab: 5 });
+      if (!P01_CTS.every(ctX)) C.push({ t: 'mao', x: 'na lista mestra, os contratos ' + P01_CTS.filter(function (id) { return !ctX(id); }).map(function (id) { return id.replace('ct-', ''); }).join(', ') + ' (não estão no cadastro do site)' });
+      C.push({ t: 'h2', x: 'MAPA DA MALHA REFERENCIAL U.L. ALTAMIRA LOTE ÚNICO' });
+      P('No mapa da figura a seguir, visualiza-se, no contexto nacional e estadual, a inserção dos segmentos rodoviários pertencentes ao Lote Único de Supervisão.');
+      C.push({ t: 'leg', tipo: 'Figura', x: 'MAPA DE LOCALIZAÇÃO CONTRATO Nº 02 00393/2022' }, { t: 'mapa', ct: '393' }, { t: 'paisagem', on: false });
+      C.push({ t: 'h2', x: 'CRITÉRIOS DE AVALIAÇÃO – RODOVIA PAVIMENTADA' });
+      P('O Índice de Condição de Manutenção (ICM) é calculado através da ponderação dos resultados do Índice do Pavimento (IP) e do Índice da Conservação (IC).');
+      P('A seguir são expostos os critérios para avaliação do IP e do IC, respectivamente.');
+      C.push({ t: 'leg', x: 'CRITÉRIOS PARA AVALIAÇÃO DO ÍNDICE DE PAVIMENTO' }, { t: 'tab', m: zTabIP(), cab: 2 });
+      C.push({ t: 'leg', x: 'CRITÉRIOS PARA AVALIAÇÃO DO ÍNDICE DA CONSERVAÇÃO' }, { t: 'tab', m: zTabIC(), cab: 2 });
+      P('As tabelas a seguir expõem os valores adotados de acordo com a frequência da ocorrência.');
+      var vals = function (cab, linhas) {
+        var L = [{ h: 16, cels: [{ c: 0, t: '' }].concat(cab.map(function (t, k) { return { c: k + 1, t: t, b: 1, fill: '#D9D9D9' }; })) }];
+        linhas.forEach(function (t) { L.push({ h: 16, cels: [{ c: 0, t: t, al: 'l' }, { c: 1, t: '0,25' }, { c: 2, t: '0,50' }, { c: 3, t: '1,00' }] }); });
+        return zTab([170, 80, 80, 80], L);
+      };
+      C.push({ t: 'leg', x: 'VALORES A SEREM UTILIZADOS DE ACORDO COM A FREQUÊNCIA DA OCORRÊNCIA RELACIONADAS AO ÍNDICE DE PAVIMENTAÇÃO' }, { t: 'tab', m: vals(['BAIXO', 'MÉDIO', 'ALTO'], ['PANELA', 'REMENDO', 'TRINCAMENTO']), larg: 6000, cab: 1 });
+      C.push({ t: 'leg', x: 'VALORES A SEREM UTILIZADOS DE ACORDO COM O NÍVEL DE CONSERVAÇÃO' }, { t: 'tab', m: vals(['BOM', 'REGULAR', 'RUIM'], ['ROÇADA', 'DRENAGEM', 'SINALIZAÇÃO']), larg: 6000, cab: 1 });
+      P('O cálculo do IP e do IC foi realizado por meio das multiplicações dos valores obtidos por km por seus pesos. As fórmulas para obtenção dos valores de IP e de IC foram fornecidas pela Instrução de Serviço retro citada e são demonstradas a seguir.');
+      P('IP = P(Panelas) × 50 + P(Remendos) × 30 + P(Trincamento) × 20', { al: 'center', sem: true, i: true });
+      P('IC = P(Roçada) × 30 + P(Drenagem) × 20 + P(Sinalização) × 50', { al: 'center', sem: true, i: true });
+      P('O valor do ICM, como citado anteriormente, é obtido pela multiplicação dos valores obtidos para IP e IC por seus respectivos fatores, de acordo com a Resolução Nº 5, de 27 de abril de 2022. A obtenção do valor do ICM é realizada por meio da seguinte fórmula:');
+      P('ICM = IP × 0,70 + IC × 0,30', { al: 'center', sem: true, b: true });
+      C.push({ t: 'h1', x: 'ACOMPANHAMENTO, MONITORAMENTO E CONTROLE DOS EMPREENDIMENTOS' });
+      cts.forEach(function (x) {
+        if (x.falta) { C.push({ t: 'h2', x: 'CONTRATO Nº ' + x.k3 }, { t: 'mao', x: 'capítulo do contrato ' + x.k3 + ' (o contrato não está no cadastro do site)' }); return; }
+        var c = x.c, b = x.cd.blocos || {}, num = numCt(c);
+        C.push({ t: 'h2', x: empUp(c) + ' – CONTRATO Nº ' + num });
+        C.push({ t: 'h3', x: 'MAPA DO CONTRATO' }, { t: 'leg', tipo: 'Figura', x: 'MAPA DE LOCALIZAÇÃO CONTRATO Nº ' + num }, { t: 'mapa', ct: x.k3 });
+        C.push({ t: 'h3', x: 'LEVANTAMENTO DE CAMPO' });
+        if (!x.cd.semLev) P('A seguir são apresentadas as planilhas contendo as informações levantadas em campo. Para a realização do levantamento do ICM foram necessários dois avaliadores e um motorista para o veículo. A partir do levantamento é gerada a planilha a seguir. Por questões de segurança, o levantamento não foi realizado pelo condutor do veículo, o qual foi operado com velocidade média de 80 km/h.');
+        var fx = icmFaixa(c), trecho = 'do km ' + km(fx[0]) + ' ao km ' + km(fx[1]);
+        if (x.cd.semLev) P('A planilha do ICMWeb de ' + mesNome(rf.iso) + ' não traz km avaliados no trecho deste contrato (' + trecho + '): não houve levantamento do ICM neste trecho no mês.');
+        else if (b.planilha) C.push({ t: 'paisagem', on: true }, { t: 'leg', x: 'PLANILHA ICM - DIAGRAMA ' + num }, { t: 'tab', m: b.planilha.m, cab: 3 }, { t: 'paisagem', on: false });
+        else C.push({ t: 'mao', x: 'planilha do ICM de ' + mesNome(rf.iso, true) + ' do ' + num });
+        C.push({ t: 'h3', x: 'CONSIDERAÇÕES TÉCNICAS' });
+        if (x.cd.semLev) P('Em ' + mesNome(rf.iso) + ' não houve levantamento do ICM no trecho do contrato Nº ' + num + ' (' + trecho + '); a avaliação deste trecho volta no próximo levantamento.');
+        else P(x.cd.cons || ('[A preencher no Word: considerações técnicas do ' + num + ']'));
+      });
+      C.push({ t: 'h1', x: 'UNIFILAR GERENCIAL' });
+      P('A seguir é apresentado o diagrama unifilar do trecho levantado, com a classe de cada km dada pelo pior dos dois sentidos. Os dados são obtidos no servidor do DNIT, no site: https://icmweb.labtrans.ufsc.br/unifilar');
+      if (un) C.push({ t: 'leg', x: 'UNIFILAR GERENCIAL – ' + M + '/' + A }, { t: 'tab', m: un.cd.blocos.planilha.m, cab: 2, larg: 7000 });
+      else C.push({ t: 'mao', x: 'unifilar gerencial de ' + mesNome(rf.iso, true) });
+      C.push({ t: 'h1', x: 'CONSIDERAÇÕES FINAIS' });
+      P('As atividades de manutenção rodoviária, rodovias pavimentadas e não pavimentadas, são acompanhadas pela supervisão conforme os preceitos executivos do DNIT, que visam permitir aos usuários da rodovia uma trafegabilidade aceitável.');
+      var semL = cts.filter(function (x) { return !x.falta && x.cd.semLev; });
+      if (semL.length) P('Não houve levantamento do ICM em ' + mesNome(rf.iso) + ' no' + (semL.length > 1 ? 's contratos' : ' contrato') + ' ' + semL.map(function (x) { return 'Nº ' + numCt(x.c); }).join(', ').replace(/, ([^,]*)$/, ' e $1') + ' (a planilha do ICMWeb do mês não traz km desse' + (semL.length > 1 ? 's trechos' : ' trecho') + ').');
+      lev.forEach(function (x) {
+        var q = x.cd.pctN, ru = q.u + q.p, pior = ru >= 50 ? 'ruim ou péssima (' + pc2(ru) + '% somados)' : q.r + ru >= 50 ? 'regular ou pior (' + pc2(q.r + ru) + '% somados)' : 'boa (' + pc2(q.b) + '%)';
+        P('No contrato Nº ' + numCt(x.c) + ', o levantamento de ' + mesNome(rf.iso) + ' indica condição predominantemente ' + pior + ': ' + pc2(q.b) + '% Bom, ' + pc2(q.r) + '% Regular, ' + pc2(q.u) + '% Ruim e ' + pc2(q.p) + '% Péssimo da extensão avaliada' +
+          (ru >= 50 ? ', o que requer atenção da executora na manutenção do pavimento e da conservação.' : '.'));
+      });
+      return C;
+    }
     // v349: Produto 07 · as pontes do 424 com serviço no mês (medição do 424 no site), uma tabela por ponte: código, serviço, unidade e quantidade
     // (nome completo e código do cadastro do contrato, catServ, tirado do controle financeiro do SIAC), em ordem alfabética, como a equipe faz
     function unPonte(u) { u = String(u || '').trim(); return { m2: 'm²', m3: 'm³', und: 'Und', un: 'Und' }[u.toLowerCase()] || u; }
@@ -1530,6 +1675,8 @@
           g.drawImage(im, x.ia === 'r' ? x1 - ww - 14 : x.ia === 'c' ? (x0 + x1 - ww) / 2 : x0 + 14, (y0 + y1 - hh) / 2, ww, hh);
         }
         g.font = (x.b ? 'bold ' : '') + '12px ' + fonte; g.fillStyle = x.cor || '#000';
+        // v359: texto em pé (de baixo para cima), como no Word
+        if (x.vert) { g.save(); g.translate((x0 + x1) / 2, (y0 + y1) / 2); g.rotate(-Math.PI / 2); g.textAlign = 'center'; g.font = (x.b ? 'bold ' : '') + '9px ' + fonte; g.fillText(String(x.t == null ? '' : x.t), 0, 0); g.restore(); return; }
         var lin = [];
         String(x.t == null ? '' : x.t).split('\n').forEach(function (par) {
           var p = par.split(' '), a = '';
@@ -1589,6 +1736,7 @@
       // v350: os 14 têm o miolo escrito pelo site; v351: e a moldura também (capa, rosto, índice, cabeçalho, rodapé e termo), sem casca
       var p14c = bs[0] && bs[0].cd && bs[0].cd.p14;
       if (P14[prod] && !p14c) { api.toast('O contrato deste produto não está no site: não dá para montar.', 6000); return; }
+      if (prod === '08A' && zero) { plano.corpo = corpo08A(bs, rf); plano.cod = '08A'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA PAVIMENTADA – ICM'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v359
       if (prod === '08B' && zero) { plano.corpo = corpo08B(bs, rf); plano.cod = '08B'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA – ICMNP'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }
       if (p14c) { plano.corpo = bs[0].cd.corpo; plano.cod = p14c.cod; plano.titulo = p14c.titulo; plano.subtitulo = 'CONTRATO Nº ' + p14c.ctNum + ' – ' + p14c.ctEmp; plano.tituloIndice = 'SUMÁRIO'; plano.numMiolo = true; plano.pagina = 'pag'; plano.ctNum = p14c.ctNum; plano.ctEmp = p14c.ctEmp; plano.fonte = 'Times New Roman'; plano.mapa = relMapa(rf.ref); }
       relGera = modo; relRes[prod] = null; desenha('manter');
@@ -3141,7 +3289,7 @@
       m.h.forEach(function (h, r) {
         s += '<tr style="height:' + px(h) + '">' + m.cel.filter(function (x) { return x.r === r; }).sort(function (a, b) { return a.c - b.c; }).map(function (x) {
           return '<td' + (x.cs > 1 ? ' colspan="' + x.cs + '"' : '') + (x.rs > 1 ? ' rowspan="' + x.rs + '"' : '') + ' style="border:0.5pt solid #000;padding:1pt 3pt;white-space:' + (x.al === 'l' ? 'normal' : 'nowrap') + ';vertical-align:middle;text-align:' +
-            (x.al === 'r' ? 'right' : x.al === 'l' ? 'left' : 'center') + (x.b ? ';font-weight:bold' : '') + (x.cor ? ';color:' + x.cor : '') + ';background:' + (x.fill || '#FFFFFF') + '">' + (x.img && window.SUP_LOGOS && window.SUP_LOGOS[x.img] ? '<img alt="" src="' + window.SUP_LOGOS[x.img].src + '" style="height:30pt;float:' + (x.ia === 'r' ? 'right' : 'left') + '">' : '') + esc(x.t).replace(/\n/g, '<br>') + '</td>';
+            (x.al === 'r' ? 'right' : x.al === 'l' ? 'left' : 'center') + (x.b ? ';font-weight:bold' : '') + (x.cor ? ';color:' + x.cor : '') + (x.vert ? ';writing-mode:vertical-rl;transform:rotate(180deg);font-size:7pt;padding:2pt 0' : '') + ';background:' + (x.fill || '#FFFFFF') + '">' + (x.img && window.SUP_LOGOS && window.SUP_LOGOS[x.img] ? '<img alt="" src="' + window.SUP_LOGOS[x.img].src + '" style="height:30pt;float:' + (x.ia === 'r' ? 'right' : 'left') + '">' : '') + esc(x.t).replace(/\n/g, '<br>') + '</td>';
         }).join('') + '</tr>';
       });
       return s + '</table>';
