@@ -327,5 +327,12 @@
     if (a === 'dm-desfaz-ok') { desfazer(x, iso, b.dataset.cid); return; }
   }
 
-  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
+  // v374: o "X de Y prontos" da grade, para o menu (as mesmas casas e a mesma conta da página)
+  function conta(x) {
+    var M = mesDaGrade(x); if (!M || !x.mesLido()) return null;
+    var ok = 0, tot = 0;
+    x.cts().forEach(function (cid) { COLS.forEach(function (c) { var o = casa(x, cid, c[0], M.iso); if (o.st === 'ok' || o.st === 'auto') ok++; if (o.st === 'ok' || o.st === 'auto' || o.st === 'copia' || o.st === 'falta') tot++; }); });
+    return { ok: ok, tot: tot };
+  }
+  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
 })();

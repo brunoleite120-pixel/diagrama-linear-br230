@@ -198,18 +198,33 @@
     // v373 (F2 do caminho do mês, prancha Sup 27): o menu na ordem do trabalho. "Fechar a Nª" com o Painel e os passos 1 a 3 (os passos
     // com mais de uma página mostram as páginas embaixo, até virarem uma página só: Relatórios e anexos no F4);
     // Cadastros que valem todo mês; Consultas. Itens: [página, rótulo, recuado]; ['', rótulo] é só o nome do passo
+    // v374: os símbolos do menu, os da prancha Sup 27
+    var NAV_IC = {"painel": "<circle cx=\"5\" cy=\"12\" r=\"2.5\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\"/><circle cx=\"19\" cy=\"12\" r=\"2.5\"/><path d=\"M7.5 12h2M14.5 12h2\"/>", "dmes": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M3 9h18M3 15h18M9 3v18M15 3v18\"/>", "medsup": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2\"/><path d=\"M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h6\"/>", "anx": "<path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 13h6M9 17h6\"/>", "pacote": "<path d=\"M3 7l9-4 9 4v10l-9 4-9-4z\"/><path d=\"M3 7l9 4 9-4M12 11v10\"/>", "fichas": "<path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 13h6M9 17h6\"/>", "equipe": "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c1-4 4-6 8-6s7 2 8 6\"/>", "art": "<path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/>", "textos": "<path d=\"M4 6h16M4 10h16M4 14h10M4 18h12\"/>", "prev": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/>", "mapas": "<path d=\"M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14\"/>", "icm": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/>", "audit": "<path d=\"M9 6h11M9 12h11M9 18h11\"/><path d=\"M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2\"/>"};
+    function navIc(k) { return NAV_IC[k] ? '<svg class="sup-nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + NAV_IC[k] + '</svg>' : ''; }
     function navG() {
       var rf = relRef(), tt = rf ? 'Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso, true) : 'O mês';
       return [[tt, [['painel', 'Painel do mês'], ['dmes', '1 · Dados do mês'], ['medsup', '2 · Nossa medição'], ['anx', '3 · Relatórios e anexos'], ['pacote', '4 · Pacote para o SEI']]],
         ['Cadastros (valem todo mês)', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe e DIPs'], ['art', 'ART e certidões'], ['textos', 'Textos-modelo']]],
-        ['Consultas', [['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação'], ['icm', 'ICM do mês']]]];
+        ['Consultas', [['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação'], ['icm', 'ICM (histórico)'], ['audit', 'Conferir uma planilha']]]];
       // F3: as páginas Equipes das construtoras, Avaliações e check lists e Chuva abrem pela grade de Dados do mês (casa → contrato e item)
     }
     function navNum(k) {
+      // v374 (prancha Sup 27): o andamento dos passos do mês no menu
+      if (k === 'painel' || k === 'dmes' || k === 'anx') {
+        var rf = relRef(); if (!rf || !mesRows) return '';
+        try {
+          if (k === 'painel') return painelEst(rf).feitos + ' de 5';
+          if (k === 'dmes') {
+            if (!window.SupDadosMes) { comDadosMes().then(function () { if (f && f.isConnected) desenha('manter'); }, function () { }); return ''; }   // a grade é pequena: carrega para dar o número
+            var c = window.SupDadosMes.conta ? window.SupDadosMes.conta(dmCtx()) : null; return c && c.tot ? c.ok + ' de ' + c.tot : '';
+          }
+          var E = painelEst(rf); return E.prontos + ' de ' + E.rels.length;
+        } catch (e) { return ''; }
+      }
       if (k === 'fichas') return String(lista().length);
       if (k === 'equipe') return String(eqAtual().pessoas.length);
       if (k === 'constr') return String(SUP_CONSTR.length);
-      if (k === 'icm') return mesSel ? mesNome(mesSel, true) : '';
+      if (k === 'icm') return '';   // v374: ICM (histórico), sem o mês no menu
       return '';
     }
     // v373 (F1, prancha Sup 27): um seletor de medição só, no alto da coluna; Relatórios, Anexos, os cadastros do mês e o ICM seguem
@@ -238,7 +253,7 @@
             if (!x[0]) return '<span class="sup-cap sup-cap-p">' + esc(x[1]) + '</span>';
             var nn = x[0] === 'medsup' ? '' : navNum(x[0]), rfN = relRef(), mN = rfN && msD && (msD.meds || []).filter(function (m) { return m.n === rfN.n; })[0];
             var rot = x[0] === 'medsup' ? esc(x[1]) + (mN ? ' <small>' + (mN.estado === 'rascunho' ? 'rascunho' : 'fechada') + '</small>' : '') : esc(x[1]) + (nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');   // v373 (F1): sem os selos "novo"
-            return '<button type="button"' + (x[2] ? ' class="sup-nsub"' : '') + ' data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + rot + '</button>';
+            return '<button type="button"' + (x[2] ? ' class="sup-nsub"' : '') + ' data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + navIc(x[0]) + '<span class="sup-nrot">' + rot + '</span></button>';
           }).join('');
         }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
         '<div class="sup-pg">' + corpo() + '</div></div>';
@@ -252,7 +267,8 @@
       if (pg === 'rel') return anxPg();   // v375 (F4): Relatórios e Anexos numa página
       if (pg.indexOf('rel:') === 0) return relProdPg(pg.slice(4));
       if (pg === 'anx') return anxPg();
-      if (pg === 'pacote') return pacPg();   // v373 (F5): sup-pacote.js
+      if (pg === 'pacote') return pacPg();
+      if (pg === 'audit') return tit('Conferir uma planilha', 'Escolha o Excel da medição (o montado pelo site ou o da equipe) e o site passa as 10 regras da auditoria do Elaborador: #REF!, restos de outro contrato, saldo negativo, conta linha a linha, memória × Boletim.', relAudBt()) + relAudHtml();   // v373 (F5): sup-pacote.js
       if (pg === 'km') return kmRel();
       if (pg === 'mapas') return mapasPg();
       if (pg === 'mestra') return mestra();
@@ -517,10 +533,8 @@
     // A trilha 1 a 5 e um cartão por passo com o que falta; o "O que falta" dos Relatórios se distribui pelo passo a que pertence
     // (pela página a que cada linha leva) e o que não é do mês fica em "Cadastros que pedem atenção"
     var PAIN_P1 = { constr: 1, aval: 1, siac: 1, textos: 1, icm: 1 };
-    function painelPg() {
-      msCarrega(); mesCarrega(); icmCarregaLista();
-      var rf = relRef();
-      if (!rf || !mesRows) return tit('Painel do mês', 'Lendo a medição e os meses…');
+    // v374: o andamento dos passos do mês (o Painel e o número "N de 5" do menu usam a mesma conta)
+    function painelEst(rf) {
       var G = relFaltas(rf.iso, rf), p1 = [], p2 = [], cad = [];
       G.forEach(function (g) { g[1].forEach(function (i) {
         var ir = String(i.ir || ''), x = { nv: i.nv, txt: i.txt, ir: ir };
@@ -535,6 +549,14 @@
       var e3 = prontos === rels.length ? ['pronto', 'ok'] : [prontos + ' de ' + rels.length, prontos ? 'az' : 'lar'];
       var f2 = !(m && m.estado === 'fechada'), f3 = prontos !== rels.length, ent = pacEntregue(rf.n);
       var e4 = !f2 && !f3 ? ['pode montar', 'az'] : ['espera ' + (f2 && f3 ? 'o 2 e o 3' : f2 ? 'o 2' : 'o 3'), ''];
+      return { p1: p1, p2: p2, cad: cad, m: m, rels: rels, prontos: prontos, e1: e1, e2: e2, e3: e3, e4: e4, ent: ent,
+        feitos: [e1, e2, e3].filter(function (e) { return e[1] === 'ok'; }).length + (ent ? 2 : 0) };
+    }
+    function painelPg() {
+      msCarrega(); mesCarrega(); icmCarregaLista();
+      var rf = relRef();
+      if (!rf || !mesRows) return tit('Painel do mês', 'Lendo a medição e os meses…');
+      var E = painelEst(rf), p1 = E.p1, p2 = E.p2, cad = E.cad, m = E.m, rels = E.rels, prontos = E.prontos, e1 = E.e1, e2 = E.e2, e3 = E.e3, e4 = E.e4, ent = E.ent;
       var passos = [['1', 'Dados do mês', e1, 'dmes'], ['2', 'Nossa medição', e2, 'medsup'], ['3', 'Relatórios e anexos', e3, 'anx'], ['4', 'Pacote para o SEI', e4, 'pacote'], ['5', 'Entregue', ent ? ['entregue', 'ok'] : ['—', ''], ent ? 'pacote' : '']];
       var atual = ent ? -1 : e1[1] !== 'ok' ? 0 : e2[1] !== 'ok' ? 1 : e3[1] !== 'ok' ? 2 : 3;
       var trilha = '<ol class="sup-trilha" aria-label="Os passos do mês">' + passos.map(function (x, k) {
@@ -4318,7 +4340,7 @@
     function icmPg() {
       icmCarregaLista(); icmCarregaMes(mesSel);
       var pode = api.pode();
-      var cab = tit('ICM do mês', 'A planilha do ICMWeb, do jeito que ela vem (aba "ICM - Levantamentos"). O site lê cada km, faz o resumo por contrato e guarda para os Produtos 08A e 08B e para os relatórios da conservação.',
+      var cab = tit('ICM (histórico)', 'A planilha do ICMWeb, do jeito que ela vem (aba "ICM - Levantamentos"). O site lê cada km, faz o resumo por contrato e guarda para os Produtos 08A e 08B e para os relatórios da conservação.',
         pode ? '<label class="btn primary sup-up"' + (icmGrav ? ' aria-disabled="true"' : '') + '>' + (icmGrav ? 'Importando…' : 'Importar planilha do ICMWeb') + '<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-icm-up' + (icmGrav ? ' disabled' : '') + '></label>' : '');
       var m = icmMes[mesSel];
       var guard = (icmLista || []).map(function (x) { return mesNome(String(x.mes).slice(0, 10), true) + ' ' + (x.tipo === 'pav' ? 'pavimentado' : 'não pavimentado'); });
