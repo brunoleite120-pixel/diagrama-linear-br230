@@ -476,7 +476,7 @@
       return srP;
     }
     // v351: o Word escrito do zero, sem modelo (sup-docx.js e as marcas do cabeçalho em sup-docx-logos.js). Os produtos que já saem assim:
-    function relZero(prod) { return !!P14[prod] || prod === '08B' || prod === '08A' || prod === '05A' || prod === '05B' || prod === '07' || prod === '02'; }   // v352: 08B; v359: 08A; v361: 05A e 05B
+    function relZero(prod) { return !!P14[prod] || prod === '08B' || prod === '08A' || prod === '05A' || prod === '05B' || prod === '07' || prod === '02' || prod === '01'; }   // v352: 08B; v359: 08A; v361: 05A e 05B
     var sdP = null;
     function comDocx() {
       if (window.SupDocx && window.SUP_DOCX_LOGOS) return Promise.resolve(window.SupDocx);
@@ -642,7 +642,7 @@
     function relModCk(c, iso, k) {
       var cf = CKS[k], ms = [], i, m0 = cf.ano ? iso.slice(0, 4) + '-01-01' : mesSoma(iso, -11);
       for (i = 0; i < 12; i++) ms.push(mesSoma(m0, i));
-      var w = [34, k === 'amb' ? 330 : 250].concat(ms.map(function () { return 40; })), L = [];
+      var w = [34, k === 'amb' ? 260 : 210].concat(ms.map(function () { return 46; })), L = [];
       L.push({ h: 22, cels: [{ c: 0, rs: 2, t: 'ITEM', b: 1, fill: '#D9D9D9' }, { c: 1, rs: 2, t: cf.nome.toUpperCase(), b: 1, fill: '#D9D9D9' }, { c: 2, cs: 12, t: 'CONTRATO ' + numCt(c) + ' - ' + emp(c), b: 1, fill: '#D9D9D9' }] });
       L.push({ h: 20, cels: ms.map(function (m, j) { return { c: j + 2, t: mesNome(m, true), b: 1, fill: '#D9D9D9' }; }) });
       var cor = { s: '#000000', b: '#000000', r: '#000000', n: '#C00000', u: '#C00000', na: '#C08A00' };
@@ -769,7 +769,8 @@
       });
       var tudo = cab.concat(lin, rod), partes = [], i, P = 50;
       for (i = 0; i < lin.length; i += P) partes.push({ m: montaMod(w, (i ? [] : cab).concat(lin.slice(i, i + P), i + P >= lin.length ? rod : []), 'Times New Roman') });
-      return { m: montaMod(w, tudo, 'Times New Roman'), cab: 11, partes: partes, cm: 16, cyMax: 8600000, nome: 'Boletim de desempenho', n: n, kk: kk, ext: ext, nNao: nNao };
+      var gCab = { cels: [C('km', 0, { cs: 3, b: 1, fill: G }), C('Faixa de Domínio (não total)', 3, { b: 1, fill: G }), C('Controle da vegetação (não total)', 4, { b: 1, fill: G }), C('Dispositivos de Drenagem (não total)', 5, { b: 1, fill: G })] };
+      return { m: montaMod(w, tudo, 'Times New Roman'), mCab: montaMod(w, cab.slice(0, 10), 'Times New Roman'), mGrade: montaMod(w, [gCab].concat(lin, rod), 'Times New Roman'), cab: 11, partes: partes, cm: 16, cyMax: 8600000, nome: 'Boletim de desempenho', n: n, kk: kk, ext: ext, nNao: nNao };
     }
     function relModPlanilha(c, l) {
       var w = [60, 70, 70, 74, 64, 90, 80], cab = [
@@ -1259,7 +1260,7 @@
           }
           var pi = prazo(c, 'ini'), pf = prazo(c, 'exec');
           if (pi && pf) { cd.prazos = { ini: dBr(pi), fim: dBr(pf), prazo: dias(pi, pf) + ' DIAS' }; bl.push({ k: 'prazos', nome: 'Prazos e tendências', st: 'auto', det: dBr(pi) + ' a ' + dBr(pf) + ' · ' + dias(pi, pf) + ' dias' }); }
-          else bl.push({ k: 'prazos', nome: 'Prazos e tendências', st: 'igual', det: 'sem início ou fim confirmado no cadastro' });
+          else bl.push({ k: 'prazos', nome: 'Prazos e tendências', st: relZero(prod) ? 'mao' : 'igual', det: 'sem início ou fim confirmado no cadastro' + (relZero(prod) ? ': fica para preencher no Word' : '') });
           var av = relParte(c.id, iso, 'aval');
           if (av) cd.blocos.aval = { m: relModAval(c, iso), nome: 'resumo das avaliações', cyMax: 7600000 };
           bl.push({ k: 'aval', nome: 'Resumo das avaliações', st: relEst(av), det: av ? (av.conf ? 'conferido' : 'copiado do mês anterior, falta conferir') : 'sem avaliação em ' + mesNome(iso, true), m: cd.blocos.aval && cd.blocos.aval.m });
@@ -1272,7 +1273,7 @@
           if (bd) cd.blocos.bdp = bd;
           bl.push(bd ? { k: 'bdp', nome: 'Boletim de desempenho', st: 'auto', det: 'km ' + km(bd.kk[0]) + ' a ' + km(bd.kk[1]) + ' · ' + km(Math.max(bd.ext[0], bd.ext[1], bd.ext[2])) + ' km · ' +
             (bd.nNao ? bd.nNao + ' km com item não atendido (marcado na Avaliação do mês)' : 'todos atendidos (nada marcado como não atendido na Avaliação do mês)'), m: bd.m }
-            : { k: 'bdp', nome: 'Boletim de desempenho', st: 'igual', det: 'sem o km do contrato na ficha: fica o do mês anterior' });
+            : { k: 'bdp', nome: 'Boletim de desempenho', st: relZero(prod) ? 'mao' : 'igual', det: relZero(prod) ? 'sem o km do contrato na ficha: fica para preencher no Word' : 'sem o km do contrato na ficha: fica o do mês anterior' });
           var ch = relParte(c.id, iso, 'chuva'), chIso = iso, kk2;
           // v337: sem a chuva do mês (a medição da construtora ainda não entrou no SIAC), vai a do último mês que tem, com o período dela (como a equipe fez no RT-02 de junho/2026)
           for (kk2 = 1; !ch && kk2 <= 3; kk2++) { var mA2 = mesSoma(iso, -kk2), ch2 = relParte(c.id, mA2, 'chuva'); if (ch2) { ch = ch2; chIso = mA2; } }
@@ -1281,7 +1282,7 @@
             : chIso !== iso ? 'a de ' + mesNome(iso, true) + ' ainda não está no SIAC; vai a de ' + mesNome(chIso, true) + ', com o período dela' : /^RDO/.test(ch.fonte || '') ? 'tirado do RDO' : 'pluviometria do SIAC', m: cd.blocos.chuva && cd.blocos.chuva.m });
           var tx = relParte(c.id, iso, 'textos'), amb = tx && String(tx.ambiental || '').trim();
           if (amb) cd.ambiental = amb;
-          bl.push({ k: 'ambtx', nome: 'Componente ambiental', st: amb ? (tx.conf ? 'auto' : 'copia') : 'igual', det: amb ? (tx.conf ? 'texto do mês' : 'texto copiado do mês anterior') : 'sem texto no site: fica o do modelo', txt: amb || '' });
+          bl.push({ k: 'ambtx', nome: 'Componente ambiental', st: amb ? (tx.conf ? 'auto' : 'copia') : relZero(prod) ? 'mao' : 'igual', det: amb ? (tx.conf ? 'texto do mês' : 'texto copiado do mês anterior') : relZero(prod) ? 'sem texto no site: fica para preencher no Word' : 'sem texto no site: fica o do modelo', txt: amb || '' });
         } else if (prod === '01') {
           // v347: Produto 01 · a parte da supervisora (lista mestra, tabelas 3 a 5, quadros 1 e 2) e um capítulo por construtora
           var sup1 = c.id === 'ct-393', r1 = pvDados[c.id], p1 = r1 ? pvParam(c, r1) : null, ls1 = r1 ? pvLinhas(r1, p1).filter(function (x) { return x.ref && x.ref <= iso.slice(0, 7); }) : null;
@@ -1302,7 +1303,7 @@
             }
             var me1 = relModEmp(c, r1), em1 = r1.base && r1.base.siac && r1.base.siac.empenho;
             if (me1) { cd.blocos.emp = { m: me1, nome: 'situação do empenho' }; bl.push({ k: 'emp', nome: 'Situação do empenho', st: 'auto', det: em1.linhas.length + ' notas do SIAC' + (em1.consulta ? ' (lidas em ' + dBr(String(em1.consulta).slice(0, 10)) + ')' : ''), m: me1 }); }
-            else bl.push({ k: 'emp', nome: 'Situação do empenho', st: 'igual', det: 'o site só tem as notas com saldo, não a lista inteira do SIAC: fica a tabela do mês anterior' });
+            else bl.push({ k: 'emp', nome: 'Situação do empenho', st: relZero(prod) ? 'mao' : 'igual', det: relZero(prod) ? 'o site só tem as notas com saldo, não a lista inteira do SIAC: fica para preencher no Word' : 'o site só tem as notas com saldo, não a lista inteira do SIAC: fica a tabela do mês anterior' });
           }
           if (sup1) {
             var e1 = eqAtual(), pc1 = e1.pessoas.filter(function (p) { return p.campo; });
@@ -1310,14 +1311,18 @@
             else bl.push({ k: 'eqp', nome: 'Quadro da equipe', st: 'igual', det: 'ninguém marcado como de campo na Equipe da supervisora' });
             if (e1.equip.length) { cd.blocos.eqq = { m: relModEqqSup(e1), nome: 'quadro dos equipamentos da supervisora' }; bl.push({ k: 'eqq', nome: 'Quadro dos equipamentos', st: 'auto', det: e1.equip.length + ' itens da Equipe da supervisora', m: cd.blocos.eqq.m }); }
             else bl.push({ k: 'eqq', nome: 'Quadro dos equipamentos', st: 'igual', det: 'sem equipamentos na Equipe da supervisora' });
-            bl.push({ k: 'fixos', nome: 'Tabela 1, ART, relação dos profissionais e plano de trabalho', st: 'igual', det: 'os mesmos todo mês' });
+            if (relZero(prod)) {
+              bl.push({ k: 'fixos', nome: 'Apresentação, Tabela 1, escopo, relação dos profissionais e plano de trabalho', st: 'auto', det: 'textos e tabelas fixos da 46ª, escritos pelo site como tabelas do Word' });
+              bl.push({ k: 'assin', nome: 'Assinatura da apresentação', st: api.admin && api.admin() ? 'auto' : 'mao', det: api.admin && api.admin() ? 'a imagem guardada de ' + Z08B_RESP + ' (se houver)' : 'linha em branco (a imagem da assinatura só o Administrador lê)' });
+              bl.push({ k: 'anx', nome: 'ART da supervisão, correspondências, declaração de participação e fotos da estrutura', st: 'anexo', det: 'saem do Word e entram no PDF final (aba Arquivos)' });
+            } else bl.push({ k: 'fixos', nome: 'Tabela 1, ART, relação dos profissionais e plano de trabalho', st: 'igual', det: 'os mesmos todo mês' });
           } else {
             var q1 = relParte(c.id, iso, 'equipe'), cp1 = q1 && !q1.conf;
             if (!q1 || !(q1.pessoas || []).length) bl.push({ k: 'eqp', nome: 'Quadro da equipe da construtora', st: 'falta', det: 'sem a equipe de ' + mesNome(iso, true) + ' em Construtoras no mês' });
             else { cd.blocos.eqp = { m: relModEqC(c, q1), nome: 'quadro da equipe da construtora' }; bl.push({ k: 'eqp', nome: 'Quadro da equipe da construtora', st: cp1 ? 'copia' : 'auto', det: q1.pessoas.length + ' pessoas' + (cp1 ? ', copiadas do mês anterior, falta conferir' : ''), m: cd.blocos.eqp.m }); }
-            if (!q1 || !(q1.equip || []).length) bl.push({ k: 'eqq', nome: 'Quadro dos equipamentos', st: q1 ? 'igual' : 'falta', det: q1 ? 'sem equipamentos lançados: fica o quadro do mês anterior' : 'sem a equipe de ' + mesNome(iso, true) + ' em Construtoras no mês' });
+            if (!q1 || !(q1.equip || []).length) bl.push({ k: 'eqq', nome: 'Quadro dos equipamentos', st: q1 ? (relZero(prod) ? 'mao' : 'igual') : 'falta', det: q1 ? (relZero(prod) ? 'sem equipamentos lançados: fica para preencher no Word' : 'sem equipamentos lançados: fica o quadro do mês anterior') : 'sem a equipe de ' + mesNome(iso, true) + ' em Construtoras no mês' });
             else { cd.blocos.eqq = { m: relModEqqC(c, q1), nome: 'quadro dos equipamentos da construtora' }; bl.push({ k: 'eqq', nome: 'Quadro dos equipamentos', st: cp1 ? 'copia' : 'auto', det: q1.equip.length + ' itens' + (cp1 ? ', copiados do mês anterior, falta conferir' : ''), m: cd.blocos.eqq.m }); }
-            bl.push({ k: 'art', nome: 'ART da obra', st: 'igual', det: 'a mesma todo mês' });
+            bl.push({ k: 'art', nome: 'ART da obra', st: relZero(prod) ? 'anexo' : 'igual', det: relZero(prod) ? 'sai do Word e entra no PDF final (aba Arquivos)' : 'a mesma todo mês' });
           }
         } else if (/^0[57]/.test(prod)) {
           // v349 (etapa 9): Produtos 05A, 05B e 07 · o parágrafo de abertura (ficha), a lista de serviços (Textos do mês), as pontes do 424
@@ -1329,8 +1334,9 @@
             var pn = relPontes(iso); if (pn.pontes) cd.pontes = pn.pontes;
             bl.push({ k: 'pontes', nome: 'Serviços de reabilitação de OAE', st: pn.st, det: pn.det, lendo: pn.lendo, html: pn.html });
           } else if (prod === '07') {
-            var oa = tx5 && String(tx5.oae || '').trim(); if (oa) cd.oae = oa;
-            bl.push({ k: 'oae', nome: 'Reabilitação de OAE (frase do mês)', st: oa ? (tx5.conf ? 'auto' : 'copia') : 'mao', det: oa ? (tx5.conf ? 'Textos do mês' : 'copiada do mês anterior, falta conferir') : 'sem a frase da OAE nos Textos do mês: fica a do modelo, com o mês trocado', txt: oa || '' });
+            var oa = tx5 && String(tx5.oae || '').trim(); if (oa) cd.oae = oa; cd.oaeTeve = tx5 && tx5.oaeTeve || '';
+            bl.push({ k: 'oaeTeve', nome: 'Houve serviço de OAE no mês?', st: cd.oaeTeve ? 'auto' : 'mao', det: cd.oaeTeve === 'sim' ? 'sim: as fotos entram como anexo' : cd.oaeTeve === 'nao' ? 'não: sai a frase de que não houve registro fotográfico' : 'a definir em Textos do mês: o registro fotográfico fica para preencher no Word' });
+            bl.push({ k: 'oae', nome: 'Reabilitação de OAE (frase do mês)', st: oa ? (tx5.conf ? 'auto' : 'copia') : 'mao', det: oa ? (tx5.conf ? 'Textos do mês' : 'copiada do mês anterior, falta conferir') : 'sem a frase da OAE nos Textos do mês: fica para preencher no Word', txt: oa || '' });
           } else {
             var sv5 = tx5 ? (tx5.servicos || []).filter(function (x) { return String(x).trim(); }) : [];
             if (sv5.length) cd.servicos = sv5;
@@ -1395,7 +1401,7 @@
       if ((prod === '08B' || prod === '08A' || prod === '05A' || prod === '05B' || prod === '07' || prod === '02') && relZero(prod) && ctX('ct-393')) out.unshift({ c: ctX('ct-393'), k3: '393', cd: { geral: true }, bl: [
         prod === '02' ? { k: 'fixos', nome: 'Apresentação, dados, Tabelas 1 e 2, escopo e as Tabelas 3 a 15 (ficha e critérios de avaliação)', st: 'auto', det: 'textos e critérios da 46ª, escritos pelo site como tabelas do Word' } : prod === '07' ? { k: 'fixos', nome: 'Apresentação, dados do relatório, escopo e as OAEs do lote', st: oaes07().length ? 'auto' : 'mao', det: oaes07().length ? oaes07().length + ' OAEs do cadastro do site (resumo e cadastro com coordenadas)' : 'o cadastro de OAEs não está no site' }
           : { k: 'fixos', nome: /^05/.test(prod) ? 'Apresentação, dados do relatório, Tabela 1 e escopo' : 'Apresentação, escopo, recursos e critérios do ' + (prod === '08A' ? 'ICM' : 'ICMNP'), st: 'auto', det: /^05/.test(prod) ? 'textos fixos da 46ª e a Tabela 1, escritos pelo site' : 'textos e tabelas fixos da 46ª, escritos pelo site (Tabela 1, critérios, valores e fórmula)' },
-        { k: 'mestra', nome: 'Identificação dos contratos (lista mestra)', st: P01_CTS.every(ctX) ? 'auto' : 'mao', det: 'a mesma do Produto 01' + (P01_CTS.every(ctX) ? '' : ' · fora do cadastro: ' + P01_CTS.filter(function (id) { return !ctX(id); }).join(', ')), m: relModMestra(iso) },
+        (function (ids) { return { k: 'mestra', nome: 'Identificação dos contratos (lista mestra)', st: ids.every(ctX) ? 'auto' : 'mao', det: (prod === '07' ? 'a do Produto 01, com o 424 (PROARTE)' : 'a mesma do Produto 01') + (ids.every(ctX) ? '' : ' · fora do cadastro: ' + ids.filter(function (id) { return !ctX(id); }).join(', ')), m: relModMestra(iso, ids) }; })(prod === '07' ? P01_CTS.concat(['ct-424']) : P01_CTS),
         /^08/.test(prod) ? { k: 'mapa', nome: 'Mapa da malha do lote', st: 'auto', det: 'mapa geral do 393, desenhado pelo site' } : null,
         { k: 'assin', nome: 'Assinatura da apresentação', st: api.admin && api.admin() ? 'auto' : 'mao', det: api.admin && api.admin() ? 'a imagem guardada de ' + Z08B_RESP + ' (se houver)' : 'linha em branco (a imagem da assinatura só o Administrador lê)' }].filter(Boolean) });
       // v346: o unifilar gerencial do 08A, depois dos capítulos (todos os km pavimentados levantados no mês)
@@ -1809,8 +1815,8 @@
       C.push({ t: 'lista', itens: ['Nº Contrato: 02 00393 / 2022', 'Período: ' + M + '/' + A, 'Objetivo: Relatório de Acompanhamento Técnico, Ambiental e Controle de Obras - Atividade A.2.'], marca: '✓' });
       P('Em ' + M + ' de ' + A + ', a equipe técnica do consórcio MAGNA - ENECON percorreu a malha supervisionada do Lote Único, realizando o acompanhamento técnico, ambiental e o controle das obras dos contratos de manutenção do trecho.');
       P('Nas tabelas seguintes são apresentados os trechos rodoviários constantes no Edital Pregão Eletrônico nº 051/2022 - DNIT aos serviços de Supervisão, Lote Único.');
-      C.push({ t: 'leg', x: 'RESUMO SEGMENTOS RODOVIÁRIOS PAVIMENTADOS LOTE ÚNICO - PA' }, { t: 'tab', m: zTab1Pav(), cab: 2 });
-      C.push({ t: 'leg', x: 'RESUMO SEGMENTOS RODOVIÁRIOS NÃO PAVIMENTADOS LOTE ÚNICO - PA' }, { t: 'tab', m: zTab1Npav(), cab: 2 });
+      C.push({ t: 'leg', x: 'RESUMO SEGMENTOS RODOVIÁRIOS PAVIMENTADOS LOTE ÚNICO - PA' }, { t: 'tab', m: zTab1Pav(), cab: 2 }, { t: 'tab', m: zTab1TotPav(), larg: 3900 });
+      C.push({ t: 'leg', x: 'RESUMO SEGMENTOS RODOVIÁRIOS NÃO PAVIMENTADOS LOTE ÚNICO - PA' }, { t: 'tab', m: zTab1Npav(), cab: 2 }, { t: 'tab', m: zTab1Tot(), larg: 3900 });
       C.push({ t: 'tab', m: zTab([200, 90], [['EXTENSÃO TOTAL (KM)', '698,10 KM'], ['EXTENSÃO COINCIDENTE (KM)', '0,00 KM'], ['EXTENSÃO TOTAL LOTE ÚNICO (KM)', '698,10 KM']].map(function (x) { return { h: 16, cels: [{ c: 0, t: x[0], b: 1, al: 'l' }, { c: 1, t: x[1], al: 'r' }] }; })), larg: 4200 });
       C.push({ t: 'h2', x: 'ESCOPO DO SERVIÇO DE SUPERVISÃO' }, { t: 'h3', x: 'PRODUTO 02 - ACOMPANHAMENTO TÉCNICO E CONTROLE DE OBRAS' });
       P('Relatório do Produto:', { sem: true, b: true });
@@ -1838,12 +1844,15 @@
         var c = x.c, cd = x.cd, b = cd.blocos || {}, num = numCt(c), E = empUp(c);
         C.push({ t: 'h1', x: 'CONTRATO Nº ' + num });
         C.push({ t: 'leg', tipo: 'Figura', x: 'MAPA DE LOCALIZAÇÃO CONTRATO Nº ' + num }, { t: 'mapa', ct: x.k3 });
+        var lf = b.fin && larga(b.fin.m);
+        if (lf) C.push({ t: 'paisagem', on: true });
         C.push({ t: 'h2', x: 'TABELAS DE VALORES PREVISTOS E REALIZADOS, MENSAIS E ACUMULADOS' });
-        if (b.fin) { var lf = larga(b.fin.m); if (lf) C.push({ t: 'paisagem', on: true }); C.push({ t: 'leg', x: 'ACOMPANHAMENTO FINANCEIRO – CONTRATO Nº ' + num }, { t: 'tab', m: b.fin.m, cab: 4 }); if (lf) C.push({ t: 'paisagem', on: false }); }
+        if (b.fin) C.push({ t: 'leg', x: 'ACOMPANHAMENTO FINANCEIRO – CONTRATO Nº ' + num }, { t: 'tab', m: b.fin.m, cab: 4 });
         else C.push({ t: 'mao', x: 'acompanhamento financeiro do ' + num + ' (sem medição do SIAC até ' + mesNome(rf.iso, true) + ')' });
+        if (lf) C.push({ t: 'paisagem', on: false });
         C.push({ t: 'h2', x: 'CURVA S' });
         if (b.curva) {
-          P('No gráfico a seguir é apresentada a Curva “S” do contrato, com a evolução física prevista (PI dividido pelo prazo) e a executada (medições do SIAC) até ' + M + ' de ' + A + '.');
+          P('No gráfico a seguir é apresentada a Curva “S” de faturamento do contrato, com o valor acumulado previsto (PI dividido pelo prazo) e o executado (medições do SIAC, em PI) até ' + M + ' de ' + A + '.');
           C.push({ t: 'leg', tipo: 'Figura', x: 'CURVA S – ' + E }, { t: 'img', png: (function (g) { return function () { return relPng(g); }; })({ svg: b.curva.svg }), nome: 'Curva S do ' + num });
         } else C.push({ t: 'mao', x: 'Curva S do ' + num });
         if (cd.prazos) {
@@ -1856,28 +1865,194 @@
           else C.push({ t: 'mao', x: k[1].toLowerCase() + ' de ' + mesNome(rf.iso, true) + ' do ' + num + ' (Construtoras no mês)' });
         });
         C.push({ t: 'h2', x: 'BOLETIM DE DESEMPENHO' });
-        if (b.bdp) C.push({ t: 'leg', x: 'BOLETIM DE DESEMPENHO – CONTRATO Nº ' + num }, { t: 'tab', m: b.bdp.m, cab: 2 });
+        if (b.bdp && b.bdp.mCab) C.push({ t: 'leg', x: 'BOLETIM DE DESEMPENHO – CONTRATO Nº ' + num }, { t: 'tab', m: b.bdp.mCab }, { t: 'tab', m: b.bdp.mGrade, cab: 1 });
+        else if (b.bdp) C.push({ t: 'leg', x: 'BOLETIM DE DESEMPENHO – CONTRATO Nº ' + num }, { t: 'tab', m: b.bdp.m, cab: 2 });
         else C.push({ t: 'mao', x: 'boletim de desempenho do ' + num + ' (sem o km do contrato na ficha)' });
+        var lc = b.chuva && larga(b.chuva.m);
+        if (lc) C.push({ t: 'paisagem', on: true });
         C.push({ t: 'h2', x: 'CONTROLE PLUVIOMÉTRICO' });
         P('O controle pluviométrico objetiva informar diariamente as condições do tempo relativas às chuvas no trecho onde estão sendo executadas as obras e serviços.');
         if (b.chuva) {
-          var lc = larga(b.chuva.m); if (lc) C.push({ t: 'paisagem', on: true });
           C.push({ t: 'leg', x: 'CONTROLE PLUVIOMÉTRICO – ' + E + (b.chuva.legMes ? ' (' + b.chuva.legMes + ')' : '') }, { t: 'tab', m: b.chuva.m, cab: 2 });
           if (b.chuva.legMes) P('A pluviometria de ' + mesNome(rf.iso) + ' ainda não estava no SIAC no fechamento deste relatório; a tabela traz a de ' + b.chuva.legMes.toLowerCase() + ', o último mês disponível.');
-          if (lc) C.push({ t: 'paisagem', on: false });
         } else C.push({ t: 'mao', x: 'controle pluviométrico de ' + mesNome(rf.iso, true) + ' do ' + num });
+        if (lc) C.push({ t: 'paisagem', on: false });
         C.push({ t: 'h2', x: 'COMPONENTE AMBIENTAL' });
         if (cd.ambiental) P(cd.ambiental); else C.push({ t: 'mao', x: 'componente ambiental de ' + mesNome(rf.iso, true) + ' do ' + num + ' (Textos do mês)' });
         var av = relParte(c.id, rf.iso, 'aval');
-        if (av) fim.push({ num: num, cond: mediaNota(av.cond, AV_COND), serv: mediaNota(av.serv, AV_SERV) });
+        fim.push({ num: num, av: !!av, cop: !!(av && !av.conf), cond: av ? mediaExata(av.cond, AV_COND) : null, serv: av ? mediaExata(av.serv, AV_SERV) : null });
       });
       C.push({ t: 'h1', x: 'CONSIDERAÇÕES FINAIS' });
       P('Os contratos supervisionados foram acompanhados no mês pela equipe da supervisora, com as fichas de avaliação, os check lists, o boletim de desempenho, o controle pluviométrico e o componente ambiental apresentados no capítulo de cada contrato.');
-      var nt = function (v) { var n = Number(String(v).replace(',', '.')); return v === '' || v == null || !isFinite(n) ? null : n; };
-      var lin = fim.map(function (o) { var a = nt(o.cond), s = nt(o.serv); return a == null && s == null ? null : 'Nº ' + o.num + ': ' + [a != null ? 'condições técnicas e operacionais ' + String(o.cond) : '', s != null ? 'serviços executados ' + String(o.serv) : ''].filter(Boolean).join(' e '); }).filter(Boolean);
-      if (lin.length) { P('As avaliações médias de ' + mesNome(rf.iso) + ' (notas de 0 a 3) foram:'); C.push({ t: 'lista', itens: lin.map(function (t, i, l) { return t + (i < l.length - 1 ? ';' : '.'); }) }); }
-      var bx = fim.filter(function (o) { var a = nt(o.cond), s = nt(o.serv); return (a != null && a < 2) || (s != null && s < 2); });
+      var f2 = function (m) { return m.v.toFixed(2).replace('.', ','); }, um = function (nome, m) { return !m ? nome + ' sem notas lançadas' : m.x ? nome + ' não se aplica' : nome + ' ' + f2(m) + ' (nota ' + Math.floor(m.v + 0.5) + ')'; };
+      var lin = fim.map(function (o) { return 'Nº ' + o.num + ': ' + (o.av ? um('condições técnicas e operacionais', o.cond) + ' e ' + um('serviços executados', o.serv) : 'sem ficha de avaliação no mês'); });
+      if (lin.length) { P('As avaliações médias de ' + mesNome(rf.iso) + ' (notas de 0 a 3; entre parênteses, a nota arredondada da ficha) foram:'); C.push({ t: 'lista', itens: lin.map(function (t, i, l) { return t + (i < l.length - 1 ? ';' : '.'); }) }); }
+      var cop = fim.filter(function (o) { return o.cop; });
+      if (cop.length) C.push({ t: 'mao', x: 'conferir: a ficha de avaliação do' + (cop.length > 1 ? 's contratos ' : ' contrato ') + cop.map(function (o) { return o.num; }).join(', ') + ' foi copiada do mês anterior e ainda não foi conferida em Construtoras no mês' });
+      var bx = fim.filter(function (o) { return (o.cond && o.cond.v != null && o.cond.v < 2) || (o.serv && o.serv.v != null && o.serv.v < 2); });
       if (bx.length) P('Fica' + (bx.length > 1 ? 'm' : '') + ' abaixo de satisfatório (média menor que 2) o' + (bx.length > 1 ? 's contratos ' : ' contrato ') + bx.map(function (o) { return 'Nº ' + o.num; }).join(', ').replace(/, ([^,]*)$/, ' e $1') + ', que ' + (bx.length > 1 ? 'seguem' : 'segue') + ' em acompanhamento pela supervisão.');
+      return C;
+    }
+    // ---------------- v365: Produto 01 (Coordenação Geral) escrito do zero, na ordem do enviado na 46ª. As Tabelas 6 a 10 (composição do
+    // orçamento referencial de cada produto) e a 11 (plano de trabalho) eram imagens coladas: viram tabelas do Word, com as legendas certas
+    // (no enviado a "Tabela 8 – Produto 01" trazia o Produto 02 e a "Tabela 7 – 5A/5B" só o 05A).
+    var Z01_TIT = 'RELATÓRIO DA COORDENAÇÃO GERAL';
+    var Z01_OBJ = 'EXECUÇÃO DE SERVIÇOS TÉCNICOS ESPECIALIZADOS DE SUPERVISÃO E APOIO À FISCALIZAÇÃO NA EXECUÇÃO DAS AÇÕES DE MANUTENÇÃO E RESTAURAÇÃO, SOB A JURISDIÇÃO DA SUPERINTENDÊNCIA REGIONAL DO DNIT NO ESTADO DO PARÁ, CONSTANTES DO PLANO PLURIANUAL - PPA';
+    // [produto, nome do produto, prazo, unidade do prazo, grupos [[grupo, [[descrição, código, qtd, participação, meses, HxMês, preço unitário, preço total]]]]]
+    var Z01_PROF = [
+      ['01', 'Coordenação-Geral', '36,0', 'meses', [['A1) PESSOAL DE NÍVEL SUPERIOR', [['Coordenador-Geral', 'P8061', '1', '100,00%', '36,0', '36', '30.699,88', '1.105.195,68']]],
+        ['A2) PESSOAL DE NÍVEL TÉCNICO', [['Técnico', 'P8147', '1', '100,00%', '36,0', '36', '6.103,50', '219.726,00'], ['Técnico de Informática', 'P8159', '1', '100,00%', '36,0', '36', '6.135,74', '220.886,64']]],
+        ['A3) PESSOAL DE NÍVEL AUXILIAR', [['Secretária', 'P8135', '1', '100,00%', '36,0', '36', '4.901,34', '176.448,24'], ['Auxiliar Administrativo', 'P8026', '1', '100,00%', '36,0', '36', '3.765,08', '135.542,88'], ['Motorista', 'P8113', '1', '100,00%', '36,0', '36', '4.127,41', '148.586,76']]]]],
+      ['02', 'Acompanhamento Técnico, Ambiental e Controle de Obras', '36,0', 'meses', [['A1) PESSOAL DE NÍVEL SUPERIOR', [['Engenheiro Pleno de Obras de Arte Especiais', 'P8066', '1', '50,00%', '36,0', '18', '19.789,75', '356.215,50'],
+        ['Engenheiro Sênior de Terraplenagem e Pavimentação', 'P8067', '1', '50,00%', '36,0', '18', '25.831,02', '464.958,36'], ['Engenheiro Pleno', 'P8066', '1', '100,00%', '36,0', '36', '19.789,75', '712.431,00'],
+        ['Engenheiro Florestal Júnior', 'P8068', '1', '100,00%', '36,0', '36', '17.716,90', '637.808,40'], ['Advogado Pleno', 'P8002', '1', '50,00%', '36,0', '18', '11.255,65', '202.601,70']]],
+        ['A2) PESSOAL DE NÍVEL TÉCNICO', [['Técnico de Obras', 'P8147', '2', '100,00%', '36,0', '72', '6.103,50', '439.452,00'], ['Técnico Ambiental', 'P8143', '1', '100,00%', '36,0', '36', '5.293,49', '190.565,64']]]]],
+      ['05A', 'Supervisão da Execução das Obras e Serviços de Conservação Integrantes das Ações de Manutenção em Rodovias Pavimentadas', '36,0', 'meses', [['A1) PESSOAL DE NÍVEL SUPERIOR', [['Engenheiro Pleno', 'P8066', '1', '10,00%', '36,0', '3,6', '19.789,75', '71.243,10'],
+        ['Engenheiro Júnior', 'P8065', '2', '100,00%', '36,0', '72', '17.671,32', '1.272.335,04'], ['Engenheiro Florestal Júnior', 'P8068', '1', '10,00%', '36,0', '3,6', '17.716,90', '63.780,84']]],
+        ['A2) PESSOAL DE NÍVEL TÉCNICO', [['Técnico de Obras', 'P8147', '4', '100,00%', '36,0', '144', '6.103,50', '878.904,00'], ['Laboratorista', 'P8098', '1', '100,00%', '36,0', '36', '4.584,96', '165.058,56'], ['Auxiliar de Laboratório', 'P8027', '1', '100,00%', '36,0', '36', '3.677,43', '132.387,48']]]]],
+      ['05B', 'Supervisão da Execução das Obras e Serviços de Conservação Integrantes das Ações de Manutenção em Rodovias não Pavimentadas', '36,0', 'meses', [['A1) PESSOAL DE NÍVEL SUPERIOR', [['Engenheiro Pleno', 'P8066', '1', '10,00%', '36,0', '3,6', '19.789,75', '71.243,10']]],
+        ['A2) PESSOAL DE NÍVEL TÉCNICO', [['Técnico de Obras', 'P8147', '4', '100,00%', '36,0', '144', '6.103,50', '878.904,00'], ['Topógrafo', 'P8163', '1', '100,00%', '36,0', '36', '4.862,30', '175.042,80'], ['Auxiliar de Topografia', 'P8028', '1', '100,00%', '36,0', '36', '3.314,33', '119.315,88']]]]],
+      ['08A', 'Levantamento do Índice de Condição da Manutenção - ICM', '1,0', 'mês', [['A1) PESSOAL DE NÍVEL SUPERIOR', [['Engenheiro Júnior', 'P8065', '1', '40,91%', '1,0', '0,41', '17.671,32', '7.229,18']]],
+        ['A2) PESSOAL DE NÍVEL TÉCNICO', [['Técnico', 'P8147', '1', '40,91%', '1,0', '0,41', '6.103,50', '2.496,89']]], ['A3) PESSOAL DE NÍVEL AUXILIAR', [['Motorista', 'P8113', '1', '40,91%', '1,0', '0,41', '4.127,41', '1.688,49']]]]],
+      ['08B', 'Levantamento do Índice de Condição da Manutenção - ICMNP', '1,0', 'mês', [['A1) PESSOAL DE NÍVEL SUPERIOR', [['Engenheiro Júnior', 'P8065', '1', '9,09%', '1,0', '0,09', '17.671,32', '1.606,48']]],
+        ['A2) PESSOAL DE NÍVEL TÉCNICO', [['Técnico', 'P8147', '1', '9,09%', '1,0', '0,09', '6.103,50', '554,86']]], ['A3) PESSOAL DE NÍVEL AUXILIAR', [['Motorista', 'P8113', '1', '9,09%', '1,0', '0,09', '4.127,41', '375,22']]]]]
+    ];
+    // plano de trabalho (igual em todos os meses enviados): as 4 atividades, em 7 blocos; semanas com X (previsto e realizado)
+    var Z01_ATIV = ['Fiscalização da conservação de Rodovias', 'Acompanhamento do andamento técnico das obras abrangidas pelas Ações de Manutenção e de Restauração Rodoviária - Visitas de Inspeção',
+      'Levantamento da condição da rodovia - Fichas de Inspeção de Serviços', 'Análise e levantamento da Medição executado no período'];
+    var Z01_SEM = [[2, 4], [1, 3], [4], [5]], Z01_SEM2 = [[], [], [4], []];
+    function zTab01Prof(x) {
+      var B = '#DCE6F1', H = function (t, c) { return { c: c, t: t, b: 1, fill: B }; }, vaz = function (de) { var r = []; for (var c = de; c < 8; c++) r.push({ c: c, t: '' }); return r; }, L = [];
+      L.push({ h: 16, cels: [{ c: 0, cs: 8, t: 'COMPOSIÇÃO DO ORÇAMENTO REFERENCIAL - PRODUTO ' + x[0], b: 1 }] });
+      L.push({ h: 16, cels: [{ c: 0, cs: 8, t: x[1], b: 1 }] });
+      L.push({ h: 34, cels: [{ c: 0, t: 'OBJETO:', al: 'l' }, { c: 1, cs: 7, t: Z01_OBJ, al: 'l' }] });
+      L.push({ h: 14, cels: [{ c: 0, cs: 2, t: '' }, { c: 2, cs: 2, t: 'Prazo: ' + x[2] + ' ' + x[3] }, { c: 4, cs: 4, t: 'MÊS/ANO-BASE: jul-21', al: 'r' }] });
+      L.push({ h: 34, cels: [H('Descrição', 0), H('Código Engenharia Consultiva', 1), H('Qtd. (1)', 2), H('Participação Mensal Média (%) (2)', 3), H('Meses (3)', 4), H('Nº HxMês (4) = (1x2x3)', 5), H('Preço Unitário (R$/Mês) (5)', 6), H('Preço Total (R$) (6) = (4 x 5)', 7)] });
+      L.push({ h: 14, cels: [{ c: 0, t: 'A) PESSOAL', al: 'l' }].concat(vaz(1)) });
+      x[4].forEach(function (g) {
+        L.push({ h: 14, cels: [{ c: 0, t: g[0], al: 'l' }].concat(vaz(1)) });
+        g[1].forEach(function (r) { L.push({ h: 14, cels: r.map(function (t, k) { return { c: k, t: t, al: k ? (k >= 6 ? 'r' : null) : 'l' }; }) }); });
+      });
+      var m = zTab([170, 58, 30, 62, 40, 46, 62, 72], L); m.pt = 8; return m;
+    }
+    function zTab01Plano() {
+      var cz = '#BFBFBF', H = function (t, c, o) { var y = { c: c, t: t, b: 1, fill: cz }; for (var q in o || {}) y[q] = o[q]; return y; }, L = [], sem2 = [];
+      for (var s0 = 1; s0 <= 5; s0++) sem2.push(H('PREV.', 2 * s0 - 1), H('REAL.', 2 * s0));
+      L.push({ h: 18, cels: [H('PLANO DE TRABALHO', 0, { cs: 11 })] });
+      L.push({ h: 14, cels: [H('ATIVIDADES A SEREM REALIZADAS PELO CONSÓRCIO MAGNA/ENECON', 0, { rs: 2 })].concat([1, 2, 3, 4, 5].map(function (s) { return H(s + 'ª SEMANA', 2 * s - 1, { cs: 2 }); })) });
+      L.push({ h: 14, cels: sem2 });
+      for (var b = 0; b < 7; b++) Z01_ATIV.forEach(function (t, i) {
+        var sem = b < 5 ? Z01_SEM[i] : Z01_SEM2[i], cels = [{ c: 0, t: t, al: 'l' }];
+        for (var s = 1; s <= 5; s++) { var on = sem.indexOf(s) >= 0; cels.push({ c: 2 * s - 1, t: on ? 'X' : '', b: 1 }, { c: 2 * s, t: on ? 'X' : '', b: 1, cor: '#C00000' }); }
+        L.push({ h: i === 1 ? 22 : 12, cels: cels });
+      });
+      var m = zTab([200, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31], L); m.pt = 7; return m;
+    }
+    function zTab1Lote() {
+      var cz = '#7F7F7F', H = function (t, c, o) { var x = { c: c, t: t, b: 1, fill: cz, cor: '#FFFFFF' }; for (var q in o || {}) x[q] = o[q]; return x; }, L = [];
+      L.push({ h: 18, cels: [H('BR', 0, { rs: 2 }), H('UF', 1, { rs: 2 }), H('CÓDIGO', 2, { rs: 2 }), H('SUBTRECHO', 3, { cs: 2 }), H('SEGMENTO - KM', 5, { cs: 2 }), H('EXT.', 7, { rs: 2 }), H('SUPERFÍCIE', 8, { rs: 2 }), H('FEDERAL COINCIDENTE', 9, { rs: 2 })] });
+      L.push({ h: 18, cels: [H('INÍCIO', 3), H('FIM', 4), H('INÍCIO', 5), H('FIM', 6)] });
+      var lin = function (x, sup) { L.push({ h: 16, cels: [{ c: 0, t: '230' }, { c: 1, t: 'PA' }, { c: 2, t: x[0], al: 'l' }, { c: 3, t: x[1], al: 'l' }, { c: 4, t: x[2], al: 'l' }, { c: 5, t: x[3] }, { c: 6, t: x[4] }, { c: 7, t: x[5] }, { c: 8, t: sup }, { c: 9, t: '-' }] }); };
+      Z08A_T1.forEach(function (x) { lin(x, 'PAV'); });
+      [['230BPA1530', 'FIM DA PAVIMENTAÇÃO', 'ENTR PA-370', '743,6', '776,6', '33'], ['230BPA1540', 'ENTR PA-370', 'URUARÁ', '776,6', '848,6', '72'], ['230BPA1550', 'URUARÁ', 'PLACAS', '848,6', '909,6', '61'],
+        ['230BPA1580', 'PLACAS', 'ENTR BR-163(A) (RURÓPOLIS)', '909,6', '999,6', '90']].forEach(function (x) { lin(x, 'IMP'); });
+      var m = zTab([26, 22, 72, 108, 108, 36, 36, 32, 58, 62], L); m.pt = 7; return m;
+    }
+    function corpo01(bs, rf) {
+      var M = MES_UP(rf.iso), A = rf.iso.slice(0, 4), C = [], P = function (x, o) { var it = { t: 'p', x: x }; for (var q in o || {}) it[q] = o[q]; C.push(it); };
+      var larga = function (m) { return m && m.w && m.w.reduce(function (a, b) { return a + b; }, 0) > 640; };
+      var TB = function (leg, m, cab, tipo) { var l = larga(m); if (l) C.push({ t: 'paisagem', on: true }); C.push({ t: 'leg', tipo: tipo, x: leg }, { t: 'tab', m: m, cab: cab }); if (l) C.push({ t: 'paisagem', on: false }); };
+      var OBS = function () { P('Observação: Estas são as informações disponíveis no SIAC até o fechamento do presente relatório.'); };
+      var s = bs.filter(function (x) { return x.k3 === '393'; })[0], sb = (s && s.cd && s.cd.blocos) || {};
+      C.push({ t: 'h1', x: 'APRESENTAÇÃO' });
+      P('O ' + rf.n + 'º Relatório Mensal do Produto 01 foi elaborado pelo CONSÓRCIO MAGNA – ENECON - MAGNA ENGENHARIA LTDA - ENECON ENGENHARIA LTDA, em atendimento ao contrato 02 00393/2022, firmado com o DEPARTAMENTO NACIONAL DE INFRAESTRUTURA DE TRANSPORTES – DNIT – SUPERINTENDÊNCIA REGIONAL DO ESTADO DO PARÁ, visando um Relatório de Atividades da Supervisora, contendo discriminação da equipe técnica, dos veículos, equipamentos, imóvel e mobiliário para escritório mobilizado, bem como a descrição das ações desenvolvidas no período. Este relatório deverá apresentar todas as atividades desenvolvidas no mês e o acumulado até a data, bem como todo aspecto administrativo do contrato como medições, recursos utilizados, relatórios elaborados etc.');
+      var as = zAssin(Z08B_RESP);
+      if (as) C.push({ t: 'img', png: as, larg: 2600, opcional: 'assinatura de ' + Z08B_RESP, pend: 'assinatura de ' + Z08B_RESP });
+      else C.push({ t: 'mao', x: 'assinatura de ' + Z08B_RESP + ' (a imagem guardada só entra quando o Administrador monta o relatório)' });
+      C.push({ t: 'p', x: '_______________________________________________\n' + Z08B_RESP + '\nENGENHEIRO CIVIL', al: 'center', sem: true });
+      C.push({ t: 'h2', x: 'DADOS DO RELATÓRIO' });
+      P('Nº Relatório: RMP01 – ' + rf.n + 'º', { sem: true, b: true });
+      C.push({ t: 'lista', itens: ['Nº Contrato: 02 00393 / 2022', 'Período: ' + M + '/' + A, 'Objetivo: Relatório da Coordenação-Geral - Atividade A.1'], marca: '✓' });
+      P('Em ' + M + ' de ' + A + ', a equipe técnica do consórcio MAGNA - ENECON percorreu a malha supervisionada do Lote Único, realizando o levantamento das condições da manutenção do trecho.');
+      P('Na tabela seguinte são apresentados os trechos rodoviários constantes no Edital Pregão Eletrônico nº 051/2022 - DNIT aos serviços de Supervisão, Lote Único.');
+      C.push({ t: 'leg', x: 'RESUMO SEGMENTOS RODOVIÁRIOS LOTE ÚNICO' }, { t: 'tab', m: zTab1Lote(), cab: 2 });
+      C.push({ t: 'tab', m: zTab([200, 90], [['EXTENSÃO TOTAL (KM)', '698,10 KM'], ['EXTENSÃO COINCIDENTE (KM)', '0,00 KM'], ['EXTENSÃO TOTAL LOTE ÚNICO (KM)', '698,10 KM']].map(function (x) { return { h: 16, cels: [{ c: 0, t: x[0], b: 1, al: 'l' }, { c: 1, t: x[1], al: 'r' }] }; })), larg: 4200 });
+      C.push({ t: 'h2', x: 'ESCOPO DO SERVIÇO DE SUPERVISÃO' }, { t: 'h3', x: 'PRODUTO 01 – COORDENAÇÃO GERAL' });
+      P('Descrição do Produto:', { sem: true, b: true });
+      P('A execução do contrato é regida pela Coordenação Geral, que fica encarregada da gestão integral das Atividades, incluindo a intermediação nas tratativas com o Órgão e demais entidades envolvidas, no âmbito de competência da Superintendência Regional.');
+      P('Além de gerir o desenvolvimento dos serviços, a Coordenação Geral administra os recursos materiais e humanos que se fazem necessários à boa execução dos serviços.');
+      C.push({ t: 'h2', x: 'ART DE OBRA SUPERVISÃO' }, { t: 'anexo', nome: 'ART de obra da supervisão', ct: '393', det: 'As páginas da ART do contrato 02 00393/2022 entram aqui no PDF final.' });
+      C.push({ t: 'h2', x: 'RECURSOS MOBILIZADOS' }, { t: 'h3', x: 'PRODUTO 01 - COORDENAÇÃO GERAL' });
+      P('As inspeções técnicas realizadas em campo, visando à supervisão das atividades de conservação e manutenção rodoviária, em rodovias, são realizadas por engenheiros e técnicos com experiência significativa no ramo rodoviário, em particular nos contratos de manutenção e restauração. Os profissionais possuem conhecimento detalhado sobre os trechos contratados, identificando não conformidades dos elementos rodoviários e problemas potenciais que possam comprometer a segurança do tráfego e a integridade do corpo estradal.');
+      P('Todos os problemas verificados durante as vistorias foram registrados em formulários para utilização nos relatórios de vistoria e, principalmente, nas reuniões de programação e na elaboração de planos de ação, ou ainda no encaminhamento de ofícios para ciência da fiscalização.');
+      C.push({ t: 'h1', x: 'PANORAMA E CARACTERÍSTICAS DOS EMPREENDIMENTOS' }, { t: 'h2', x: 'IDENTIFICAÇÃO DOS CONTRATOS DAS OBRAS E PROJETOS' });
+      P('Os contratos do Lote Único de Supervisão englobam ações de manutenção e de restauração rodoviária, seja na malha pavimentada, seja na malha não pavimentada. As atividades de manutenção estão divididas em Contratos de Manutenção do tipo “PATO” – Plano Anual de Trabalho e Orçamento e Reconstrução.');
+      P('A seguir é apresentada a relação dos contratos fiscalizados por este Consórcio, Lote Único.');
+      C.push({ t: 'paisagem', on: true }, { t: 'leg', x: 'IDENTIFICAÇÃO DOS CONTRATOS SUPERVISIONADOS' }, { t: 'tab', m: relModMestra(rf.iso), cab: 5 });
+      if (!P01_CTS.every(ctX)) C.push({ t: 'mao', x: 'na lista mestra, os contratos ' + P01_CTS.filter(function (id) { return !ctX(id); }).map(function (id) { return id.replace('ct-', ''); }).join(', ') + ' (não estão no cadastro do site)' });
+      C.push({ t: 'h2', x: 'MAPA DA MALHA REFERENCIAL U.L. ALTAMIRA LOTE ÚNICO' });
+      P('No mapa da figura a seguir, visualiza-se, no contexto nacional e estadual, a inserção dos segmentos rodoviários pertencentes ao Lote Único de Supervisão.');
+      C.push({ t: 'leg', tipo: 'Figura', x: 'MAPA DE LOCALIZAÇÃO CONTRATO Nº 02 00393/2022' }, { t: 'mapa', ct: '393' }, { t: 'paisagem', on: false });
+      // a supervisão (393): controle administrativo, financeiro, empenho, equipe e equipamentos
+      C.push({ t: 'h2', x: 'SITUAÇÃO DA IMPLANTAÇÃO DO EMPREENDIMENTO' }, { t: 'h3', x: 'CONTROLE ADMINISTRATIVO DO CONTRATO' });
+      P('Na tabela a seguir são apresentados, além dos segmentos rodoviários, os dados administrativos e financeiros relevantes do Instrumento Contratual Nº 02 00393/2022, Lote Único de Supervisão.');
+      if (sb.adm) TB('INFORMAÇÕES ADMINISTRATIVAS – CONTRATO Nº 02 00393/2022', sb.adm.m); else C.push({ t: 'mao', x: 'informações administrativas do 393 (sem medição do SIAC no site até ' + mesNome(rf.iso, true) + ')' });
+      OBS();
+      P('Na tabela seguinte são apresentados os valores financeiros do Contrato de Supervisão (PI - Preço Inicial e R - Reajuste). Em seguida, a situação dos Empenhos respectivos a este Contrato.');
+      if (sb.fin) TB('SITUAÇÃO FINANCEIRA DO CONTRATO 02 00393/2022', sb.fin.m, 4); else C.push({ t: 'mao', x: 'situação financeira do 393' });
+      if (sb.emp) TB('SITUAÇÃO DO EMPENHO CONTRATUAL – CONTRATO Nº 02 00393/2022', sb.emp.m, 2); else C.push({ t: 'mao', x: 'situação do empenho do 393 (a lista inteira das notas de empenho do SIAC não está no site)' });
+      OBS();
+      C.push({ t: 'h2', x: 'QUADRO DE EQUIPE E EQUIPAMENTOS' });
+      if (sb.eqp) TB('QUADRO DE RESUMO DA EQUIPE SUPERVISORA', sb.eqp.m, 2, 'Quadro'); else C.push({ t: 'mao', x: 'quadro da equipe supervisora (ninguém marcado como de campo na Equipe da supervisora)' });
+      if (sb.eqq) TB('QUADRO DE RESUMO DOS EQUIPAMENTOS DA SUPERVISORA', sb.eqq.m, 2, 'Quadro'); else C.push({ t: 'mao', x: 'quadro dos equipamentos da supervisora (sem equipamentos na Equipe da supervisora)' });
+      C.push({ t: 'h1', x: 'ACOMPANHAMENTO, MONITORAMENTO E CONTROLE DO CONTRATO' }, { t: 'h2', x: 'EQUIPE TÉCNICA MOBILIZADA' });
+      P('As inspeções em campo para a supervisão das atividades de conservação e manutenção rodoviária são realizadas por engenheiros e técnicos experientes, com capacidade para adquirir rapidamente conhecimento detalhado sobre os trechos contratados, identificando não conformidades dos elementos rodoviários e problemas potenciais que possam comprometer a segurança do tráfego e a integridade do corpo estradal.');
+      P('Todos os problemas verificados durante as vistorias foram registrados em formulários para utilização nos relatórios de vistoria e, principalmente, nas reuniões de programação.');
+      P('Nas tabelas a seguir são relacionados os profissionais previstos para este contrato de supervisão, por produto, conforme a composição do orçamento referencial (mês/ano-base jul-21):');
+      Z01_PROF.forEach(function (x) { C.push({ t: 'leg', x: 'RELAÇÃO DOS PROFISSIONAIS - PRODUTO ' + x[0] }, { t: 'tab', m: zTab01Prof(x), cab: 5 }); });
+      C.push({ t: 'h2', x: 'RECURSOS DE INFRAESTRUTURA' });
+      P('O escritório da coordenação do Consórcio Supervisor está localizado na Superintendência Regional do DNIT no Estado do Pará, situado na BR-316/PA, km 0, S/N, Castanheira, CEP 66645-000, Belém/PA, onde são desenvolvidos os serviços de escritório e onde se dá o apoio técnico e logístico aos serviços, objetivando o perfeito andamento dos mesmos.');
+      P('Na cidade de Altamira, a empresa disponibiliza estrutura de alojamento para engenheiro e para pessoal, no endereço Rua Raimundo Lobato, nº 6010, Apto 03, bairro Don Lourenzo, CEP 68370-001.');
+      P('Na cidade de Altamira/PA, a empresa possui estrutura de apoio, localizada na Rodovia Transamazônica, Bairro Mutirão, km 04, S/N, CEP 68377-041, que funciona como escritório local e abrange também os setores de apoio técnico e administrativo.');
+      P('Para realizar os deslocamentos necessários nos serviços de supervisão das obras e de apoio aos serviços de campo, são utilizados veículos. São também disponibilizados todos os equipamentos necessários à perfeita execução dos serviços, tanto no campo como no escritório.');
+      P('A estrutura de apoio na cidade de Altamira/PA disponibiliza os equipamentos abaixo descritos, para execução dos serviços contratuais:');
+      C.push({ t: 'lista', itens: ['Microcomputador + Sistema operacional + Office + Nobreak;', 'Impressora A3 Jato de Tinta Color, 24 PPM, 4800x1200 DPI - Inclusive Cartuchos e Papel;', 'Tablet: 10,5", SO Android 9.0, 4GB de RAM, 64GB de armazenamento, suporte A-GPS e câmera 13MP.'] });
+      C.push({ t: 'h2', x: 'AÇÕES DESENVOLVIDAS NO PERÍODO' });
+      P('Durante o presente mês, o Consórcio Supervisor promoveu avaliações periódicas das obras e serviços integrantes das ações de Manutenção, com relação à Qualidade Executiva, Qualidade Operacional e de Equipamentos, Produtividade, Cumprimento de Prazos e Análise Financeira, Análise e Verificação de Padrões de Desempenho das Obras, dentre outras.');
+      P('O Relatório Técnico do Produto 01 referente ao presente mês foi desenvolvido com o objetivo de proporcionar à Superintendência Regional uma visão do andamento técnico das obras abrangidas pelas Ações de Manutenção e de Restauração Rodoviária, por meio de avaliações periódicas obtidas a partir do acompanhamento técnico e controle realizado pelas equipes do consórcio supervisor, de visitas de inspeção, de informações fornecidas pela Unidade Local de Altamira/PA e pela Superintendência Regional do DNIT/PA. Neste relatório também são relatados aspectos qualitativos e quantitativos referentes aos contratos de obra.');
+      P('Com relação aos contratos cujo objeto trata da execução de PATO, o consórcio supervisor mobilizou profissionais, equipamentos e veículos de forma a cumprir as exigências especificadas em Normas e/ou Instruções vigentes para este tipo de intervenção.');
+      P('Os profissionais desempenham a atividade de apoio técnico ao Setor de Manutenção da Superintendência Regional do DNIT no Estado do Pará.');
+      C.push({ t: 'h2', x: 'PLANO DE TRABALHO' });
+      P('A seguir é apresentado o Plano de Trabalho, contendo, resumidamente, as atividades previstas e executadas pela supervisora.');
+      C.push({ t: 'leg', x: 'PLANO DE TRABALHO DA SUPERVISORA' }, { t: 'tab', m: zTab01Plano(), cab: 3 });
+      // um capítulo por construtora
+      bs.forEach(function (x) {
+        if (x.k3 === '393') return;
+        if (x.falta) { C.push({ t: 'h1', x: 'CONTRATO Nº ' + x.k3 }, { t: 'mao', x: 'capítulo do contrato ' + x.k3 + ' (o contrato não está no cadastro do site)' }); return; }
+        var c = x.c, b = (x.cd && x.cd.blocos) || {}, num = numCt(c), E = empUp(c);
+        C.push({ t: 'h1', x: E + ' – ' + num }, { t: 'h2', x: 'MAPA DO CONTRATO' }, { t: 'mapa', ct: x.k3 }, { t: 'leg', tipo: 'Figura', x: 'MAPA DE LOCALIZAÇÃO CONTRATO Nº ' + num });
+        C.push({ t: 'h3', x: 'CONTROLE ADMINISTRATIVO DO CONTRATO' });
+        P('Na tabela a seguir são apresentados, além dos segmentos rodoviários, os dados administrativos e financeiros relevantes do Instrumento Contratual Nº ' + num + ', da empresa ' + E + '.');
+        if (b.adm) TB('INFORMAÇÕES ADMINISTRATIVAS/FINANCEIRAS – CONTRATO Nº ' + num, b.adm.m); else C.push({ t: 'mao', x: 'informações administrativas do ' + num + ' (sem medição do SIAC no site até ' + mesNome(rf.iso, true) + ')' });
+        OBS();
+        C.push({ t: 'h3', x: 'ACOMPANHAMENTO DA EXECUÇÃO ORÇAMENTÁRIA' });
+        P('As tabelas seguintes apresentam os valores financeiros do Contrato de manutenção (PI - Preço Inicial e R - Reajuste). Em seguida, a situação dos Empenhos respectivos a este Contrato.');
+        if (b.fin) TB('SITUAÇÃO FINANCEIRA – CONTRATO Nº ' + num, b.fin.m, 4); else C.push({ t: 'mao', x: 'situação financeira do ' + num });
+        if (b.emp) TB('SITUAÇÃO DO EMPENHO – CONTRATO Nº ' + num, b.emp.m, 2); else C.push({ t: 'mao', x: 'situação do empenho do ' + num + ' (a lista inteira das notas de empenho do SIAC não está no site)' });
+        OBS();
+        C.push({ t: 'h3', x: 'QUADRO DE EQUIPE E EQUIPAMENTOS – ART OBRA' });
+        if (b.eqp) TB('QUADRO DE RESUMO DE EQUIPE DA CONSTRUTORA CT ' + num, b.eqp.m, 2, 'Quadro'); else C.push({ t: 'mao', x: 'quadro da equipe da construtora do ' + num + ' (Construtoras no mês)' });
+        if (b.eqq) TB('QUADRO DE RESUMO DOS EQUIPAMENTOS DA CONSTRUTORA CT ' + num, b.eqq.m, 2, 'Quadro'); else C.push({ t: 'mao', x: 'quadro dos equipamentos da construtora do ' + num + ' (Construtoras no mês)' });
+        C.push({ t: 'anexo', nome: 'ART da obra', ct: x.k3, det: 'As páginas da ART da obra do contrato ' + num + ' entram aqui no PDF final.' });
+      });
+      C.push({ t: 'h1', x: 'CONSIDERAÇÕES FINAIS' });
+      var nCt = bs.filter(function (x) { return x.k3 !== '393' && !x.falta; }).length;
+      P('Em ' + mesNome(rf.iso) + ', a Coordenação Geral acompanhou os ' + nCt + ' contratos supervisionados do Lote Único, com os dados administrativos, a situação financeira, a situação do empenho e os quadros de equipe e equipamentos de cada contrato apresentados nos capítulos deste relatório, conforme as informações disponíveis no SIAC e as informadas pelas construtoras.');
+      P('A supervisão manteve mobilizados a equipe, os equipamentos e a infraestrutura relacionados nos capítulos 2 e 3.');
+      C.push({ t: 'h1', x: 'ANEXOS' }, { t: 'h2', x: 'CORRESPONDÊNCIA ENVIADA' }, { t: 'anexo', nome: 'Correspondência enviada', ct: '393', det: 'As cartas enviadas no mês entram aqui no PDF final.' });
+      C.push({ t: 'h2', x: 'CORRESPONDÊNCIA RECEBIDA' }, { t: 'anexo', nome: 'Correspondência recebida', ct: '393', det: 'As correspondências recebidas no mês entram aqui no PDF final.' });
+      C.push({ t: 'h1', x: 'DECLARAÇÃO DE PARTICIPAÇÃO' }, { t: 'anexo', nome: 'Declaração de participação', ct: '393', det: 'As declarações de participação da equipe entram aqui no PDF final.' });
+      C.push({ t: 'h1', x: 'RELATÓRIO FOTOGRÁFICO' }, { t: 'anexo', nome: 'Relatório fotográfico da estrutura da supervisora', ct: '393', det: 'As fotos do alojamento, do escritório, dos veículos e do laboratório entram aqui no PDF final.' });
       return C;
     }
     // ---------------- v363: Produto 07 escrito do zero, na ordem do enviado na 46ª. No texto corrido "OAE" (pedido do usuário em 10/12);
@@ -1905,7 +2080,7 @@
       var H = function (t, c) { return { c: c, t: t, b: 1, fill: '#D9D9D9' }; }, g = function (x) { return x == null ? '—' : x.toFixed(6).replace('.', ','); };
       var L = [{ h: 26, cels: [H('OAE', 0), H('km', 1), H('SNV', 2), H('Município', 3), H('Latitude', 4), H('Longitude', 5), H('Nota proposta', 6)] }];
       l.forEach(function (o) { L.push({ h: 13, cels: [{ c: 0, t: o.nome, al: 'l' }, { c: 1, t: kmOae(o) }, { c: 2, t: o.snv || '—' }, { c: 3, t: o.mun || '—', al: 'l' }, { c: 4, t: g(o.lat) }, { c: 5, t: g(o.lon) }, { c: 6, t: o.nota == null ? '—' : String(o.nota) }] }); });
-      var m = zTab([150, 56, 66, 84, 62, 62, 34], L); m.pt = 7; return m;
+      var m = zTab([142, 56, 66, 84, 62, 62, 42], L); m.pt = 7; return m;
     }
     function corpo07(bs, rf) {
       var M = MES_UP(rf.iso), A = rf.iso.slice(0, 4), C = [], P = function (x, o) { var it = { t: 'p', x: x }; for (var q in o || {}) it[q] = o[q]; C.push(it); };
@@ -1988,25 +2163,29 @@
               });
               if (pn.avisos && pn.avisos.length) C.push({ t: 'mao', x: 'conferir: ' + pn.avisos.join(' ') });
             } else P('No mês de ' + M + ', não foi executado serviço de reabilitação de OAE no contrato.');
-            var mpT = (pn.mps || []).join(' e ') + ' medição';
+            var mps = pn.mps || [], vr = mps.length > 1, mpL = mps.slice(0, -1).join(', ') + (vr ? ' e ' : '') + mps[mps.length - 1];
             if (teve) {
-              P('Observação: as quantidades por OAE são as da memória de cálculo da ' + mpT + ' do contrato (competência ' + mesNome(rf.iso) + '), registrada no site.' +
-                (pn.semSiac ? ' O Controle Físico do SIAC desta medição não estava disponível no site para conferência no fechamento do presente relatório.' : pn.dif && pn.dif.length ? '' : ' A soma de cada serviço confere com o Controle Físico do SIAC da mesma medição.'));
+              P('Observação: as quantidades por OAE são as da memória de cálculo da' + (vr ? 's ' + mpL + ' medições' : ' ' + mpL + ' medição') + ' do contrato (competência ' + mesNome(rf.iso) + '), registrada' + (vr ? 's' : '') + ' no site.' +
+                (pn.semSiac ? ' O Controle Físico do SIAC ' + (vr ? 'dessas medições' : 'desta medição') + ' não estava disponível no site para conferência no fechamento do presente relatório.' : pn.dif && pn.dif.length ? '' :
+                  ' A soma de cada serviço' + (pn.avisos && pn.avisos.length ? ' com código cadastrado' : '') + ' confere com o Controle Físico do SIAC da' + (vr ? 's mesmas medições.' : ' mesma medição.')));
+            } else P('Observação: conforme a' + (vr ? 's ' + mpL + ' medições' : ' ' + mpL + ' medição') + ' do contrato (competência ' + mesNome(rf.iso) + ') e as informações disponíveis no SIAC até o fechamento do presente relatório.');
+            {
               if (pn.dif && pn.dif.length) {
                 P('A soma das OAEs difere do Controle Físico do SIAC (quantidade líquida da mesma medição) nos serviços a seguir; os dois valores ficam registrados para conferência com a fiscalização:');
                 C.push({ t: 'leg', x: 'CONFERÊNCIA COM O SIAC – CONTRATO Nº ' + num }, { t: 'tab', m: zTab([56, 220, 46, 84, 84], [{ h: 26, cels: ['Código', 'Serviço', 'Unidade', 'Soma das OAEs (memória)', 'SIAC (líquida)'].map(function (t, j) { return { c: j, t: t, b: 1, fill: '#D9D9D9' }; }) }].concat(
                   pn.dif.map(function (d) { return { cels: [{ c: 0, t: d[0] }, { c: 1, t: d[1], al: 'l' }, { c: 2, t: d[2] }, { c: 3, t: d[3], al: 'r' }, { c: 4, t: d[4], al: 'r' }] }; }))), cab: 1 });
               }
-            } else P('Observação: conforme a ' + mpT + ' do contrato (competência ' + mesNome(rf.iso) + ') e as informações disponíveis no SIAC até o fechamento do presente relatório.');
+            }
           }
         } else {
-          if (cd.oae) { cd.oae = cd.oae.replace(/([Ss]ervi[çc]o de )?[Rr]eforma de pontes?(?!\s+(?:sobre|do|da|dos|das)\b)/g, function (m, a) { return (a || '') + 'reabilitação de OAE'; }); P(cd.oae); teve = /^\s*(no mês de [^,]*,\s*)?(n[ãa]o\s+(foi|foram|houve)|sem\s+servi|nenhum\s+servi)/i.test(cd.oae) ? false : null; }
+          if (cd.oae) { cd.oae = cd.oae.replace(/([Ss]ervi[çc]o de )?[Rr]eforma de pontes?\b(?!\s+(?:sobre|do|da|dos|das)\b)/g, function (m, a) { return (a || '') + 'reabilitação de OAE'; }); P(cd.oae); }
           else C.push({ t: 'mao', x: 'serviço de reabilitação de OAE de ' + mesNome(rf.iso, true) + ' no ' + num + ' (Textos do mês, campo do Produto 07)' });
+          teve = cd.oaeTeve === 'sim' ? true : cd.oaeTeve === 'nao' ? false : null;
         }
         C.push({ t: 'h2', x: 'REGISTRO FOTOGRÁFICO' });
         if (teve === false) P('Não há registro fotográfico de reabilitação de OAE no mês, pois não houve serviço no contrato.');
-        else if (teve === true || c.id !== 'ct-424' && cd.oae) C.push({ t: 'anexo', nome: 'Registro fotográfico', ct: x.k3, det: 'As fotos do mês dos serviços nas OAEs entram aqui no PDF final.' });
-        else C.push({ t: 'mao', x: 'registro fotográfico do ' + num + ' (sem a frase do mês, o site não sabe se houve serviço)' });
+        else if (teve === true) C.push({ t: 'anexo', nome: 'Registro fotográfico', ct: x.k3, det: 'As fotos do mês dos serviços nas OAEs entram aqui no PDF final.' });
+        else C.push({ t: 'mao', x: 'registro fotográfico do ' + num + (c.id === 'ct-424' ? ' (sem a medição do 424 do mês, o site não sabe se houve serviço)' : ' (marque em Textos do mês se houve serviço de OAE no mês)') });
         if (teve === true && c.id !== 'ct-424') outros.push(num);
         C.push({ t: 'h2', x: 'DIÁRIO DE OBRA' }); DIARIO();
         C.push({ t: 'anexo', nome: 'Diário de obra', ct: x.k3, det: 'Os registros do diário de obra (RDO) do mês entram aqui no PDF final.' });
@@ -2021,9 +2200,9 @@
       });
       C.push({ t: 'h1', x: 'CONSIDERAÇÕES FINAIS' });
       P('A partir dos dados apresentados no presente relatório, os contratos supervisionados em andamento foram acompanhados pela supervisão no mês por meio de visitas ao trecho e do diário de obra' + (ref424 && ref424.length || outros.length ? ', com registro fotográfico dos serviços executados' : '') + '.');
-      if (outros.length) P('Também houve serviço em OAE no' + (outros.length > 1 ? 's contratos ' : ' contrato ') + outros.map(function (n) { return 'Nº ' + n; }).join(' e ') + ', conforme o capítulo de cada contrato.');
       if (ref424) P(ref424.length ? 'No mês de ' + M + ', o contrato Nº ' + n424 + ' executou serviços de reabilitação em ' + (ref424.length > 1 ? ref424.length + ' OAEs (' + ref424.slice(0, -1).join(', ') + ' e ' + ref424[ref424.length - 1] + ')' : '1 OAE (' + ref424[0] + ')') + ', detalhados no capítulo do contrato.'
         : 'No mês de ' + M + ', o contrato Nº ' + n424 + ' não executou serviço de reabilitação de OAE.');
+      if (outros.length) P((ref424 && ref424.length ? 'Também houve' : 'Houve') + ' serviço em OAE no' + (outros.length > 1 ? 's contratos ' : ' contrato ') + outros.map(function (n) { return 'Nº ' + n; }).join(' e ') + ', conforme o capítulo de cada contrato.');
       var ondeNc = ctsNc.map(function (n) { return /^\d/.test(n) ? 'no contrato Nº ' + n : 'nas OAEs sem PROARTE'; }).join(', ').replace(/, ([^,]*)$/, ' e $1');
       P(nNc ? 'Em ' + dBr(hoje) + ', ' + (nNc > 1 ? 'seguem abertas ou em correção ' + nNc + ' não conformidades' : 'segue aberta ou em correção 1 não conformidade') + ' ' + ondeNc + ', ' + (ctsNc.length > 1 ? 'detalhadas nos quadros de cada capítulo' : (nNc > 1 ? 'detalhadas no quadro correspondente' : 'detalhada no quadro correspondente')) + ', em acompanhamento pela supervisão.' + (semDT ? ' ' + (semDT > 1 ? semDT + ' delas não têm' : 'Uma delas não tem') + ' a data de abertura registrada.' : '')
         : 'Em ' + dBr(hoje) + ', não há não conformidade aberta ou em correção registrada pela supervisão nos contratos e nas OAEs deste produto com abertura até o fim de ' + mesNome(rf.iso) + '.');
@@ -2069,12 +2248,14 @@
         (md.l || []).forEach(function (x) { var it = svS.itens[x[0]]; if (!it) return; var k = String(it[0]); if (!qS[k]) qS[k] = { d: descServ(it[2]), u: unPonte(it[3]), q: 0 }; qS[k].q += Number(x[1]) || 0; });
       });
       if (!semSiac) {
-        var ks = Object.keys(totMp).concat(Object.keys(qS).filter(function (k) { return !totMp[k] && qS[k].q && (c.catServ ? Object.keys(c.catServ).some(function (nm) { return String(c.catServ[nm][0]) === k; }) : false); }));
+        var deOae = {};   // v365 (Sol): os códigos que já apareceram na memória por OAE de qualquer medição do 424
+        (r.mps || []).forEach(function (mp) { var pts = (mp.dados && mp.dados.pontes) || {}; Object.keys(pts).forEach(function (pid) { (pts[pid].s || []).forEach(function (sv) { var nm = String(sv[0] || '').split('|').pop().trim(), cat = c.catServ && c.catServ[nm]; if (cat) deOae[String(cat[0])] = 1; }); }); });
+        var ks = Object.keys(totMp).concat(Object.keys(qS).filter(function (k) { return !totMp[k] && qS[k].q && deOae[k]; }));
         ks.forEach(function (k) { var a = totMp[k] ? totMp[k].q : 0, b = qS[k] ? qS[k].q : 0; if (Math.abs(a - b) > 0.0005) dif.push([k, (totMp[k] || qS[k]).d, (totMp[k] || qS[k]).u, qtdPonte(Math.round(a * 1000) / 1000), qtdPonte(Math.round(b * 1000) / 1000)]); });
         dif.sort(function (x, y) { return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0; });
       }
       var ns = lista.map(function (o) { return o.nome; }), MS = MES_UP(iso);
-      var txt = lista.length ? 'No mês de ' + MS + ', foi executado o serviço de reabilitação de OAE, ' + (ns.length > 1 ? 'nas OAEs ' + ns.slice(0, -1).join(', ') + ' e ' + ns[ns.length - 1] : 'na ponte ' + ns[0]) + '. De forma detalhada:'
+      var txt = lista.length ? 'No mês de ' + MS + ', foi executado o serviço de reabilitação de OAE, ' + (ns.length > 1 ? 'nas OAEs ' + ns.slice(0, -1).join(', ') + ' e ' + ns[ns.length - 1] : 'na OAE ' + ns[0]) + '. De forma detalhada:'
         : 'No mês de ' + MS + ', não foi executado serviço de reabilitação de OAE.';
       var html = '<p>' + esc(txt) + '</p>' + lista.map(function (o) {
         return '<p><b>' + esc(/^ponte\b/i.test(o.nome) ? o.nome : 'Ponte ' + o.nome) + ':</b></p><table class="sup-tab-pt"><thead><tr><th>Código</th><th>Serviço</th><th>Unidade</th><th class="n">Quantidade</th></tr></thead><tbody>' +
@@ -2159,6 +2340,7 @@
       // v350: os 14 têm o miolo escrito pelo site; v351: e a moldura também (capa, rosto, índice, cabeçalho, rodapé e termo), sem casca
       var p14c = bs[0] && bs[0].cd && bs[0].cd.p14;
       if (P14[prod] && !p14c) { api.toast('O contrato deste produto não está no site: não dá para montar.', 6000); return; }
+      if (prod === '01' && zero) { plano.corpo = corpo01(bs, rf); plano.cod = '01'; plano.titulo = Z01_TIT; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v365
       if (prod === '02' && zero) { plano.corpo = corpo02(bs, rf); plano.cod = '02'; plano.titulo = Z02_TIT; plano.sepLeg = ' – '; }   // v364 (fonte Calibri, como o enviado)
       if (prod === '07' && zero) { plano.corpo = corpo07(bs, rf); plano.cod = '7'; plano.titulo = Z07_TIT; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v363
       if (/^05[AB]$/.test(prod) && zero) { plano.corpo = corpo05(prod, bs, rf); plano.cod = prod; plano.titulo = Z05_TIT[prod]; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v361
@@ -2650,14 +2832,19 @@
       if (!t) return t;
       var a = MESES[Number(de.slice(5, 7)) - 1], b = MESES[Number(para.slice(5, 7)) - 1], re = new RegExp('(^|[^A-Za-zÀ-ú])(' + a + ')(?![A-Za-zÀ-ú])', 'gi');
       var tr = function (x) { return String(x).replace(re, function (m, p, w) { return p + (w === w.toUpperCase() ? b.toUpperCase() : w[0] === w[0].toUpperCase() ? b[0].toUpperCase() + b.slice(1) : b); }); };
-      var o = JSON.parse(JSON.stringify(t)); delete o.intro46; delete o.ctrl;   // v362 (Neon): o controle tecnológico é de cada mês
+      var o = JSON.parse(JSON.stringify(t)); delete o.intro46; delete o.ctrl; delete o.oaeTeve;   // v362 (Neon): o controle tecnológico é de cada mês
       o.servicos = (o.servicos || []).map(tr); if (o.ambiental) o.ambiental = tr(o.ambiental); if (o.oae) o.oae = tr(o.oae);
       return o;
     }
     function soLetras(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, ''); }
     function mediaNota(o, l) {
-      var n = l.map(function (x) { return o && o[x[0]]; }).filter(function (v) { return v != null && v !== '' && v !== 'x'; }).map(Number);
-      return n.length ? String(Math.floor(n.reduce(function (a, b) { return a + b; }, 0) / n.length + 0.5)) : (l.some(function (x) { return o && o[x[0]] === 'x'; }) ? 'x' : '');
+      var n = l.map(function (x) { return o && o[x[0]]; }).filter(function (v) { return v != null && v !== '' && !/^x$/i.test(String(v)) && isFinite(Number(v)); }).map(Number);
+      return n.length ? String(Math.floor(n.reduce(function (a, b) { return a + b; }, 0) / n.length + 0.5)) : (l.some(function (x) { return o && /^x$/i.test(String(o[x[0]])); }) ? 'x' : '');
+    }
+    // v365 (Neon): a média sem arredondar, para o texto das considerações (a tabela segue com o inteiro da planilha)
+    function mediaExata(o, l) {
+      var n = l.map(function (x) { return o && o[x[0]]; }).filter(function (v) { return v != null && v !== '' && !/^x$/i.test(String(v)) && isFinite(Number(v)); }).map(Number);
+      return n.length ? { v: n.reduce(function (a, b) { return a + b; }, 0) / n.length } : l.some(function (x) { return o && /^x$/i.test(String(o[x[0]])); }) ? { x: true } : null;
     }
     function notaHtml(v) { v = v == null ? '' : String(v); return v ? '<span class="sup-nt n' + esc(v) + '" title="' + esc(NOTA_TXT[v] || '') + '">' + esc(v) + '</span>' : '<span class="sup-cinza">·</span>'; }
     function ckHtml(v, ops) { var o = (ops || CK_OP).filter(function (x) { return x[0] === v; })[0]; return o ? '<span class="sup-ckv ' + o[0] + '" title="' + o[1] + '">' + o[2] + '</span>' : '<span class="sup-cinza">·</span>'; }
@@ -2843,13 +3030,15 @@
         (semSnv ? '<p class="sup-nota">Sem o SNV na ficha, o parágrafo sai sem ele. <button type="button" class="btn small" data-s="pg" data-v="ficha:' + esc(cid) + '">Abrir a ficha</button></p>' : '');
       if (!ed) {
         return prev + '<div class="sup-txt"><b>Produto 02 · Componente ambiental</b><p>' + (t.ambiental ? esc(t.ambiental) : '<em class="sup-falta">em branco</em>') + '</p></div>' +
-          (TEM_OAE[cid] ? '<div class="sup-txt"><b>Produto 07 · Serviços executados (OAE)</b><p>' + (t.oae ? esc(t.oae) : '<em class="sup-falta">em branco</em>') + '</p></div>' : '') +
+          (TEM_OAE[cid] ? '<div class="sup-txt"><b>Produto 07 · Serviços executados (OAE)</b><p>' + (t.oae ? esc(t.oae) : '<em class="sup-falta">em branco</em>') + '</p><p>' + (t.oaeTeve === 'sim' ? 'Houve serviço de OAE no mês' : t.oaeTeve === 'nao' ? 'Não houve serviço de OAE no mês' : '<em class="sup-falta">Houve serviço de OAE? a definir</em>') + '</p></div>' : '') +
           '<div class="sup-txt"><b>Controle tecnológico no mês</b><p>' + (t.ctrl === 'sim' ? 'Houve ensaios (entram como anexo)' : t.ctrl === 'nao' ? 'Não houve serviço que precise de controle tecnológico' : '<em class="sup-falta">a definir</em>') + '</p></div>';
       }
       return prev + '<label class="sup-txt-ed"><b>Serviços executados no mês</b><span class="sup-cinza">um por linha; o site põe o ponto e vírgula e o ponto final</span>' +
         '<textarea data-mt="servicos" rows="' + Math.max(4, (t.servicos || []).length + 1) + '">' + esc((t.servicos || []).join('\n')) + '</textarea></label>' +
         '<label class="sup-txt-ed"><b>Produto 02 · Componente ambiental</b><textarea data-mt="ambiental" rows="3">' + esc(t.ambiental || '') + '</textarea></label>' +
-        (TEM_OAE[cid] ? '<label class="sup-txt-ed"><b>Produto 07 · Serviços executados (OAE)</b><textarea data-mt="oae" rows="3">' + esc(t.oae || '') + '</textarea></label>' : '') +
+        (TEM_OAE[cid] ? '<label class="sup-txt-ed"><b>Produto 07 · Serviços executados (OAE)</b><textarea data-mt="oae" rows="3">' + esc(t.oae || '') + '</textarea></label>' +
+          '<label class="sup-txt-ed"><b>Produto 07 · Houve serviço de OAE no mês?</b><span class="sup-cinza">decide o registro fotográfico e as considerações</span><select data-mt="oaeTeve"><option value=""' + (!t.oaeTeve ? ' selected' : '') + '>A definir</option>' +
+          '<option value="sim"' + (t.oaeTeve === 'sim' ? ' selected' : '') + '>Sim (as fotos entram como anexo)</option><option value="nao"' + (t.oaeTeve === 'nao' ? ' selected' : '') + '>Não houve serviço de OAE</option></select></label>' : '') +
         // v361: controle tecnológico do mês (Produtos 05A e 05B): com ensaio, as páginas entram como anexo; sem, o texto padrão
         '<label class="sup-txt-ed"><b>Controle tecnológico no mês</b><span class="sup-cinza">Produtos 05A e 05B</span><select data-mt="ctrl"><option value=""' + (!t.ctrl ? ' selected' : '') + '>A definir</option>' +
         '<option value="sim"' + (t.ctrl === 'sim' ? ' selected' : '') + '>Houve ensaios (entram como anexo)</option><option value="nao"' + (t.ctrl === 'nao' ? ' selected' : '') + '>Não houve serviço que precise de controle tecnológico</option></select></label>' +
