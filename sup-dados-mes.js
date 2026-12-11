@@ -22,7 +22,7 @@
 
   // O mês da grade: o da medição da supervisora em montagem (rascunho) ou o seguinte à última fechada. É a única leitura do
   // mês neste arquivo: quando a F1 juntar os seletores de medição, troca-se só aqui.
-  function mesDaGrade(x) { var r = x.artRef(); return r ? { n: r.n, iso: r.ref + '-01' } : null; }
+  function mesDaGrade(x) { var r = x.relRef ? x.relRef() : null; if (r) return { n: r.n, iso: r.iso }; r = x.artRef(); return r ? { n: r.n, iso: r.ref + '-01' } : null; }   // v374: a medição do seletor único (F1)
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function cap(t) { return String(t || '').replace(/^./, function (c) { return c.toUpperCase(); }); }

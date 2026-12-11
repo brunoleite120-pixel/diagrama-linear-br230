@@ -262,6 +262,14 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .sup-abas small,.sup-nav small{margin-left:6px;padding:1px 6px;border-radius:6px;background:var(--dnit-suave);color:var(--dnit);font-size:11.5px;font-weight:700}
 .sup-km{flex:none;margin-left:auto;font-size:12.5px;color:var(--ink-3);white-space:nowrap}
 .sup-nav .sup-cap{padding:12px 12px 4px;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}
+.sup-nav .sup-selmed{display:flex;flex-direction:column;gap:4px;margin:0 4px 6px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:#fff}.sup-nav .sup-selmed span{font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}.sup-nav .sup-selmed select{min-height:36px;border:0;background:none;font:inherit;font-size:14px;font-weight:700;color:var(--dnit)}
+.sup-nav .sup-cap-p{padding:8px 12px 2px;font-size:12.5px;letter-spacing:0;text-transform:none;font-weight:800;color:var(--ink-2)}.sup-nav button.sup-nsub{min-height:34px;padding-left:24px;font-size:13.5px;font-weight:600}
+.sup-trilha{display:flex;gap:8px;margin:4px 0 16px;padding:0;list-style:none;flex-wrap:wrap}.sup-trilha li{flex:1 1 150px;min-width:0}.sup-trilha button,.sup-trilha span{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:6px 12px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font:inherit;text-align:left;color:var(--ink)}
+.sup-trilha i{flex:none;display:flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:var(--line-2);font-style:normal;font-weight:800;font-size:13px;color:var(--ink-2)}.sup-trilha b{font-size:13.5px}.sup-trilha small{margin-left:auto;font-size:12px;color:var(--ink-3);white-space:nowrap}
+.sup-trilha li.on button{border-color:var(--dnit);box-shadow:0 0 0 1px var(--dnit) inset}.sup-trilha li.on i{background:var(--dnit);color:#fff}.sup-trilha li.ok i{background:#16A34A;color:#fff}
+.sup-pcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:12px}.sup-pcard{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);min-width:0}
+.sup-pcard-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.sup-pcard-h i{display:flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:var(--dnit);color:#fff;font-style:normal;font-weight:800;font-size:12.5px}.sup-pcard-h b{flex:1;font-size:15px}
+.sup-pcard-pe{margin-top:auto;display:flex;gap:6px;flex-wrap:wrap}.sup-plist{margin:0;padding-left:18px;font-size:13px;line-height:1.5;color:var(--ink-2)}
 .sup-nav .sup-ed{margin:14px 4px 0;padding:10px 12px;border-radius:8px;background:#FFF6DB;font-size:12px;line-height:1.4;color:#6B5400}
 @media (min-width:701px){
   .modal:has(.sup-box){left:var(--col-w);padding:0;background:rgba(23,32,28,.18)}
@@ -381,6 +389,7 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
   .sup-nav{width:auto;flex-direction:row;overflow-x:auto;padding:8px;border-right:0;border-bottom:1px solid var(--line-2)}
   .sup-nav button{flex:none;min-height:40px;white-space:nowrap}
   .sup-nav .sup-cap,.sup-nav .sup-ed{display:none}
+  .sup-nav .sup-selmed{flex:none;flex-direction:row;align-items:center;margin:0 6px 0 0;padding:0 8px}
   .sup-top{flex-wrap:wrap;row-gap:6px}.sup-top .sup-tt{flex:1}.sup-abas{order:3;flex-basis:100%;margin:0 0 0 14px}
   .sup-abas button{padding:0 9px;font-size:13px}.sup-abas small{display:none}   /* v336: as três abas cabem sem rolar */
   .sup-nav{-webkit-mask-image:linear-gradient(90deg,#000 88%,transparent);mask-image:linear-gradient(90deg,#000 88%,transparent)}   /* v336: mostra que rola de lado */
