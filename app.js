@@ -6645,6 +6645,12 @@
       mesLer: function () { return window.Banco.supMesLer(banco.login.codigo, null, null); },
       mesGravar: function (cid, mes, dados, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supMesGravar(banco.login.codigo, cid, mes, dados, versao); },
       icmLer: function (mes) { return window.Banco.supIcmLer(banco.login.codigo, mes); },
+      // v361: as não conformidades de um contrato (situação de hoje), para o quadro de NC dos Produtos 05A, 05B e 07
+      ncLista: function (cid) {
+        return listaNcDados().filter(function (x) { return x.c.id === cid; }).map(function (x) {
+          return { local: x.p.nome || x.p.codigo || '', km: listaNcKm(x), servico: x.s.short || x.s.nome || x.s.key, sit: x.co ? 'Em correção' : 'Aberta', desde: x.desde || '', oque: listaNcOque(x) || '', pri: !!x.sv.pri, ci: !!x.sv.ci };
+        });
+      },
       icmGravar: function (mes, tipo, dados) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supIcmGravar(banco.login.codigo, mes, tipo, dados); },
       // v312: a nossa medição (tabelas med_sup e med_sup_uso, migração 35)
       medSupLer: function () { return window.Banco.medSupLer(banco.login.codigo); },

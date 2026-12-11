@@ -34,6 +34,18 @@
   function run(t, o) { var rp = rpr(o); return String(t == null ? '' : t).replace(/\r\n?/g, '\n').replace(/\t/g, ' ').split('\n').map(function (l, i) { return '<w:r>' + rp + (i ? '<w:br/>' : '') + '<w:t xml:space="preserve">' + esc(l) + '</w:t></w:r>'; }).join(''); }
   function par(ppr, conteudo) { return '<w:p><w:pPr>' + (ppr || '') + '</w:pPr>' + (conteudo || '') + '</w:p>'; }
   function campo(ins, txt, o) { return '<w:r>' + rpr(o) + '<w:fldChar w:fldCharType="begin"/></w:r><w:r>' + rpr(o) + '<w:instrText xml:space="preserve"> ' + ins + ' </w:instrText></w:r><w:r>' + rpr(o) + '<w:fldChar w:fldCharType="separate"/></w:r><w:r>' + rpr(o) + '<w:t xml:space="preserve">' + esc(txt) + '</w:t></w:r><w:r>' + rpr(o) + '<w:fldChar w:fldCharType="end"/></w:r>'; }
+  // v361: o número de páginas por extenso. O CardText do Word escreve "cinqüenta" (com trema): de 50 a 59 o campo monta "Cinquenta e …" com IF, INT e MOD.
+  function campoX(partes, txt, o) {
+    var r = function (x) { return '<w:r>' + rpr(o) + x + '</w:r>'; };
+    return r('<w:fldChar w:fldCharType="begin"/>') + partes.map(function (p) { return typeof p === 'string' ? r('<w:instrText xml:space="preserve">' + esc(p) + '</w:instrText>') : p.x; }).join('') +
+      r('<w:fldChar w:fldCharType="separate"/>') + r('<w:t xml:space="preserve">' + esc(txt) + '</w:t>') + r('<w:fldChar w:fldCharType="end"/>');
+  }
+  function extenso(o) {
+    var N = function () { return { x: campo('PAGEREF _FimTermo', '1', o) }; };
+    var mod = { x: campoX([' = MOD(', N(), ';10) '], '0', o) }, modT = { x: campoX([' = MOD(', N(), ';10) \\* CardText \\* Lower '], '', o) };
+    var dentro = { x: campoX([' IF ', mod, ' = 0 "" " e ', modT, '" '], '', o) }, dez = { x: campoX([' = INT(', N(), '/10) '], '0', o) };
+    return campoX([' IF ', dez, ' = 5 "Cinquenta', dentro, '" "', { x: campo('PAGEREF _FimTermo \\* CardText \\* FirstCap', 'Um', o) }, '" '], 'Um', o);
+  }
   function desenho(rid, cx, cy, id, nome) {
     return '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="' + cx + '" cy="' + cy + '"/><wp:docPr id="' + id + '" name="' + esc(nome) + '"/>' +
       '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic><pic:nvPicPr><pic:cNvPr id="' + id + '" name="' + esc(nome) + '"/><pic:cNvPicPr/></pic:nvPicPr>' +
@@ -226,7 +238,7 @@
       var o = { sz: 24 }, ob = { sz: 24, b: true };
       var termo = titulo(0, 'TERMO DE ENCERRAMENTO', true) +
         // v352 (Sol): a última página impressa (marcador no fim do termo), que vale tanto quando a contagem começa na capa quanto no miolo
-        '<w:p><w:pPr><w:pStyle w:val="Texto"/></w:pPr>' + run(CAPA.termo, o) + campo('PAGEREF _FimTermo', '1', ob) + run(' (', o) + campo('PAGEREF _FimTermo \\* CardText \\* FirstCap', 'Um', o) + run(') páginas numeradas sequencialmente de 1 a ', o) + campo('PAGEREF _FimTermo', '1', o) + run(', incluindo esta e é encerrado por este termo.', o) +
+        '<w:p><w:pPr><w:pStyle w:val="Texto"/></w:pPr>' + run(CAPA.termo, o) + campo('PAGEREF _FimTermo', '1', ob) + run(' (', o) + extenso(o) + run(') páginas numeradas sequencialmente de 1 a ', o) + campo('PAGEREF _FimTermo', '1', o) + run(', incluindo esta e é encerrado por este termo.', o) +
         '<w:bookmarkStart w:id="9900" w:name="_FimTermo"/><w:bookmarkEnd w:id="9900"/></w:p>';
       var corpo = capa(plano) + saida.map(function (x, i) { return (pre[i] || '') + x; }).join('') + termo + sec(false);
       var doc = XML + '<w:document ' + NS + '><w:body>' + corpo + '</w:body></w:document>';
