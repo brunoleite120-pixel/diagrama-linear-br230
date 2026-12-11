@@ -2948,9 +2948,12 @@
     }
     function anxBaixaPdf(id) {
       var se = anxSess(), rf = relRef(); if (!rf || anxOcupa || !anxPdf[id + '|' + rf.n] || !anxPdf[id + '|' + rf.n].fim) return;
+      if (anxEnv) { api.toast('Espere terminar o envio do anexo.', 4000); return; }
+      var fim0 = anxPdf[id + '|' + rf.n].fim;   // (Sol, 8ª rodada) o PDF que foi conferido é o que sai
       anxProg('Conferindo os anexos no Drive…');
       anxReconfere([id], rf, se).then(function () {
         var e = anxPdf[id + '|' + rf.n], v = e && anxVelho(id, rf, e);
+        if (anxEnv || !e || e.fim !== fim0) throw new Error('um anexo foi enviado enquanto o PDF era conferido: veja a lista e refaça se for preciso');
         if (v) throw new Error(v === 'velho' ? 'os anexos mudaram depois deste PDF: baixe o Word de novo e refaça' : 'a lista dos anexos não está completa ou o Drive não respondeu (veja a lista acima)');
         if (e && e.fim) api.salvarArq(e.fim.nome, e.fim.blob, 'PDF final salvo: ' + e.fim.nome);
       }).catch(function (er) { if (anxSess() === se) api.toast('P' + id + ': ' + ((er && er.message) || 'erro') + '.', 7000); }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
