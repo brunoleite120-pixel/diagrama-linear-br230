@@ -130,7 +130,17 @@
     function lista() { return api.contratos().filter(function (c) { return !api.semContrato(c); }); }
     function ct(id) { return lista().filter(function (c) { return c.id === id; })[0] || null; }
     function hist(c, k) { var h = c && c.ficha && c.ficha[k]; return Array.isArray(h) ? h : []; }
-    function val(c, k) { var h = hist(c, k); return h.length ? h[h.length - 1].v : ''; }
+    function valDig(c, k) { var h = hist(c, k); return h.length ? h[h.length - 1].v : ''; }
+    // v370: o que a ficha do SIAC já traz (med_base.dados.siac.ficha, gravada na conferência) vale quando o cadastro está vazio;
+    // o digitado no cadastro continua mandando (tem "vale desde" e histórico)
+    var SIAC_CAMPO = { edital: ['edital'], processo: ['processo'], iniVig: ['inicio_vigencia', 'd'], prevTerm: ['previsao_termino', 'd'], dataBase: ['data_base'] };
+    function valSiac(c, k) {
+      var m = SIAC_CAMPO[k]; if (!m) return '';
+      var f = fichaSiac(c), v = f && f[m[0]];
+      if (v == null || v === '') return '';
+      return m[1] === 'd' ? (/^\d{4}-\d{2}-\d{2}/.test(String(v)) ? dBr(String(v).slice(0, 10)) : '') : String(v);
+    }
+    function val(c, k) { return valDig(c, k) || valSiac(c, k); }
     function camposDe(c) { return CAMPOS.concat(api.conserva(c) ? KMREL : []); }
     function cheios(c) { var cs = camposDe(c); return { n: cs.filter(function (x) { return String(val(c, x[0]) || '').trim(); }).length, t: cs.length }; }
     // os prazos e valores que o site já tem (do SIAC): o início, o fim da execução e da vigência confirmados, o PI inicial e o vigente
@@ -1246,7 +1256,7 @@
           L6.push({ cels: [{ c: 0, t: descServ(o.it[2]), al: 'l' }, { c: 1, t: '%' }, { c: 2, t: '100' }, { c: 3, t: pc(o.qant, o.qc) }, { c: 4, t: pc(o.ql, o.qc) }, { c: 5, t: pc(o.qa, o.qc) }] });
         });
         var m6 = montaMod(w6, L6, 'Times New Roman'); TAB('Serviços executados no mês e acumulado – ' + numCt(c), m6, kmP ? 5 : 4);
-        B('form63', 'Serviços no mês e acumulado', 'auto', rs.length + ' serviços (formulário DNIT, ' + n + 'ª medição do SIAC) · data da medição presumida: 1º dia do mês seguinte ao período (' + dMed + '); confira no SIAC', { m: m6 });
+        B('form63', 'Serviços no mês e acumulado', 'auto', rs.length + ' serviços (formulário DNIT, ' + n + 'ª medição do SIAC) · data da medição ' + dMed + ': 1º dia do mês seguinte ao período, como nos enviados (o processamento no SIAC vem depois e não entra aqui)', { m: m6 });
       } else { MAO('serviços executados no mês e acumulado'); B('form63', 'Serviços no mês e acumulado', lendo ? 'igual' : 'mao', lendo ? 'lendo o SIAC…' : 'sem medição do SIAC até ' + mesNome(iso), { lendo: lendo }); }
       // 7 e 8. Fotos e anexos
       H1('RELATÓRIO FOTOGRÁFICO'); ANX('Relatório fotográfico', k3);
@@ -2541,6 +2551,13 @@
       var xs = [['Nº do contrato', c.numero || ''], ['Empresa executora', c.executora || ''], ['Km do contrato', c.kmIniContrato != null ? km(c.kmIniContrato) + ' a ' + km(c.kmFimContrato) : c.kmIni != null ? km(c.kmIni) + ' a ' + km(c.kmFim) : ''],
         ['Início dos serviços', dBr(prazo(c, 'ini')), prazoNota(c, 'ini')], ['Fim da execução', dBr(prazo(c, 'exec')), prazoNota(c, 'exec')], ['Fim da vigência', dBr(prazo(c, 'vig')), prazoNota(c, 'vig')],
         ['PI inicial', valor(c, 'ini') != null ? dinheiro(valor(c, 'ini')) : ''], ['PI vigente', valor(c, 'vig') != null ? dinheiro(valor(c, 'vig')) : '']];
+      // v370: o resto da ficha do SIAC que não tem campo no cadastro
+      var fs = fichaSiac(c) || {}, dup = function (a, b) { return a && b ? a + ' (substituto: ' + b + ')' : a || (b ? b + ' (substituto)' : ''); };
+      if (fs.situacao) xs.push(['Situação no SIAC', fs.situacao, 'SIAC']);
+      if (fs.dias_execucao) xs.push(['Prazo de execução', fs.dias_execucao + ' dias' + (fs.prazo_inicial ? ' (' + fs.prazo_inicial + ' iniciais' + (fs.dias_prorrogados ? ' + ' + fs.dias_prorrogados + ' prorrogados' : '') + (fs.dias_paralisados ? '; ' + fs.dias_paralisados + ' paralisados' : '') + ')' : ''), 'SIAC']);
+      if (fs.gestor || fs.gestor_sub) xs.push(['Gestor do contrato', dup(fs.gestor, fs.gestor_sub), 'SIAC']);
+      if (fs.fiscal_adm || fs.fiscal_adm_sub) xs.push(['Fiscal administrativo', dup(fs.fiscal_adm, fs.fiscal_adm_sub), 'SIAC']);
+      if (fs.tipo_intervencao) xs.push(['Tipo de intervenção', fs.tipo_intervencao, 'SIAC']);
       return '<div class="sup-grid">' + xs.map(function (x) { var o = x.length > 2 ? x[2] : 'site / SIAC'; return '<div class="sup-f ro"><span>' + esc(x[0]) + '</span><b>' + (x[1] ? esc(x[1]) : '<em class="sup-falta">não há no site</em>') + '</b><small class="sup-orig' + (o && o !== 'SIAC' && o !== 'site / SIAC' ? '' : ' az') + '">' + esc(o || 'site / SIAC') + '</small></div>'; }).join('') + '</div>';
     }
     function ficha(c) {
@@ -2550,10 +2567,16 @@
         var h = hist(c, x[0]), at = h.length ? h[h.length - 1] : null, ant = h.slice(0, -1).reverse();
         var id = 'sf-' + x[0];
         return '<div class="sup-f"><label for="' + id + '">' + esc(x[1]) + '</label>' +
-          (ed ? '<input id="' + id + '" data-sf="' + x[0] + '" type="text" value="' + esc(at ? at.v : '') + '" placeholder="' + esc(x[2] || '') + '" autocomplete="off">' +
+          (ed ? '<input id="' + id + '" data-sf="' + x[0] + '" type="text" value="' + esc(at ? at.v : '') + '" placeholder="' + esc(valSiac(c, x[0]) ? 'SIAC: ' + valSiac(c, x[0]) : (x[2] || '')) + '" autocomplete="off">' +
             '<span class="sup-desde"><label>vale desde <input type="date" data-sd="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '"></label></span>'
-            : '<b>' + (at ? esc(at.v) : '<em class="sup-falta">a preencher</em>') + '</b>') +
+            : '<b>' + (at && at.v ? esc(at.v) : valSiac(c, x[0]) ? esc(valSiac(c, x[0])) + ' <small class="sup-orig az">SIAC</small>' : '<em class="sup-falta">a preencher</em>') + '</b>') +
           (at ? '<small class="sup-orig">' + esc((at.fonte || 'cadastro') + (at.desde ? ' · desde ' + dBr(at.desde) : '') + (at.por ? ' · ' + at.por : '')) + '</small>' : '') +
+          (function () {   // v370: o valor da ficha do SIAC; vale quando o campo está vazio
+            var sv = valSiac(c, x[0]), dg = at ? String(at.v || '').trim() : '';
+            if (!sv) return '';
+            if (!dg) return ed ? '<small class="sup-orig az">vazio: vale o do SIAC, ' + esc(sv) + '</small>' : '';
+            return dg.replace(/\s/g, '') === sv.replace(/\s/g, '') ? '' : '<small class="sup-orig">no SIAC: ' + esc(sv) + '</small>';
+          })() +
           (ant.length ? '<details class="sup-hist"><summary>Histórico (' + ant.length + ')</summary>' + ant.map(function (y) {
             return '<div>' + esc(y.v || '(vazio)') + ' <small>' + esc((y.desde ? 'desde ' + dBr(y.desde) : 'sem data') + ' · ' + (y.fonte || 'cadastro') + (y.por ? ' · ' + y.por : '')) + '</small></div>';
           }).join('') + '</details>' : '') + '</div>';
