@@ -6599,6 +6599,21 @@
   // v305 (proposta de 08/12/2026, Sup 5 e Sup 6): a Supervisão 393 numa tela própria (supervisora.js): fichas dos contratos com
   // histórico, km nos relatórios e lista mestra. Veem: Administrador, engenheiro, auxiliar e analista; editam do auxiliar para cima
   var supv = null;
+  // v299: os documentos das medições no Drive da equipe (script das fotos, docs_*): veem Administrador, engenheiro, auxiliar e
+  // analista (o script confere de novo, com os contratos do analista); o fiscal não. v370: também a página Anexos da Supervisão
+  function docsApi() {
+    return {
+      pode: function () { return !!(driveReady() && driveQ && banco.login && ['criador', 'responsavel', 'engenheiro', 'auxiliar', 'equipe', 'analista'].indexOf(banco.login.papel) >= 0); },
+      pasta: ctPasta,
+      sessao: function () { return banco.login ? String(banco.login.codigo || '') + '|' + String(banco.login.papel || '') : ''; },   // v370: Anexos descarta o lido por outra pessoa
+      post: function (corpo, ms) {
+        if (!driveReady() || !driveQ || !banco.login) return Promise.reject(new Error('sem acesso ao Drive'));
+        var b = { ambiente: window.AMBIENTE.nome, codigo: banco.login.codigo };
+        Object.keys(corpo).forEach(function (k) { b[k] = corpo[k]; });
+        return driveQ.post(banco.cfg.driveFotos.url, b, ms);
+      }
+    };
+  }
   function supVe() { return !!window.Supervisora && banco.on && !!banco.login && (nivel() >= 2 || isAnalista()); }
   function supObj() {
     if (supv || !window.Supervisora) return supv;
@@ -6611,6 +6626,7 @@
       salvar: function () { save(); }, ctNome: ctNome, ctNumero: ctNumeroCT, ctCor: ctCor, conserva: isConserva, semContrato: semContrato,
       salvarArq: function (nomeArq, blob, msg) { return saveBlob(nomeArq, blob, msg); },   // v313: o Excel da medição
       libsPdf: ensureLibs,   // v338: o PDF dos mapas de situação
+      docs: docsApi(),   // v370: página Anexos (documentos das construtoras e anexos da supervisão no Drive)
       medLer: function (cid) { return window.Banco.medicoes(banco.login.codigo, cid); },   // v314: executado e reajuste do SIAC para o previsto e realizado
       siacFicha: function (c) { var m = medObj(); return m && m.siacFicha ? m.siacFicha(c) : null; },   // v368: término do SIAC para a ficha da Supervisão
       medicoes: function () {
@@ -6760,16 +6776,7 @@
       salvar: function (nomeArq, blob, msg) { return saveBlob(nomeArq, blob, msg); },
       // v299: aba Arquivos. Os documentos do SEI e do SIAC no Drive da equipe (script das fotos, docs_*): veem Administrador,
       // engenheiro, auxiliar e analista (o script confere de novo, com os contratos do analista); o fiscal não
-      docs: {
-        pode: function () { return !!(driveReady() && driveQ && banco.login && ['criador', 'responsavel', 'engenheiro', 'auxiliar', 'equipe', 'analista'].indexOf(banco.login.papel) >= 0); },
-        pasta: ctPasta,
-        post: function (corpo, ms) {
-          if (!driveReady() || !driveQ || !banco.login) return Promise.reject(new Error('sem acesso ao Drive'));
-          var b = { ambiente: window.AMBIENTE.nome, codigo: banco.login.codigo };
-          Object.keys(corpo).forEach(function (k) { b[k] = corpo[k]; });
-          return driveQ.post(banco.cfg.driveFotos.url, b, ms);
-        }
-      },
+      docs: docsApi(),
       // v299: todas as ocorrências do contrato (conservação), para o Excel "Ocorrências km a km" da medição
       ocorr: function (c) {
         if (!banco.on || !banco.login || !window.Banco) return Promise.reject(new Error('sem sinal'));

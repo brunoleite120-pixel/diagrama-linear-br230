@@ -195,7 +195,7 @@
     // Medição da supervisora, a coluna Montagem / Cadastros
     // v327 (08/12/2026): o menu volta a ser o das pranchas Sup 5 a Sup 10 aprovadas (na v307–v311 eu tinha juntado tudo em
     // "Construtoras no mês" sem perguntar). Km nos relatórios e lista mestra ficam dentro de Fichas, como na Sup 6
-    var NAV_G = [['Montagem', [['medsup', 'Nossa medição'], ['rel', 'Relatórios'], ['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação']]],
+    var NAV_G = [['Montagem', [['medsup', 'Nossa medição'], ['rel', 'Relatórios'], ['anx', 'Anexos'], ['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação']]],
       ['Cadastros', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe da supervisora'], ['constr', 'Equipes das construtoras'], ['aval', 'Avaliações e check lists'],
         ['icm', 'ICM'], ['siac', 'Chuva e previsto (SIAC)'], ['textos', 'Textos-modelo'], ['art', 'ART e certidões']]]];
     function navNum(k) {
@@ -218,7 +218,7 @@
         '<div class="sup-corpo' + (ge ? ' sup-ge' : '') + '">' + (ge ? '' : '<nav class="sup-nav" aria-label="Montagem e cadastros da medição">' + NAV_G.map(function (g) {
           return '<span class="sup-cap">' + esc(g[0]) + '</span>' + g[1].map(function (x) {
             var nn = x[0] === 'medsup' ? '' : navNum(x[0]);
-            var rot = x[0] === 'medsup' && nm ? x[1] + ' <small>' + nm + 'ª' + (r ? ' · rascunho' : '') + '</small>' : esc(x[1]) + (x[0] === 'art' || x[0] === 'rel' || x[0] === 'mapas' ? ' <small class="sup-novo">novo</small>' : nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');
+            var rot = x[0] === 'medsup' && nm ? x[1] + ' <small>' + nm + 'ª' + (r ? ' · rascunho' : '') + '</small>' : esc(x[1]) + (x[0] === 'art' || x[0] === 'rel' || x[0] === 'anx' || x[0] === 'mapas' ? ' <small class="sup-novo">novo</small>' : nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');
             return '<button type="button" data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + rot + '</button>';
           }).join('');
         }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
@@ -230,6 +230,7 @@
       if (pg === 'art') return artPg();
       if (pg === 'rel') return relPg();
       if (pg.indexOf('rel:') === 0) return relProdPg(pg.slice(4));
+      if (pg === 'anx') return anxPg();
       if (pg === 'km') return kmRel();
       if (pg === 'mapas') return mapasPg();
       if (pg === 'mestra') return mestra();
@@ -2430,12 +2431,12 @@
       // v350: os 14 têm o miolo escrito pelo site; v351: e a moldura também (capa, rosto, índice, cabeçalho, rodapé e termo), sem casca
       var p14c = bs[0] && bs[0].cd && bs[0].cd.p14;
       if (P14[prod] && !p14c) { api.toast('O contrato deste produto não está no site: não dá para montar.', 6000); return; }
-      if (prod === '01' && zero) { plano.corpo = corpo01(bs, rf); plano.cod = '01'; plano.titulo = Z01_TIT; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v365
-      if (prod === '02' && zero) { plano.corpo = corpo02(bs, rf); plano.cod = '02'; plano.titulo = Z02_TIT; plano.sepLeg = ' – '; }   // v364 (fonte Calibri, como o enviado)
-      if (prod === '07' && zero) { plano.corpo = corpo07(bs, rf); plano.cod = '7'; plano.titulo = Z07_TIT; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v363
-      if (/^05[AB]$/.test(prod) && zero) { plano.corpo = corpo05(prod, bs, rf); plano.cod = prod; plano.titulo = Z05_TIT[prod]; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v361
-      if (prod === '08A' && zero) { plano.corpo = corpo08A(bs, rf); plano.cod = '08A'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA PAVIMENTADA – ICM'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v359
-      if (prod === '08B' && zero) { plano.corpo = corpo08B(bs, rf); plano.cod = '08B'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA – ICMNP'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }
+      if (prod === '01' && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = '01'; plano.titulo = Z01_TIT; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v365
+      if (prod === '02' && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = '02'; plano.titulo = Z02_TIT; plano.sepLeg = ' – '; }   // v364 (fonte Calibri, como o enviado)
+      if (prod === '07' && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = '7'; plano.titulo = Z07_TIT; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v363
+      if (/^05[AB]$/.test(prod) && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = prod; plano.titulo = Z05_TIT[prod]; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v361
+      if (prod === '08A' && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = '08A'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA PAVIMENTADA – ICM'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v359
+      if (prod === '08B' && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = '08B'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA – ICMNP'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }
       if (p14c) { plano.corpo = bs[0].cd.corpo; plano.cod = p14c.cod; plano.titulo = p14c.titulo; plano.subtitulo = 'CONTRATO Nº ' + p14c.ctNum + ' – ' + p14c.ctEmp; plano.tituloIndice = 'SUMÁRIO'; plano.numMiolo = true; plano.pagina = 'pag'; plano.ctNum = p14c.ctNum; plano.ctEmp = p14c.ctEmp; plano.fonte = 'Times New Roman'; plano.mapa = relMapa(rf.ref); }
       relGera = modo; relRes[prod] = null; desenha('manter');
       (zero ? comDocx().then(function (SD) { return SD.gerar(plano); }) : comRelatorios().then(function (SR) { return SR.montar(mod, plano); })).then(function (r) {
@@ -2453,6 +2454,224 @@
         '<div class="sup-rel-icm-n"><b style="color:' + COR_CL[cl[1]] + '">' + n1(md) + '</b><span>' + esc(T.ind) + ' médio · ' + esc(cl[2]) + ' · ' + esc(mesNome(m, true)) + (m !== iso ? ' (o último que o site tem)' : '') + '</span></div>' +
         icmFaixaSvg(l, tipo) +
         '<p class="sup-nota">Bom ' + pc2(rs.pc.b) + '% · Regular ' + pc2(rs.pc.r) + '% · Ruim ' + pc2(rs.pc.u) + '% · Péssimo ' + pc2(rs.pc.p) + '% de ' + km(rs.tot) + ' km.</p></aside>';
+    }
+    // ---------------- v370: Anexos (prancha Sup 20). O que entra em cada relatório no lugar das marcas "[Anexo · …]" do Word, na ordem
+    // em que aparecem, e de onde vem: o das construtoras, da pasta da medição do mês no Drive (os mesmos da aba Arquivos); o da
+    // supervisão, enviado aqui para a pasta "7 Anexos dos relatórios" da medição do 393 (Apps Script v10). Fotos da estrutura e ART do
+    // 393 repetem o do mês anterior quando o mês não tem arquivo novo (decisão de 11/12).
+    // qualquer anexo pode ser enviado aqui (vale mais que o do Drive da construtora); a chave junta o tipo e o contrato. Os que não mudam
+    // de um mês para o outro (ART, fotos da estrutura, ordem de serviço, ficha, cronograma, croqui) repetem o último enviado
+    var ANX_PASTA = '7 Anexos dos relatórios', ANX_PARTE = 4 * 1048576;
+    var ANX_TIPO = [[/^art\b/, 'art'], [/^diario de obras? da supervis/, 'rdo-sup'], [/^diario de obras?\b/, 'rdo'], [/fotografico da estrutura/, 'fotos-estr'], [/^(registro|relatorio) fotografico/, 'fotos'],
+      [/^correspondencia enviada/, 'corr-env'], [/^correspondencia recebida/, 'corr-rec'], [/^declarac/, 'decl'], [/^controle tecnologico/, 'ctrl'], [/^ordem de servico da supervis/, 'os-sup'],
+      [/^ordem de servico/, 'os'], [/^croqui/, 'croqui'], [/^cronograma/, 'cronog'], [/^ficha contratual/, 'ficha']];
+    var ANX_REPETE = { art: 1, 'fotos-estr': 1, 'os-sup': 1, os: 1, croqui: 1, cronog: 1, ficha: 1 };
+    // estes são o mesmo documento em qualquer relatório (a ART do 393 do P01 é a mesma do 14E); os outros (RDO, fotos, cartas…) têm
+    // chave por produto, para o enviado no P07 não aparecer no P14 nem o do P05B no P07
+    var ANX_COMUM = ANX_REPETE;
+    // na construtora, não servem os documentos de trâmite, pagamento e SIAC nem ofício/despacho que só citam o anexo
+    var ANX_FORA = { '0 SIAC': 1, '3 Pagamento': 1, '4 Relatórios do SIAC': 1, '6 Trâmite no DNIT': 1 }, ANX_TRAMITE = /(^|_)(oficio|despacho|memorando|requerimento|justificativa|nota_tecnica|carta|encaminha)/;
+    // v370 (revisão): nomes de arquivo comparados com tudo que não é letra/número trocado por "_" (espaço, hífen, ponto)
+    var ANX_ACHA = { rdo: /(^|_)rdo(_|$)|diario/, fotos: /fotograf/, ctrl: /ensaio|controle_tecnol|laudo/, art: /(^|_)art(_|$)/, cronog: /cronograma/, os: /ordem_de_servico/, ficha: /ficha_contrat/, croqui: /croqui/ };
+    function anxTipo(nome) { var n = anxSemAc(nome).replace(/\s+/g, ' '); for (var i = 0; i < ANX_TIPO.length; i++) if (ANX_TIPO[i][0].test(n)) return ANX_TIPO[i][1]; return n.replace(/[^a-z0-9]+/g, '-').slice(0, 30); }
+    var anxDocs = {}, anxEnv = null, anxSessao = null, anxTimer = 0;
+    function relCorpo(prod, bs, rf) {
+      if (prod === '01') return corpo01(bs, rf);
+      if (prod === '02') return corpo02(bs, rf);
+      if (prod === '07') return corpo07(bs, rf);
+      if (/^05[AB]$/.test(prod)) return corpo05(prod, bs, rf);
+      if (prod === '08A') return corpo08A(bs, rf);
+      if (prod === '08B') return corpo08B(bs, rf);
+      if (P14[prod]) return bs[0] && bs[0].cd && bs[0].cd.corpo || null;
+      return null;
+    }
+    function anxSemAc(t) { t = String(t || ''); return (t.normalize ? t.normalize('NFD').replace(/[̀-ͯ]/g, '') : t).toLowerCase(); }
+    function anxSlug(t) { return anxSemAc(t).replace(/^\[\d+\]-\d+_/, '').replace(/\.pdf$/, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
+    function anxNum(nm) { var m = /^\[(\d+)\]/.exec(nm || ''); return m ? Number(m[1]) : 0; }
+    function anxTam(b) { return b >= 1048576 ? String(Math.round(b / 104857.6) / 10).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+    function anxPode() { return !!(api.docs && api.docs.pode && api.docs.pode()); }
+    // um redesenho só para várias respostas do Drive que chegam juntas
+    function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && pg === 'anx') desenha('manter'); }, 150); }
+    // o que o Drive respondeu vale só para quem estava entrando: trocou a pessoa, a lista some e as respostas atrasadas são descartadas
+    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { anxSessao = x; anxDocs = {}; } return x; }
+    function anxLer(c, n) {
+      var se = anxSess(), k = c.id + '|' + n, x = anxDocs[k];
+      if (x) return x;
+      anxDocs[k] = { estado: 'lendo' };
+      api.docs.post({ acao: 'docs_listar', contrato: c.id, pasta: api.docs.pasta(c), n: Number(n) }).then(function (r) {
+        if (anxSessao !== se) return;
+        anxDocs[k] = r && r.ok ? { estado: 'ok', l: r.arquivos || [], envia: !!r.envia } : { estado: 'erro', erro: (r && r.erro) || 'erro' };
+      }, function (e) { if (anxSessao === se) anxDocs[k] = { estado: 'erro', erro: (e && e.message) || 'rede' }; }).then(anxRedes);
+      return anxDocs[k];
+    }
+    // as medições do 393 que têm pasta no Drive (docs_listar sem número)
+    function anxMeds(c) {
+      var se = anxSess(), k = c.id + '|*', x = anxDocs[k];
+      if (x) return x;
+      anxDocs[k] = { estado: 'lendo' };
+      api.docs.post({ acao: 'docs_listar', contrato: c.id, pasta: api.docs.pasta(c) }).then(function (r) {
+        if (anxSessao !== se) return;
+        var ns = {}; ((r && r.medicoes) || []).forEach(function (m) { ns[m.n] = 1; });
+        anxDocs[k] = r && r.ok ? { estado: 'ok', ns: ns } : { estado: 'erro', erro: (r && r.erro) || 'erro' };
+      }, function (e) { if (anxSessao === se) anxDocs[k] = { estado: 'erro', erro: (e && e.message) || 'rede' }; }).then(anxRedes);
+      return anxDocs[k];
+    }
+    // as medições da construtora com a competência do relatório (todas as do mês, pela referência da medição no site). Erro na leitura
+    // fica guardado até "Tentar de novo" (não pede de novo sozinho)
+    function anxMps(c, ref) {
+      if (pvErr[c.id]) return { erro: 1 };
+      var r = pvDados[c.id]; if (!r) { pvCarrega(c.id); return null; }
+      var m = (r.mps || []).filter(function (x) { var d = x.dados || {}, md = d.med || {}, s2 = d.siac || {}; return String(md.ref || s2.inicio || '').slice(0, 7) === ref; });
+      return m.length ? { ns: m.map(function (x) { return x.n; }) } : { sem: 1 };
+    }
+    // os PDFs de um anexo da construtora; quando há retificação, de cada peça (mesmo nome sem "retificada") fica a de número SEI maior
+    function anxDaConstrutora(tipo, l) {
+      var rx = ANX_ACHA[tipo]; if (!rx) return [];
+      var g = {};
+      l.forEach(function (x) {
+        if (x.assunto === ANX_PASTA || ANX_FORA[x.assunto] || !/\.pdf$/i.test(x.nome || '')) return;
+        var sl = anxSlug(x.nome); if (!rx.test(sl) || ANX_TRAMITE.test(sl)) return;
+        var pc = sl.replace(/(^|_)(anexo|retificad[ao]s?|retificacao)(?=_|$)/g, '$1').replace(/_+/g, '_').replace(/^_|_$/g, '');
+        var y = g[pc]; if (!y || anxNum(x.nome) > anxNum(y.nome) || (anxNum(x.nome) === anxNum(y.nome) && String(x.criado) > String(y.criado))) g[pc] = x;
+      });
+      return Object.keys(g).map(function (k) { return g[k]; }).sort(function (a, b) { return anxNum(a.nome) - anxNum(b.nome) || String(a.nome).localeCompare(String(b.nome)); });
+    }
+    // os enviados aqui: descrição "ANEXO <chave> LOTE <aaaammddhhmmss> · …" (sem ":", que o Apps Script troca por "-"); vale o lote mais novo
+    // da chave (Trocar = lote novo; o antigo fica no Drive). Também lê "anexo-<chave> · …" sem lote
+    function anxInfo(x) { var m = /^(?:ANEXO |anexo[:-])(\S+)(?: LOTE (\d{14}))?/.exec(String(x.descricao || '')); return m ? { key: m[1], lote: m[2] || String(x.criado || '') } : null; }
+    function anxDaSup(key, l) {
+      var fs = l.filter(function (x) { var i2 = x.assunto === ANX_PASTA && anxInfo(x); return i2 && i2.key === key; });
+      if (!fs.length) return [];
+      var lt = fs.map(function (x) { return anxInfo(x).lote; }).sort().pop();
+      return fs.filter(function (x) { return anxInfo(x).lote === lt; }).sort(function (a, b) { return String(a.nome).localeCompare(String(b.nome)); });
+    }
+    function anxNomeVer(nm) { return String(nm || '').replace(/^\d{14} \S+ - /, '').replace(/^\[\d+\]-\d+_/, '').replace(/_+/g, ' '); }
+    // a situação de um anexo: o enviado aqui no mês; senão o do Drive da construtora (medições da mesma competência); senão, nos fixos,
+    // o último enviado (até 12 meses antes); senão falta. Se uma fonte não pôde ser lida, não cai para a de baixo: fica pendente
+    function anxSit(sl, rf, prod) {
+      var s93 = ctX('ct-393'), tipo = anxTipo(sl.nome), key = tipo + '-' + sl.ct + (ANX_COMUM[tipo] ? '' : '-' + prod);
+      var c = sl.ct === '393' ? null : ctX('ct-' + sl.ct), daObra = !!(c && ANX_ACHA[tipo]);
+      var orig = daObra ? 'aba Arquivos' : 'enviar no site', base = { key: key, orig: orig };
+      function r(o) { for (var k2 in base) if (!(k2 in o)) o[k2] = base[k2]; return o; }
+      var a = s93 ? anxLer(s93, rf.n) : null, txt93 = '';
+      if (a && a.estado === 'lendo') return r({ lendo: 1, txt: 'procurando no Drive…' });
+      if (!s93) txt93 = 'o 393 não está no site';
+      else if (a.estado === 'erro') txt93 = 'não deu para ler os enviados do 393 (' + a.erro + ')';
+      base.envia = !!(a && a.envia);
+      var fs = a && a.estado === 'ok' ? anxDaSup(key, a.l) : [];
+      if (fs.length) return r({ ok: true, fonte: 'enviado no site', cls: 'ok', arqs: fs });
+      var txt = '', falhou = !!txt93;
+      if (sl.ct !== '393' && !c) txt = 'o contrato ' + sl.ct + ' não está no site';
+      else if (daObra) {
+        var mp = anxMps(c, rf.ref);
+        if (!mp) return r({ lendo: 1, txt: 'lendo as medições do contrato…' });
+        if (mp.erro) { txt = 'não deu para ler as medições do contrato'; falhou = true; }
+        else if (mp.sem) txt = 'o contrato não tem a medição de ' + mesNome(rf.iso, true) + ' no site';
+        else {
+          var ls = [], le = 0, er = '';
+          mp.ns.forEach(function (n) { var d = anxLer(c, n); if (d.estado === 'lendo') le = 1; else if (d.estado === 'erro') er = d.erro; else ls = ls.concat(d.l); });
+          var nm = mp.ns.map(function (n) { return n + 'ª'; }).join(' e ');
+          if (le) return r({ lendo: 1, txt: 'procurando no Drive…' });
+          if (er) { txt = 'não deu para ler o Drive do contrato (' + er + ')'; falhou = true; }
+          else { var ac = anxDaConstrutora(tipo, ls); if (ac.length) return r({ ok: true, fonte: 'aba Arquivos · ' + nm + ' medição', cls: 'az', arqs: ac }); txt = 'não está nos documentos da ' + nm + ' medição no Drive (aba Arquivos do contrato)'; }
+        }
+      }
+      if (ANX_REPETE[tipo] && !falhou) {
+        var ms = anxMeds(s93);
+        if (ms.estado === 'lendo') return r({ lendo: 1, txt: 'procurando nos meses anteriores…' });
+        if (ms.estado === 'erro') { falhou = true; txt = 'não deu para ler as medições do 393 no Drive (' + ms.erro + ')'; }
+        for (var k = 1; ms.estado === 'ok' && k <= 12 && rf.n - k >= 1; k++) {
+          if (!ms.ns[rf.n - k]) continue;
+          var b = anxLer(s93, rf.n - k);
+          if (b.estado === 'lendo') return r({ lendo: 1, txt: 'procurando nos meses anteriores…' });
+          if (b.estado === 'erro') { falhou = true; txt = 'não deu para ler o Drive da ' + (rf.n - k) + 'ª (' + b.erro + ')'; break; }
+          var fa = anxDaSup(key, b.l);
+          if (fa.length) return r({ ok: true, fonte: 'igual ao de ' + mesNome(mesSoma(rf.iso, -k), true), cls: 'cin', arqs: fa, ant: 1 });
+        }
+      }
+      txt = [txt93, txt].filter(Boolean).join('; ');
+      return r({ ok: false, erro: falhou, txt: (txt ? txt + '; ' : '') + (base.envia ? 'envie aqui o PDF' + (ANX_REPETE[tipo] ? ' (nos meses seguintes ele se repete até trocar)' : '') : 'só o Administrador e o engenheiro enviam') });
+    }
+    function anxPg() {
+      msCarrega(); mesCarrega(); icmCarregaLista();
+      var rf = relRef();
+      if (!rf || !mesRows) return tit('Anexos', 'Lendo a medição e os meses…');
+      var opt = [0, 1, 2].map(function (k) { var n = artRef().n - k, iso = mesSoma(artRef().ref + '-01', -k); return '<option value="' + n + '"' + (n === rf.n ? ' selected' : '') + '>' + n + 'ª · ' + esc(mesNome(iso, true)) + '</option>'; }).join('');
+      var topo = tit('Anexos da ' + rf.n + 'ª · ' + mesNome(rf.iso, true), 'o que entra no lugar de cada marca "[Anexo · …]" dos relatórios, na ordem do Word, e de onde vem. O site só lê o Drive das construtoras; o da supervisão é enviado aqui.',
+        '<label class="sup-rb-mes">Medição <select data-rel-n="1" aria-label="Medição dos anexos">' + opt + '</select></label>');
+      if (!anxPode()) return topo + '<p class="sup-nota">Seu acesso não abre os documentos das medições no Drive (veem o Administrador, o engenheiro, o auxiliar e o analista liberado).</p>';
+      var tot = 0, falt = 0, lendo = 0, erros = 0, h = '', semAnx = [];
+      RELS.forEach(function (x) {
+        var id = x[3] || x[0]; if (!relZero(id)) return;
+        var sls = null, err = '';
+        try { var bs = relBlocos(id, rf.iso), le = bs.some(function (y) { return y.bl.some(function (b) { return b.lendo; }); }); if (le) err = 'lendo os dados do relatório…'; else { var cp = relCorpo(id, bs, rf); sls = (cp || []).filter(function (it) { return it && it.t === 'anexo'; }); } }
+        catch (e) { err = 'não deu para montar a lista (' + ((e && e.message) || 'erro') + ')'; }
+        var lin = '';
+        if (err) lin = '<p class="sup-nota">' + esc(err) + '</p>';
+        else if (!sls.length) { var pa = /\(([^)]+)\)\s*$/.exec(x[1]); semAnx.push('P' + x[0] + (pa ? ' (' + pa[1] + ')' : '')); return; }
+        else sls.forEach(function (sl) {
+          var st = anxSit(sl, rf, id); tot++; if (st.lendo) lendo++; else if (!st.ok) falt++; if (st.erro) erros++;
+          var ic = st.lendo ? '<span class="sup-anx-ic">…</span>' : st.ok ? '<span class="sup-anx-ic ok" aria-label="tem">✓</span>' : '<span class="sup-anx-ic falta" aria-label="falta"></span>';
+          var arqs = (st.arqs || []).map(function (a) { return esc(anxNomeVer(a.nome)) + ' · ' + anxTam(a.tamanho || 0); }).join('<br>');
+          var up = st.envia && api.pode() ? '<label class="btn small sup-anx-up">' + (st.ok && !st.ant ? 'Trocar' : 'Enviar') + '<input type="file" accept="application/pdf,.pdf" multiple data-anx-up="' + esc(st.key) + '" data-anx-nome="' + esc(sl.nome) + '"></label>' : '';
+          lin += '<li class="sup-anx-li">' + ic + '<span class="sup-anx-t"><b>' + esc(sl.nome) + '</b> <small class="sup-cinza">CT ' + esc(sl.ct) + '</small>' +
+            (arqs ? '<small class="sup-anx-arq">' + arqs + '</small>' : '') + (!st.ok && st.txt ? '<small class="sup-anx-arq ' + (st.lendo ? 'sup-cinza' : 'sup-falta') + '">' + esc(st.txt) + '</small>' : '') + '</span>' +
+            (st.ok ? '<span class="sup-sel ' + (st.cls === 'cin' ? 'sup-anx-cin' : st.cls) + '">' + esc(st.fonte) + '</span>' : st.lendo ? '' : '<span class="sup-sel lar">falta · ' + esc(st.orig) + '</span>') + up + '</li>';
+        });
+        h += '<section class="sup-anx-g"><h4 class="sup-sub">P' + esc(x[0]) + ' · ' + esc(x[1]) + (sls ? ' <small class="sup-cinza">' + sls.length + (sls.length === 1 ? ' anexo' : ' anexos') + '</small>' : '') + '</h4>' + (lin.indexOf('<li') >= 0 ? '<ul class="sup-anx">' + lin + '</ul>' : lin) + '</section>';
+      });
+      var res = '<p class="sup-nota">' + (lendo ? 'Procurando no Drive… ' : '') + tot + ' anexos nos relatórios' + (falt ? ' · <b class="sup-falta">' + falt + ' faltam</b>' : lendo ? '' : ' · nenhum falta') +
+        (erros ? ' · ' + erros + ' sem resposta do Drive <button type="button" class="btn small" data-s="anx-tenta">Tentar de novo</button>' : '') +
+        '. O P06 ainda não é feito pelo site; os anexos dele entram quando ele for. Juntar os anexos ao PDF de cada relatório e acertar o termo de encerramento chega na próxima versão.</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
+      if (semAnx.length) h += '<p class="sup-nota">Sem anexo: ' + esc(semAnx.join(', ')) + '.</p>';
+      return topo + res + h;
+    }
+    function anxTenta() {
+      Object.keys(pvErr).forEach(function (k) { if (pvErr[k]) { pvErr[k] = ''; delete pvDados[k]; } });
+      Object.keys(anxDocs).forEach(function (k) { if (anxDocs[k].estado === 'erro') delete anxDocs[k]; });
+      desenha('manter');
+    }
+    function anxB64(blob) { return new Promise(function (ok, no) { var r = new FileReader(); r.onload = function () { var t = String(r.result); ok(t.slice(t.indexOf(',') + 1)); }; r.onerror = function () { no(r.error); }; r.readAsDataURL(blob); }); }
+    var ANX_FATAL = /^(so_engenheiro|faltam_dados|codigo_invalido|sem_permissao|envio_vencido|parte_invalida|contrato_invalido|pasta_invalida)$/;
+    function anxPost(corpo, ms, vez) {
+      vez = vez || 0;
+      return api.docs.post(corpo, ms).then(function (r) { if (!r || !r.ok) { var e = new Error((r && r.erro) || 'erro'); e.fatal = ANX_FATAL.test(e.message); throw e; } return r; })
+        .catch(function (e) { if (e.fatal || vez >= 2) throw e; return new Promise(function (ok) { setTimeout(ok, vez ? 6000 : 2000); }).then(function () { return anxPost(corpo, ms, vez + 1); }); });
+    }
+    function anxAviso(t) { anxEnv = t; var e = document.getElementById('supAnxEnv'); if (e) e.textContent = t; else if (pg === 'anx') desenha('manter'); }
+    function anxLote() { var d = new Date(), z = function (v) { return (v < 10 ? '0' : '') + v; }; return d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + z(d.getHours()) + z(d.getMinutes()) + z(d.getSeconds()); }
+    // cada envio é um lote novo (nome com o lote na frente, então nunca cai no "já existe" de outro anexo ou de um envio antigo); o lote
+    // mais novo vale. Conta como enviado só o que o Drive confirmou até o fim; se parar, diz quantos foram e manda escolher de novo
+    function anxEnviar(key, nomeSl, files) {
+      var rf = relRef(), s93 = ctX('ct-393'), se = anxSess(); if (!rf || !s93 || anxEnv) return;
+      var l = [].slice.call(files || []).filter(function (x) { return (/\.pdf$/i.test(x.name) || x.type === 'application/pdf') && x.size > 0; });
+      if (!l.length) { api.toast('Escolha arquivos PDF (não vazios).', 4000); return; }
+      var i = 0, feitos = 0, lote = anxLote();
+      function um() {
+        if (i >= l.length) return Promise.resolve();
+        if (anxSess() !== se) return Promise.reject(new Error('a pessoa entrando mudou'));
+        var fl = l[i++];
+        anxAviso('Enviando ' + nomeSl + ': ' + fl.name + ' (' + i + ' de ' + l.length + ')…');
+        return anxPost({ acao: 'docs_enviar_inicio', contrato: s93.id, pasta: api.docs.pasta(s93), n: rf.n, ref: rf.ref, assunto: ANX_PASTA, nome: lote + ' ' + key + ' - ' + fl.name, tamanho: fl.size,
+          mime: 'application/pdf', descricao: 'ANEXO ' + key + ' LOTE ' + lote + ' · ' + nomeSl + ' · ' + rf.n + 'ª medição da supervisão (' + mesNome(rf.iso, true) + ')' }, 120000).then(function (r) {
+          if (r.ja) { feitos++; return; }
+          var desde = 0, fimOk = false;
+          function parte() {
+            if (fimOk) return Promise.resolve();
+            if (desde >= fl.size) return Promise.reject(new Error('o Drive não confirmou o fim do arquivo'));
+            if (anxSess() !== se) return Promise.reject(new Error('a pessoa entrando mudou'));
+            var fim = Math.min(fl.size, desde + ANX_PARTE);
+            return anxB64(fl.slice(desde, fim)).then(function (b) { return anxPost({ acao: 'docs_enviar_parte', up: r.up, desde: desde, total: fl.size, dados: b }, 300000); }).then(function (r2) {
+              desde = fim; anxAviso('Enviando ' + nomeSl + ': ' + fl.name + ' · ' + anxTam(desde) + ' de ' + anxTam(fl.size));
+              if (r2.fim && r2.id) fimOk = true; return parte();
+            });
+          }
+          return parte().then(function () { feitos++; });
+        }).then(um);
+      }
+      um().then(function () { api.toast(nomeSl + ': ' + feitos + (feitos === 1 ? ' arquivo enviado' : ' arquivos enviados') + ' ao Drive.', 5000); },
+        function (e) { api.toast('O envio parou (' + ((e && e.message) || 'erro') + '): ' + feitos + ' de ' + l.length + ' foram. Escolha os arquivos de novo para mandar tudo.', 9000); })
+        .then(function () { anxEnv = null; delete anxDocs[s93.id + '|' + rf.n]; if (pg === 'anx') desenha('manter'); });
     }
     function relProdPg(prod) {
       if (!REL_CTS[prod]) return tit('Relatórios', 'Relatório desconhecido.');
@@ -2526,7 +2745,7 @@
         cartao('Chuva e previsto (SIAC)', mesNome(mesSel), 'pluviometria de cada contrato e o previsto da Curva S', 'siac') +
         cartao('Textos-modelo', mesNome(mesSel), 'serviços executados, componente ambiental, OAE e o texto técnico dos 14, a partir do mês anterior', 'textos') +
         cartao('ART e certidões', 'da supervisora', 'ART do contrato e certidões com a validade de cada uma', 'art') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>O Produto 06, os anexos e o PDF final da medição</li></ul></div>';
+        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>O Produto 06 e o PDF final de cada relatório com os anexos (a lista dos anexos já está em Montagem › Anexos)</li></ul></div>';
     }
     function mesResumo() {
       mesCarrega();
@@ -2963,7 +3182,7 @@
       api.mesLer().then(function (r) {
         var m = {}; (r || []).forEach(function (x) { m[x.contrato + '|' + String(x.mes).slice(0, 10)] = x; }); mesRows = m; mesErr = '';
       }, function (e) { mesRows = mesRows || {}; mesErr = 'Não deu para ler os meses agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { mesVai = false; if (/^(mes|constr|aval|siac|textos|rel)/.test(pg) || pg === 'geral') desenha('manter'); });
+        .then(function () { mesVai = false; if (/^(mes|constr|aval|siac|textos|rel|anx)/.test(pg) || pg === 'geral') desenha('manter'); });
     }
     function mesNav() {
       return '<div class="sup-mesnav"><button type="button" class="btn small" data-s="mes-ir" data-v="' + mesSoma(mesSel, -1) + '" aria-label="Mês anterior">‹</button>' +
@@ -3435,6 +3654,7 @@
     function mesAcao(a, b) {
       var cid = b.dataset.cid || cidAt();
       if (a === 'mes-ct') { if (cid === mesCid || !mesSai()) return; mesCid = cid; desenha('manter'); return; }
+      if (a === 'anx-tenta') { anxTenta(); return; }   // v370
       if (a === 'mes-ir') { if (!mesSai()) return; mesSel = b.dataset.v; mesAuto = false; desenha('manter'); return; }
       if (a === 'mes-comeca') { mesComeca(SUP_CONSTR.filter(function (id) { return ct(id); })); return; }
       if (a === 'mes-comeca1') { mesComeca([cid]); return; }
@@ -3469,13 +3689,13 @@
       if (!api.icmLer || (icmLista && !forca) || icmVai.lista) return;
       icmVai.lista = true;
       api.icmLer(null).then(function (r) { icmLista = r || []; icmErr = ''; }, function (e) { icmLista = icmLista || []; icmErr = 'Não deu para ler o ICM agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { icmVai.lista = false; if (pg === 'icm' || pg === 'geral' || /^rel/.test(pg)) desenha('manter'); });
+        .then(function () { icmVai.lista = false; if (pg === 'icm' || pg === 'geral' || pg === 'anx' || /^rel/.test(pg)) desenha('manter'); });
     }
     function icmCarregaMes(iso, forca) {
       if (!api.icmLer || (icmMes[iso] && !forca) || icmVai[iso]) return;
       icmVai[iso] = true;
       api.icmLer(iso).then(function (r) { var m = {}; (r || []).forEach(function (x) { m[x.tipo] = x; }); icmMes[iso] = m; }, function (e) { icmErr = 'Não deu para ler o ICM de ' + mesNome(iso) + ' (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { icmVai[iso] = false; if (pg === 'icm' || /^rel/.test(pg)) desenha('manter'); });
+        .then(function () { icmVai[iso] = false; if (pg === 'icm' || pg === 'anx' || /^rel/.test(pg)) desenha('manter'); });
     }
     function icmTem(iso, tipo) { return (icmLista || []).filter(function (x) { return String(x.mes).slice(0, 10) === iso && x.tipo === tipo; })[0] || null; }
     function icmResumo() {
@@ -4065,10 +4285,10 @@
       fe(modHtml(m), modTsv(m)).then(function () { api.toast(msg, 4500); }, function () { api.toast('Não foi possível copiar neste aparelho. Use "Baixar a imagem".', 5000); });
     }
     function pvCarrega(cid) {
-      if (pvDados[cid] || pvVai[cid] || !api.medLer) return;
+      if (pvDados[cid] || pvVai[cid] || pvErr[cid] || !api.medLer) return;   // v370: com erro, só lê de novo pelo "Tentar de novo" (sem laço de redesenho)
       pvVai[cid] = true; pvErr[cid] = '';
       api.medLer(cid).then(function (r) { pvDados[cid] = r || { mps: [] }; }, function (e) { pvErr[cid] = String((e && e.message) || e || 'erro'); })
-        .then(function () { pvVai[cid] = false; if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || pg.indexOf('rel:') === 0)) desenha('manter'); });
+        .then(function () { pvVai[cid] = false; if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || pg === 'anx' || pg.indexOf('rel:') === 0)) desenha('manter'); });
     }
     function pvMeses(ini, fim) { var d = Number(dias(ini, fim)); return d > 0 ? Math.max(1, Math.round(d / 30.4375)) : 0; }   // 558: 1.095 dias = 36 meses
     function pvNum(t) { var s = String(t == null ? '' : t).trim().replace(/R\$|\s/g, '').replace(/\./g, '').replace(',', '.'); if (!s) return null; var n = Number(s); return isFinite(n) ? n : NaN; }
@@ -4302,7 +4522,7 @@
       api.copiar(t).then(function () { api.toast('Lista mestra copiada: cole no Word ou no Excel.', 4000); }, function () { api.toast('Não foi possível copiar neste aparelho.', 5000); });
     }
     function abrir(v) {
-      pg = v || 'geral'; sujo = false; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
+      pg = v || 'geral'; sujo = false; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true;
       f = api.modal(html(), null, 'sup-box', function () { f = null; });
       if (f.parentNode) f.parentNode.podeFechar = function () { return podeSair(); };   // v336: ×, Esc e Voltar perguntam antes de perder o que não foi salvo
@@ -4357,6 +4577,7 @@
         if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }
         if (t.hasAttribute && t.hasAttribute('data-me-xlsx')) { var fe = t.files && t.files[0]; t.value = ''; eqImporta(fe); return; }
         if (t.hasAttribute && t.hasAttribute('data-ms-xlsx')) { var fx = t.files && t.files[0]; t.value = ''; msExcel(Number(t.getAttribute('data-ms-xlsx')), fx); return; }
+        if (t.hasAttribute && t.hasAttribute('data-anx-up')) { anxEnviar(t.getAttribute('data-anx-up'), t.getAttribute('data-anx-nome'), t.files); t.value = ''; return; }   // v370
         if (t.hasAttribute && t.hasAttribute('data-assin-up')) { var fl = t.files && t.files[0]; assinEnviar(t.getAttribute('data-assin-up'), fl); t.value = ''; return; }
         if (t.hasAttribute && (t.hasAttribute('data-eq') || t.hasAttribute('data-eqp'))) eqCampo(t);
         if (t.hasAttribute && (t.hasAttribute('data-mn') || t.hasAttribute('data-mk') || t.hasAttribute('data-mc') || (t.hasAttribute('data-me') && t.tagName === 'SELECT') || (t.hasAttribute('data-mt') && t.tagName === 'SELECT'))) { mesCampo(t); if (t.getAttribute('data-mt') === 'oaeTeve') desenha('manter'); }

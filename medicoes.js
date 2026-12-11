@@ -1922,7 +1922,7 @@
     // dele); enviam: Administrador e engenheiro. Ver abre por cima da tela; Baixar salva; .zip junta os documentos.
     var docs = {}, docsCache = {}, docsVelhas = {}, envia = null, envPlano = null, docBusy = '';
     var ASSUNTOS = [['0 SIAC', 'Do SIAC'], ['1 Cálculo e desempenho', 'Cálculo e desempenho'], ['2 Execução', 'Execução'], ['3 Pagamento', 'Pagamento'],
-      ['4 Relatórios do SIAC', 'Relatórios do SIAC no processo'], ['5 Documentos da empresa', 'Documentos da empresa'], ['6 Trâmite no DNIT', 'Trâmite no DNIT'], ['9 Outros', 'Outros']];
+      ['4 Relatórios do SIAC', 'Relatórios do SIAC no processo'], ['5 Documentos da empresa', 'Documentos da empresa'], ['6 Trâmite no DNIT', 'Trâmite no DNIT'], ['7 Anexos dos relatórios', 'Anexos dos relatórios (página Anexos da Supervisão)'], ['9 Outros', 'Outros']];
     var DOC_PESADO = 10 * 1048576, ENV_PARTE = 4 * 1048576;
     function docsOk() { return !!(op.docs && op.docs.pode && op.docs.pode()); }
     function docsKey(c, m) { return c.id + '|' + m.n; }
