@@ -40,9 +40,12 @@
         else por[url] = { rect: R, idx: [j] };
       }
       Object.keys(por).forEach(function (url) {
-        var m = /^https:\/\/anexo\.invalid\/([^\/]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)\/?$/.exec(url), mr = /^https:\/\/anexo\.invalid\/([^\/]+)\/(\d+)\/rel\/?$/.exec(url);
-        if (mr) { out.push({ pg: pg, url: url, rect: por[url].rect, idx: por[url].idx, ok: true, rel: true, prod: decodeURIComponent(mr[1]), n: +mr[2] }); return; }
-        out.push({ pg: pg, url: url, rect: por[url].rect, idx: por[url].idx, ok: !!m, prod: m && decodeURIComponent(m[1]), n: m && +m[2], k: m && +m[3], i: m && +m[4], tot: m && +m[5] });
+        // v372 (Sol): o 6º pedaço é a impressão digital do anexo (tipo, contrato, arquivos e tamanhos): troca de ordem ou de arquivo aparece
+        var m = /^https:\/\/anexo\.invalid\/([^\/]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)(?:\/([0-9a-f]{1,16}))?\/?$/.exec(url), mr = /^https:\/\/anexo\.invalid\/([^\/]+)\/(\d+)\/rel\/?$/.exec(url);
+        var dec = function (x) { try { return decodeURIComponent(x); } catch (e) { return null; } };
+        if (mr) { out.push({ pg: pg, url: url, rect: por[url].rect, idx: por[url].idx, ok: dec(mr[1]) != null, rel: true, prod: dec(mr[1]), n: +mr[2] }); return; }
+        var okm = !!m && +m[4] >= 1 && +m[4] <= +m[5] && dec(m[1]) != null;
+        out.push({ pg: pg, url: url, rect: por[url].rect, idx: por[url].idx, ok: okm, prod: m && dec(m[1]), n: m && +m[2], k: m && +m[3], i: m && +m[4], tot: m && +m[5], fp: m && m[6] || '' });
       });
     });
     return out;
@@ -50,8 +53,10 @@
   // a área onde a página do anexo entra: entre as margens do Word (retrato ou paisagem, como o sup-docx) e abaixo do link
   function area(pag, rect) {
     var sz = pag.getSize(), dei = sz.width > sz.height;
-    var esq = dei ? 70.9 : 85.05, dir = dei ? 70.9 : 56.7, base = (dei ? 56.7 : 49.65) + 6;
-    return { x0: esq, x1: sz.width - dir, y0: base, y1: Math.min(sz.height - 20, rect[3] + 1), cobre: [Math.min(esq, rect[0]) - 1, rect[1] - 1, Math.max(sz.width - dir, rect[2]) + 1, rect[3] + 1] };
+    // v372 (Neon): no retrato o rodapé do Word tem 4 linhas e a linha cinza dele fica a ~59 pt da borda; o anexo para acima dela
+    var esq = dei ? 70.9 : 85.05, dir = dei ? 70.9 : 56.7, base = dei ? 62.7 : 66;
+    // v372 (Sol): pinta de branco toda a área, do link até a margem de baixo (o que alguém escreveu ali no Word não fica por baixo do anexo)
+    return { x0: esq, x1: sz.width - dir, y0: base, y1: Math.min(sz.height - 20, rect[3] + 1), cobre: [Math.min(esq, rect[0]) - 1, base, Math.max(sz.width - dir, rect[2]) + 1, rect[3] + 1] };
   }
   // desenha a página (já embutida) na área: gira junto o /Rotate dela; deita mais 90° se assim couber bem maior (planilha deitada em
   // página em pé); fica no alto da área, no meio na largura
@@ -68,6 +73,45 @@
     pag.drawRectangle({ x: a.cobre[0], y: a.cobre[1], width: a.cobre[2] - a.cobre[0], height: a.cobre[3] - a.cobre[1], color: P.rgb(1, 1, 1), borderWidth: 0 });
     pag.drawPage(emb, { x: x, y: y, xScale: s, yScale: s, rotate: P.degrees(th) });
   }
+  // v372 (Sol): carimbos, assinaturas visíveis e campos preenchidos são anotações, que o embedPage não leva. Aqui a aparência de cada
+  // anotação visível (/AP /N, ou o estado /AS) é desenhada no conteúdo da página, como faz o "achatar" dos programas de PDF; os links e
+  // as notas que só abrem ao clicar ficam de fora. Com alguma, o PDF é gravado e aberto de novo (para o embed ler só fluxos brutos).
+  function comAnotacoes(bytes) {
+    var P = L(), N = P.PDFName, muda = false;
+    return abre(bytes).then(function (src) {
+      src.getPages().forEach(function (pag) {
+        var an = pag.node.Annots(); if (!an) return;
+        for (var j = 0; j < an.size(); j++) {
+          var d = an.lookupMaybe(j, P.PDFDict); if (!d) continue;
+          var st = String(d.get(N.of('Subtype')) || '');
+          if (st === '/Link' || st === '/Popup') continue;
+          var fl = d.lookupMaybe(N.of('F'), P.PDFNumber), f = fl ? fl.asNumber() : 0;
+          if (f & 2 || f & 32) continue;   // escondida, ou "não mostrar"
+          var ap = d.lookupMaybe(N.of('AP'), P.PDFDict); if (!ap) continue;
+          var nn = ap.get(N.of('N')), ref = null;
+          var nv = nn && src.context.lookup(nn);
+          if (nv instanceof P.PDFDict && !(nv instanceof P.PDFStream)) { var as = d.get(N.of('AS')); ref = as ? nv.get(as) : null; }
+          else ref = nn;
+          var fx = ref && src.context.lookup(ref);
+          if (!fx || !(fx instanceof P.PDFStream) || !(ref instanceof P.PDFRef)) continue;
+          var rc = d.lookupMaybe(N.of('Rect'), P.PDFArray); if (!rc) continue;
+          var R = [0, 1, 2, 3].map(function (q) { var v = rc.lookup(q); return v && v.asNumber ? v.asNumber() : 0; });
+          var bb = fx.dict.lookupMaybe(N.of('BBox'), P.PDFArray); if (!bb) continue;
+          var B = [0, 1, 2, 3].map(function (q) { var v = bb.lookup(q); return v && v.asNumber ? v.asNumber() : 0; });
+          var mt = fx.dict.lookupMaybe(N.of('Matrix'), P.PDFArray), M = mt ? [0, 1, 2, 3, 4, 5].map(function (q) { var v = mt.lookup(q); return v && v.asNumber ? v.asNumber() : 0; }) : [1, 0, 0, 1, 0, 0];
+          var xs = [], ys = [];
+          [[B[0], B[1]], [B[2], B[1]], [B[0], B[3]], [B[2], B[3]]].forEach(function (c) { xs.push(M[0] * c[0] + M[2] * c[1] + M[4]); ys.push(M[1] * c[0] + M[3] * c[1] + M[5]); });
+          var bx = Math.min.apply(null, xs), by = Math.min.apply(null, ys), bw = Math.max.apply(null, xs) - bx, bh = Math.max.apply(null, ys) - by;
+          var rx = Math.min(R[0], R[2]), ry = Math.min(R[1], R[3]), rw = Math.abs(R[2] - R[0]), rh = Math.abs(R[3] - R[1]);
+          if (!(bw > 0) || !(bh > 0) || !(rw > 0) || !(rh > 0)) continue;
+          var sx = rw / bw, sy = rh / bh, nome = pag.node.newXObject('AnotVia', ref);
+          pag.pushOperators(P.pushGraphicsState(), P.concatTransformationMatrix(sx, 0, 0, sy, rx - sx * bx, ry - sy * by), P.drawObject(nome), P.popGraphicsState());
+          muda = true;
+        }
+      });
+      return muda ? src.save({ addDefaultPage: false }).then(abre) : src;
+    });
+  }
   function tiraLinks(doc, ls) {
     var P = L(), por = {};
     ls.forEach(function (l) { (por[l.pg] = por[l.pg] || []).push.apply(por[l.pg], l.idx); });
@@ -78,7 +122,7 @@
     void P;
   }
   // junta: miolo (bytes do PDF salvo pelo Word); o.prod e o.n conferem que é o PDF deste relatório; o.slots[k] = {nome, n (páginas que
-  // o anexo tem hoje), arquivos: function () → Promise<[Uint8Array…]> na ordem}; o.prog(texto)
+  // o anexo tem hoje), fp (impressão digital de hoje), nArq, arquivo: function (i) → Promise<Uint8Array>}; o.prog(texto)
   function juntar(miolo, o) {
     var prog = o.prog || function () {};
     var doc, ls, total;
@@ -88,15 +132,20 @@
       if (outros.length) throw new Error('este PDF é do Word de outro relatório (' + outros[0].prod + ' da ' + outros[0].n + 'ª); envie o do P' + o.prod + ' da ' + o.n + 'ª');
       // sem marca do relatório nem lugar de anexo: não é o PDF do Word baixado na página (ou saiu pela impressora de PDF, que perde os links)
       if (!ls.some(function (l) { return l.ok; })) throw new Error('este PDF não veio do Word baixado nesta página, ou foi salvo por uma impressora de PDF (que perde os links). Abra o Word baixado aqui e use Arquivo › Salvar como › PDF');
-      if (!ls.some(function (l) { return l.rel; })) erros.push('o PDF não tem a marca do relatório (o termo de encerramento foi apagado ou trocado no Word?)');
+      var rels = ls.filter(function (l) { return l.rel; });
+      if (!rels.length) erros.push('o PDF não tem a marca do relatório (o termo de encerramento foi apagado ou trocado no Word?)');
+      else if (rels.length > 1) erros.push('o PDF tem a marca do relatório mais de uma vez (o termo foi copiado no Word?)');
+      else if (rels[0].pg !== total - 1) erros.push('a marca do relatório não está na última página (o termo de encerramento tem de ser a última página)');
       if (ls.some(function (l) { return !l.ok; })) erros.push('há link de anexo com endereço estranho (o Word foi editado?)');
       var pgs = {};
+      rels.forEach(function (l) { pgs[l.pg] = 1; });
       ls.forEach(function (l) {
         if (!l.ok || l.rel) return;
         if (pgs[l.pg]) erros.push('a página ' + (l.pg + 1) + ' tem dois lugares de anexo');
         pgs[l.pg] = 1;
         var m = mapa[l.k] = mapa[l.k] || { tot: l.tot, pg: {} };
-        if (m.tot !== l.tot) erros.push('o anexo ' + (l.k + 1) + ' aparece com dois totais de páginas');
+        if (m.tot !== l.tot || m.fp !== undefined && m.fp !== l.fp) erros.push('o anexo ' + (l.k + 1) + ' aparece com dois totais de páginas');
+        m.fp = l.fp;
         if (m.pg[l.i] != null) erros.push('a página ' + l.i + ' do anexo ' + (l.k + 1) + ' aparece duas vezes');
         m.pg[l.i] = l;
       });
@@ -104,38 +153,40 @@
         var m = mapa[k];
         if (!m) { erros.push('o Word não tem as páginas reservadas de "' + sl.nome + '" (baixe o Word de novo nesta página e salve em PDF)'); return; }
         if (m.tot !== sl.n) erros.push('"' + sl.nome + '" tem hoje ' + sl.n + (sl.n === 1 ? ' página' : ' páginas') + ', e o Word reservou ' + m.tot + ' (o anexo mudou depois do Word: baixe o Word de novo)');
+        else if (sl.fp && m.fp !== sl.fp) erros.push('"' + sl.nome + '" não é mais o mesmo do Word (outro arquivo, ou a ordem dos anexos mudou): baixe o Word de novo');
+        // as páginas de um anexo em ordem, uma depois da outra no PDF
+        for (var q = 2; q <= m.tot; q++) if (m.pg[q] && m.pg[q - 1] && m.pg[q].pg !== m.pg[q - 1].pg + 1) { erros.push('as páginas reservadas de "' + sl.nome + '" não estão seguidas no PDF (o Word foi editado?)'); break; }
         for (var i = 1; i <= m.tot; i++) if (!m.pg[i]) erros.push('falta no PDF a página ' + i + ' de ' + m.tot + ' de "' + sl.nome + '" (o Word foi editado ou o PDF saiu sem os links: salve pelo "Salvar como PDF" do Word)');
       });
       Object.keys(mapa).forEach(function (k) { if (!(o.slots || [])[k]) erros.push('o PDF tem lugar para um anexo ' + (Number(k) + 1) + ' que o relatório não tem mais (baixe o Word de novo)'); });
       if (erros.length) { var e = new Error(erros.slice(0, 4).join('; ') + (erros.length > 4 ? ' (e mais ' + (erros.length - 4) + ')' : '')); e.lista = erros; throw e; }
-      // um anexo por vez, um arquivo por vez (a memória do navegador é o limite: prova de 09/12)
+      // um anexo por vez, um arquivo por vez (a memória do navegador é o limite: prova de 09/12); o arquivo é pedido na hora e solto depois
       var cadeia = Promise.resolve(), feitas = 0, nAnx = 0;
       (o.slots || []).forEach(function (sl, k) {
-        cadeia = cadeia.then(function () {
-          prog('Trazendo ' + sl.nome + '…');
-          return sl.arquivos();
-        }).then(function (arqs) {
-          var i0 = 0, c2 = Promise.resolve();
-          arqs.forEach(function (bytes, fi) {
-            c2 = c2.then(function () { prog('Juntando ' + sl.nome + (arqs.length > 1 ? ' (arquivo ' + (fi + 1) + ' de ' + arqs.length + ')' : '') + '…'); return abre(bytes); }).then(function (src) {
-              var sp = src.getPages();
-              var caixas = sp.map(function (p) { var c = p.getCropBox(); return { left: c.x, bottom: c.y, right: c.x + c.width, top: c.y + c.height }; });
-              return doc.embedPages(sp, caixas).then(function (embs) {
-                embs.forEach(function (emb, j) {
-                  var lk = mapa[k].pg[i0 + j + 1];
-                  if (!lk) throw new Error('"' + sl.nome + '" veio com mais páginas do que o Word reservou');
-                  var pag = doc.getPage(lk.pg);
-                  desenha(pag, emb, rot(sp[j]), area(pag, lk.rect));
-                  feitas++;
-                });
-                i0 += sp.length;
+        var i0 = 0;
+        for (var fi = 0; fi < sl.nArq; fi++) (function (fi) {
+          cadeia = cadeia.then(function () {
+            prog('Trazendo ' + sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ' de ' + sl.nArq + ')' : '') + '…');
+            return sl.arquivo(fi);
+          }).then(function (bytes) { prog('Juntando ' + sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ' de ' + sl.nArq + ')' : '') + '…'); return comAnotacoes(bytes); }).then(function (src) {
+            var sp = src.getPages();
+            // a CropBox com os cantos em ordem (há PDF com a caixa invertida); o pdf-lib leva o canto de baixo à origem
+            var caixas = sp.map(function (p) { var c = p.getCropBox(), x0 = Math.min(c.x, c.x + c.width), y0 = Math.min(c.y, c.y + c.height); return { left: x0, bottom: y0, right: x0 + Math.abs(c.width), top: y0 + Math.abs(c.height) }; });
+            return doc.embedPages(sp, caixas).then(function (embs) {
+              embs.forEach(function (emb, j) {
+                var lk = mapa[k].pg[i0 + j + 1];
+                if (!lk) throw new Error('"' + sl.nome + '" veio com mais páginas do que o Word reservou');
+                var pag = doc.getPage(lk.pg);
+                desenha(pag, emb, rot(sp[j]), area(pag, lk.rect));
+                feitas++;
               });
+              i0 += sp.length;
             });
           });
-          return c2.then(function () {
-            if (i0 !== mapa[k].tot) throw new Error('"' + sl.nome + '" veio com ' + i0 + ' páginas e o Word reservou ' + mapa[k].tot);
-            nAnx += i0;
-          });
+        })(fi);
+        cadeia = cadeia.then(function () {
+          if (i0 !== mapa[k].tot) throw new Error('"' + sl.nome + '" veio com ' + i0 + ' páginas e o Word reservou ' + mapa[k].tot);
+          nAnx += i0;
         });
       });
       return cadeia.then(function () {
@@ -160,7 +211,8 @@
   function zip(itens) {
     var enc = new TextEncoder(), partes = [], cent = [], off = 0, d = new Date();
     var dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), hr = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
-    var tot = itens.reduce(function (a, x) { return a + x.blob.size; }, 0);
+    var tot = itens.reduce(function (a, x) { return a + x.blob.size + 200; }, 0);
+    if (itens.length > 65000) return Promise.reject(new Error('arquivos demais para um .zip'));
     if (tot > 4000 * 1048576) return Promise.reject(new Error('o .zip passaria de 4 GB; baixe os PDFs um por um'));
     var c = Promise.resolve();
     itens.forEach(function (it) {
@@ -182,5 +234,5 @@
       return new Blob(partes.concat(cent, [fim.buffer]), { type: 'application/zip' });
     });
   }
-  raiz.SupPdf = { contar: contar, juntar: juntar, zip: zip, _int: { lerLinks: lerLinks, area: area, desenha: desenha, abre: abre } };
+  raiz.SupPdf = { contar: contar, juntar: juntar, zip: zip, _int: { lerLinks: lerLinks, area: area, desenha: desenha, abre: abre, comAnotacoes: comAnotacoes } };
 })(typeof window !== 'undefined' ? window : globalThis);

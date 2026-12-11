@@ -215,24 +215,33 @@
     // leva um link escondido no PDF (o Word exporta o hiperlink); o site acha o link no PDF do Word e desenha ali a página do anexo,
     // abaixo dele, deixando cabeçalho e rodapé. Assim a numeração, o índice e o termo já saem certos no Word.
     var aP = plano.anexoPags || null, kAnx = 0, links = [];
-    var cont = (plano.corpo || []).map(function (x, i) { return i; }).filter(function (i) { return plano.corpo[i] && plano.corpo[i].t !== 'paisagem'; });
+    // os itens que escrevem algo (fora a troca de orientação e a tabela sem linhas, que não sai)
+    var cont = (plano.corpo || []).map(function (x, i) { return i; }).filter(function (i) { var it = plano.corpo[i]; return it && it.t !== 'paisagem' && !(it.t === 'tab' && !(it.m && it.m.h && it.m.h.length)); });
     var reserva = function (it) { return aP && it && it.t === 'anexo' && aP[it._k] && aP[it._k].n > 0; };
     (function () { var k = 0; (plano.corpo || []).forEach(function (it) { if (it && it.t === 'anexo') it._k = k++; }); })();
     // a página nova do anexo: se antes dele vêm títulos, a quebra vai no primeiro título da fila (o título fica na página do anexo);
     // depois de outro anexo reservado não precisa (ele já termina com quebra)
+    // v372 (Sol): a orientação de cada item (como o laço de baixo vai marcar) e o primeiro h1 (que não quebra quando a contagem é do miolo)
+    var oriIt = [], h1Prim = -1;
+    (function () { var pz = false; (plano.corpo || []).forEach(function (it, i) { if (it && it.t === 'paisagem') pz = !!it.on; oriIt[i] = pz; if (it && it.t === 'h1' && h1Prim < 0) h1Prim = i; }); })();
+    // v372 (Neon): sem quebra quando a página já é nova: depois de outro anexo reservado, de troca de orientação (seção nova) ou, com a
+    // contagem no miolo, no começo do miolo (a seção da capa e do índice já fechou a página)
     var quebraAntes = function (ci) {
       var j = ci - 1;
       while (j >= 0 && /^h[123]$/.test(plano.corpo[cont[j]].t)) j--;
+      var ini = j + 1 < ci ? cont[j + 1] : cont[ci];
       if (j >= 0 && reserva(plano.corpo[cont[j]])) return { pos: -1 };
+      if (j >= 0 && oriIt[cont[j]] !== oriIt[ini]) return { pos: -1 };
+      if (j < 0 && plano.numMiolo) return { pos: -1 };
       return { pos: j + 1 < ci ? cont[j + 1] : -1, link: j + 1 >= ci };
     };
     // o fim do anexo quebra a página, menos quando o que vem depois já começa página (título 1 com quebra, outra orientação, o termo)
     var quebraDepois = function (ci) {
       if (ci + 1 >= cont.length) return false;
-      var a = plano.corpo[cont[ci]], b = plano.corpo[cont[ci + 1]];
-      for (var q = cont[ci] + 1; q < cont[ci + 1]; q++) if (plano.corpo[q].t === 'paisagem') return false;
-      if ((b.t === 'h1' && !b.junto) || b.t === 'quebra') return false;
-      return !!a;
+      var ia = cont[ci], ib = cont[ci + 1], b = plano.corpo[ib];
+      if (oriIt[ia] !== oriIt[ib]) return false;   // a seção nova já começa página (só quando a orientação muda de fato)
+      if ((b.t === 'h1' && !b.junto && !(plano.numMiolo && ib === h1Prim)) || b.t === 'quebra') return false;
+      return true;
     };
     var hiper = function (url, txt, o) {
       var rid = 'rIdAx' + (links.length + 1); links.push({ rid: rid, url: url });
@@ -267,7 +276,7 @@
         for (var pi = 1; pi <= np; pi++) {
           var ult = pi === np;
           x += par((pi > 1 || it._quebraLink ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>',
-            hiper(ap.url + '/' + pi + '/' + np, '[Anexo · ' + it.nome + ' · CT ' + it.ct + ' · página ' + pi + ' de ' + np + ': o PDF final põe aqui a página do anexo]') +
+            hiper(ap.url + '/' + pi + '/' + np + (ap.fp ? '/' + ap.fp : ''), '[Anexo · ' + it.nome + ' · CT ' + it.ct + ' · página ' + pi + ' de ' + np + ': o PDF final põe aqui a página do anexo]') +
             (ult && it._quebraFim ? '<w:r><w:br w:type="page"/></w:r>' : ''));
         }
         saida[pos] = x;
