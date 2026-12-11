@@ -58,7 +58,7 @@
       var l = x.constr();
       if (!l) return { st: 'ler', txt: 'lendo…' };
       var ns = l.filter(function (m) { return m.c === cid && String(m.ref || '').slice(0, 7) === iso.slice(0, 7); }).map(function (m) { return Number(m.n) || 0; });
-      return ns.length ? { st: 'ok', txt: Math.max.apply(null, ns) + 'ª no SIAC ✓', tt: 'medição da construtora no SIAC (abre o Previsto e realizado do contrato)', ir: 'prev:' + cid }
+      return ns.length ? { st: 'ok', txt: Math.max.apply(null, ns) + 'ª no SIAC ✓', tt: 'medição da construtora no SIAC (abre o Previsto e realizado do contrato nessa medição)', ir: 'prev:' + cid, pvN: Math.max.apply(null, ns) }
         : { st: 'falta', txt: 'falta no SIAC', tt: 'a medição deste mês da construtora ainda não está no banco (abre o Previsto e realizado do contrato)', ir: 'prev:' + cid };
     }
     if (col === 'icm') {
@@ -308,7 +308,7 @@
       var k = b.dataset.k, cid = b.dataset.cid || '';
       if (k === 'icm' && !cid) { x.abrirItem('icm', '', iso); return; }
       var o = casa(x, cid, k, iso);
-      if (o.ir) x.abrirItem(o.ir, cid, iso, { avTab: o.av });
+      if (o.ir) x.abrirItem(o.ir, cid, iso, { avTab: o.av, pvN: o.pvN });
       return;
     }
     if (a === 'dm-ler') { x.mesCarrega(true); x.msCarrega(true); x.icmCarregaLista(true); x.api.toast('Lendo de novo…', 2500); return; }

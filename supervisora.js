@@ -215,7 +215,7 @@
         try {
           if (k === 'painel') return painelEst(rf).feitos + ' de 5';
           if (k === 'dmes') {
-            if (!window.SupDadosMes) { comDadosMes().then(function () { if (f && f.isConnected) desenha('manter'); }, function () { }); return ''; }   // a grade é pequena: carrega para dar o número
+            if (!window.SupDadosMes) { comDadosMes().then(function () { if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo) desenha('manter'); }, function () { }); return ''; }   // a grade é pequena: carrega para dar o número
             var c = window.SupDadosMes.conta ? window.SupDadosMes.conta(dmCtx()) : null; return c && c.tot ? c.ok + ' de ' + c.tot : '';
           }
           var E = painelEst(rf); return E.prontos + ' de ' + E.rels.length;
@@ -313,7 +313,7 @@
     }
     function artPg() {
       msCarrega();
-      var ref = artRef(), s393 = api.sup393 ? api.sup393() : null, cs = (s393 ? [s393] : []).concat(lista()), ed = api.pode();
+      var ref = relRef() || artRef(), s393 = api.sup393 ? api.sup393() : null, cs = (s393 ? [s393] : []).concat(lista()), ed = api.pode();
       var vencidas = cs.filter(function (c) { return artSit(c, ref)[1] === 'lar'; }).length;
       var lin = cs.map(function (c) {
         var sit = artSit(c, ref);
@@ -478,10 +478,11 @@
     function relAuditar(file) {
       if (!file || relAudVai) return;
       relAudVai = true; desenha('manter');
+      var refA = relRef();   // (Sol, 17ª) a medição do clique, não a de quando a leitura termina
       Promise.all([comLeitor(), comAuditoria()]).then(function (x) {
         return x[0].ler(file).then(function (w) {
           // (Sol, 16ª rodada) sem o número no nome do arquivo, vale a medição do seletor (não a em montagem)
-          var ref = relRef(), mn = /^(\d+)\s*[ªa°º]/i.exec(String(file.name || '').trim()), N = mn ? +mn[1] : ref ? ref.n : null;
+          var ref = refA, mn = /^(\d+)\s*[ªa°º]/i.exec(String(file.name || '').trim()), N = mn ? +mn[1] : ref ? ref.n : null;
           relAudN = N;
           var ant = ((msD && msD.meds) || []).filter(function (m) { return m.estado === 'fechada' && m.n === N - 1; })[0];
           return x[1].auditar(w.abas, { nome: file.name, n: N, acumAnt: ant && ant.dados && typeof ant.dados.acum === 'number' ? ant.dados.acum : null });
@@ -556,7 +557,7 @@
       var e3 = prontos === rels.length ? ['pronto', 'ok'] : [prontos + ' de ' + rels.length, prontos ? 'az' : 'lar'];
       var f2 = !(m && m.estado === 'fechada'), f3 = prontos !== rels.length, ent = pacEntregue(rf.n);
       var e4 = !f2 && !f3 ? ['pode montar', 'az'] : ['espera ' + (f2 && f3 ? 'o 2 e o 3' : f2 ? 'o 2' : 'o 3'), ''];
-      return { p1: p1, p2: p2, cad: cad, m: m, rels: rels, prontos: prontos, e1: e1, e2: e2, e3: e3, e4: e4, ent: ent,
+      return { p1: p1, p2: p2, cad: cad, m: m, rels: rels, prontos: prontos, okIds: rels.filter(okPdf), e1: e1, e2: e2, e3: e3, e4: e4, ent: ent,
         feitos: [e1, e2, e3].filter(function (e) { return e[1] === 'ok'; }).length + (ent && !ent.gravando ? 2 : 0) };
     }
     function painelPg() {
@@ -565,6 +566,7 @@
       // (Sol, 16ª rodada) a consulta que falhou aparece, em vez de "Lendo" para sempre
       var erP = [msErr, mesErr].filter(Boolean);
       if (!rf || !mesRows) return tit('Painel do mês', erP.length ? '<span class="sup-falta">Não deu para ler: ' + esc(erP.join('; ')) + '</span>' : 'Lendo a medição e os meses…');
+      var avErr = erP.length ? '<p class="sup-nota sup-falta">Não deu para ler: ' + esc(erP.join('; ')) + ' O que depende disso pode estar incompleto.</p>' : '';
       var E = painelEst(rf), p1 = E.p1, p2 = E.p2, cad = E.cad, m = E.m, rels = E.rels, prontos = E.prontos, e1 = E.e1, e2 = E.e2, e3 = E.e3, e4 = E.e4, ent = E.ent;
       var passos = [['1', 'Dados do mês', e1, 'dmes'], ['2', 'Nossa medição', e2, 'medsup'], ['3', 'Relatórios e anexos', e3, 'anx'], ['4', 'Pacote para o SEI', e4, 'pacote'], ['5', 'Entregue', ent ? (ent.gravando ? ['gravando…', 'az'] : ['entregue', 'ok']) : ['—', ''], ent ? 'pacote' : '']];
       var atual = ent ? -1 : e1[1] !== 'ok' ? 0 : e2[1] !== 'ok' ? 1 : e3[1] !== 'ok' ? 2 : 3;
@@ -584,13 +586,13 @@
       var cart = function (x, corpoC, bt) {
         return '<section class="sup-pcard"><div class="sup-pcard-h"><i aria-hidden="true">' + x[0] + '</i><b>' + esc(x[1]) + '</b><span class="sup-sel ' + x[2][1] + '">' + esc(x[2][0]) + '</span></div>' + corpoC + '<div class="sup-pcard-pe">' + bt + '</div></section>';
       };
-      var c3 = '<ul class="sup-plist"><li>PDF final pronto: <b>' + prontos + ' de ' + rels.length + '</b>' + (prontos ? ' (' + rels.filter(okPdf).map(function (id) { return 'P' + id; }).join(', ') + ')' : '') + '</li>' +
+      var c3 = '<ul class="sup-plist"><li>PDF final pronto: <b>' + prontos + ' de ' + rels.length + '</b>' + (prontos ? ' (' + E.okIds.map(function (id) { return 'P' + id; }).join(', ') + ')' : '') + '</li>' +
         '<li>Cada relatório numa linha: dados, anexos, Word, PDF do Word e PDF final.</li></ul>';
       var c4 = '<ul class="sup-plist"><li>Relatórios, planilha, DIPs, carta, check list dos 21 itens, certidões e ART, com os nomes e as pastas do SEI.</li>' +
         (ent ? '<li><b>Entregue</b> · processo ' + esc(ent.processo) + (ent.data ? ' em ' + esc(dBr(ent.data)) : '') + '</li>' : '<li>Depois de protocolar, anote o processo SEI em "Entregue".</li>') + '</ul>';
       var c2 = (m ? '<p class="sup-nota">A ' + rf.n + 'ª está ' + (m.estado === 'fechada' ? 'fechada' : 'em rascunho') + (m.por ? ' · ' + esc(m.por) : '') + '.</p>' : '') + lst(p2, 4);
       return tit('Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso), 'Tudo o que falta para entregar a medição e os relatórios, na ordem do trabalho. Cada linha leva ao lugar certo. A medição se troca no alto da coluna.') +
-        trilha + '<div class="sup-pcards">' +
+        avErr + trilha + '<div class="sup-pcards">' +
         cart(passos[0], lst(p1, 6), '<button type="button" class="btn primary" data-s="pg" data-v="dmes">Abrir a grade do mês</button>') +
         cart(passos[1], c2, '<button type="button" class="btn" data-s="pg" data-v="medsup">Abrir a medição</button>') +
         cart(passos[2], c3, '<button type="button" class="btn" data-s="pg" data-v="anx">Abrir os relatórios e anexos</button>') +
@@ -778,12 +780,18 @@
       return { n: n, iso: iso, ref: iso.slice(0, 7), fim: fim };
     }
     // (Sol, 16ª rodada) a medição e o corte em que um trabalho começou: se mudar no meio, o trabalho para
-    function relChave(rf) { return rf ? [rf.n, rf.iso, relCorte.modo, relCorte.data].join('|') : ''; }
-    function relOcupado() { return !!(anxOcupa || anxRelendo || relGera || anxEnv); }
+    function relChave(rf, prod) {
+      if (!rf) return '';
+      // (Sol, 17ª rodada) o corte que vale para o produto (o mesmo cálculo de relCorteData, sem depender da página aberta)
+      var r = artRef(), ct = REL_CORTE[prod] && r && rf.n < r.n && relCorte.modo === 'epoca' ? relCorte.data || fimMes(mesSoma(rf.iso, 1)) : '';
+      return [rf.n, rf.iso, prod || '', ct].join('|');
+    }
+    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado())); }
     // (Sol, 16ª rodada) a troca de medição num lugar só: só para meses que o seletor tem; o "atual" volta ao automático
     function selMed(iso) {
       var a = artRef(); if (!a || !/^\d{4}-\d{2}-01$/.test(String(iso || ''))) return false;
       var a0 = a.ref + '-01'; if (iso > a0 || iso < mesSoma(a0, -(Math.min(12, a.n) - 1))) return false;
+      if (iso !== mesSel && (mesR || (sujo && pg.indexOf('ficha:') === 0) || (eqR && eqSujo))) return false;   // (Sol, 17ª) edição aberta: o mês não muda por baixo dela
       if (iso === mesSel && mesAuto === (iso === a0)) return true;
       mesSel = iso; mesAuto = iso === a0; relRes = {}; relCorte = { modo: 'epoca', data: '' }; return true;
     }
@@ -3079,16 +3087,16 @@
     }
     function anxGid() { var a = new Uint32Array(2); (window.crypto || window.msCrypto).getRandomValues(a); return a[0].toString(16) + a[1].toString(16); }
     // passo 1: o Word com as páginas reservadas
-    function anxWord(id, ch0) {
+    function anxWord(id, ch0, relido) {
       var se = anxSess(), rf = relRef(); if (!rf || anxOcupa || relGera) return;
-      var ch = relChave(rf);
+      var ch = relChave(rf, id);
       if (ch0 && ch0 !== ch) { api.toast('A medição ou o corte mudou enquanto os dados eram relidos: o Word do P' + id + ' não foi montado. Clique de novo.', 7000); return; }
       if (anxEnv) { api.toast('Espere terminar o envio do anexo.', 4000); return; }
       var pp = relPlano(id, 'tab', rf);
       // (Sol, 15ª rodada) faltando algo (ICM importado em outra aba, por exemplo), relê os dados do banco uma vez antes de recusar
-      if ((pp.faltas || pp.erro) && !anxRelendo) {
+      if ((pp.faltas || pp.erro) && !anxRelendo && !relido) {   // (Sol, 17ª) uma releitura por clique
         anxRelendo = true; anxProg('Relendo os dados do relatório…');
-        dadosFrescos(rf.iso).then(null, function () { }).then(function () { if (anxSess() !== se) { anxRelendo = false; return; } anxProg(''); anxRelendo = false; anxWord(id, ch); desenha('manter'); });
+        dadosFrescos(rf.iso).then(null, function () { }).then(function () { if (anxSess() !== se) { anxRelendo = false; return; } anxProg(''); anxRelendo = false; anxWord(id, ch, true); desenha('manter'); });
         return;
       }
       if (pp.faltas) { api.toast('Ainda falta no relatório: ' + pp.faltas.join('; ') + '.', 7000); return; }
@@ -3100,7 +3108,7 @@
       var dfpW = '';
       comPdf().then(function () { return dadosFrescos(rf.iso); }).then(function () { return anxFresco(id, rf, se); }).then(function (d2) {
         d = d2;
-        if (relChave(relRef()) !== ch) throw new Error('a medição ou o corte mudou enquanto o Word era montado: clique de novo');
+        if (relChave(relRef(), id) !== ch) throw new Error('a medição ou o corte mudou enquanto o Word era montado: clique de novo');
         // (Sol, 3ª rodada) o plano é refeito com a lista nova; os anexos do plano têm de ser os mesmos, na mesma ordem
         pp = relPlano(id, 'tab', rf);
         if (pp.erro || pp.faltas) throw new Error(pp.erro || ('ainda falta no relatório: ' + pp.faltas.join('; ')));
@@ -3123,7 +3131,7 @@
         // (Sol, 9ª rodada) Word novo: o PDF de antes saiu de outro Word e deixa de valer (não baixa nem vai no .zip)
         anxDfpMemo = {};
         if (anxDfp(id, rf) !== dfpW) throw new Error('os dados do relatório mudaram enquanto o Word era montado: baixe o Word de novo');
-        if (relChave(relRef()) !== ch) throw new Error('a medição ou o corte mudou enquanto o Word era montado: clique de novo');
+        if (relChave(relRef(), id) !== ch) throw new Error('a medição ou o corte mudou enquanto o Word era montado: clique de novo');
         anxUltW[k0] = { gid: gid, nome: nome, dfp: dfpW };
         anxPdf[k0] = { fase: 'pdf', word: { blob: blob, nome: nome, gid: gid }, anexo: soma, fimAnt: ant0.fim ? ant0.fim.nome : (ant0.fimAnt || '') };
         api.salvarArq(nome, blob, 'P' + id + ': ' + (soma ? 'Word com ' + soma + (soma === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word pronto (sem anexo)') + '. Abra no Word, confira e salve em PDF.');
@@ -3138,7 +3146,7 @@
       var d; try { d = anxProntos(id, rf); } catch (e) { api.toast('P' + id + ': ' + e.message + '.', 6000); return; }
       var k0 = id + '|' + rf.n, ant = anxPdf[k0] || {}, mio, prog = function (t) { if (anxSess() === se) anxProg(t); };
       anxPdf[k0] = { fase: 'juntando', word: ant.word, fim: ant.fim, fimAnt: ant.fimAnt }; prog('Lendo ' + fl.name + '…');
-      var fpsUsado = '', dfpUsado = '', ch = relChave(rf);
+      var fpsUsado = '', dfpUsado = '', ch = relChave(rf, id);
       comPdf().then(function () { return fl.arrayBuffer(); }).then(function (b) { mio = new Uint8Array(b); return anxFresco(id, rf, se); }).then(function (d2) { d = d2; fpsUsado = anxFps(d); return anxContaTodos(id, d, se); }).then(function (ns) {
         return window.SupPdf.juntar(mio, { prod: id, n: rf.n, prog: prog, slots: d.sls.map(function (sl, k) {
           return { nome: sl.nome + ' · CT ' + sl.ct, n: ns[k], fp: anxFp(d.sits[k]), nArq: d.sits[k].arqs.length, nomeArq: function (i) { return anxNomeVer(d.sits[k].arqs[i].nome); }, arquivo: function (i) { return anxBaixa(d.sits[k].dono, d.sits[k].arqs[i], 'Trazendo ' + sl.nome, se); } };
@@ -3154,7 +3162,7 @@
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
         // (Sol, 13ª rodada) depois da última reconferência (assinaturas e Drive lidos de novo): a impressão dos dados de novo, sem memória
         anxDfpMemo = {}; var dAgora = anxDfp(id, rf), uw2 = anxUltW[k0];
-        if (relChave(relRef()) !== ch) throw new Error('a medição ou o corte mudou enquanto o PDF era montado: envie o PDF de novo');
+        if (relChave(relRef(), id) !== ch) throw new Error('a medição ou o corte mudou enquanto o PDF era montado: envie o PDF de novo');
         if (dAgora !== dfpUsado || (uw2 && uw2.dfp !== dAgora)) throw new Error('os dados do relatório mudaram enquanto o PDF era montado (cadastro, assinatura, ICM ou SIAC): baixe o Word de novo e refaça o PDF');
         var nome = relNomeBase(id, rf) + '.pdf', blob = new Blob([r.bytes], { type: 'application/pdf' });
         // o Word guardado só vai junto se for o mesmo que gerou este PDF (identidade na marca do relatório)
@@ -3228,7 +3236,7 @@
         CERTS: CERTS, certSit: certSit, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
         faltas: function () {   // os "erro" de O que falta (sem a planilha, que tem passo próprio); null enquanto lê
           var rf = relRef(); if (!rf || !mesRows || !icmLista || !msD) return null;
-          try { var n = 0; relFaltas(rf.iso, { n: rf.n, ref: rf.ref, fim: (artRef() || {}).fim }).forEach(function (g) { if (g[0] !== 'Planilha') g[1].forEach(function (i) { if (i.nv === 'erro') n++; }); }); return n; } catch (e) { return null; }
+          try { var n = 0; relFaltas(rf.iso, rf).forEach(function (g) { if (g[0] !== 'Planilha') g[1].forEach(function (i) { if (i.nv === 'erro') n++; }); }); return n; } catch (e) { return null; }
         } };
     }
     function pacObj() { if (!pacX && window.SupPacote) pacX = window.SupPacote(pacCtx()); return pacX; }
@@ -4673,7 +4681,7 @@
       if (spP) return spP;
       spP = new Promise(function (ok, no) {
         var sc = document.createElement('script'); sc.src = 'sup-planilha.js';
-        sc.onload = function () { if (window.SupPlanilha) ok(window.SupPlanilha); else no(new Error('gerador incompleto')); };
+        sc.onload = function () { if (window.SupPlanilha) ok(window.SupPlanilha); else { spP = null; sc.remove(); no(new Error('gerador incompleto')); } };
         sc.onerror = function () { spP = null; sc.remove(); no(new Error('sem sinal para carregar o gerador da planilha')); };
         document.head.appendChild(sc);
       });
@@ -4683,9 +4691,11 @@
       if (!arq) return;
       var u = msUlt(), med;
       if (!u) return;
-      if (u.n === n && !(msR && msR.n === n)) {
+      // (Sol, 17ª rodada) qualquer medição fechada (a escolhida no seletor), não só a última
+      var mF = ((msD && msD.meds) || []).filter(function (m) { return m.n === n && m.estado === 'fechada'; })[0];
+      if (mF && !(msR && msR.n === n)) {
         var ant = ((msD && msD.meds) || []).filter(function (m) { return m.n === n - 1; })[0];
-        med = { n: u.n, ref: u.ref, ini: String(u.ini || '').slice(0, 10), fim: String(u.fim || '').slice(0, 10), itens: u.dados.itens || [], citadas: u.dados.citadas || {}, total: u.dados.total,
+        med = { n: mF.n, ref: mF.ref, ini: String(mF.ini || '').slice(0, 10), fim: String(mF.fim || '').slice(0, 10), itens: mF.dados.itens || [], citadas: mF.dados.citadas || {}, total: mF.dados.total,
           base: ant && ant.dados && ant.dados.itens ? ant.dados.itens : null };
       } else {
         var e = msEdita(); if (!e || e.n !== n) return;
@@ -5127,7 +5137,7 @@
         artRef: artRef, relRef: relRef, mesSoma: mesSoma, mesNome: mesNome, mesMed: mesMed,
         mesCarrega: mesCarrega, msCarrega: msCarrega, icmCarregaLista: icmCarregaLista,
         mesLido: function () { return !!mesRows; }, mesErr: function () { return mesErr; }, mesRow: mesRow,
-        mesSel: function () { return mesSel; }, usarMes: function (iso) { if (!mesR && iso && mesSel !== iso) mesSel = iso; },
+        mesSel: function () { return mesSel; }, usarMes: function (iso) { if (!mesR && iso && mesSel !== iso && !selMed(iso)) { mesSel = iso; mesAuto = false; } },
         ocupado: function () { return mesGrav || chGrav; }, setOcupado: function (b) { mesGrav = !!b; },
         cts: function () { return SUP_CONSTR.filter(function (id) { return ct(id); }); },
         partesDe: partesDe, opcional: function (cid) { return !!SUP_EQ_OPC[cid]; }, tecDe: function (cid) { return TEC_CTS[cid] || ''; },
@@ -5138,7 +5148,8 @@
         // abre a página de hoje no contrato, no item e no mês da grade, com "‹ Dados do mês" para voltar
         abrirItem: function (v, cid, iso, o) {
           if (pg !== 'dmes' || !mesSai()) return;
-          mesSel = iso; mesAuto = false; if (cid) { mesCid = cid; icmCt = cid; } if (o && o.avTab) avTab = o.avTab;
+          if (!selMed(iso)) { mesSel = iso; mesAuto = false; } if (cid) { mesCid = cid; icmCt = cid; } if (o && o.avTab) avTab = o.avTab;
+          if (o && o.pvN && cid) pvAte[cid] = o.pvN;   // (Sol, F3 2ª) a célula do SIAC abre o Previsto e realizado na medição daquele mês
           dmVolta = true; ir(v);
         }
       };
