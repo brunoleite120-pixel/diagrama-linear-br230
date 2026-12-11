@@ -41,9 +41,9 @@
       }
       Object.keys(por).forEach(function (url) {
         // v372 (Sol): o 6º pedaço é a impressão digital do anexo (tipo, contrato, arquivos e tamanhos): troca de ordem ou de arquivo aparece
-        var m = /^https:\/\/anexo\.invalid\/([^\/]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)(?:\/([0-9a-f]{1,16}))?\/?$/.exec(url), mr = /^https:\/\/anexo\.invalid\/([^\/]+)\/(\d+)\/rel\/?$/.exec(url);
+        var m = /^https:\/\/anexo\.invalid\/([^\/]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)(?:\/([0-9a-f]{1,16}))?\/?$/.exec(url), mr = /^https:\/\/anexo\.invalid\/([^\/]+)\/(\d+)\/rel(?:\/([0-9a-f]{1,16}))?\/?$/.exec(url);
         var dec = function (x) { try { return decodeURIComponent(x); } catch (e) { return null; } };
-        if (mr) { out.push({ pg: pg, url: url, rect: por[url].rect, idx: por[url].idx, ok: dec(mr[1]) != null, rel: true, prod: dec(mr[1]), n: +mr[2] }); return; }
+        if (mr) { out.push({ pg: pg, url: url, rect: por[url].rect, idx: por[url].idx, ok: dec(mr[1]) != null, rel: true, prod: dec(mr[1]), n: +mr[2], gid: mr[3] || '' }); return; }
         var okm = !!m && +m[4] >= 1 && +m[4] <= +m[5] && dec(m[1]) != null;
         out.push({ pg: pg, url: url, rect: por[url].rect, idx: por[url].idx, ok: okm, prod: m && dec(m[1]), n: m && +m[2], k: m && +m[3], i: m && +m[4], tot: m && +m[5], fp: m && m[6] || '' });
       });
@@ -76,18 +76,47 @@
   // v372 (Sol): carimbos, assinaturas visíveis e campos preenchidos são anotações, que o embedPage não leva. Aqui a aparência de cada
   // anotação visível (/AP /N, ou o estado /AS) é desenhada no conteúdo da página, como faz o "achatar" dos programas de PDF; os links e
   // as notas que só abrem ao clicar ficam de fora. Com alguma, o PDF é gravado e aberto de novo (para o embed ler só fluxos brutos).
-  function comAnotacoes(bytes) {
+  // o valor de um campo (no widget ou no campo pai): vazio, "Off" ou nada = sem valor
+  function valorCampo(P, d) {
+    for (var q = 0, x = d; x && q < 20; q++) {
+      var v = x.get(P.PDFName.of('V'));
+      if (v) { var t = String(v); return t !== '/Off' && t !== '()' && t !== '<>' && t !== '<FEFF>'; }
+      x = x.lookupMaybe(P.PDFName.of('Parent'), P.PDFDict);
+    }
+    return false;
+  }
+  function comAnotacoes(bytes, nomeArq) {
     var P = L(), N = P.PDFName, muda = false;
     return abre(bytes).then(function (src) {
-      src.getPages().forEach(function (pag) {
+      // v372 (Sol, 2ª rodada): campo preenchido sem aparência (ou o PDF pede "refazer aparências"): o pdf-lib gera a aparência, como o leitor faria
+      var af = src.catalog.lookupMaybe(N.of('AcroForm'), P.PDFDict);
+      if (af) {
+        var na = af.lookupMaybe(N.of('NeedAppearances'), P.PDFBool), refaz = !!(na && na.asBoolean());
+        var semAp = src.getPages().some(function (pag) { var an = pag.node.Annots(); if (!an) return false; for (var j = 0; j < an.size(); j++) { var d = an.lookupMaybe(j, P.PDFDict); if (d && String(d.get(N.of('Subtype'))) === '/Widget' && !d.get(N.of('AP')) && valorCampo(P, d)) return true; } return false; });
+        if (refaz || semAp) {
+          try {
+            var form = src.getForm();
+            if (refaz) form.getFields().forEach(function (fd) { try { form.markFieldAsDirty(fd.ref); } catch (e) { /* campo que o pdf-lib não conhece: fica a aparência que tem */ } });
+            form.updateFieldAppearances();
+          } catch (e) { /* sem como gerar: a conferência de baixo recusa o que ficou sem aparência */ }
+        }
+      }
+      src.getPages().forEach(function (pag, pgi) {
         var an = pag.node.Annots(); if (!an) return;
+        var giro = ((pag.getRotation().angle % 360) + 360) % 360;
         for (var j = 0; j < an.size(); j++) {
           var d = an.lookupMaybe(j, P.PDFDict); if (!d) continue;
           var st = String(d.get(N.of('Subtype')) || '');
-          if (st === '/Link' || st === '/Popup') continue;
+          if (st === '/Link' || st === '/Popup' || st === '/Text') continue;   // links e notas que só abrem ao clicar
           var fl = d.lookupMaybe(N.of('F'), P.PDFNumber), f = fl ? fl.asNumber() : 0;
           if (f & 2 || f & 32) continue;   // escondida, ou "não mostrar"
-          var ap = d.lookupMaybe(N.of('AP'), P.PDFDict); if (!ap) continue;
+          var rc0 = d.lookupMaybe(N.of('Rect'), P.PDFArray), R0 = rc0 ? [0, 1, 2, 3].map(function (q) { var v = rc0.lookup(q); return v && v.asNumber ? v.asNumber() : 0; }) : [0, 0, 0, 0];
+          if (!(Math.abs(R0[2] - R0[0]) > 0.5) || !(Math.abs(R0[3] - R0[1]) > 0.5)) continue;   // sem área (assinatura vazia, por exemplo)
+          var ap = d.lookupMaybe(N.of('AP'), P.PDFDict);
+          if (!ap) {
+            if (st === '/Widget' && !valorCampo(P, d)) continue;   // campo vazio: nada a desenhar
+            throw new Error((nomeArq ? nomeArq + ', ' : '') + 'página ' + (pgi + 1) + ': tem ' + (st === '/Widget' ? 'um campo preenchido' : 'uma anotação (' + st.slice(1) + ')') + ' que o site não consegue desenhar. Abra o anexo e salve pela impressora "Microsoft Print to PDF" (fica tudo no papel) e envie de novo');
+          }
           var nn = ap.get(N.of('N')), ref = null;
           var nv = nn && src.context.lookup(nn);
           if (nv instanceof P.PDFDict && !(nv instanceof P.PDFStream)) { var as = d.get(N.of('AS')); ref = as ? nv.get(as) : null; }
@@ -104,8 +133,14 @@
           var bx = Math.min.apply(null, xs), by = Math.min.apply(null, ys), bw = Math.max.apply(null, xs) - bx, bh = Math.max.apply(null, ys) - by;
           var rx = Math.min(R[0], R[2]), ry = Math.min(R[1], R[3]), rw = Math.abs(R[2] - R[0]), rh = Math.abs(R[3] - R[1]);
           if (!(bw > 0) || !(bh > 0) || !(rw > 0) || !(rh > 0)) continue;
-          var sx = rw / bw, sy = rh / bh, nome = pag.node.newXObject('AnotVia', ref);
-          pag.pushOperators(P.pushGraphicsState(), P.concatTransformationMatrix(sx, 0, 0, sy, rx - sx * bx, ry - sy * by), P.drawObject(nome), P.popGraphicsState());
+          var sx = rw / bw, sy = rh / bh, nome = pag.node.newXObject('AnotVia', ref), ops = [P.pushGraphicsState()];
+          // "não girar" numa página girada: a anotação fica em pé para quem lê, girando em volta do canto de cima à esquerda (ISO 32000, 12.5.3)
+          if (f & 16 && giro) {
+            var t = giro * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t), px = rx, py = ry + rh;
+            ops.push(P.concatTransformationMatrix(1, 0, 0, 1, px, py), P.concatTransformationMatrix(c, sn, -sn, c, 0, 0), P.concatTransformationMatrix(1, 0, 0, 1, -px, -py));
+          }
+          ops.push(P.concatTransformationMatrix(sx, 0, 0, sy, rx - sx * bx, ry - sy * by), P.drawObject(nome), P.popGraphicsState());
+          pag.pushOperators.apply(pag, ops);
           muda = true;
         }
       });
@@ -125,14 +160,14 @@
   // o anexo tem hoje), fp (impressão digital de hoje), nArq, arquivo: function (i) → Promise<Uint8Array>}; o.prog(texto)
   function juntar(miolo, o) {
     var prog = o.prog || function () {};
-    var doc, ls, total;
+    var doc, ls, total, gid = "";
     return abre(miolo).then(function (d) {
       doc = d; total = d.getPageCount(); ls = lerLinks(d);
       var erros = [], mapa = {}, outros = ls.filter(function (l) { return l.ok && (l.prod !== String(o.prod) || l.n !== Number(o.n)); });
       if (outros.length) throw new Error('este PDF é do Word de outro relatório (' + outros[0].prod + ' da ' + outros[0].n + 'ª); envie o do P' + o.prod + ' da ' + o.n + 'ª');
       // sem marca do relatório nem lugar de anexo: não é o PDF do Word baixado na página (ou saiu pela impressora de PDF, que perde os links)
       if (!ls.some(function (l) { return l.ok; })) throw new Error('este PDF não veio do Word baixado nesta página, ou foi salvo por uma impressora de PDF (que perde os links). Abra o Word baixado aqui e use Arquivo › Salvar como › PDF');
-      var rels = ls.filter(function (l) { return l.rel; });
+      var rels = ls.filter(function (l) { return l.rel; }); gid = rels.length === 1 ? rels[0].gid : "";
       if (!rels.length) erros.push('o PDF não tem a marca do relatório (o termo de encerramento foi apagado ou trocado no Word?)');
       else if (rels.length > 1) erros.push('o PDF tem a marca do relatório mais de uma vez (o termo foi copiado no Word?)');
       else if (rels[0].pg !== total - 1) erros.push('a marca do relatório não está na última página (o termo de encerramento tem de ser a última página)');
@@ -158,6 +193,8 @@
         for (var q = 2; q <= m.tot; q++) if (m.pg[q] && m.pg[q - 1] && m.pg[q].pg !== m.pg[q - 1].pg + 1) { erros.push('as páginas reservadas de "' + sl.nome + '" não estão seguidas no PDF (o Word foi editado?)'); break; }
         for (var i = 1; i <= m.tot; i++) if (!m.pg[i]) erros.push('falta no PDF a página ' + i + ' de ' + m.tot + ' de "' + sl.nome + '" (o Word foi editado ou o PDF saiu sem os links: salve pelo "Salvar como PDF" do Word)');
       });
+      // v372 (Sol, 2ª rodada): os anexos na ordem do relatório (o 2º depois do 1º, e assim por diante)
+      for (var ka = 1; ka < (o.slots || []).length; ka++) { var A0 = mapa[ka - 1], A1 = mapa[ka]; if (A0 && A1 && A0.pg[A0.tot] && A1.pg[1] && A1.pg[1].pg <= A0.pg[A0.tot].pg) { erros.push('os anexos estão fora de ordem no PDF (o Word foi editado?): baixe o Word de novo'); break; } }
       Object.keys(mapa).forEach(function (k) { if (!(o.slots || [])[k]) erros.push('o PDF tem lugar para um anexo ' + (Number(k) + 1) + ' que o relatório não tem mais (baixe o Word de novo)'); });
       if (erros.length) { var e = new Error(erros.slice(0, 4).join('; ') + (erros.length > 4 ? ' (e mais ' + (erros.length - 4) + ')' : '')); e.lista = erros; throw e; }
       // um anexo por vez, um arquivo por vez (a memória do navegador é o limite: prova de 09/12); o arquivo é pedido na hora e solto depois
@@ -168,7 +205,7 @@
           cadeia = cadeia.then(function () {
             prog('Trazendo ' + sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ' de ' + sl.nArq + ')' : '') + '…');
             return sl.arquivo(fi);
-          }).then(function (bytes) { prog('Juntando ' + sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ' de ' + sl.nArq + ')' : '') + '…'); return comAnotacoes(bytes); }).then(function (src) {
+          }).then(function (bytes) { prog('Juntando ' + sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ' de ' + sl.nArq + ')' : '') + '…'); return comAnotacoes(bytes, sl.nome + (sl.nArq > 1 ? ' (arquivo ' + (fi + 1) + ')' : '')); }).then(function (src) {
             var sp = src.getPages();
             // a CropBox com os cantos em ordem (há PDF com a caixa invertida); o pdf-lib leva o canto de baixo à origem
             var caixas = sp.map(function (p) { var c = p.getCropBox(), x0 = Math.min(c.x, c.x + c.width), y0 = Math.min(c.y, c.y + c.height); return { left: x0, bottom: y0, right: x0 + Math.abs(c.width), top: y0 + Math.abs(c.height) }; });
@@ -193,7 +230,7 @@
         tiraLinks(doc, ls);
         prog('Gravando o PDF final…');
         return doc.save({ addDefaultPage: false });
-      }).then(function (bytes) { return { bytes: bytes, total: total, anexo: nAnx, miolo: total - nAnx, desenhadas: feitas }; });
+      }).then(function (bytes) { return { bytes: bytes, total: total, anexo: nAnx, miolo: total - nAnx, desenhadas: feitas, gid: gid }; });
     });
   }
   // ---------------------------------------------------------------- .zip sem compressão, a partir de Blobs (nomes em UTF-8)

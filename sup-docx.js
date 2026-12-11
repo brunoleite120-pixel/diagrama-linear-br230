@@ -219,30 +219,16 @@
     var cont = (plano.corpo || []).map(function (x, i) { return i; }).filter(function (i) { var it = plano.corpo[i]; return it && it.t !== 'paisagem' && !(it.t === 'tab' && !(it.m && it.m.h && it.m.h.length)); });
     var reserva = function (it) { return aP && it && it.t === 'anexo' && aP[it._k] && aP[it._k].n > 0; };
     (function () { var k = 0; (plano.corpo || []).forEach(function (it) { if (it && it.t === 'anexo') it._k = k++; }); })();
-    // a página nova do anexo: se antes dele vêm títulos, a quebra vai no primeiro título da fila (o título fica na página do anexo);
-    // depois de outro anexo reservado não precisa (ele já termina com quebra)
-    // v372 (Sol): a orientação de cada item (como o laço de baixo vai marcar) e o primeiro h1 (que não quebra quando a contagem é do miolo)
-    var oriIt = [], h1Prim = -1;
-    (function () { var pz = false; (plano.corpo || []).forEach(function (it, i) { if (it && it.t === 'paisagem') pz = !!it.on; oriIt[i] = pz; if (it && it.t === 'h1' && h1Prim < 0) h1Prim = i; }); })();
-    // v372 (Neon): sem quebra quando a página já é nova: depois de outro anexo reservado, de troca de orientação (seção nova) ou, com a
-    // contagem no miolo, no começo do miolo (a seção da capa e do índice já fechou a página)
+    // a página nova do anexo: se antes dele vêm títulos, a quebra vai no primeiro título da fila (o título fica na página do anexo).
+    // v372 (Sol, 2ª rodada): se a página já é nova (seção nova, quebra explícita antes, começo do miolo), a quebra sai depois que as
+    // imagens ficaram prontas, olhando o que de fato foi escrito (ver "quebras dos anexos" no fim); o fim do anexo também é decidido lá
     var quebraAntes = function (ci) {
       var j = ci - 1;
       while (j >= 0 && /^h[123]$/.test(plano.corpo[cont[j]].t)) j--;
-      var ini = j + 1 < ci ? cont[j + 1] : cont[ci];
       if (j >= 0 && reserva(plano.corpo[cont[j]])) return { pos: -1 };
-      if (j >= 0 && oriIt[cont[j]] !== oriIt[ini]) return { pos: -1 };
-      if (j < 0 && plano.numMiolo) return { pos: -1 };
       return { pos: j + 1 < ci ? cont[j + 1] : -1, link: j + 1 >= ci };
     };
-    // o fim do anexo quebra a página, menos quando o que vem depois já começa página (título 1 com quebra, outra orientação, o termo)
-    var quebraDepois = function (ci) {
-      if (ci + 1 >= cont.length) return false;
-      var ia = cont[ci], ib = cont[ci + 1], b = plano.corpo[ib];
-      if (oriIt[ia] !== oriIt[ib]) return false;   // a seção nova já começa página (só quando a orientação muda de fato)
-      if ((b.t === 'h1' && !b.junto && !(plano.numMiolo && ib === h1Prim)) || b.t === 'quebra') return false;
-      return true;
-    };
+    var FIMANX = '\u0001FIMANX\u0001', qPos = {};
     var hiper = function (url, txt, o) {
       var rid = 'rIdAx' + (links.length + 1); links.push({ rid: rid, url: url });
       return '<w:hyperlink r:id="' + rid + '" w:history="0">' + run(txt, o || { cor: '808080', sz: 16 }) + '</w:hyperlink>';
@@ -251,8 +237,8 @@
     (plano.corpo || []).forEach(function (it, idx) {
       if (!reserva(it)) return;
       var qa = quebraAntes(cont.indexOf(idx));
-      if (qa.pos >= 0) quebrar[qa.pos] = 1;
-      it._quebraLink = !!qa.link; it._quebraFim = quebraDepois(cont.indexOf(idx));
+      if (qa.pos >= 0) { quebrar[qa.pos] = 1; qPos[qa.pos] = 1; }
+      it._quebraLink = !!qa.link; if (qa.link) qPos[idx] = 1;
     });
     (plano.corpo || []).forEach(function (it, idx) {
       saida.push(''); var pos = saida.length - 1;
@@ -277,7 +263,7 @@
           var ult = pi === np;
           x += par((pi > 1 || it._quebraLink ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>',
             hiper(ap.url + '/' + pi + '/' + np + (ap.fp ? '/' + ap.fp : ''), '[Anexo · ' + it.nome + ' · CT ' + it.ct + ' · página ' + pi + ' de ' + np + ': o PDF final põe aqui a página do anexo]') +
-            (ult && it._quebraFim ? '<w:r><w:br w:type="page"/></w:r>' : ''));
+            (ult ? FIMANX : ''));
         }
         saida[pos] = x;
       } else if (it.t === 'anexo') {
@@ -308,6 +294,21 @@
         if (ori[i] !== cur) { if (tem) pre[i] = par(sec(cur)); cur = ori[i]; }
         tem = true;
       });
+      // quebras dos anexos, sobre o que de fato saiu: tira a quebra antes quando a página já é nova (seção nova, nada antes no miolo quando a contagem é do miolo, que já abre página,
+      // ou o anterior termina em quebra); no fim do anexo, quebra só se o que vem depois não começa página sozinho
+      var comecaPag = function (x) { return /^<w:p><w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<w:pageBreakBefore\/>/.test(x) || /^<w:p><w:r><w:br w:type="page"\/>/.test(x); };
+      var acabaPag = function (x) { return /<w:br w:type="page"\/><\/w:r><\/w:p>$/.test(x); };
+      var ant = -1, uteis = [];
+      saida.forEach(function (x, i) { if (x && util(x)) uteis.push(i); });
+      uteis.forEach(function (i, q) {
+        if (qPos[i] && (pre[i] || (ant < 0 && plano.numMiolo) || (ant >= 0 && acabaPag(saida[ant])))) saida[i] = saida[i].replace('<w:pageBreakBefore/>', '');
+        if (saida[i].indexOf(FIMANX) >= 0) {
+          var nx = uteis[q + 1], br = nx != null && !pre[nx] && !comecaPag(saida[nx]);
+          saida[i] = saida[i].split(FIMANX).join(br ? '<w:r><w:br w:type="page"/></w:r>' : '');
+        }
+        ant = i;
+      });
+      saida = saida.map(function (x) { return x && x.indexOf(FIMANX) >= 0 ? x.split(FIMANX).join('') : x; });
       if (cur) { saida.push(par(sec(true))); }
       // termo de encerramento: o Word conta as páginas
       var o = { sz: 24 }, ob = { sz: 24, b: true };
