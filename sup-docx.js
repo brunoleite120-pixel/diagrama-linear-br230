@@ -211,13 +211,47 @@
     };
     var falta = function (t) { return par(pTx({ sem: true }), T('[A preencher no Word: ' + t + ']', { hl: 'yellow' })); };
     // v354 (Sol): a troca de orientação só vira quebra de seção quando chega conteúdo (troca sem nada dentro não gera página)
-    (plano.corpo || []).forEach(function (it) {
+    // v372: páginas reservadas para os anexos (plano.anexoPags[k] = {n: páginas, url: 'https://anexo.invalid/…/k'}). Cada página reservada
+    // leva um link escondido no PDF (o Word exporta o hiperlink); o site acha o link no PDF do Word e desenha ali a página do anexo,
+    // abaixo dele, deixando cabeçalho e rodapé. Assim a numeração, o índice e o termo já saem certos no Word.
+    var aP = plano.anexoPags || null, kAnx = 0, links = [];
+    var cont = (plano.corpo || []).map(function (x, i) { return i; }).filter(function (i) { return plano.corpo[i] && plano.corpo[i].t !== 'paisagem'; });
+    var reserva = function (it) { return aP && it && it.t === 'anexo' && aP[it._k] && aP[it._k].n > 0; };
+    (function () { var k = 0; (plano.corpo || []).forEach(function (it) { if (it && it.t === 'anexo') it._k = k++; }); })();
+    // a página nova do anexo: se antes dele vêm títulos, a quebra vai no primeiro título da fila (o título fica na página do anexo);
+    // depois de outro anexo reservado não precisa (ele já termina com quebra)
+    var quebraAntes = function (ci) {
+      var j = ci - 1;
+      while (j >= 0 && /^h[123]$/.test(plano.corpo[cont[j]].t)) j--;
+      if (j >= 0 && reserva(plano.corpo[cont[j]])) return { pos: -1 };
+      return { pos: j + 1 < ci ? cont[j + 1] : -1, link: j + 1 >= ci };
+    };
+    // o fim do anexo quebra a página, menos quando o que vem depois já começa página (título 1 com quebra, outra orientação, o termo)
+    var quebraDepois = function (ci) {
+      if (ci + 1 >= cont.length) return false;
+      var a = plano.corpo[cont[ci]], b = plano.corpo[cont[ci + 1]];
+      for (var q = cont[ci] + 1; q < cont[ci + 1]; q++) if (plano.corpo[q].t === 'paisagem') return false;
+      if (b.t === 'h1' && !b.junto) return false;
+      return !!a;
+    };
+    var hiper = function (url, txt, o) {
+      var rid = 'rIdAx' + (links.length + 1); links.push({ rid: rid, url: url });
+      return '<w:hyperlink r:id="' + rid + '" w:history="0">' + run(txt, o || { cor: '808080', sz: 16 }) + '</w:hyperlink>';
+    };
+    var quebrar = {};
+    (plano.corpo || []).forEach(function (it, idx) {
+      if (!reserva(it)) return;
+      var qa = quebraAntes(cont.indexOf(idx));
+      if (qa.pos >= 0) quebrar[qa.pos] = 1;
+      it._quebraLink = !!qa.link; it._quebraFim = quebraDepois(cont.indexOf(idx));
+    });
+    (plano.corpo || []).forEach(function (it, idx) {
       saida.push(''); var pos = saida.length - 1;
       if (it.t === 'paisagem') { paisagem = !!it.on; return; }
       ori[pos] = paisagem;   // larg() e limite() já medem pela orientação pedida
-      if (it.t === 'h1') { saida[pos] = titulo(0, it.x, !it.junto && !primeiroH1); primeiroH1 = false; }
-      else if (it.t === 'h2') saida[pos] = titulo(1, it.x);
-      else if (it.t === 'h3') saida[pos] = titulo(2, it.x);
+      if (it.t === 'h1') { saida[pos] = titulo(0, it.x, (!it.junto && !primeiroH1) || !!quebrar[idx]); primeiroH1 = false; }
+      else if (it.t === 'h2') saida[pos] = titulo(1, it.x, !!quebrar[idx]);
+      else if (it.t === 'h3') saida[pos] = titulo(2, it.x, !!quebrar[idx]);
       else if (it.t === 'p') saida[pos] = par(pTx({ sem: it.sem, al: it.al }), T(it.x, { b: it.b, i: it.i }));
       else if (it.t === 'pb') saida[pos] = par(pTx({ sem: true, keep: true }), T(it.x, { b: true }));
       else if (it.t === 'lista') saida[pos] = (it.itens || []).map(function (x, i) { return par('<w:pStyle w:val="Texto"/><w:spacing w:after="60"/><w:ind w:left="709" w:hanging="284"/>', T((it.num ? (i + 1) + '. ' : (it.marca || '•') + ' ') + x)); }).join('');
@@ -227,7 +261,17 @@
       else if (it.t === 'tab') saida[pos] = SR.tabelaXml(it.m, { larg: Math.min(larg(), it.larg || larg()), fonte: plano.fonte || 'Times New Roman', cab: it.cab || 0 }) + par('<w:spacing w:before="0" w:after="120" w:line="240" w:lineRule="auto"/>', '');
       else if (it.t === 'mao') saida[pos] = falta(it.x);
       // v353 (Sol): sem nada escrito desde a frente (paisagem logo no começo), não fecha uma seção vazia: a próxima já leva o reinício da numeração
-      else if (it.t === 'anexo') {
+      else if (it.t === 'anexo' && reserva(it)) {
+        var ap = aP[it._k], np = ap.n, x = '';
+        anexos.push({ ct: it.ct, nome: it.nome, paginas: np });
+        for (var pi = 1; pi <= np; pi++) {
+          var ult = pi === np;
+          x += par((pi > 1 || it._quebraLink ? '<w:pageBreakBefore/>' : '') + '<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>',
+            hiper(ap.url + '/' + pi + '/' + np, '[Anexo · ' + it.nome + ' · CT ' + it.ct + ' · página ' + pi + ' de ' + np + ': o PDF final põe aqui a página do anexo]') +
+            (ult && it._quebraFim ? '<w:r><w:br w:type="page"/></w:r>' : ''));
+        }
+        saida[pos] = x;
+      } else if (it.t === 'anexo') {
         anexos.push({ ct: it.ct, nome: it.nome, paginas: 0 });
         saida[pos] = par('<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/>', T('[Anexo · ' + it.nome + ' · CT ' + it.ct + ']', { b: true })) +
           par('<w:spacing w:after="240"/><w:jc w:val="center"/>', T(it.det || 'As páginas do mês entram aqui no PDF final (aba Arquivos do contrato).', { i: true, sz: 20 }));
@@ -261,6 +305,8 @@
       var termo = titulo(0, 'TERMO DE ENCERRAMENTO', true) +
         // v352 (Sol): a última página impressa (marcador no fim do termo), que vale tanto quando a contagem começa na capa quanto no miolo
         '<w:p><w:pPr><w:pStyle w:val="Texto"/></w:pPr>' + run(CAPA.termo, o) + campo('PAGEREF _FimTermo', '1', ob) + run(' (', o) + extenso(o) + run(') páginas numeradas sequencialmente de 1 a ', o) + campo('PAGEREF _FimTermo', '1', o) + run(', incluindo esta e é encerrado por este termo.', o) +
+        // v372: a marca do relatório (um ponto branco com link) diz ao site de que produto e medição é o PDF salvo pelo Word
+        (plano.marcaRel ? hiper(plano.marcaRel, '.', { cor: 'FFFFFF', sz: 2 }) : '') +
         '<w:bookmarkStart w:id="9900" w:name="_FimTermo"/><w:bookmarkEnd w:id="9900"/></w:p>';
       var corpo = capa(plano) + saida.map(function (x, i) { return (pre[i] || '') + x; }).join('') + termo + sec(false);
       var doc = XML + '<w:document ' + NS + '><w:body>' + corpo + '</w:body></w:document>';
@@ -271,7 +317,8 @@
         '<Relationship Id="rIdF1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' +
         '<Relationship Id="rIdF0" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer0.xml"/>' +
         '<Relationship Id="rIdH2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header2.xml"/>' +
-        imgs.map(function (x) { return '<Relationship Id="' + x.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' + x.nome.slice(5) + '"/>'; }).join('') + '</Relationships>';
+        imgs.map(function (x) { return '<Relationship Id="' + x.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' + x.nome.slice(5) + '"/>'; }).join('') +
+        links.map(function (x) { return '<Relationship Id="' + x.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="' + esc(x.url) + '" TargetMode="External"/>'; }).join('') + '</Relationships>';
       var relH = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
         '<Relationship Id="rIdM" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/marca-magna.png"/>' +
         '<Relationship Id="rIdE" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/marca-enecon.jpeg"/>' +
@@ -300,7 +347,7 @@
         { nome: 'word/media/marca-magna.png', bytes: b64(lg.magna.b64) }, { nome: 'word/media/marca-enecon.jpeg', bytes: b64(lg.enecon.b64) }, { nome: 'word/media/marca-dnit.png', bytes: b64(lg.dnit.b64) }
       ].concat(imgs.map(function (x) { return { nome: x.nome, bytes: x.bytes }; }));
       trocas.unshift('Escrito do zero pelo site: capa (' + plano.n + 'º relatório RT-' + plano.cod + ', ' + MESES[Number(plano.mes.slice(5, 7)) - 1] + '/' + plano.mes.slice(0, 4) + '), folha de rosto, índice, ' +
-        (plano.corpo || []).filter(function (x) { return x.t === 'h1'; }).length + ' capítulos, ' + nTab + ' tabelas e ' + nFig + ' figuras com legenda' + (anexos.length ? ', ' + anexos.length + ' marcas de anexo' : '') + ' e termo de encerramento (páginas contadas pelo Word).');
+        (plano.corpo || []).filter(function (x) { return x.t === 'h1'; }).length + ' capítulos, ' + nTab + ' tabelas e ' + nFig + ' figuras com legenda' + (anexos.length ? ', ' + anexos.length + (aP ? ' anexos com ' + anexos.reduce(function (a, x) { return a + x.paginas; }, 0) + ' páginas reservadas' : ' marcas de anexo') : '') + ' e termo de encerramento (páginas contadas pelo Word).');
       return SR.zip(lista).then(function (bytes) { return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, anexos: anexos, slots: [] }; });
     });
   }

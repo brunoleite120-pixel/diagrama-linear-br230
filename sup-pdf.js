@@ -1,0 +1,186 @@
+/* v372 (11/12/2026): o PDF final de cada relatório da medição da supervisora (etapa 10, prancha Sup 20).
+   O Word do site reserva uma página para cada página de anexo, com um hiperlink escondido (https://anexo.invalid/<prod>/<n>/<k>/<i>/<total>).
+   A pessoa salva o Word em PDF ("Salvar como PDF", que leva os hiperlinks), envia na página Anexos, e aqui:
+   1) os links do PDF dizem em que página entra cada página de cada anexo;
+   2) a página do anexo é desenhada ali, abaixo do link, entre as margens, sem tocar no cabeçalho e no rodapé do Word (que já trazem o
+      número certo da página); o link sai do PDF;
+   3) o número de páginas não muda: o termo de encerramento, o índice e o "Página X de Y" do Word já contam as páginas reservadas.
+   Também o .zip da medição (sem compressão: PDF já vem comprimido), montado aos pedaços para não juntar tudo na memória.
+   Precisa de lib/pdf-lib.min.js (pdf-lib 1.17.1, global PDFLib). */
+(function (raiz) {
+  'use strict';
+  var PREF = 'https://anexo.invalid/';
+  function L() { var x = raiz.PDFLib; if (!x) throw new Error('a biblioteca de PDF não carregou'); return x; }
+  function abre(bytes) { return L().PDFDocument.load(bytes, { ignoreEncryption: true, updateMetadata: false, throwOnInvalidObject: false }); }
+  function rot(p) { var a = Number(p.getRotation().angle) || 0; return ((Math.round(a / 90) * 90) % 360 + 360) % 360; }
+  // páginas de um PDF (com o tamanho visível, já girado)
+  function contar(bytes) {
+    return abre(bytes).then(function (d) {
+      return { paginas: d.getPageCount(), pags: d.getPages().map(function (p) { var c = p.getCropBox(), r = rot(p); return r % 180 ? { w: c.height, h: c.width } : { w: c.width, h: c.height }; }) };
+    });
+  }
+  // os links das páginas reservadas: [{pg (0 a n-1), prod, n, k, i, tot, rect: [x1, y1, x2, y2]}]. O Word pode partir um link em duas
+  // linhas: as partes com o mesmo endereço na mesma página viram um retângulo só
+  function lerLinks(doc) {
+    var P = L(), out = [], N = P.PDFName;
+    doc.getPages().forEach(function (pag, pg) {
+      var an = pag.node.Annots(); if (!an) return;
+      var por = {};
+      for (var j = 0; j < an.size(); j++) {
+        var d = an.lookupMaybe(j, P.PDFDict); if (!d) continue;
+        var st = d.get(N.of('Subtype')); if (!st || st.toString() !== '/Link') continue;
+        var A = d.lookupMaybe(N.of('A'), P.PDFDict); if (!A) continue;
+        var u = A.lookupMaybe(N.of('URI'), P.PDFString, P.PDFHexString); if (!u) continue;
+        var url = u.decodeText ? u.decodeText() : String(u.asString ? u.asString() : u);
+        if (url.indexOf(PREF) !== 0) continue;
+        var rc = d.lookupMaybe(N.of('Rect'), P.PDFArray); if (!rc) continue;
+        var r = [0, 1, 2, 3].map(function (q) { var v = rc.lookup(q); return v && v.asNumber ? v.asNumber() : 0; });
+        var R = [Math.min(r[0], r[2]), Math.min(r[1], r[3]), Math.max(r[0], r[2]), Math.max(r[1], r[3])];
+        if (por[url]) { var o = por[url].rect; por[url].rect = [Math.min(o[0], R[0]), Math.min(o[1], R[1]), Math.max(o[2], R[2]), Math.max(o[3], R[3])]; por[url].idx.push(j); }
+        else por[url] = { rect: R, idx: [j] };
+      }
+      Object.keys(por).forEach(function (url) {
+        var m = /^https:\/\/anexo\.invalid\/([^\/]+)\/(\d+)\/(\d+)\/(\d+)\/(\d+)\/?$/.exec(url), mr = /^https:\/\/anexo\.invalid\/([^\/]+)\/(\d+)\/rel\/?$/.exec(url);
+        if (mr) { out.push({ pg: pg, url: url, rect: por[url].rect, idx: por[url].idx, ok: true, rel: true, prod: decodeURIComponent(mr[1]), n: +mr[2] }); return; }
+        out.push({ pg: pg, url: url, rect: por[url].rect, idx: por[url].idx, ok: !!m, prod: m && decodeURIComponent(m[1]), n: m && +m[2], k: m && +m[3], i: m && +m[4], tot: m && +m[5] });
+      });
+    });
+    return out;
+  }
+  // a área onde a página do anexo entra: entre as margens do Word (retrato ou paisagem, como o sup-docx) e abaixo do link
+  function area(pag, rect) {
+    var sz = pag.getSize(), dei = sz.width > sz.height;
+    var esq = dei ? 70.9 : 85.05, dir = dei ? 70.9 : 56.7, base = (dei ? 56.7 : 49.65) + 6;
+    return { x0: esq, x1: sz.width - dir, y0: base, y1: Math.min(sz.height - 20, rect[3] + 1), cobre: [Math.min(esq, rect[0]) - 1, rect[1] - 1, Math.max(sz.width - dir, rect[2]) + 1, rect[3] + 1] };
+  }
+  // desenha a página (já embutida) na área: gira junto o /Rotate dela; deita mais 90° se assim couber bem maior (planilha deitada em
+  // página em pé); fica no alto da área, no meio na largura
+  function desenha(pag, emb, giro, a) {
+    var P = L(), W = emb.width, H = emb.height, vw = giro % 180 ? H : W, vh = giro % 180 ? W : H;
+    var rw = a.x1 - a.x0, rh = a.y1 - a.y0;
+    if (!(rw > 20) || !(rh > 20) || !(W > 0) || !(H > 0)) throw new Error('página sem área para o anexo');
+    var s1 = Math.min(rw / vw, rh / vh), s2 = Math.min(rw / vh, rh / vw), deita = s2 > s1 * 1.15, s = deita ? s2 : s1;
+    var th = ((deita ? 90 : 0) - giro + 720) % 360, t = th * Math.PI / 180, c = Math.cos(t), sn = Math.sin(t);
+    var xs = [], ys = [];
+    [[0, 0], [W, 0], [0, H], [W, H]].forEach(function (q) { var u = q[0] * s, v = q[1] * s; xs.push(u * c - v * sn); ys.push(u * sn + v * c); });
+    var mx = Math.min.apply(null, xs), Mx = Math.max.apply(null, xs), my = Math.min.apply(null, ys), My = Math.max.apply(null, ys);
+    var x = a.x0 + (rw - (Mx - mx)) / 2 - mx, y = a.y1 - (My - my) - my;
+    pag.drawRectangle({ x: a.cobre[0], y: a.cobre[1], width: a.cobre[2] - a.cobre[0], height: a.cobre[3] - a.cobre[1], color: P.rgb(1, 1, 1), borderWidth: 0 });
+    pag.drawPage(emb, { x: x, y: y, xScale: s, yScale: s, rotate: P.degrees(th) });
+  }
+  function tiraLinks(doc, ls) {
+    var P = L(), por = {};
+    ls.forEach(function (l) { (por[l.pg] = por[l.pg] || []).push.apply(por[l.pg], l.idx); });
+    Object.keys(por).forEach(function (pg) {
+      var an = doc.getPage(Number(pg)).node.Annots(); if (!an) return;
+      por[pg].sort(function (a, b) { return b - a; }).forEach(function (j) { an.remove(j); });
+    });
+    void P;
+  }
+  // junta: miolo (bytes do PDF salvo pelo Word); o.prod e o.n conferem que é o PDF deste relatório; o.slots[k] = {nome, n (páginas que
+  // o anexo tem hoje), arquivos: function () → Promise<[Uint8Array…]> na ordem}; o.prog(texto)
+  function juntar(miolo, o) {
+    var prog = o.prog || function () {};
+    var doc, ls, total;
+    return abre(miolo).then(function (d) {
+      doc = d; total = d.getPageCount(); ls = lerLinks(d);
+      var erros = [], mapa = {}, outros = ls.filter(function (l) { return l.ok && (l.prod !== String(o.prod) || l.n !== Number(o.n)); });
+      if (outros.length) throw new Error('este PDF é do Word de outro relatório (' + outros[0].prod + ' da ' + outros[0].n + 'ª); envie o do P' + o.prod + ' da ' + o.n + 'ª');
+      // sem marca do relatório nem lugar de anexo: não é o PDF do Word baixado na página (ou saiu pela impressora de PDF, que perde os links)
+      if (!ls.some(function (l) { return l.ok; })) throw new Error('este PDF não veio do Word baixado nesta página, ou foi salvo por uma impressora de PDF (que perde os links). Abra o Word baixado aqui e use Arquivo › Salvar como › PDF');
+      if (!ls.some(function (l) { return l.rel; })) erros.push('o PDF não tem a marca do relatório (o termo de encerramento foi apagado ou trocado no Word?)');
+      if (ls.some(function (l) { return !l.ok; })) erros.push('há link de anexo com endereço estranho (o Word foi editado?)');
+      var pgs = {};
+      ls.forEach(function (l) {
+        if (!l.ok || l.rel) return;
+        if (pgs[l.pg]) erros.push('a página ' + (l.pg + 1) + ' tem dois lugares de anexo');
+        pgs[l.pg] = 1;
+        var m = mapa[l.k] = mapa[l.k] || { tot: l.tot, pg: {} };
+        if (m.tot !== l.tot) erros.push('o anexo ' + (l.k + 1) + ' aparece com dois totais de páginas');
+        if (m.pg[l.i] != null) erros.push('a página ' + l.i + ' do anexo ' + (l.k + 1) + ' aparece duas vezes');
+        m.pg[l.i] = l;
+      });
+      (o.slots || []).forEach(function (sl, k) {
+        var m = mapa[k];
+        if (!m) { erros.push('o Word não tem as páginas reservadas de "' + sl.nome + '" (baixe o Word de novo nesta página e salve em PDF)'); return; }
+        if (m.tot !== sl.n) erros.push('"' + sl.nome + '" tem hoje ' + sl.n + (sl.n === 1 ? ' página' : ' páginas') + ', e o Word reservou ' + m.tot + ' (o anexo mudou depois do Word: baixe o Word de novo)');
+        for (var i = 1; i <= m.tot; i++) if (!m.pg[i]) erros.push('falta no PDF a página ' + i + ' de ' + m.tot + ' de "' + sl.nome + '" (o Word foi editado ou o PDF saiu sem os links: salve pelo "Salvar como PDF" do Word)');
+      });
+      Object.keys(mapa).forEach(function (k) { if (!(o.slots || [])[k]) erros.push('o PDF tem lugar para um anexo ' + (Number(k) + 1) + ' que o relatório não tem mais (baixe o Word de novo)'); });
+      if (erros.length) { var e = new Error(erros.slice(0, 4).join('; ') + (erros.length > 4 ? ' (e mais ' + (erros.length - 4) + ')' : '')); e.lista = erros; throw e; }
+      // um anexo por vez, um arquivo por vez (a memória do navegador é o limite: prova de 09/12)
+      var cadeia = Promise.resolve(), feitas = 0, nAnx = 0;
+      (o.slots || []).forEach(function (sl, k) {
+        cadeia = cadeia.then(function () {
+          prog('Trazendo ' + sl.nome + '…');
+          return sl.arquivos();
+        }).then(function (arqs) {
+          var i0 = 0, c2 = Promise.resolve();
+          arqs.forEach(function (bytes, fi) {
+            c2 = c2.then(function () { prog('Juntando ' + sl.nome + (arqs.length > 1 ? ' (arquivo ' + (fi + 1) + ' de ' + arqs.length + ')' : '') + '…'); return abre(bytes); }).then(function (src) {
+              var sp = src.getPages();
+              var caixas = sp.map(function (p) { var c = p.getCropBox(); return { left: c.x, bottom: c.y, right: c.x + c.width, top: c.y + c.height }; });
+              return doc.embedPages(sp, caixas).then(function (embs) {
+                embs.forEach(function (emb, j) {
+                  var lk = mapa[k].pg[i0 + j + 1];
+                  if (!lk) throw new Error('"' + sl.nome + '" veio com mais páginas do que o Word reservou');
+                  var pag = doc.getPage(lk.pg);
+                  desenha(pag, emb, rot(sp[j]), area(pag, lk.rect));
+                  feitas++;
+                });
+                i0 += sp.length;
+              });
+            });
+          });
+          return c2.then(function () {
+            if (i0 !== mapa[k].tot) throw new Error('"' + sl.nome + '" veio com ' + i0 + ' páginas e o Word reservou ' + mapa[k].tot);
+            nAnx += i0;
+          });
+        });
+      });
+      return cadeia.then(function () {
+        tiraLinks(doc, ls);
+        prog('Gravando o PDF final…');
+        return doc.save({ addDefaultPage: false });
+      }).then(function (bytes) { return { bytes: bytes, total: total, anexo: nAnx, miolo: total - nAnx, desenhadas: feitas }; });
+    });
+  }
+  // ---------------------------------------------------------------- .zip sem compressão, a partir de Blobs (nomes em UTF-8)
+  var TAB = null;
+  function crcTab() { if (TAB) return TAB; TAB = new Uint32Array(256); for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; TAB[n] = c >>> 0; } return TAB; }
+  function crcBlob(b) {
+    var t = crcTab(), c = 0xFFFFFFFF, P = 8 * 1048576, ini = 0;
+    function vai() {
+      if (ini >= b.size) return Promise.resolve((c ^ 0xFFFFFFFF) >>> 0);
+      var fim = Math.min(b.size, ini + P);
+      return b.slice(ini, fim).arrayBuffer().then(function (ab) { var u = new Uint8Array(ab); for (var i = 0; i < u.length; i++) c = t[(c ^ u[i]) & 0xFF] ^ (c >>> 8); ini = fim; return vai(); });
+    }
+    return vai();
+  }
+  function zip(itens) {
+    var enc = new TextEncoder(), partes = [], cent = [], off = 0, d = new Date();
+    var dt = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate(), hr = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1);
+    var tot = itens.reduce(function (a, x) { return a + x.blob.size; }, 0);
+    if (tot > 4000 * 1048576) return Promise.reject(new Error('o .zip passaria de 4 GB; baixe os PDFs um por um'));
+    var c = Promise.resolve();
+    itens.forEach(function (it) {
+      c = c.then(function () { return crcBlob(it.blob); }).then(function (crc) {
+        var nm = enc.encode(it.nome), tam = it.blob.size;
+        var lh = new DataView(new ArrayBuffer(30));
+        lh.setUint32(0, 0x04034b50, true); lh.setUint16(4, 20, true); lh.setUint16(6, 0x0800, true); lh.setUint16(8, 0, true); lh.setUint16(10, hr, true); lh.setUint16(12, dt, true);
+        lh.setUint32(14, crc, true); lh.setUint32(18, tam, true); lh.setUint32(22, tam, true); lh.setUint16(26, nm.length, true); lh.setUint16(28, 0, true);
+        var ch = new DataView(new ArrayBuffer(46));
+        ch.setUint32(0, 0x02014b50, true); ch.setUint16(4, 20, true); ch.setUint16(6, 20, true); ch.setUint16(8, 0x0800, true); ch.setUint16(10, 0, true); ch.setUint16(12, hr, true); ch.setUint16(14, dt, true);
+        ch.setUint32(16, crc, true); ch.setUint32(20, tam, true); ch.setUint32(24, tam, true); ch.setUint16(28, nm.length, true); ch.setUint32(42, off, true);
+        partes.push(lh.buffer, nm, it.blob); cent.push(ch.buffer, nm);
+        off += 30 + nm.length + tam;
+      });
+    });
+    return c.then(function () {
+      var tc = cent.reduce(function (a, x) { return a + x.byteLength; }, 0), fim = new DataView(new ArrayBuffer(22));
+      fim.setUint32(0, 0x06054b50, true); fim.setUint16(8, itens.length, true); fim.setUint16(10, itens.length, true); fim.setUint32(12, tc, true); fim.setUint32(16, off, true);
+      return new Blob(partes.concat(cent, [fim.buffer]), { type: 'application/zip' });
+    });
+  }
+  raiz.SupPdf = { contar: contar, juntar: juntar, zip: zip, _int: { lerLinks: lerLinks, area: area, desenha: desenha, abre: abre } };
+})(typeof window !== 'undefined' ? window : globalThis);
