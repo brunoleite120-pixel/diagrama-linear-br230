@@ -476,7 +476,7 @@
       return srP;
     }
     // v351: o Word escrito do zero, sem modelo (sup-docx.js e as marcas do cabeçalho em sup-docx-logos.js). Os produtos que já saem assim:
-    function relZero(prod) { return !!P14[prod] || prod === '08B' || prod === '08A' || prod === '05A' || prod === '05B'; }   // v352: 08B; v359: 08A; v361: 05A e 05B
+    function relZero(prod) { return !!P14[prod] || prod === '08B' || prod === '08A' || prod === '05A' || prod === '05B' || prod === '07'; }   // v352: 08B; v359: 08A; v361: 05A e 05B
     var sdP = null;
     function comDocx() {
       if (window.SupDocx && window.SUP_DOCX_LOGOS) return Promise.resolve(window.SupDocx);
@@ -1327,10 +1327,10 @@
           else bl.push({ k: 'intro', nome: 'Parágrafo dos serviços executados', st: 'igual', det: 'sem o km do contrato no site: fica o do modelo' });
           if (c.id === 'ct-424') {
             var pn = relPontes(iso); if (pn.pontes) cd.pontes = pn.pontes;
-            bl.push({ k: 'pontes', nome: 'Serviços de reforma de ponte', st: pn.st, det: pn.det, lendo: pn.lendo, html: pn.html });
+            bl.push({ k: 'pontes', nome: 'Serviços de reabilitação de OAE', st: pn.st, det: pn.det, lendo: pn.lendo, html: pn.html });
           } else if (prod === '07') {
             var oa = tx5 && String(tx5.oae || '').trim(); if (oa) cd.oae = oa;
-            bl.push({ k: 'oae', nome: 'Reforma de ponte (frase do mês)', st: oa ? (tx5.conf ? 'auto' : 'copia') : 'igual', det: oa ? (tx5.conf ? 'Textos do mês' : 'copiada do mês anterior, falta conferir') : 'sem a frase da OAE nos Textos do mês: fica a do modelo, com o mês trocado', txt: oa || '' });
+            bl.push({ k: 'oae', nome: 'Reabilitação de OAE (frase do mês)', st: oa ? (tx5.conf ? 'auto' : 'copia') : 'igual', det: oa ? (tx5.conf ? 'Textos do mês' : 'copiada do mês anterior, falta conferir') : 'sem a frase da OAE nos Textos do mês: fica a do modelo, com o mês trocado', txt: oa || '' });
           } else {
             var sv5 = tx5 ? (tx5.servicos || []).filter(function (x) { return String(x).trim(); }) : [];
             if (sv5.length) cd.servicos = sv5;
@@ -1339,7 +1339,7 @@
           bl.push({ k: 'anexo', nome: relZero(prod) ? 'Registro fotográfico e diário de obra' : 'Registro fotográfico, diário de obra e controle tecnológico', st: 'anexo', det: 'páginas da construtora: saem do Word e entram no PDF final (aba Arquivos)' });
           if (relZero(prod)) {   // v361: controle tecnológico (Textos do mês) e o quadro de NC (as do site)
             cd.ctrl = tx5 && tx5.ctrl || '';
-            bl.push({ k: 'ctrl', nome: 'Controle tecnológico', st: !cd.ctrl ? 'mao' : cd.ctrl === 'sim' ? 'anexo' : 'auto', det: cd.ctrl === 'sim' ? 'houve ensaios: entram como anexo do PDF final' : cd.ctrl === 'nao' ? 'não houve serviço com controle tecnológico (Textos do mês)' : 'marque nos Textos do mês se houve ensaios' });
+            if (prod !== '07') bl.push({ k: 'ctrl', nome: 'Controle tecnológico', st: !cd.ctrl ? 'mao' : cd.ctrl === 'sim' ? 'anexo' : 'auto', det: cd.ctrl === 'sim' ? 'houve ensaios: entram como anexo do PDF final' : cd.ctrl === 'nao' ? 'não houve serviço com controle tecnológico (Textos do mês)' : 'marque nos Textos do mês se houve ensaios' });
             cd.ncs = ncDoMes(c.id, iso);
             var sd5 = cd.ncs.filter(function (y) { return !y.desde; }).length;
             bl.push({ k: 'nc', nome: 'Quadro de não conformidade', st: sd5 ? 'copia' : 'auto', m: cd.ncs.length ? zTabNc(cd.ncs) : null,
@@ -1392,8 +1392,9 @@
       // v349: no 07, o diário de obra da própria supervisora, depois dos contratos (anexo do PDF final)
       if (prod === '07' && ctX('ct-393')) out.push({ c: ctX('ct-393'), k3: '393', bl: [{ k: 'anexo', nome: 'Diário de obra da supervisora', st: 'anexo', det: 'RDO da supervisão: sai do Word e entra no PDF final' }], cd: {} });
       // v352: no 08B do zero, a parte que não é de um contrato (textos fixos da 46ª, lista mestra e mapa geral)
-      if ((prod === '08B' || prod === '08A' || prod === '05A' || prod === '05B') && relZero(prod) && ctX('ct-393')) out.unshift({ c: ctX('ct-393'), k3: '393', cd: {}, bl: [
-        { k: 'fixos', nome: /^05/.test(prod) ? 'Apresentação, dados do relatório, Tabela 1 e escopo' : 'Apresentação, escopo, recursos e critérios do ' + (prod === '08A' ? 'ICM' : 'ICMNP'), st: 'auto', det: /^05/.test(prod) ? 'textos fixos da 46ª e a Tabela 1, escritos pelo site' : 'textos e tabelas fixos da 46ª, escritos pelo site (Tabela 1, critérios, valores e fórmula)' },
+      if ((prod === '08B' || prod === '08A' || prod === '05A' || prod === '05B' || prod === '07') && relZero(prod) && ctX('ct-393')) out.unshift({ c: ctX('ct-393'), k3: '393', cd: { geral: true }, bl: [
+        prod === '07' ? { k: 'fixos', nome: 'Apresentação, dados do relatório, escopo e as OAEs do lote', st: oaes07().length ? 'auto' : 'mao', det: oaes07().length ? oaes07().length + ' OAEs do cadastro do site (resumo e cadastro com coordenadas)' : 'o cadastro de OAEs não está no site' }
+          : { k: 'fixos', nome: /^05/.test(prod) ? 'Apresentação, dados do relatório, Tabela 1 e escopo' : 'Apresentação, escopo, recursos e critérios do ' + (prod === '08A' ? 'ICM' : 'ICMNP'), st: 'auto', det: /^05/.test(prod) ? 'textos fixos da 46ª e a Tabela 1, escritos pelo site' : 'textos e tabelas fixos da 46ª, escritos pelo site (Tabela 1, critérios, valores e fórmula)' },
         { k: 'mestra', nome: 'Identificação dos contratos (lista mestra)', st: P01_CTS.every(ctX) ? 'auto' : 'mao', det: 'a mesma do Produto 01' + (P01_CTS.every(ctX) ? '' : ' · fora do cadastro: ' + P01_CTS.filter(function (id) { return !ctX(id); }).join(', ')), m: relModMestra(iso) },
         /^08/.test(prod) ? { k: 'mapa', nome: 'Mapa da malha do lote', st: 'auto', det: 'mapa geral do 393, desenhado pelo site' } : null,
         { k: 'assin', nome: 'Assinatura da apresentação', st: api.admin && api.admin() ? 'auto' : 'mao', det: api.admin && api.admin() ? 'a imagem guardada de ' + Z08B_RESP + ' (se houver)' : 'linha em branco (a imagem da assinatura só o Administrador lê)' }].filter(Boolean) });
@@ -1758,6 +1759,129 @@
         : 'Em ' + dBr(hoje) + ', não há não conformidade aberta ou em correção registrada pela supervisão nos contratos deste produto com abertura até o fim de ' + mesNome(rf.iso) + '.');
       return C;
     }
+    // ---------------- v363: Produto 07 escrito do zero, na ordem do enviado na 46ª. No texto corrido "OAE" (pedido do usuário em 10/12);
+    // o nome próprio fica "Ponte X". As OAEs vêm do cadastro do site: as do 424 (Proarte) e as do item "OAEs sem Proarte".
+    var Z07_TIT = 'RELATÓRIO DE SUPERVISÃO E APOIO À FISCALIZAÇÃO DE OBRAS E SERVIÇOS DE REABILITAÇÃO DE OAE';
+    function oaes07() {
+      var c4 = ct('ct-424'), sp = api.contratos().filter(function (c) { return api.semContrato && api.semContrato(c); })[0], L = [];
+      var nomeP = function (n) { n = String(n || '').trim(); return /^ponte\b/i.test(n) ? n : 'Ponte ' + n; }, nb = function (v) { v = Number(v); return isFinite(v) && v > 0 ? v : null; };
+      ((c4 && c4.pontos) || []).forEach(function (p) { L.push({ p: p, pro: true }); });
+      ((sp && sp.pontos) || []).forEach(function (p) { L.push({ p: p, pro: false }); });
+      return L.map(function (o) {
+        var p = o.p, loc = (p.kmIni == null || p.kmIni === '') && p.kmLocal != null;
+        return { nome: nomeP(p.nome || p.codigo), pro: o.pro, km: loc ? null : Number(p.kmIni), kmLocal: loc ? Number(p.kmLocal) : null, snv: p.snv || '', ord: loc ? 624.7 + Number(p.kmLocal) : Number(p.kmIni) || 0,
+          mun: p.municipio || '', tipo: p.material || '', ext: nb(p.extensao), larg: nb(p.largura), lat: nb(Math.abs(p.lat)) ? Number(p.lat) : null, lon: nb(Math.abs(p.lon)) ? Number(p.lon) : null, nota: p.nota != null && p.nota !== '' ? p.nota : null };
+      }).sort(function (a, b) { return a.ord - b.ord; });
+    }
+    function kmOae(o) { return o.km != null && isFinite(o.km) ? km(o.km) : o.kmLocal != null ? 'local ' + km(o.kmLocal) : '—'; }
+    function zTabOaes(l) {
+      var H = function (t, c) { return { c: c, t: t, b: 1, fill: '#D9D9D9' }; }, v = function (x) { return x == null ? '—' : km(x); };
+      var L = [{ h: 26, cels: [H('OAE', 0), H('km', 1), H('Extensão (m)', 2), H('Largura (m)', 3), H('Área (m²)', 4), H('Tipo de estrutura', 5), H('Atendimento', 6)] }];
+      l.forEach(function (o) { L.push({ h: 13, cels: [{ c: 0, t: o.nome, al: 'l' }, { c: 1, t: kmOae(o) }, { c: 2, t: v(o.ext) }, { c: 3, t: v(o.larg) }, { c: 4, t: o.ext && o.larg ? km(Math.round(o.ext * o.larg * 100) / 100) : '—' }, { c: 5, t: o.tipo || 'Não informado', al: 'l' }, { c: 6, t: o.pro ? 'PROARTE (CT 424)' : 'Sem contrato' }] }); });
+      var m = zTab([150, 52, 52, 48, 58, 100, 84], L); m.pt = 7; return m;
+    }
+    function zTabCad07(l) {
+      var H = function (t, c) { return { c: c, t: t, b: 1, fill: '#D9D9D9' }; }, g = function (x) { return x == null ? '—' : x.toFixed(6).replace('.', ','); };
+      var L = [{ h: 26, cels: [H('OAE', 0), H('km', 1), H('SNV', 2), H('Município', 3), H('Latitude', 4), H('Longitude', 5), H('Nota', 6)] }];
+      l.forEach(function (o) { L.push({ h: 13, cels: [{ c: 0, t: o.nome, al: 'l' }, { c: 1, t: kmOae(o) }, { c: 2, t: o.snv || '—' }, { c: 3, t: o.mun || '—', al: 'l' }, { c: 4, t: g(o.lat) }, { c: 5, t: g(o.lon) }, { c: 6, t: o.nota == null ? '—' : String(o.nota) }] }); });
+      var m = zTab([150, 56, 66, 84, 62, 62, 34], L); m.pt = 7; return m;
+    }
+    function corpo07(bs, rf) {
+      var M = MES_UP(rf.iso), A = rf.iso.slice(0, 4), C = [], P = function (x, o) { var it = { t: 'p', x: x }; for (var q in o || {}) it[q] = o[q]; C.push(it); };
+      var hj = new Date(), hoje = hj.getFullYear() + '-' + String(hj.getMonth() + 1).padStart(2, '0') + '-' + String(hj.getDate()).padStart(2, '0');
+      var oa = oaes07(), nPro = oa.filter(function (o) { return o.pro; }).length, nSem = oa.length - nPro, c4 = ct('ct-424'), n424 = c4 ? numCt(c4) : '02 00424/2024';
+      var DIARIO = function () {
+        P('O diário de atividades é utilizado para os principais acontecimentos de uma atividade, pois nele são registradas informações dos serviços executados, condições do tempo, ocorrência de acidentes, disponibilidade de recursos tanto pessoal quanto de maquinário de uma obra e todos os imprevistos ocorridos, como por exemplo, uma tempestade ou quebra de um equipamento.');
+        P('O diário de atividades é uma importante fonte de informações, pois pode contribuir para a gestão do contrato e esclarecer possíveis conflitos.');
+        P('O presente documento foi elaborado com base na norma DNIT 097/2007 – PRO: ELABORAÇÃO DE DIÁRIO DE OBRA DO DNIT PROCEDIMENTO.');
+      };
+      C.push({ t: 'h1', x: 'APRESENTAÇÃO' });
+      P('O ' + rf.n + 'º Relatório Mensal do Produto 7 foi elaborado pelo CONSÓRCIO MAGNA – ENECON - MAGNA ENGENHARIA LTDA - ENECON ENGENHARIA LTDA, em atendimento ao contrato 02 00393/2022, firmado com o DEPARTAMENTO NACIONAL DE INFRAESTRUTURA DE TRANSPORTES – DNIT – SUPERINTENDÊNCIA REGIONAL DO ESTADO DO PARÁ, visando atender ao Relatório Técnico do produto 07, que, de periodicidade mensal, deve conter as informações detalhadas das ações desenvolvidas na Atividade A.7, relativas à Supervisão e Apoio à Fiscalização das Obras de Reabilitação de Obras de Arte Especiais (OAEs).');
+      var as = zAssin(Z08B_RESP);
+      if (as) C.push({ t: 'img', png: as, larg: 2600, opcional: 'assinatura de ' + Z08B_RESP, pend: 'assinatura de ' + Z08B_RESP });
+      else C.push({ t: 'mao', x: 'assinatura de ' + Z08B_RESP + ' (a imagem guardada só entra quando o Administrador monta o relatório)' });
+      C.push({ t: 'p', x: '_______________________________________________\n' + Z08B_RESP + '\nENGENHEIRO CIVIL', al: 'center', sem: true });
+      C.push({ t: 'h2', x: 'DADOS DO RELATÓRIO' });
+      P('Nº Relatório: RMP7 – ' + rf.n + 'º', { sem: true, b: true });
+      C.push({ t: 'lista', itens: ['Nº Contrato: 02 00393 / 2022', 'Período: ' + M + '/' + A, 'Objetivo: Relatório de Supervisão e Apoio à Fiscalização de Obras e Serviços de Reabilitação de OAE – Produto 7.'], marca: '✓' });
+      P('Em ' + M + ' de ' + A + ', a equipe técnica do consórcio MAGNA - ENECON percorreu a malha supervisionada do Lote Único, realizando a fiscalização das obras de reabilitação de Obras de Arte Especiais (OAEs) do trecho.');
+      if (oa.length) {
+        P('Na tabela seguinte são apresentadas as ' + oa.length + ' OAEs da BR-230/PA no trecho do Lote Único: ' + nPro + ' atendidas pelo contrato de reabilitação Nº ' + n424 + ' (PROARTE) e ' + nSem + ' sem contrato de manutenção. A extensão, a largura e o tipo de estrutura são os do cadastro do site; o km é o do eixo da rodovia (nas da travessia urbana de Altamira, o km local do segmento 230UPA1005).');
+        C.push({ t: 'leg', x: 'RESUMO DAS OBRAS DE ARTE ESPECIAIS (OAE) DO LOTE ÚNICO - PA' }, { t: 'tab', m: zTabOaes(oa), cab: 1 });
+      } else C.push({ t: 'mao', x: 'tabela das OAEs do lote (o cadastro de OAEs não está no site)' });
+      C.push({ t: 'h2', x: 'ESCOPO DO SERVIÇO DE SUPERVISÃO' }, { t: 'h3', x: 'PRODUTO 7 - SUPERVISÃO E APOIO À FISCALIZAÇÃO DE OBRAS E SERVIÇOS DE REABILITAÇÃO DE OAE' });
+      P('Relatório do Produto:', { sem: true, b: true });
+      C.push({ t: 'lista', itens: ['O Relatório Técnico 7 contém informações detalhadas das ações desenvolvidas, relativas à Supervisão e Apoio à Fiscalização de Obras e Serviços de Reabilitação de OAE;',
+        'O Relatório contém, por contrato, os serviços de reabilitação de OAE executados no mês, o registro fotográfico, o diário de obra e o quadro de não conformidade.'] });
+      C.push({ t: 'h2', x: 'IDENTIFICAÇÃO DOS CONTRATOS SUPERVISIONADOS' });
+      P('Os contratos do Lote Único de Supervisão englobam ações de manutenção e de restauração rodoviária, seja na malha pavimentada, seja na malha não pavimentada.');
+      P('As atividades de manutenção estão divididas em Contratos de Manutenção do tipo “PATO” – Plano Anual de Trabalho e Orçamento e Reconstrução.');
+      P('A seguir é apresentada a relação dos contratos fiscalizados por este Consórcio, Lote Único.');
+      C.push({ t: 'paisagem', on: true }, { t: 'leg', x: 'IDENTIFICAÇÃO DOS CONTRATOS SUPERVISIONADOS' }, { t: 'tab', m: relModMestra(rf.iso), cab: 5 });
+      if (!P01_CTS.every(ctX)) C.push({ t: 'mao', x: 'na lista mestra, os contratos ' + P01_CTS.filter(function (id) { return !ctX(id); }).map(function (id) { return id.replace('ct-', ''); }).join(', ') + ' (não estão no cadastro do site)' });
+      C.push({ t: 'paisagem', on: false });
+      C.push({ t: 'h2', x: 'IDENTIFICAÇÃO DAS OBRAS DE ARTE ESPECIAIS SUPERVISIONADAS' });
+      if (oa.length) {
+        P('No segmento há um total de ' + oa.length + ' OAEs ao longo da BR-230/PA, no trecho do Lote Único. As ' + nPro + ' do contrato Nº ' + n424 + ' recebem os serviços de reabilitação do PROARTE; as outras ' + nSem + ' não têm contrato de manutenção e são acompanhadas pela supervisão. A seguir, o cadastro de cada uma (nota de condição e coordenadas quando constam no cadastro do site).');
+        C.push({ t: 'leg', x: 'LEVANTAMENTO E CADASTRO DAS OBRAS DE ARTE ESPECIAIS (OAE)' }, { t: 'tab', m: zTabCad07(oa), cab: 1 });
+      } else C.push({ t: 'mao', x: 'cadastro das OAEs do lote' });
+      var nNc = 0, ctsNc = [], ref424 = null;
+      bs.forEach(function (x) {
+        if (x.k3 === '393') {
+          if (x.cd && x.cd.geral) return;
+          C.push({ t: 'h1', x: 'DIÁRIO DE OBRA DA SUPERVISORA' }); DIARIO();
+          C.push({ t: 'anexo', nome: 'Diário de obra da supervisora', ct: '393', det: 'O RDO da supervisão do mês entra aqui no PDF final.' });
+          return;
+        }
+        if (x.falta) { C.push({ t: 'h1', x: 'CONTRATO Nº ' + x.k3 }, { t: 'mao', x: 'capítulo do contrato ' + x.k3 + ' (o contrato não está no cadastro do site)' }); return; }
+        var c = x.c, cd = x.cd, num = numCt(c), teve = null;
+        C.push({ t: 'h1', x: empUp(c) + ' – CONTRATO Nº ' + num });
+        C.push({ t: 'h2', x: 'MAPA DO CONTRATO' }, { t: 'leg', tipo: 'Figura', x: 'MAPA DE LOCALIZAÇÃO CONTRATO Nº ' + num }, { t: 'mapa', ct: x.k3 });
+        C.push({ t: 'h2', x: 'SERVIÇOS EXECUTADOS' });
+        if (cd.intro) P(cd.intro.replace('procedeu visitas no', 'percorreu o')); else C.push({ t: 'mao', x: 'trecho do contrato ' + num + ' (km e extensão: a ficha do contrato não tem o km)' });
+        if (c.id === 'ct-424') {
+          var pn = cd.pontes;
+          if (!pn) C.push({ t: 'mao', x: 'serviços de reabilitação de OAE de ' + mesNome(rf.iso, true) + ' (a medição do 424 não está no site)' });
+          else {
+            var ns = pn.lista.map(function (o) { return /^ponte\b/i.test(o.nome) ? o.nome : 'Ponte ' + o.nome; });
+            teve = ns.length > 0; ref424 = ns;
+            if (teve) {
+              P('No mês de ' + M + ', foi executado o serviço de reabilitação de OAE em ' + (ns.length > 1 ? ns.length + ' OAEs: ' + ns.slice(0, -1).join(', ') + ' e ' + ns[ns.length - 1] : '1 OAE, a ' + ns[0]) + '. De forma detalhada:');
+              pn.lista.forEach(function (o, i) {
+                P(ns[i] + ':', { sem: true, b: true });
+                C.push({ t: 'tab', m: zTab([60, 270, 60, 80], [{ h: 18, cels: [{ c: 0, t: 'Código', b: 1, fill: '#D9D9D9' }, { c: 1, t: 'Serviço', b: 1, fill: '#D9D9D9' }, { c: 2, t: 'Unidade', b: 1, fill: '#D9D9D9' }, { c: 3, t: 'Quantidade', b: 1, fill: '#D9D9D9' }] }].concat(
+                  o.linhas.map(function (l) { return { cels: [{ c: 0, t: l[0] || '—' }, { c: 1, t: l[1], al: 'l' }, { c: 2, t: l[2] || '—' }, { c: 3, t: l[3], al: 'r' }] }; }))), cab: 1 });
+              });
+              if (pn.avisos && pn.avisos.length) C.push({ t: 'mao', x: 'conferir: ' + pn.avisos.join(' ') });
+            } else P('No mês de ' + M + ', não foi executado serviço de reabilitação de OAE no contrato.');
+            P('Observação: quantidades da medição de ' + M + ' do contrato, conforme as informações disponíveis no SIAC até o fechamento do presente relatório.');
+          }
+        } else {
+          if (cd.oae) { cd.oae = cd.oae.replace(/(servi[çc]o de )?reforma d[ea] pontes?/gi, function (m, a) { return (a || '') + 'reabilitação de OAE'; }); P(cd.oae); teve = !/não\s+(foi|houve|foram)/i.test(cd.oae); }
+          else C.push({ t: 'mao', x: 'serviço de reabilitação de OAE de ' + mesNome(rf.iso, true) + ' no ' + num + ' (Textos do mês, campo do Produto 07)' });
+        }
+        C.push({ t: 'h2', x: 'REGISTRO FOTOGRÁFICO' });
+        if (teve === false) P('Não há registro fotográfico de reabilitação de OAE no mês, pois não houve serviço no contrato.');
+        else C.push({ t: 'anexo', nome: 'Registro fotográfico', ct: x.k3, det: 'As fotos do mês dos serviços nas OAEs entram aqui no PDF final.' });
+        C.push({ t: 'h2', x: 'DIÁRIO DE OBRA' }); DIARIO();
+        C.push({ t: 'anexo', nome: 'Diário de obra', ct: x.k3, det: 'Os registros do diário de obra (RDO) do mês entram aqui no PDF final.' });
+        C.push({ t: 'h2', x: 'QUADRO DE NÃO CONFORMIDADE' });
+        var nc = cd.ncs || [], semD = nc.filter(function (y) { return !y.desde; }).length;
+        if (nc.length) {
+          nNc += nc.length; ctsNc.push(num);
+          P('O quadro a seguir traz as não conformidades registradas pela supervisão no contrato que seguem abertas ou em correção em ' + dBr(hoje) + ' e que foram abertas até o fim de ' + mesNome(rf.iso) + '. As já encerradas nessa data não constam.' +
+            (semD ? ' ' + (semD > 1 ? semD + ' delas não têm' : 'Uma delas não tem') + ' a data de abertura registrada.' : ''));
+          C.push({ t: 'leg', x: 'NÃO CONFORMIDADES – CONTRATO Nº ' + num }, { t: 'tab', m: zTabNc(nc), cab: 1 });
+        } else P('Em ' + dBr(hoje) + ', não há não conformidade aberta ou em correção registrada pela supervisão no contrato com abertura até o fim de ' + mesNome(rf.iso) + '.');
+      });
+      C.push({ t: 'h1', x: 'CONSIDERAÇÕES FINAIS' });
+      P('A partir dos dados apresentados no presente relatório, os contratos supervisionados em andamento foram acompanhados pela supervisão no mês por meio de visitas ao trecho, registro fotográfico e diário de obra.');
+      if (ref424) P(ref424.length ? 'No mês de ' + M + ', o contrato Nº ' + n424 + ' executou serviços de reabilitação em ' + (ref424.length > 1 ? ref424.length + ' OAEs (' + ref424.slice(0, -1).join(', ') + ' e ' + ref424[ref424.length - 1] + ')' : '1 OAE (' + ref424[0] + ')') + ', detalhados no capítulo do contrato.'
+        : 'No mês de ' + M + ', o contrato Nº ' + n424 + ' não executou serviço de reabilitação de OAE.');
+      P(nNc ? 'Em ' + dBr(hoje) + ', ' + (nNc > 1 ? 'seguem abertas ou em correção ' + nNc + ' não conformidades' : 'segue aberta ou em correção 1 não conformidade') + ' no' + (ctsNc.length > 1 ? 's contratos ' : ' contrato ') + ctsNc.map(function (n) { return 'Nº ' + n; }).join(', ').replace(/, ([^,]*)$/, ' e $1') + ', ' + (ctsNc.length > 1 ? 'detalhadas nos quadros de cada capítulo' : (nNc > 1 ? 'detalhadas no quadro do capítulo' : 'detalhada no quadro do capítulo')) + ', em acompanhamento pela supervisão.'
+        : 'Em ' + dBr(hoje) + ', não há não conformidade aberta ou em correção registrada pela supervisão nos contratos deste produto com abertura até o fim de ' + mesNome(rf.iso) + '.');
+      return C;
+    }
     // v349: Produto 07 · as pontes do 424 com serviço no mês (medição do 424 no site), uma tabela por ponte: código, serviço, unidade e quantidade
     // (nome completo e código do cadastro do contrato, catServ, tirado do controle financeiro do SIAC), em ordem alfabética, como a equipe faz
     function unPonte(u) { u = String(u || '').trim(); return { m2: 'm²', m3: 'm³', und: 'Und', un: 'Und' }[u.toLowerCase()] || u; }
@@ -1796,7 +1920,7 @@
         return '<p><b>Ponte ' + esc(o.nome) + ':</b></p><table class="sup-tab-pt"><thead><tr><th>Código</th><th>Serviço</th><th>Unidade</th><th class="n">Quantidade</th></tr></thead><tbody>' +
           o.linhas.map(function (l) { return '<tr><td>' + esc(l[0]) + '</td><td>' + esc(l[1]) + '</td><td>' + esc(l[2]) + '</td><td class="n">' + esc(l[3]) + '</td></tr>'; }).join('') + '</tbody></table>';
       }).join('');
-      return { st: 'auto', det: lista.length ? lista.length + (lista.length > 1 ? ' pontes' : ' ponte') + ' com serviço na medição de ' + mesNome(iso, true) + ' (' + mps.map(function (x) { return x.n + 'ª'; }).join(', ') + ')' : 'nenhuma ponte com serviço em ' + mesNome(iso, true),
+      return { st: 'auto', det: lista.length ? lista.length + (lista.length > 1 ? ' OAEs' : ' OAE') + ' com serviço na medição de ' + mesNome(iso, true) + ' (' + mps.map(function (x) { return x.n + 'ª'; }).join(', ') + ')' : 'nenhuma ponte com serviço em ' + mesNome(iso, true),
         html: html, pontes: { txt: txt, lista: lista, avisos: av } };
     }
     // a imagem de um modelo de tabela (o mesmo desenho do "Baixar a imagem", com quebra de linha e cores das notas)
@@ -1875,6 +1999,7 @@
       // v350: os 14 têm o miolo escrito pelo site; v351: e a moldura também (capa, rosto, índice, cabeçalho, rodapé e termo), sem casca
       var p14c = bs[0] && bs[0].cd && bs[0].cd.p14;
       if (P14[prod] && !p14c) { api.toast('O contrato deste produto não está no site: não dá para montar.', 6000); return; }
+      if (prod === '07' && zero) { plano.corpo = corpo07(bs, rf); plano.cod = '7'; plano.titulo = Z07_TIT; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v363
       if (/^05[AB]$/.test(prod) && zero) { plano.corpo = corpo05(prod, bs, rf); plano.cod = prod; plano.titulo = Z05_TIT[prod]; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v361
       if (prod === '08A' && zero) { plano.corpo = corpo08A(bs, rf); plano.cod = '08A'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA PAVIMENTADA – ICM'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v359
       if (prod === '08B' && zero) { plano.corpo = corpo08B(bs, rf); plano.cod = '08B'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA – ICMNP'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }
