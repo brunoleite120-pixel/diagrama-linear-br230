@@ -210,7 +210,8 @@
         var reg = at ? String(at.em || at.desde || '') : '', env = d.arqs ? d.arqs.reduce(function (a2, f) { return String(f.criado || '') > a2 ? String(f.criado || '') : a2; }, '') : '';   // (Sol, 19ª) sem cortar a hora
         // (Sol, F5 2ª rodada) com a hora: o PDF enviado de manhã é anterior à validade cadastrada à tarde (data sem hora: compara o dia)
         var tR = Date.parse(reg), tE = Date.parse(env), cmp = reg.length > 10 && env.length > 10 && isFinite(tR) && isFinite(tE) ? tE <= tR : env.slice(0, 10) <= reg.slice(0, 10), dd2 = function (x) { return x.slice(0, 10).split('-').reverse().join('/') + (x.length > 15 ? ' ' + x.slice(11, 16) : ''); };
-        if (d.arqs && reg && env && cmp) o.velho = 'o PDF (' + dd2(env) + ') é anterior à validade cadastrada (' + dd2(reg) + '): envie o PDF da certidão nova';
+        if (d.arqs && (!reg || !env || reg.length <= 10 || env.length <= 10 || !isFinite(Date.parse(reg)) || !isFinite(Date.parse(env)))) o.velho = 'sem data e hora do envio ou do cadastro da validade para comprovar que o PDF é o da certidão nova: envie o PDF de novo';   // (Sol, 21ª)
+        else if (d.arqs && reg && env && cmp) o.velho = 'o PDF (' + dd2(env) + ') é anterior à validade cadastrada (' + dd2(reg) + '): envie o PDF da certidão nova';
         return o;
       });
     }
@@ -435,12 +436,15 @@
     // a equipe guardada é a de hoje: só monta as DIPs da medição em andamento (ou da última fechada ainda não entregue)
     // (Sol, 20ª) antes de baixar ou enviar as DIPs: relê assinaturas, equipe e medição; mudou ou não deu para ler, para com o motivo
     function dipConfere(m, faz) {
-      var d0 = st.dip[m.n]; if (!d0) return;
+      var d0 = st.dip[m.n]; if (!d0 || st.dipVai) return;
+      st.dipVai = true; X.desenha();   // (Sol, 21ª) o seletor espera a releitura
       X.frescos().then(function () {
+        st.dipVai = false;
+        var rfA = X.relRef(); if (!rfA || rfA.n !== m.n) { api.toast('A medição escolhida mudou: as DIPs da ' + ordinal(m.n) + ' não foram baixadas nem enviadas.', 7000); X.desenha(); return; }
         var m2 = med(m.n);
         if (!dipPodeMontar(m2) || d0.chave !== dipChave(m2)) { api.toast('As DIPs mudaram (assinatura, equipe, período ou versão da medição): monte de novo.', 7000); X.desenha(); return; }
         faz(d0);
-      }, function (e) { api.toast('Não deu para conferir as assinaturas e a medição agora (' + ((e && e.message) || 'sem conexão') + '): tente de novo.', 7000); });
+      }, function (e) { st.dipVai = false; X.desenha(); api.toast('Não deu para conferir as assinaturas e a medição agora (' + ((e && e.message) || 'sem conexão') + '): tente de novo.', 7000); });
     }
     function dipPodeMontar(m) {
       // (Sol, F5 2ª rodada) a medição de trabalho: a em montagem; sem ela, a última fechada ainda não entregue; senão a seguinte
@@ -570,7 +574,8 @@
       var m = med(rf.n);
       if (!m.ref) return;
       if (!parcial && !estado(m).tudo) { api.toast('O pacote ainda não está completo: veja o que falta na lista.', 6000); return; }
-      X.anxZip({ extras: extras(m, parcial, medChave(m)), nome: function (r) { return r + (parcial ? ' - pacote para o SEI (incompleto)' : ' - pacote para o SEI'); } });
+      var ch0 = medChave(m);
+      X.anxZip({ extras: extras(m, parcial, ch0), confere: function () { if (medChave(med(m.n)) !== ch0) throw new Error('a ' + ordinal(m.n) + ' mudou no banco (reaberta, fechada, outra versão, período ou valor): confira o pacote de novo'); }, nome: function (r) { return r + (parcial ? ' - pacote para o SEI (incompleto)' : ' - pacote para o SEI'); } });
     }
 
     // ---------------------------------------------------------------- ações
@@ -601,7 +606,7 @@
       else if (a === 'pac-dip-p01') {
         dipConfere(m, function (d2) {
         if (!window.confirm('Enviar o PDF das DIPs (' + d2.pags + ' páginas) como anexo "Declaração de participação" do P01 da ' + m.n + 'ª?\n\nO PDF final do P01 (e dos outros relatórios desta medição) feito antes deixa de valer e precisa ser refeito na página Anexos.')) return;
-        X.anxEnviar('decl-393-01', 'Declaração de participação', [new File([d2.blob], d2.nome, { type: 'application/pdf' })]);
+        X.anxEnviar('decl-393-01', 'Declaração de participação', [new File([d2.blob], d2.nome, { type: 'application/pdf' })], { n: m.n });
         });
       } else if (a === 'pac-ent') entMarcar(m);
       else if (a === 'pac-ent-corrige') { var en = entLer(m.n); st.ent[m.n] = { proc: en ? en.processo : '', data: en ? en.data : '' }; X.desenha(); }

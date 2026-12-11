@@ -2886,6 +2886,7 @@
     // v373 (F5): opc.soPacote = arquivo só do pacote (certidão), que não está em relatório: não derruba os PDFs finais
     function anxEnviar(key, nomeSl, files, opc) {
       var rf = relRef(), s93 = ctX('ct-393'), se = anxSess(); if (!rf || !s93 || anxEnv) return;
+      if (opc && opc.n && opc.n !== rf.n) { api.toast('A medição escolhida mudou (agora a ' + rf.n + 'ª): o envio da ' + opc.n + 'ª foi cancelado.', 7000); return; }   // (Sol, 21ª) o destino do clique
       if (anxOcupa) { api.toast('Espere terminar o PDF final que está sendo montado.', 4000); return; }
       var l = [].slice.call(files || []).filter(function (x) { return (/\.pdf$/i.test(x.name) || x.type === 'application/pdf') && x.size > 0; });
       if (!l.length) { api.toast('Escolha arquivos PDF (não vazios).', 4000); return; }
@@ -3217,6 +3218,7 @@
             // (Sol, 7ª rodada) os PDFs que entraram: o mesmo PDF ainda guardado e os anexos dele iguais aos de agora; envio no meio cancela
             var mud = usados.filter(function (u) { var e = anxPdf[u.id + '|' + rf.n]; return anxEnv || !e || e.fim !== u.fim || anxVelho(u.id, rf, { fim: u.fim }); }).map(function (u) { return u.p; });
             if (mud.length) throw new Error('os anexos ou os dados mudaram enquanto o .zip era montado (' + mud.join(', ') + '): refaça esses e monte de novo');
+            if (pac && pac.confere) pac.confere();   // (Sol, 21ª) a medição do pacote, depois da última releitura e logo antes de salvar
             return z;
           });
         }).then(function (z) {
