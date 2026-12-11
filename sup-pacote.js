@@ -1,0 +1,576 @@
+/* v373 (F5, 11/12/2026; prancha Sup 31): "Pacote para o SEI" e "Entregue", na Medição da supervisora (CT 393).
+   Uma lista do que vai no processo SEI da medição, com o estado de cada peça e a ação:
+     - os relatórios (PDF final de cada um, feito na página Anexos);
+     - a planilha da medição (o Excel montado em Nossa medição nesta aba, ou escolhido aqui, e o PDF dela);
+     - as DIPs em PDF, montadas aqui a partir da Equipe e DIPs (com as assinaturas guardadas), que podem ir como anexo do P01;
+     - a carta de encaminhamento (CARTA ALT, Word no modelo 081-2026 da Magna/Enecon) e o texto do ofício do SEI para copiar;
+     - o check list dos 21 itens (Word), com as marcas da série 43ª a 46ª;
+     - as certidões da Magna e da Enecon (validade de ART e certidões; PDF enviado aqui) e a ART do 393;
+     - o .zip com as pastas do SEI (o .zip é o da página Anexos, anxZip, com as pastas a mais).
+   E o registro "entregue": o número do processo SEI e a data do protocolo (ver entregaGravar).
+   Estudo do ofício e do check list: revisoes/2026-12-11-caminho-medicao/f5/estudo.md.
+   Carregado só ao abrir a página (supervisora.js, pacPg); o modelo da carta (sup-pacote-carta.js) só ao gerar a carta.
+
+   var P = window.SupPacote(X); P.pagina(); P.acao(a, botao); P.muda(input); P.entregue(n)
+   X: a ponte com o supervisora.js (pacCtx): api, esc, tit, extenso, desenha, ir, meds, msCarrega, msErr, msUlt, msRasc, msConta,
+      relRef, relN, RELS, relZero, relNomeBase, ANX_ZIP, anxPdf, anxVelho, anxOcupa, anxEnv, anxPode, anxLer, anxMeds, anxDaSup,
+      anxSess, anxBaixa, anxNomeVer, anxTam, anxEnviar, anxZip, anxProg, anxCel, CERTS, certSit, hist, eqAtual, OBJETO, msXl, s93, val,
+      comPdf, comRel, faltas */
+(function (raiz) {
+  'use strict';
+  var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  // o check list da 46ª (SEI 25715983): requisito, marca (s = sim, n = não, na = não se aplica), o documento que atende e a norma.
+  // As marcas são as mesmas da 43ª à 46ª; a coluna OBS levava o número SEI de cada documento, que só existe depois de subir.
+  var NORMA_MAN = (function (i) { return 'Item ' + i + ' do Manual de Diretrizes para Gestão, Acompanhamento e Fiscalização de Contratos no âmbito do DNIT aprovado pela Resolução n° 20, de 30 de dezembro de 2020.'; });
+  var OBS_RDO = 'OBS: O Diário de obras se aplica apenas aos contratos da Diretoria de Infraestrutura Rodoviária.';
+  var CK21 = [
+    ['Carta/Ofício emitido pela contratada encaminhando a documentação da medição para a análise do Fiscal Técnico OU Ofício de encaminhamento da medição emitido pelo Fiscal ou Supervisor da Unidade Local.', 's', 'doc. 01 · ofício ou carta de encaminhamento', NORMA_MAN('6.1.1')],
+    ['Medição elaborada pela Contratada, contendo os quantitativos de Mão de Obra para os serviços executados no período e os valores (R$) oriundos da planilha de quantidades e preços unitários do contrato.', 's', 'doc. 02 · medição', NORMA_MAN('6.1.1')],
+    ['Planilha da Memória de Cálculo.', 's', 'doc. 02 · medição', 'Anexo I, da IN/DNIT n° 57/2021.'],
+    ['Prévia da Planilha de Cálculo de Retenção do ISSQN', 'na', '', NORMA_MAN('6.1.1') + '\nAnexo VI, da IN/DNIT n° 57/2021.'],
+    ['Relatório Mensal de Acompanhamento de Programas Ambientais, elaborada pela Supervisora.', 'na', '', 'Contrato 508/2011 firmado entre o DNIT e o Consórcio Ambiental BR-230/422/PA.'],
+    ['Parecer do Fiscal do contrato aprovando o Relatório Mensal. (Aceite dos Serviços)', 'na', '', NORMA_MAN('6.1.3')],
+    ['Cronograma físico-financeiro.', 's', 'Apresentado na Medição · doc. 02', 'Contrato 508/2011 firmado entre o DNIT e o Consórcio Ambiental BR-230/422/PA.'],
+    ['O Boletim de Desempenho Parcial (BDP) preenchido pelo Engenheiro Fiscal do Contrato.', 's', 'BDP do fiscal no SEI', 'Art. 13, da IN/DNIT n° 57/2021.'],
+    ['Relatório Pluviométrico do Período da Medição.', 's', 'Apresentado na Medição · doc. 02', 'Anexo I, da IN/DNIT n° 57/2021.\n' + OBS_RDO],
+    ['Diário de Obra.', 's', 'Apresentado na Medição · doc. 02', 'Anexo I, da IN/DNIT n° 57/2021.\n' + OBS_RDO],
+    ['Relatório de Avanço Físico da Obra.', 'na', '', 'Anexo I, da IN/DNIT n° 57/2021.\n' + OBS_RDO],
+    ['Relatório Fotográfico.', 's', 'Apresentado na Medição · doc. 02', 'Anexo I, da IN/DNIT n° 57/2021.'],
+    ['Relatório de Índice de Efetividade do PGQ.', 'na', '', 'Anexo I, da IN/DNIT n° 57/2021.\n' + OBS_RDO],
+    ['Curva S.', 's', 'doc. 02 · medição', 'Art. 21, da IN/DNIT n° 57/2021, conforme Anexo V.\nAnexo IV, da IN/DNIT n° 57/2021.'],
+    ['Declaração de Obrigações Trabalhista', 's', 'Apresentado na Medição · doc. 02', 'Anexo II, da IN/DNIT n° 57/2021 com procuração do Representante Legal, se for o caso.'],
+    ['Certidão Negativa de Débitos Trabalhistas e Previdenciários', 's', 'certidões Enecon e Magna e relatórios', NORMA_MAN('5.1.2.1')],
+    ['Comprovante de pagamento do FGTS.', 's', 'certidões Enecon e Magna e relatórios', NORMA_MAN('5.1.2.1')],
+    ['Comprovante de pagamento do INSS.', 's', 'certidões Enecon e Magna e relatórios', NORMA_MAN('5.1.2.1')],
+    ['Consulta CEIS.', 'n', '', NORMA_MAN('5.1.2.1')],
+    ['Anotação de Responsabilidade Técnica — ART do residente/Preposto responsável pelos serviços contratados.', 's', 'ART do 393', NORMA_MAN('6.1.1')],
+    ['Formulário de Justificativa', 's', 'formulário do fiscal no SEI', 'FORMULÁRIO DE JUSTIFICATIVAS (Art. 7 § 1°)']
+  ];
+  var OBJ_SEI = 'Execução dos Serviços Técnicos Especializados de Supervisão e Apoio à Fiscalização na Execução das Ações de Manutenção e Restauração Rodoviária na Rodovia BR-230/PA, sob a jurisdição da Unidade Local de Altamira.';
+  // quem assina a carta (o do modelo 081-2026) e o destinatário sugerido (o fiscal que abre o processo: ofícios da 43ª à 46ª)
+  var CARTA = { assina: 'BRUNO CAVALCANTE MARQUES', cargo: 'Coordenador-Geral do Contrato nº 393/2022', fiscal: 'Paulo Roberto Fontes da Silva', processoBase: '50602.003972/2021-88' };
+  var CSS = '.pac-tri{list-style:none;margin:12px 0 4px;padding:6px;display:flex;flex-wrap:wrap;gap:4px;border:1px solid var(--line);border-radius:12px;background:var(--panel)}' +
+    '.pac-tri li{flex:1 1 150px;display:flex;gap:8px;align-items:center;padding:6px 8px;border-radius:9px;min-width:0}.pac-tri li[data-s]{cursor:pointer}.pac-tri li[data-s]:hover{background:#F3F6FA}' +
+    '.pac-tri i{flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:800;background:#EEF1F6;color:var(--ink-3)}' +
+    '.pac-tri li.ok i{background:#15803D;color:#fff}.pac-tri li.cur{box-shadow:inset 0 0 0 2px var(--dnit);background:var(--dnit-suave)}.pac-tri li.cur i{background:var(--dnit);color:#fff}' +
+    '.pac-tri b{display:block;font-size:12.5px}.pac-tri small{display:block;font-size:11px;color:var(--ink-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
+    '.pac-g{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px;align-items:start;margin-top:12px}@media (max-width:1000px){.pac-g{grid-template-columns:1fr}}' +
+    '.pac-card{border:1px solid var(--line);border-radius:12px;background:var(--panel);padding:12px 14px;min-width:0}.pac-card h4{margin:0 0 6px;font-size:14px}.pac-card h4 small{font-weight:500;color:var(--ink-3);font-size:12px;margin-left:4px}' +
+    '.pac-l{list-style:none;margin:0;padding:0}.pac-li{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;padding:9px 0;border-top:1px solid var(--line-2)}.pac-li:first-child{border-top:0}' +
+    '.pac-t{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:1px}.pac-t b{font-size:13.5px}.pac-t small{font-size:12px;color:var(--ink-3);line-height:1.35;overflow-wrap:anywhere}' +
+    '.pac-ac{display:flex;flex-wrap:wrap;gap:6px;align-items:center;flex-basis:100%;padding-left:28px}.pac-ac input[type=text]{min-height:32px;width:80px;padding:2px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13px}' +
+    '.pac-ac label.lb{display:inline-flex;gap:6px;align-items:center;font-size:12.5px;color:var(--ink-2)}.pac-sub{flex-basis:100%;margin:4px 0 0 28px;padding:0;list-style:none;border:1px solid var(--line-2);border-radius:8px}' +
+    '.pac-sub li{display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center;padding:6px 10px;border-top:1px solid var(--line-2);font-size:12.5px}.pac-sub li:first-child{border-top:0}.pac-sub li>span:first-child{flex:1 1 200px;min-width:0}' +
+    '.pac-sub small{display:block;color:var(--ink-3);font-size:11.5px;overflow-wrap:anywhere}.pac-ck td{font-size:12px}.pac-ck td.m{text-align:center;font-weight:800}' +
+    '.pac-zip{margin:0;padding:10px 12px;border-radius:8px;background:#F7F8FA;border:1px solid var(--line-2);font:12px/1.55 ui-monospace,Consolas,monospace;white-space:pre;overflow:auto;color:var(--ink-2)}' +
+    '.pac-ent{margin-top:14px}.pac-ent-f{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:flex-end}.pac-ent-f label{display:flex;flex-direction:column;gap:3px;font-size:12px;font-weight:600;color:var(--ink-3)}' +
+    '.pac-ent-f input{min-height:36px;padding:2px 10px;border:1px solid var(--line);border-radius:8px;font:inherit;font-size:14px}.pac-ent-f input[data-pac-ent=proc]{width:210px}' +
+    '.pac-ent-ok{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}.pac-ent-ok b{font-size:15px}.pac-topo{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.pac-topo select{min-height:36px}' +
+    '.pac-prog{margin:8px 0 0;font-size:13px;color:var(--dnit)}.pac-prog:empty{display:none}';
+  function css() { if (document.getElementById('sup-pac-css')) return; var s = document.createElement('style'); s.id = 'sup-pac-css'; s.textContent = CSS; document.head.appendChild(s); }
+  function z2(v) { return (v < 10 ? '0' : '') + v; }
+  function hoje() { var d = new Date(); return d.getFullYear() + '-' + z2(d.getMonth() + 1) + '-' + z2(d.getDate()); }
+  function dBr(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
+  function dinheiro(v) { return typeof v === 'number' && isFinite(v) ? 'R$ ' + v.toFixed(2).replace('.', ',').replace(/\B(?=(\d{3})+(?!\d))/g, '.') : '—'; }
+  function mesNome(ref, curto) { if (!ref) return ''; var m = Number(ref.slice(5, 7)) - 1, y = ref.slice(0, 4); return curto ? MESES[m].slice(0, 3) + '/' + y.slice(2) : MESES[m] + ' de ' + y; }
+  function dataExt(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + ' de ' + MESES[Number(m[2]) - 1] + ' de ' + m[1] : ''; }
+  function cap(t) { return t ? t.charAt(0).toUpperCase() + t.slice(1) : t; }
+  function u8(t) { var b = atob(t), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+  function deUrl(d) { return u8(String(d).slice(String(d).indexOf(',') + 1)); }
+  // ---------------------------------------------------------------- Word (escrito aqui; o .zip do Word é o do sup-relatorios.js)
+  function xe(s) { return String(s == null ? '' : s).replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g, '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+  function wr(t, o) {
+    o = o || {};
+    var rp = '<w:rPr>' + (o.f ? '<w:rFonts w:ascii="' + o.f + '" w:hAnsi="' + o.f + '" w:cs="' + o.f + '"/>' : '') + (o.b ? '<w:b/><w:bCs/>' : '') + (o.i ? '<w:i/><w:iCs/>' : '') + (o.sz ? '<w:sz w:val="' + o.sz + '"/><w:szCs w:val="' + o.sz + '"/>' : '') + (o.hl ? '<w:highlight w:val="' + o.hl + '"/>' : '') + '</w:rPr>';
+    return String(t == null ? '' : t).split('\n').map(function (l, i) { return '<w:r>' + rp + (i ? '<w:br/>' : '') + '<w:t xml:space="preserve">' + xe(l) + '</w:t></w:r>'; }).join('');
+  }
+  function wp(ppr, c) { return '<w:p><w:pPr>' + (ppr || '') + '</w:pPr>' + (c || '') + '</w:p>'; }
+  var XMLH = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
+  function core(tit) {
+    return XMLH + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
+      '<dc:title>' + xe(tit) + '</dc:title><dc:creator>Consórcio Magna/Enecon</dc:creator><cp:lastModifiedBy>VIA-230</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">' + new Date().toISOString().slice(0, 19) + 'Z</dcterms:created></cp:coreProperties>';
+  }
+
+  raiz.SupPacote = function (X) {
+    var api = X.api, esc = X.esc;
+    // o que só vale nesta aba (arquivos escolhidos, PDF das DIPs, número da carta), por medição
+    var st = { xlsx: {}, pdf: {}, dip: {}, num: {}, ver21: false, verCert: false, ent: {}, dipVai: false };
+
+    // ---------------------------------------------------------------- a medição do pacote
+    // a que está em montagem; sem rascunho, a última fechada que ainda não foi entregue; senão a seguinte (a da página Anexos)
+    function escolheN() {
+      var r = X.msRasc(), u = X.msUlt();
+      if (r) return r.n;
+      if (u && !entLer(u.n)) return u.n;
+      return null;
+    }
+    function med(n) {
+      var l = X.meds() || [], m = l.filter(function (x) { return x.n === n; })[0] || null, rf = X.relRef();
+      var ref = m && m.ref ? String(m.ref).slice(0, 7) : rf && rf.n === n ? rf.ref : '';
+      var y = Number(ref.slice(0, 4)), mm = Number(ref.slice(5, 7)), fimP = ref ? ref + '-' + z2(new Date(y, mm, 0).getDate()) : '';
+      var o = { n: n, ref: ref, ini: m && m.ini ? String(m.ini).slice(0, 10) : ref ? ref + '-01' : '', fim: m && m.fim ? String(m.fim).slice(0, 10) : fimP, estado: m ? m.estado : '', total: null, extenso: '' };
+      if (m && m.estado === 'fechada' && m.dados) { o.total = m.dados.total; o.extenso = m.dados.extenso || (typeof m.dados.total === 'number' ? X.extenso(m.dados.total) : ''); }
+      else if (m && m.estado === 'rascunho' && X.msUlt()) { try { var c = X.msConta(X.msUlt(), m.dados || {}); o.total = c.total; o.extenso = c.extenso; } catch (e) { /* sem conta */ } }
+      return o;
+    }
+    function ordinal(n) { return n + 'ª'; }
+    function raizZip(m) { return m.n + 'º MP - ' + MESES[Number(m.ref.slice(5, 7)) - 1].slice(0, 3).toUpperCase() + ' ' + m.ref.slice(2, 4); }
+    function extensoMin(m) { return String(m.extenso || '').replace(/^\(/, '').replace(/\)\.?$/, '').replace(/, /g, ' ').replace(/^./, function (c) { return c.toLowerCase(); }); }
+
+    // ---------------------------------------------------------------- "entregue": nº do processo SEI e data do protocolo
+    // O lugar pedido era a própria medição (med_sup.dados), mas a medição fechada não aceita gravação (med_sup_gravar recusa com
+    // "ja_fechada") e a entrega vem sempre depois de fechar. Sem mexer no banco, fica na ficha do 393, que já guarda as certidões com
+    // histórico e sobe pela fila de sempre (api.gravarSup): ficha.entrega_<n> = [{ v: processo, desde: data do protocolo, fonte, por, em }].
+    // Para levar para o med_sup faltaria no banco: uma função med_sup_entregar(p_cred, p_n, p_processo, p_data) que grave
+    // dados.entrega na medição fechada (nível 2), e o med_sup_reabrir recusar a medição entregue. Basta trocar estas duas funções.
+    function entLer(n) {
+      var c = X.s93(), h = c ? X.hist(c, 'entrega_' + n) : [], at = h.length ? h[h.length - 1] : null;
+      return at && at.v ? { processo: at.v, data: at.desde || '', por: at.por || '', em: at.em || '', n: h.length } : null;
+    }
+    function entregaGravar(n, processo, data) {
+      var c = X.s93();
+      if (!c || !api.pode() || !api.gravarSup) return false;
+      var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), k = 'entrega_' + n, h = Array.isArray(fi[k]) ? fi[k] : [];
+      h.push({ v: processo, desde: data, fonte: 'Pacote para o SEI', por: api.nome(), em: new Date().toISOString() });
+      fi[k] = h;
+      return !!api.gravarSup('ficha', fi);
+    }
+
+    // ---------------------------------------------------------------- arquivos da supervisão no Drive (página Anexos: "7 Anexos dos relatórios")
+    // a chave no mês da medição; com "volta", também nos 12 meses anteriores (certidões e ART valem por vários meses)
+    function drv(key, n, volta) {
+      if (!X.anxPode()) return { semAcesso: 1 };
+      var s = X.s93(); if (!s) return { erro: 'o 393 não está no site' };
+      var a = X.anxLer(s, n);
+      if (a.estado === 'lendo') return { lendo: 1 };
+      if (a.estado === 'erro') return { erro: a.erro };
+      var fs = X.anxDaSup(key, a.l), envia = !!a.envia;
+      if (fs.length) return { arqs: fs, n: n, envia: envia, dono: s };
+      if (volta) {
+        var ms = X.anxMeds(s);
+        if (ms.estado === 'lendo') return { lendo: 1 };
+        if (ms.estado === 'erro') return { erro: ms.erro, envia: envia };
+        for (var k = 1; k <= 12 && n - k >= 1; k++) {
+          if (!ms.ns[n - k]) continue;
+          var b = X.anxLer(s, n - k);
+          if (b.estado === 'lendo') return { lendo: 1 };
+          if (b.estado !== 'ok') continue;
+          var fa = X.anxDaSup(key, b.l);
+          if (fa.length) return { arqs: fa, n: n - k, ant: 1, envia: envia, dono: s };
+        }
+      }
+      return { falta: 1, envia: envia };
+    }
+    function drvTxt(d, n) {
+      if (d.semAcesso) return 'seu acesso não abre os documentos no Drive';
+      if (d.lendo) return 'procurando no Drive…';
+      if (d.erro) return 'o Drive não respondeu (' + d.erro + ')';
+      if (d.arqs) return d.arqs.map(function (a) { return X.anxNomeVer(a.nome) + ' · ' + X.anxTam(a.tamanho || 0); }).join('; ') + (d.ant ? ' (enviado na ' + d.n + 'ª)' : d.n !== n ? '' : '');
+      return 'sem PDF';
+    }
+
+    // ---------------------------------------------------------------- o estado de cada peça
+    function relProntos(n) {
+      var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0;
+      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { if (X.anxVelho(id, X.relRef(), e)) velhos++; else ok++; } });
+      return { ok: ok, tot: ids.length, velhos: velhos, ids: ids };
+    }
+    function planilha(m) {
+      var xl = X.msXl(), gerado = xl && xl.n === m.n && xl.res ? { nome: xl.res.nome, bytes: xl.res.bytes } : null;
+      return { xlsx: st.xlsx[m.n] || gerado, xlsxEsc: !!st.xlsx[m.n], pdf: st.pdf[m.n] || null };
+    }
+    function certs(n) {
+      return X.CERTS.map(function (x) {
+        var s = X.certSit(x[0]), c = X.s93(), at = c ? X.hist(c, 'cert_' + x[0]).slice(-1)[0] : null;
+        return { k: x[0], nome: x[1], emp: x[2], sit: s, val: at ? at.v : '', d: drv('cert-' + x[0], n, true) };
+      });
+    }
+    function estado(m) {
+      var n = m.n, fech = m.estado === 'fechada', E = {};
+      var rp = relProntos(n);
+      E.rel = { ok: rp.ok === rp.tot, rp: rp };
+      var pl = planilha(m);
+      E.med = { ok: fech && !!pl.xlsx && !!pl.pdf, pl: pl, fech: fech };
+      var dd = st.dip[n] || null, dr = drv('decl-393-01', n, false);
+      E.dip = { ok: !!dd || !!dr.arqs, mem: dd, d: dr };
+      var cs = certs(n), art = drv('art-393', n, true);
+      var cv = cs.filter(function (c) { return c.sit[1] === 'lar'; }).length, cp = cs.filter(function (c) { return !c.d.arqs; }).length;
+      E.cert = { ok: !cv && !cp && !!art.arqs, cs: cs, venc: cv, semPdf: cp, art: art, lendo: cs.some(function (c) { return c.d.lendo; }) || art.lendo };
+      E.of = { ok: fech && m.total != null };
+      E.ck = { ok: !!m.ref };
+      E.tudo = E.rel.ok && E.med.ok && E.dip.ok && E.cert.ok && E.of.ok && E.ck.ok;
+      E.algum = rp.ok > 0 || !!pl.xlsx || !!pl.pdf || E.dip.ok || cs.some(function (c) { return c.d.arqs; }) || !!art.arqs || E.of.ok;
+      return E;
+    }
+
+    // ---------------------------------------------------------------- a página
+    function linha(ic, nome, det, sel, acoes, extra) {
+      return '<li class="pac-li"><span class="sup-anx-ic ' + (ic === 'ok' ? 'ok' : ic === 'falta' ? 'falta' : '') + '" aria-hidden="true">' + (ic === 'ok' ? '✓' : ic === 'lendo' ? '…' : '') + '</span>' +
+        '<span class="pac-t"><b>' + nome + '</b>' + (det ? '<small>' + det + '</small>' : '') + '</span>' + (sel ? '<span class="sup-sel ' + sel[1] + '">' + esc(sel[0]) + '</span>' : '') +
+        (acoes ? '<span class="pac-ac">' + acoes + '</span>' : '') + (extra || '') + '</li>';
+    }
+    function bt(rot, s, attrs, prim) { return '<button type="button" class="btn small' + (prim ? ' primary' : '') + '" data-s="' + s + '"' + (attrs || '') + '>' + rot + '</button>'; }
+    function up(rot, attr, accept, off) { return '<label class="btn small sup-anx-up' + (off ? ' sup-anx-off' : '') + '">' + rot + '<input type="file" accept="' + accept + '" ' + attr + (off ? ' disabled' : '') + '></label>'; }
+    function pagina() {
+      css(); X.msCarrega();
+      var desc = 'O que vai para o processo, com os nomes do SEI. O .zip só sai com tudo pronto; o que falta diz onde resolver.';
+      if (X.msErr()) return X.tit('Pacote para o SEI', desc) + '<p class="sup-nota sup-falta">' + esc(X.msErr()) + '</p>';
+      if (!X.meds()) return X.tit('Pacote para o SEI', 'Lendo a medição…');
+      // a medição do pacote: a escolhida (a mesma da página Anexos) ou a que está fechando
+      if (X.relN() == null) { var en = escolheN(), ar = X.relRef(); if (en && ar && en !== ar.n) X.relN(en); }
+      var rf = X.relRef();
+      if (!rf) return X.tit('Pacote para o SEI', 'Falta a carga da 46ª em Nossa medição.');
+      var m = med(rf.n), E = estado(m), ent = entLer(m.n), cel = X.anxCel(), ocupa = X.anxOcupa() || st.dipVai;
+      var opt = [0, 1, 2, 3].map(function (k) { var nn = (X.artRef() ? X.artRef().n : rf.n) - k; return nn > 0 ? '<option value="' + nn + '"' + (nn === rf.n ? ' selected' : '') + '>' + nn + 'ª' + (entLer(nn) ? ' · entregue' : '') + '</option>' : ''; }).join('');
+      var faltaZip = [];
+      if (!E.rel.ok) faltaZip.push('PDF final de ' + (E.rel.rp.tot - E.rel.rp.ok) + ' relatórios');
+      if (!E.med.ok) faltaZip.push(!E.med.fech ? 'fechar a ' + ordinal(m.n) : 'Excel e PDF da planilha');
+      if (!E.dip.ok) faltaZip.push('PDF das DIPs');
+      if (!E.cert.ok) faltaZip.push('certidões' + (E.cert.venc ? ' (' + E.cert.venc + ' vencidas ou sem validade)' : '') + (E.cert.art.arqs ? '' : ' e ART'));
+      var bts = '<div class="pac-topo"><label class="sup-rb-mes">Medição <select data-rel-n="1" aria-label="Medição do pacote">' + opt + '</select></label>' +
+        (cel ? '' : '<button type="button" class="btn primary" data-s="pac-zip"' + (E.tudo && !ocupa ? '' : ' disabled') + (E.tudo ? '' : ' title="Falta: ' + esc(faltaZip.join('; ')) + '"') + '>Baixar o pacote (.zip)</button>') + '</div>';
+      var h = X.tit('4 · Pacote para o SEI · ' + ordinal(m.n), desc + (m.ref ? ' ' + esc(cap(mesNome(m.ref))) + (m.total != null ? ' · ' + esc(dinheiro(m.total)) : '') + '.' : ''), bts);
+      // a trilha do mês
+      var fz = X.faltas(), sMed = m.estado === 'fechada' ? ['ok', 'fechada'] : m.estado === 'rascunho' ? ['', 'rascunho · falta fechar'] : ['', 'não começou'];
+      var passo = function (cls, num, tit, sub, v) { return '<li class="' + cls + '"' + (v ? ' data-s="pg" data-v="' + v + '" tabindex="0"' : '') + '><i>' + (cls === 'ok' ? '✓' : num) + '</i><span><b>' + tit + '</b><small>' + esc(sub) + '</small></span></li>'; };
+      h += '<ol class="pac-tri" aria-label="Passos do mês">' +
+        passo(fz === 0 ? 'ok' : '', 1, 'Dados do mês', fz == null ? 'lendo…' : fz ? fz + (fz === 1 ? ' pendência' : ' pendências') + ' em Relatórios' : 'sem pendência', 'rel') +
+        passo(sMed[0], 2, 'Nossa medição', sMed[1], 'medsup') +
+        passo(E.rel.ok ? 'ok' : '', 3, 'Relatórios e anexos', E.rel.rp.ok + ' de ' + E.rel.rp.tot + ' com PDF final', 'anx') +
+        passo(ent ? 'ok' : 'cur', 4, 'Pacote para o SEI', ent ? 'entregue' : E.tudo ? 'pronto para baixar' : 'falta ' + faltaZip.length + (faltaZip.length === 1 ? ' peça' : ' peças'), '') +
+        passo(ent ? 'ok' : '', 5, 'Entregue', ent ? 'processo ' + ent.processo : 'nº do processo SEI', '') + '</ol>';
+      if (ent) h += '<p class="sup-nota">A ' + ordinal(m.n) + ' foi entregue: processo <b>' + esc(ent.processo) + '</b>, protocolada em ' + esc(dBr(ent.data)) + '. O pacote abaixo fica só para consulta.</p>';
+      // o que vai no pacote
+      var l = '';
+      var rp = E.rel.rp;
+      l += linha(E.rel.ok ? 'ok' : 'falta', 'PDF final dos ' + rp.tot + ' relatórios', 'do passo 3 (Relatórios e anexos): miolo do Word + anexos. O PDF fica só na aba em que foi montado.' + (rp.velhos ? ' ' + rp.velhos + ' ficaram velhos (anexo ou dado mudou depois): refaça.' : '') + ' O P06 ainda não sai pelo site.',
+        [rp.ok + ' de ' + rp.tot + ' prontos', E.rel.ok ? 'ok' : 'lar'], bt('Relatórios e anexos ›', 'pg', ' data-v="anx"'));
+      var pl = E.med.pl, nmX = pl.xlsx ? (pl.xlsx.name || pl.xlsx.nome) : '', nmP = pl.pdf ? pl.pdf.name : '';
+      l += linha(E.med.ok ? 'ok' : 'falta', 'Planilha da ' + ordinal(m.n) + ' (Excel e PDF)', 'do passo 2 (Nossa medição). ' + (nmX ? 'Excel: ' + esc(nmX) + (pl.xlsxEsc ? '' : ' (montado nesta aba)') + '. ' : 'Excel: monte em Nossa medição ou escolha aqui. ') + (nmP ? 'PDF: ' + esc(nmP) + '.' : 'PDF: o que o Excel salvou (escolha aqui).'),
+        E.med.ok ? ['pronta', 'ok'] : !E.med.fech ? [m.estado === 'rascunho' ? 'rascunho · falta fechar' : 'não começou', 'lar'] : ['fechada · faltam arquivos', 'az'],
+        up(nmX ? 'Trocar o Excel' : 'Escolher o Excel', 'data-pac-xlsx="' + m.n + '"', '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') + up(nmP ? 'Trocar o PDF' : 'Escolher o PDF', 'data-pac-mpdf="' + m.n + '"', 'application/pdf,.pdf') + bt('Nossa medição ›', 'pg', ' data-v="medsup"'));
+      var eq = X.eqAtual(), nd = eq.dips.length, adm = api.admin && api.admin(), dd = E.dip.mem, dr = E.dip.d;
+      var dDet = dd ? 'Montado nesta aba: ' + esc(dd.nome) + ' · ' + dd.pags + ' páginas' + (dd.sem ? ' · ' + dd.sem + (dd.sem === 1 ? ' pessoa sem' : ' pessoas sem') + ' imagem da assinatura' : '') + '.' : '';
+      dDet += (dr.arqs ? ' No Drive como anexo do P01: ' + esc(drvTxt(dr, m.n)) + '.' : dr.lendo ? ' Procurando o anexo do P01 no Drive…' : dr.semAcesso ? '' : ' Ainda não está como anexo do P01.');
+      l += linha(E.dip.ok ? 'ok' : 'falta', 'DIPs de ' + esc(mesNome(m.ref, true)) + ' (' + nd + ') em PDF', 'Equipe e DIPs · com as assinaturas guardadas. ' + dDet,
+        E.dip.ok ? ['pronto', 'ok'] : ['o site gera', 'az'],
+        (cel ? '' : adm ? bt(st.dipVai ? 'Montando…' : dd ? 'Montar de novo' : 'Montar o PDF', 'pac-dip', st.dipVai || ocupa ? ' disabled' : '') : '<small class="sup-cinza">Só o Administrador monta (as assinaturas só ele vê).</small>') +
+        (dd ? bt('Baixar', 'pac-dip-baixa') : '') + (dd && dr.envia && api.pode() ? bt(dr.arqs ? 'Trocar o anexo do P01' : 'Enviar como anexo do P01', 'pac-dip-p01', X.anxEnv() || ocupa ? ' disabled' : '') : '') + bt('Equipe e DIPs ›', 'pg', ' data-v="equipe"'));
+      var C = E.cert, cTxt = C.lendo ? 'procurando' : C.venc ? C.venc + (C.venc === 1 ? ' vencida ou sem validade' : ' vencidas ou sem validade') : C.semPdf ? C.semPdf + ' sem PDF' : !C.art.arqs ? 'falta a ART' : 'em dia';
+      var sub = '';
+      if (st.verCert) {
+        sub = '<ul class="pac-sub">' + C.cs.map(function (c) {
+          var envia = c.d.envia && api.pode() && !X.anxEnv() && !ocupa;
+          return '<li><span>' + esc(c.nome) + ' · ' + esc(c.emp) + '<small>validade ' + esc(c.val || '—') + ' · ' + esc(drvTxt(c.d, m.n)) + '</small></span><span class="sup-sel ' + c.sit[1] + '">' + esc(c.sit[0]) + '</span>' +
+            (c.d.envia && api.pode() ? up(c.d.arqs ? 'Trocar o PDF' : 'Enviar o PDF', 'data-pac-cert="' + esc(c.k) + '"', 'application/pdf,.pdf', !envia) : '') + '</li>';
+        }).join('') + '<li><span>ART do contrato 393 (anexo do P01 e do 14E)<small>' + esc(drvTxt(C.art, m.n)) + '</small></span><span class="sup-sel ' + (C.art.arqs ? 'ok' : 'lar') + '">' + (C.art.arqs ? 'tem' : 'falta') + '</span>' +
+          (C.art.envia && api.pode() ? up(C.art.arqs ? 'Trocar o PDF' : 'Enviar o PDF', 'data-pac-art="1"', 'application/pdf,.pdf', !!X.anxEnv() || !!ocupa) : '') + '</li></ul>';
+      }
+      l += linha(C.ok ? 'ok' : C.lendo ? 'lendo' : 'falta', 'Certidões Magna e Enecon e ART', 'ART e certidões (validade) · o PDF de cada uma vai para o Drive da medição do 393; vale o do mês ou o último enviado. ' + (C.cs.length - C.semPdf) + ' de ' + C.cs.length + ' com PDF.',
+        [cTxt, C.ok ? 'ok' : C.lendo ? 'cin' : 'lar'], bt(st.verCert ? 'Fechar a lista' : 'Ver as ' + C.cs.length + ' e enviar os PDFs', 'pac-cert-ver') + bt('ART e certidões ›', 'pg', ' data-v="art"'), sub);
+      var num = st.num[m.n] || '';
+      l += linha(E.of.ok ? 'ok' : 'falta', 'Ofício de encaminhamento (carta ALT)', 'Modelo da carta 081-2026 da Magna/Enecon, com o nº da medição, o período e o valor' + (m.total != null ? ' (' + esc(dinheiro(m.total)) + ')' : '') + '. No SEI, o ofício [01] é da UL (o fiscal assina): o texto dele, igual da 43ª à 46ª, sai pronto para colar. O modelo cita o CNPJ da Enecon e escreve "' + m.n + 'º Medição": está como no SEI.',
+        E.of.ok ? ['o site gera', 'az'] : [m.estado === 'rascunho' ? 'valor ainda de rascunho' : 'falta fechar a medição', 'lar'],
+        '<label class="lb">Nº da carta <input type="text" inputmode="numeric" maxlength="4" data-pac-num="' + m.n + '" value="' + esc(num) + '" placeholder="XXX"></label>' +
+        bt('Baixar a carta (Word)', 'pac-carta', m.total == null || ocupa ? ' disabled' : '') + bt('Copiar o texto do ofício (SEI)', 'pac-oficio', m.total == null ? ' disabled' : ''));
+      var ck = '';
+      if (st.ver21) ck = '<div class="sup-tab pac-ck" style="flex-basis:100%;margin-left:28px"><table><thead><tr><th>Requisito</th><th>Sim</th><th>Não</th><th>N/A</th><th>OBS</th></tr></thead><tbody>' + CK21.map(function (x, i) {
+        return '<tr><td>' + (i + 1) + '. ' + esc(x[0]) + '</td><td class="m">' + (x[1] === 's' ? 'X' : '') + '</td><td class="m">' + (x[1] === 'n' ? 'X' : '') + '</td><td class="m">' + (x[1] === 'na' ? 'X' : '') + '</td><td>' + (x[2] ? 'SEI ____ · ' + esc(x[2]) : '') + '</td></tr>';
+      }).join('') + '</tbody></table></div>';
+      l += linha('ok', 'Check list de 21 itens', 'Modelo do SEI da 46ª: as marcas são as mesmas da 43ª à 46ª. Os números SEI de cada documento ficam em branco (amarelo) para quem sobe os arquivos.' + (ent ? ' Processo ' + esc(ent.processo) + '.' : ''),
+        ['o site gera', 'az'], bt('Baixar o check list (Word)', 'pac-check', m.ref && !ocupa ? '' : ' disabled') + bt(st.ver21 ? 'Fechar os itens' : 'Ver os 21 itens', 'pac-ck-ver'), ck);
+      // como fica o .zip
+      var R = m.ref ? raizZip(m) : '…', nomesRel = rp.ids.map(function (id) { return X.relNomeBase(id, { n: m.n, ref: m.ref }) + '.pdf'; });
+      var arv = R + '.zip\n├─ 01 Ofício e check list\n│  ├─ ' + cartaNome(m) + '\n│  ├─ Check list - ' + m.n + 'ª medição.docx\n│  └─ Ofício (texto para o SEI).txt\n├─ 02 Medição (Excel e PDF)\n│  ├─ ' + (nmX || '(o Excel da ' + m.n + 'ª)') + '\n│  └─ ' + (nmP || '(o PDF da planilha)') +
+        '\n├─ 03 Relatórios\n│  ├─ 01 - PRODUTO 01 - Coordenação-Geral\n│  │  └─ ' + (nomesRel[0] || '') + '\n│  └─ … os ' + rp.tot + ', nas pastas da 46ª\n├─ 04 DIPs\n│  └─ ' + dipNome(m) + '\n├─ 05 Certidões e ART\n│  └─ os PDFs de cada certidão e a ART\n└─ 06 Word (como saíram do site)';
+      arv = arv.split('\n').map(function (x) { return x.length > 62 ? x.slice(0, 60) + '…' : x; }).join('\n');
+      h += '<div class="pac-g"><section class="pac-card"><h4>O que vai no pacote</h4><ul class="pac-l">' + l + '</ul>' +
+        (cel ? '<p class="sup-nota">O .zip e o PDF das DIPs só no computador (são centenas de páginas).</p>' :
+          (!E.tudo ? '<p class="sup-nota">Falta: ' + esc(faltaZip.join('; ')) + '.' + (E.algum && !ocupa ? ' <button type="button" class="btn small" data-s="pac-zip-parcial">Baixar só o que já está pronto</button>' : '') + '</p>' : '')) +
+        '<p class="pac-prog" id="supAnxPdfProg" role="status">' + esc(X.anxOcupa() || (st.dipVai ? 'Montando as DIPs…' : '')) + '</p>' + (X.anxEnv() ? '<p class="pac-prog" id="supAnxEnv" role="status">' + esc(X.anxEnv()) + '</p>' : '') + '</section>' +
+        '<section class="pac-card"><h4>Como fica o .zip <small>as pastas da 46ª</small></h4><pre class="pac-zip">' + esc(arv) + '</pre>' +
+        '<p class="sup-nota">No SEI da 46ª: [01] ofício · [02] medição · [03] ART · [04] DIPs · [05] e [06] documentação Enecon e Magna · [07] relatórios (.rar com uma pasta por produto) · depois BDP, formulário e check list do fiscal.</p></section></div>';
+      // 5 · entregue
+      h += '<section class="pac-card pac-ent"><h4>5 · Entregue <small>depois de protocolar</small></h4>' + entHtml(m, ent) + '</section>';
+      return h;
+    }
+    function entHtml(m, ent) {
+      var f = st.ent[m.n], pode = api.pode();
+      if (ent && !f) {
+        return '<div class="pac-ent-ok"><span class="sup-sel ok">entregue</span><span>Processo SEI <b>' + esc(ent.processo) + '</b> · protocolada em <b>' + esc(dBr(ent.data)) + '</b></span>' +
+          '<small class="sup-cinza">marcado por ' + esc(ent.por) + (ent.em ? ' em ' + esc(dBr(ent.em.slice(0, 10))) : '') + (ent.n > 1 ? ' · corrigido ' + (ent.n - 1) + (ent.n === 2 ? ' vez' : ' vezes') : '') + '</small>' +
+          (pode ? bt('Corrigir', 'pac-ent-corrige') : '') + '</div><p class="sup-nota">A ' + ordinal(m.n) + ' fica só leitura: não reabre em Nossa medição. A seguinte já pode começar.</p>';
+      }
+      if (m.estado !== 'fechada') return '<p class="sup-nota">Depois de fechar a ' + ordinal(m.n) + ' em Nossa medição e protocolar no SEI, anote aqui o processo e a data.</p>';
+      var v = f || { proc: '', data: '' };
+      return '<div class="pac-ent-f"><label>Processo SEI<input type="text" data-pac-ent="proc" value="' + esc(v.proc) + '" placeholder="50602.00____/2026-__" inputmode="numeric" maxlength="20"></label>' +
+        '<label>Data do protocolo<input type="date" data-pac-ent="data" value="' + esc(v.data) + '" max="' + hoje() + '"></label>' +
+        (pode ? bt('Marcar a ' + ordinal(m.n) + ' como entregue', 'pac-ent', '', true) + (f ? bt('Cancelar', 'pac-ent-cancela') : '') : '<small class="sup-cinza">Marcam: Administrador, engenheiro e auxiliar.</small>') +
+        '<span class="sup-nota">a medição fica só leitura; a seguinte já pode começar</span></div>';
+    }
+    function cartaNome(m) { var d = hoje(); return 'CARTA ALT ' + (st.num[m.n] || 'XXX') + '-' + d.slice(0, 4) + ' - Encaminhamento da ' + m.n + 'ª medição - ' + d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(2, 4) + '.docx'; }
+    function dipNome(m) { return 'Declaração Individual de Part. Magna e Enecon - ' + m.n + 'ª (' + (m.ref ? MESES[Number(m.ref.slice(5, 7)) - 1].slice(0, 3).toUpperCase() + '-' + m.ref.slice(2, 4) : '') + ').pdf'; }
+
+    // ---------------------------------------------------------------- textos do ofício (SEI) e da carta
+    function oficioTxt(m) {
+      var mes = cap(MESES[Number(m.ref.slice(5, 7)) - 1]) + '/' + m.ref.slice(0, 4);
+      return 'Assunto: ' + m.n + 'º Medição Parcial - ' + mes + ' - CT 02 00393/2022 - LOTE: 02 - CONSÓRCIO MAGNA/ENECON.\n\nPrezado Senhor,\n\n' +
+        'Segue em anexo a documentação referente à ' + m.n + 'ª MEDIÇÃO PARCIAL da Obra de Execução dos Serviços Técnicos Especializados de Supervisão e Apoio à Fiscalização na Execução das Ações de Manutenção e Restauração Rodoviária na Rodovia BR-230/PA, sob a jurisdição da Unidade Local de Altamira, sob jurisdição da Superintendência Regional do DNIT no estado do Pará , relativo ao período de ' + dBr(m.ini) + ' à ' + dBr(m.fim) + '. Objeto do contrato nº 02 00393/2022 - LOTE: 02.\n\n' +
+        'A empresa responsável é o Consórcio Magna/Enecon, inscrita sob o CNPJ nº 33.830.043/0001-53, o valor da Medição é ' + dinheiro(m.total) + ' (' + extensoMin(m) + ').\n\nAtenciosamente,';
+    }
+    function cartaDoc(m, M) {
+      var d = hoje(), num = st.num[m.n] || 'XXX', mes = cap(MESES[Number(m.ref.slice(5, 7)) - 1]) + '/' + m.ref.slice(0, 4);
+      var s = X.s93(), proc = (s && X.val(s, 'processo')) || CARTA.processoBase;
+      var A = { f: 'Arial' }, cp = '<w:pStyle w:val="Corpodetexto"/>', corpo = '<w:spacing w:line="360" w:lineRule="auto"/><w:ind w:firstLine="1134"/><w:jc w:val="both"/>';
+      var x = wp('<w:spacing w:before="82"/>', wr('CARTA ALT – ' + num + '/' + d.slice(0, 4), { b: true, hl: num === 'XXX' ? 'yellow' : '' }) + wr(' - Contrato nº 02 00393/2022')) + wp(cp) +
+        wp(cp + '<w:spacing w:before="92"/><w:ind w:left="5939"/>', wr('Altamira, ' + dataExt(d) + '.')) + wp(cp) + wp(cp, wr('Ao')) +
+        wp('<w:spacing w:before="161"/>', wr('DNIT - Departamento Nacional de Infraestrutura de Transportes', { b: true })) +
+        wp('<w:contextualSpacing/><w:jc w:val="both"/>', wr('Unidade Local de Altamira/PA')) +
+        wp('<w:contextualSpacing/><w:jc w:val="both"/>', wr('Engº ' + CARTA.fiscal)) + wp(cp, wr('Fiscal Técnico do Contrato nº 02 00393/2022.')) + wp(cp) +
+        '<w:tbl><w:tblPr><w:tblStyle w:val="TableNormal1"/><w:tblW w:w="5000" w:type="pct"/><w:tblLook w:val="01E0" w:firstRow="1" w:lastRow="1" w:firstColumn="1" w:lastColumn="1" w:noHBand="0" w:noVBand="0"/></w:tblPr><w:tblGrid><w:gridCol w:w="9779"/></w:tblGrid>' +
+        '<w:tr><w:trPr><w:trHeight w:val="292"/></w:trPr><w:tc><w:tcPr><w:tcW w:w="4272" w:type="pct"/><w:vAlign w:val="center"/></w:tcPr>' +
+        wp('<w:pStyle w:val="TableParagraph"/><w:spacing w:before="16"/>', wr('Assunto: ', { b: true, f: A.f }) + wr('Encaminhamento da ' + m.n + 'ª Medição Parcial – ' + mes + '.', { b: true, f: A.f })) + '</w:tc></w:tr></w:tbl>' +
+        wp(cp + '<w:ind w:firstLine="349"/>', wr('Ref.: ', { i: true }) + wr('Contrato nº 02 00393/2022 – Lote 02; Processo nº ' + proc + '; período de ' + dBr(m.ini) + ' a ' + dBr(m.fim) + '.', { i: true })) + wp(cp) +
+        wp(corpo, wr('O Consórcio Magna-Enecon, formado pelas empresas MAGNA Engenharia Ltda. (líder do Consórcio), inscrita no CNPJ/MF sob o nº 33.980.905/0001-24, e ENECON Engenharia Ltda., inscrita no CNPJ/MF sob o nº 33.830.043/0001-53, que mantém com esse Departamento o Contrato nº 02 00393/2022, cujo objeto é a execução dos serviços técnicos especializados de supervisão e apoio à fiscalização das ações de manutenção e restauração rodoviária na BR-230/PA, sob a jurisdição da Unidade Local de Altamira, vem, por meio desta, encaminhar a documentação referente à ' + m.n + 'ª MEDIÇÃO PARCIAL, relativa ao período de ' + dBr(m.ini) + ' a ' + dBr(m.fim) + ', no valor de ' + dinheiro(m.total) + ' (' + extensoMin(m) + ').')) +
+        wp(corpo, wr('Seguem, em anexo: a medição (boletim, memórias de cálculo e Curva S), em Excel e em PDF; os relatórios dos produtos do mês; as declarações individuais de participação da equipe; a ART do contrato; e as certidões de regularidade fiscal e trabalhista das empresas consorciadas.')) +
+        wp(corpo, wr('Colocamo-nos à disposição para os esclarecimentos que se fizerem necessários.')) +
+        wp(corpo, wr('Atenciosamente,') + '<w:r><w:br/></w:r><w:r><w:br/></w:r><w:r><w:br/></w:r>') +
+        wp('<w:keepNext/><w:keepLines/><w:jc w:val="center"/>', wr('______________________________________________') + '<w:r><w:br/></w:r>' + wr(CARTA.assina, { b: true })) +
+        wp('<w:keepNext/><w:keepLines/><w:jc w:val="center"/>', wr(CARTA.cargo)) + wp('<w:jc w:val="center"/>', wr('CONSÓRCIO MAGNA/ENECON', { b: true }));
+      return XMLH + '<w:document ' + M.ns + '><w:body>' + x + M.sect + '</w:body></w:document>';
+    }
+    function comCarta() {
+      if (window.SUP_CARTA_ALT) return Promise.resolve(window.SUP_CARTA_ALT);
+      return new Promise(function (ok, no) {
+        var sc = document.createElement('script'); sc.src = 'sup-pacote-carta.js';
+        sc.onload = function () { if (window.SUP_CARTA_ALT) ok(window.SUP_CARTA_ALT); else no(new Error('modelo da carta incompleto')); };
+        sc.onerror = function () { sc.remove(); no(new Error('sem sinal para carregar o modelo da carta')); };
+        document.head.appendChild(sc);
+      });
+    }
+    function cartaBytes(m) {
+      return Promise.all([comCarta(), X.comRel()]).then(function (r) {
+        var M = r[0], SR = r[1], enc = new TextEncoder();
+        var lista = Object.keys(M.partes).map(function (k) { return { nome: k, bytes: u8(M.partes[k]) }; });
+        lista.push({ nome: 'word/document.xml', bytes: enc.encode(cartaDoc(m, M)) }, { nome: 'docProps/core.xml', bytes: enc.encode(core('Carta de encaminhamento da ' + m.n + 'ª medição')) });
+        lista.sort(function (a, b) { return a.nome === '[Content_Types].xml' ? -1 : b.nome === '[Content_Types].xml' ? 1 : 0; });
+        return SR.zip(lista);
+      });
+    }
+    // o check list: um Word simples (A4 em pé, Arial 9), tabela com as 6 colunas do SEI
+    function checkBytes(m, ent) {
+      return X.comRel().then(function (SR) {
+        var enc = new TextEncoder(), A9 = { f: 'Arial', sz: 18 }, AB = { f: 'Arial', sz: 18, b: true }, HL = { f: 'Arial', sz: 18, hl: 'yellow' };
+        var bd = '<w:tcBorders><w:top w:val="single" w:sz="4" w:color="808080"/><w:left w:val="single" w:sz="4" w:color="808080"/><w:bottom w:val="single" w:sz="4" w:color="808080"/><w:right w:val="single" w:sz="4" w:color="808080"/></w:tcBorders>';
+        var W = [3600, 520, 520, 520, 1800, 2678];
+        var cel = function (w, c, jc, sh) { return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + bd + (sh ? '<w:shd w:val="clear" w:color="auto" w:fill="' + sh + '"/>' : '') + '<w:vAlign w:val="center"/></w:tcPr>' + wp('<w:spacing w:before="40" w:after="40"/>' + (jc ? '<w:jc w:val="' + jc + '"/>' : ''), c) + '</w:tc>'; };
+        var cab = '<w:tr><w:tblHeader/>' + ['REQUISITO', 'SIM', 'NÃO', 'N/A', 'OBS', 'EM CONFORMIDADE'].map(function (t, i) { return cel(W[i], wr(t, AB), 'center', 'D9D9D9'); }).join('') + '</w:tr>';
+        var linhas = CK21.map(function (x, i) {
+          return '<w:tr><w:cantSplit/>' + cel(W[0], wr((i + 1) + '. ' + x[0], A9)) + cel(W[1], wr(x[1] === 's' ? 'X' : '', AB), 'center') + cel(W[2], wr(x[1] === 'n' ? 'X' : '', AB), 'center') + cel(W[3], wr(x[1] === 'na' ? 'X' : '', AB), 'center') +
+            cel(W[4], x[2] ? wr('SEI ________', HL) + wr('\n' + x[2], A9) : '') + cel(W[5], wr(x[3], { f: 'Arial', sz: 16 })) + '</w:tr>';
+        }).join('');
+        var tbl = '<w:tbl><w:tblPr><w:tblW w:w="' + W.reduce(function (a, b) { return a + b; }, 0) + '" w:type="dxa"/><w:jc w:val="center"/><w:tblLayout w:type="fixed"/></w:tblPr><w:tblGrid>' + W.map(function (w) { return '<w:gridCol w:w="' + w + '"/>'; }).join('') + '</w:tblGrid>' + cab + linhas + '</w:tbl>';
+        var proc = ent ? wr(ent.processo, A9) : wr('50602.______/' + (m.ref || '').slice(0, 4) + '-__', HL);
+        var x = wp('<w:jc w:val="center"/><w:spacing w:after="120"/>', wr('Instrução Processual - Lista de Verificação', { f: 'Arial', sz: 24, b: true })) +
+          wp('', wr('Processo n°: ', AB) + proc) + wp('', wr('Contrato n°: ', AB) + wr('02 00393/2022', A9)) + wp('', wr('Contratada: ', AB) + wr('CONSÓRCIO MAGNA/ENECON', A9)) +
+          wp('<w:jc w:val="both"/>', wr('Objeto: ', AB) + wr(OBJ_SEI, A9)) + wp('<w:spacing w:after="160"/>', wr('Período: ', AB) + wr(dBr(m.ini) + ' à ' + dBr(m.fim) + ' - ' + m.n + 'ª Medição Parcial', A9)) + tbl +
+          wp('<w:spacing w:before="200"/>', wr('MEDIÇÃO ATENDE AOS QUESITOS DO CHECK-LIST:   ', AB) + wr('SIM ( X )   NÃO (   )   PARCIALMENTE (   )', A9)) +
+          wp('<w:spacing w:before="360"/><w:jc w:val="center"/>', wr('(assinado eletronicamente)\nFiscal Técnico do contrato\n02 00393/2022', A9)) +
+          wp('<w:spacing w:before="240"/>', wr('Preparado pelo site da supervisão (' + dBr(hoje()) + ') com as marcas do check list da 46ª. Os números SEI em amarelo se completam depois de subir os documentos.', { f: 'Arial', sz: 14, i: true }));
+        var sect = '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="851" w:bottom="1134" w:left="851" w:header="709" w:footer="709" w:gutter="0"/></w:sectPr>';
+        var doc = XMLH + '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><w:body>' + x + sect + '</w:body></w:document>';
+        var estilos = XMLH + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial" w:eastAsia="Arial"/><w:sz w:val="18"/><w:szCs w:val="18"/><w:lang w:val="pt-BR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="40" w:line="240" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style></w:styles>';
+        var lista = [
+          { nome: '[Content_Types].xml', bytes: enc.encode(XMLH + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/><Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>') },
+          { nome: '_rels/.rels', bytes: enc.encode(XMLH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>') },
+          { nome: 'docProps/core.xml', bytes: enc.encode(core('Check list da ' + m.n + 'ª medição')) },
+          { nome: 'word/document.xml', bytes: enc.encode(doc) },
+          { nome: 'word/_rels/document.xml.rels', bytes: enc.encode(XMLH + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>') },
+          { nome: 'word/styles.xml', bytes: enc.encode(estilos) }
+        ];
+        return SR.zip(lista);
+      });
+    }
+
+    // ---------------------------------------------------------------- DIPs em PDF (pdf-lib), no formato do [04] da 46ª
+    // A4; marca do consórcio no alto à direita; Calibri 12 do original trocada pela Helvetica 11 (a única fonte que o pdf-lib tem sem arquivo)
+    function dipCfg(m) {
+      var y = Number(m.fim.slice(0, 4)), mm = Number(m.fim.slice(5, 7)) + 1; if (mm > 12) { mm = 1; y++; }
+      return { n: String(m.n), ini: m.ini, fim: m.fim, data: y + '-' + z2(mm) + '-01' };
+    }
+    function dipPdf(m) {
+      var e = X.eqAtual(), ids = e.dips.map(function (d) { return d.p; }).filter(function (x, i, a) { return a.indexOf(x) === i; }), cfg = dipCfg(m), imgs = {};
+      if (!e.dips.length) return Promise.reject(new Error('nenhuma DIP cadastrada em Equipe e DIPs'));
+      return X.comPdf().then(function () { return api.assinLer ? api.assinLer(ids) : []; }).then(function (r) {
+        (r || []).forEach(function (x) { if (x && x.img) imgs[x.pessoa] = x.img; });
+        var P = window.PDFLib, doc;
+        return P.PDFDocument.create().then(function (d) { doc = d; return Promise.all([doc.embedFont(P.StandardFonts.Helvetica), doc.embedFont(P.StandardFonts.HelveticaBold)]); }).then(function (fs) {
+          var F = fs[0], FB = fs[1], L = window.SUP_DIP_LOGOS || {}, cache = {};
+          var seguro = function (f, t) {
+            return String(t == null ? '' : t).replace(/ /g, ' ').split('').map(function (ch) {
+              var k = (f === FB ? 'b' : 'n') + ch; if (cache[k] == null) { try { f.widthOfTextAtSize(ch, 10); cache[k] = ch; } catch (er) { cache[k] = /[‘’]/.test(ch) ? "'" : /[“”]/.test(ch) ? '"' : '-'; } }
+              return cache[k];
+            }).join('');
+          };
+          var logo = L.cons ? (/^data:image\/png/.test(L.cons) ? doc.embedPng(deUrl(L.cons)) : doc.embedJpg(deUrl(L.cons))) : Promise.resolve(null);
+          var assin = {};
+          return Promise.all([logo].concat(Object.keys(imgs).map(function (id) {
+            var u = imgs[id], p = /^data:image\/png/.test(u) ? doc.embedPng(deUrl(u)) : doc.embedJpg(deUrl(u));
+            return p.then(function (im) { assin[id] = im; }, function () { /* imagem ruim: a DIP sai sem ela */ });
+          }))).then(function (r2) {
+            var lg = r2[0], H = 841.89, Wp = 595.28, X0 = 70, X1 = 525, S = 11, LH = 15.6, sem = 0;
+            var txt = function (pg, t, x, base, f, sz) { pg.drawText(seguro(f, t), { x: x, y: H - base, size: sz || S, font: f }); };
+            var larg = function (t, f, sz) { return f.widthOfTextAtSize(seguro(f, t), sz || S); };
+            // parágrafo justificado (a última linha à esquerda); devolve a base da última linha; 8 pt de folga ao quebrar (o visualizador pode desenhar as letras acentuadas um pouco mais largas)
+            var par = function (pg, t, base, f) {
+              var ws = String(t).split(/\s+/).filter(Boolean), linhas = [], cur = [];
+              ws.forEach(function (w) { var tenta = cur.concat([w]).join(' '); if (cur.length && larg(tenta, f) > X1 - X0 - 8) { linhas.push(cur); cur = [w]; } else cur.push(w); });
+              if (cur.length) linhas.push(cur);
+              linhas.forEach(function (l, i) {
+                var b = base + i * LH;
+                if (i === linhas.length - 1 || l.length === 1) { txt(pg, l.join(' '), X0, b, f); return; }
+                var soma = l.reduce(function (a, w) { return a + larg(w, f); }, 0), gap = (X1 - X0 - soma) / (l.length - 1), x = X0;
+                l.forEach(function (w) { txt(pg, w, x, b, f); x += larg(w, f) + gap; });
+              });
+              return base + (linhas.length - 1) * LH;
+            };
+            var mmPt = 72 / 25.4, DIP_MM = 0.1315, DESCE = 26 * DIP_MM;
+            e.dips.forEach(function (d) {
+              var p = e.pessoas.filter(function (x) { return x.id === d.p; })[0]; if (!p) return;
+              var emp = e.empresas[p.empresa] || {}, nome = String(p.nome || '').toUpperCase(), pg = doc.addPage([Wp, H]);
+              if (lg) { var lw = 181, lh = lw * lg.height / lg.width; pg.drawImage(lg, { x: 336, y: H - 71 - lh, width: lw, height: lh }); }
+              var t0 = 'DECLARAÇÃO INDIVIDUAL DE PARTICIPAÇÃO', w0 = larg(t0, FB), x0 = (X0 + X1) / 2 - w0 / 2;
+              txt(pg, t0, x0, 135, FB); pg.drawLine({ start: { x: x0, y: H - 137 }, end: { x: x0 + w0, y: H - 137 }, thickness: 0.7 });
+              txt(pg, 'Eu,', X0, 190, F); txt(pg, nome, X0 + 25, 190, FB);
+              var b = par(pg, 'Venho pelo presente DECLARAR ter trabalhado no decorrente mês na empresa ' + (emp.nome || '') + ', inscrita no CNPJ sob número ' + (emp.cnpj || '') + ', localizada na ' + (emp.end || '') + ', e atesto os serviços por mim realizados.', 213, F);
+              b += 28; txt(pg, 'Contrato nº 02 00393/2022', X0, b, F);
+              b = par(pg, 'Objeto: ' + X.OBJETO, b + 28, F);
+              b += 41; txt(pg, e.produtos[d.prod] || d.prod, X0, b, FB);
+              b += 40; txt(pg, 'Medição:', X0, b, F); txt(pg, cfg.n + 'ª', 157, b, FB); txt(pg, 'Medição Parcial', 202, b, FB);
+              b += 19; txt(pg, 'Período:', X0, b, F); txt(pg, dBr(cfg.ini) + ' a ' + dBr(cfg.fim), 153, b, FB);
+              b += 50; txt(pg, (e.local || 'Altamira – Pará') + ',  ' + dataExt(cfg.data), X0, b, F);
+              var linha = Math.max(b + 85, 590), cx = 290;
+              var im = assin[d.p];
+              if (im) {
+                var wm = im.width * DIP_MM, hm = im.height * DIP_MM, k = Math.min(1, 95 / wm, 30 / hm), iw = wm * k * mmPt, ih = hm * k * mmPt, desce = DESCE * k * mmPt;
+                pg.drawImage(im, { x: cx - iw / 2, y: H - linha - desce, width: iw, height: ih });
+              } else sem++;
+              pg.drawLine({ start: { x: 160, y: H - linha }, end: { x: 420, y: H - linha }, thickness: 0.7 });
+              txt(pg, nome, cx - larg(nome, FB) / 2, linha + 12, FB);
+              var en = emp.nome || ''; txt(pg, en, cx - larg(en, F) / 2, linha + 27, F);
+            });
+            doc.setTitle('DIPs · ' + m.n + 'ª medição'); doc.setAuthor('Consórcio Magna/Enecon'); doc.setCreator('VIA-230');
+            return doc.save().then(function (bytes) { return { blob: new Blob([bytes], { type: 'application/pdf' }), pags: doc.getPageCount(), sem: ids.filter(function (id) { return !assin[id]; }).length, nome: dipNome(m) }; });
+          });
+        });
+      });
+    }
+
+    // ---------------------------------------------------------------- o .zip: o da página Anexos (anxZip) com as pastas do SEI e o resto
+    function extras(m, parcial) {
+      return function (raizZ, se) { X.anxProg('Conferindo as certidões e as DIPs no Drive…'); return esperaDrv(m, se).then(function () {
+        // o anxZip acabou de ler o Drive de novo (anxReconfere): o estado é o desta hora
+        var out = [], E = estado(m), R = raizZ + '/', fila = Promise.resolve(), ent = entLer(m.n);
+        var falta = [];
+        if (!parcial && !E.tudo) throw new Error('o pacote ainda não está completo');
+        X.anxProg('Escrevendo a carta e o check list…');
+        if (m.total != null) fila = fila.then(function () { return cartaBytes(m); }).then(function (b) { out.push({ nome: R + '01 Ofício e check list/' + cartaNome(m), blob: new Blob([b]) }); out.push({ nome: R + '01 Ofício e check list/Ofício (texto para o SEI).txt', blob: new Blob(['﻿' + oficioTxt(m).replace(/\n/g, '\r\n')], { type: 'text/plain' }) }); });
+        fila = fila.then(function () { return checkBytes(m, ent); }).then(function (b) { out.push({ nome: R + '01 Ofício e check list/Check list - ' + m.n + 'ª medição.docx', blob: new Blob([b]) }); });
+        var pl = E.med.pl;
+        if (pl.xlsx) out.push({ nome: R + '02 Medição (Excel e PDF)/' + (pl.xlsx.name || pl.xlsx.nome), blob: pl.xlsx instanceof Blob ? pl.xlsx : new Blob([pl.xlsx.bytes]) });
+        if (pl.pdf) out.push({ nome: R + '02 Medição (Excel e PDF)/' + pl.pdf.name, blob: pl.pdf });
+        var baixa = function (d, pasta, pre) {
+          (d.arqs || []).forEach(function (f) {
+            fila = fila.then(function () { return X.anxBaixa(d.dono, f, 'Trazendo ' + (pre || X.anxNomeVer(f.nome)), se); }).then(function (b) { out.push({ nome: R + pasta + (pre ? pre + ' - ' : '') + X.anxNomeVer(f.nome), blob: new Blob([b], { type: 'application/pdf' }) }); });
+          });
+        };
+        if (E.dip.mem) out.push({ nome: R + '04 DIPs/' + E.dip.mem.nome, blob: E.dip.mem.blob });
+        else if (E.dip.d.arqs) baixa(E.dip.d, '04 DIPs/', '');
+        E.cert.cs.forEach(function (c) { if (c.d.arqs) baixa(c.d, '05 Certidões e ART/', c.nome.replace(/ \(.*\)/, '') + ' ' + c.emp); else falta.push(c.nome + ' ' + c.emp); });
+        if (E.cert.art.arqs) baixa(E.cert.art, '05 Certidões e ART/', 'ART 393');
+        return fila.then(function () { return out; });
+      }); };
+    }
+    // espera as leituras do Drive das peças do pacote (DIPs no P01, certidões, ART) terminarem; o anxZip limpa a lista antes
+    function esperaDrv(m, se) {
+      return new Promise(function (ok, no) {
+        var t0 = Date.now();
+        (function vai() {
+          if (X.anxSess() !== se) { no(new Error('a pessoa entrando mudou')); return; }
+          var E = estado(m);
+          if (!E.dip.d.lendo && !E.cert.lendo) { ok(); return; }
+          if (Date.now() - t0 > 90000) { no(new Error('o Drive demorou para responder: tente de novo')); return; }
+          setTimeout(vai, 400);
+        })();
+      });
+    }
+    function zip(parcial) {
+      var rf = X.relRef(); if (!rf) return;
+      var m = med(rf.n);
+      if (!m.ref) return;
+      if (!parcial && !estado(m).tudo) { api.toast('O pacote ainda não está completo: veja o que falta na lista.', 6000); return; }
+      X.anxZip({ extras: extras(m, parcial), nome: function (r) { return r + (parcial ? ' - pacote para o SEI (incompleto)' : ' - pacote para o SEI'); } });
+    }
+
+    // ---------------------------------------------------------------- ações
+    function acao(a, b) {
+      var rf = X.relRef(); if (!rf) return;
+      var m = med(rf.n);
+      if (a === 'pac-zip') zip(false);
+      else if (a === 'pac-zip-parcial') zip(true);
+      else if (a === 'pac-ck-ver') { st.ver21 = !st.ver21; X.desenha(); }
+      else if (a === 'pac-cert-ver') { st.verCert = !st.verCert; X.desenha(); }
+      else if (a === 'pac-oficio') {
+        if (m.total == null) return;
+        api.copiar(oficioTxt(m)).then(function () { api.toast('Texto do ofício da ' + m.n + 'ª copiado: cole no editor do SEI.', 5000); }, function () { api.toast('Não deu para copiar neste aparelho.', 5000); });
+      } else if (a === 'pac-carta') {
+        if (m.total == null) return;
+        if (m.estado !== 'fechada' && !window.confirm('A ' + m.n + 'ª ainda está em rascunho: o valor da carta pode mudar. Baixar assim mesmo?')) return;
+        cartaBytes(m).then(function (b) { api.salvarArq(cartaNome(m), new Blob([b], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'Carta de encaminhamento da ' + m.n + 'ª: ' + cartaNome(m) + (st.num[m.n] ? '' : ' (numere e assine no Word)')); },
+          function (e) { api.toast('Não deu para montar a carta: ' + ((e && e.message) || 'erro') + '.', 7000); });
+      } else if (a === 'pac-check') {
+        checkBytes(m, entLer(m.n)).then(function (b) { var nm = 'Check list - ' + m.n + 'ª medição.docx'; api.salvarArq(nm, new Blob([b], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'Check list da ' + m.n + 'ª: ' + nm); },
+          function (e) { api.toast('Não deu para montar o check list: ' + ((e && e.message) || 'erro') + '.', 7000); });
+      } else if (a === 'pac-dip') {
+        if (st.dipVai || !(api.admin && api.admin())) return;
+        st.dipVai = true; X.desenha();
+        dipPdf(m).then(function (r) { st.dip[m.n] = r; api.salvarArq(r.nome, r.blob, 'DIPs da ' + m.n + 'ª em PDF: ' + r.pags + ' páginas' + (r.sem ? ' (' + r.sem + (r.sem === 1 ? ' pessoa sem' : ' pessoas sem') + ' imagem da assinatura)' : '') + '.'); },
+          function (e) { api.toast('Não deu para montar as DIPs: ' + ((e && e.message) || 'erro') + '.', 7000); }).then(function () { st.dipVai = false; X.desenha(); });
+      } else if (a === 'pac-dip-baixa') { var d = st.dip[m.n]; if (d) api.salvarArq(d.nome, d.blob, 'DIPs salvas: ' + d.nome); }
+      else if (a === 'pac-dip-p01') {
+        var d2 = st.dip[m.n]; if (!d2) return;
+        if (!window.confirm('Enviar o PDF das DIPs (' + d2.pags + ' páginas) como anexo "Declaração de participação" do P01 da ' + m.n + 'ª?\n\nO PDF final do P01 (e dos outros relatórios desta medição) feito antes deixa de valer e precisa ser refeito na página Anexos.')) return;
+        X.anxEnviar('decl-393-01', 'Declaração de participação', [new File([d2.blob], d2.nome, { type: 'application/pdf' })]);
+      } else if (a === 'pac-ent') entMarcar(m);
+      else if (a === 'pac-ent-corrige') { var en = entLer(m.n); st.ent[m.n] = { proc: en ? en.processo : '', data: en ? en.data : '' }; X.desenha(); }
+      else if (a === 'pac-ent-cancela') { delete st.ent[m.n]; X.desenha(); }
+    }
+    function entMarcar(m) {
+      var root = document.querySelector('.pac-ent'), ip = root && root.querySelector('[data-pac-ent=proc]'), id = root && root.querySelector('[data-pac-ent=data]');
+      var proc = String(ip && ip.value || '').trim(), data = String(id && id.value || '');
+      if (m.estado !== 'fechada') { api.toast('Feche a ' + m.n + 'ª em Nossa medição antes.', 5000); return; }
+      if (!/^\d{5}\.\d{6}\/\d{4}-\d{2}$/.test(proc)) { api.toast('Escreva o processo como no SEI: 50602.002240/2026-85.', 6000); if (ip) ip.focus(); return; }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) { api.toast('Escolha a data do protocolo.', 5000); if (id) id.focus(); return; }
+      if (data > hoje()) { api.toast('A data do protocolo ficou no futuro.', 5000); return; }
+      if (m.fim && data < m.fim) { if (!window.confirm('A data do protocolo (' + dBr(data) + ') é antes do fim do período (' + dBr(m.fim) + '). Marcar assim mesmo?')) return; }
+      var ant = entLer(m.n);
+      if (ant && ant.processo === proc && ant.data === data) { delete st.ent[m.n]; X.desenha(); return; }
+      if (!window.confirm((ant ? 'Corrigir a entrega da ' : 'Marcar a ') + m.n + 'ª como entregue?\n\nProcesso SEI ' + proc + '\nProtocolada em ' + dBr(data) + '\n\nDepois disso ela não reabre em Nossa medição.')) return;
+      if (!entregaGravar(m.n, proc, data)) { api.toast('Não deu para gravar agora (sem conexão ou aba só de consulta).', 6000); return; }
+      delete st.ent[m.n];
+      api.toast(m.n + 'ª marcada como entregue: processo ' + proc + '.', 5000);
+      X.desenha();
+    }
+    function muda(t) {
+      var rf = X.relRef(); if (!rf) return;
+      var n = rf.n, fl = t.files && t.files[0];
+      if (t.hasAttribute('data-pac-xlsx')) { t.value = ''; if (fl) { if (!/\.xlsx$/i.test(fl.name)) { api.toast('Escolha o Excel (.xlsx) da medição.', 5000); return; } st.xlsx[n] = fl; X.desenha(); } return; }
+      if (t.hasAttribute('data-pac-mpdf')) { t.value = ''; if (fl) { if (!/\.pdf$/i.test(fl.name) && fl.type !== 'application/pdf') { api.toast('Escolha o PDF da planilha.', 5000); return; } st.pdf[n] = fl; X.desenha(); } return; }
+      if (t.hasAttribute('data-pac-cert')) { var k = t.getAttribute('data-pac-cert'), c = X.CERTS.filter(function (x) { return x[0] === k; })[0], fs = t.files; if (c && fs && fs.length) X.anxEnviar('cert-' + k, 'Certidão ' + c[1] + ' · ' + c[2], fs, { soPacote: true }); t.value = ''; return; }
+      if (t.hasAttribute('data-pac-art')) { var fa = t.files; if (fa && fa.length) X.anxEnviar('art-393', 'ART de obra da supervisão', fa); t.value = ''; return; }
+      if (t.hasAttribute('data-pac-num')) { st.num[n] = String(t.value || '').replace(/\D/g, '').slice(0, 4).padStart(t.value ? 3 : 0, '0'); X.desenha(); return; }
+      if (t.hasAttribute('data-pac-ent')) { var f0 = st.ent[n] || { proc: '', data: '' }; f0[t.getAttribute('data-pac-ent') === 'proc' ? 'proc' : 'data'] = t.value; st.ent[n] = f0; }
+    }
+    return { pagina: pagina, acao: acao, muda: muda, entregue: entLer, _t: { oficioTxt: oficioTxt, cartaDoc: cartaDoc, checkBytes: checkBytes, cartaBytes: cartaBytes, dipPdf: dipPdf, med: med, estado: estado, extras: extras } };
+  };
+})(window);
