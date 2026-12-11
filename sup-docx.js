@@ -83,7 +83,7 @@
     };
     var toc = function (n, ind) {
       return '<w:style w:type="paragraph" w:styleId="Sumario' + n + '"><w:name w:val="toc ' + n + '"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:unhideWhenUsed/>' +
-        '<w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="' + (LARG - 10) + '"/></w:tabs><w:spacing w:after="100"/><w:ind w:left="' + ind + '" w:right="567"/></w:pPr>' + (n === 1 ? '<w:rPr><w:b/><w:bCs/></w:rPr>' : '') + '</w:style>';
+        '<w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="' + (LARG - 10) + '"/></w:tabs><w:spacing w:after="60" w:line="240" w:lineRule="auto"/><w:ind w:left="' + ind + '" w:right="567"/></w:pPr>' + (n === 1 ? '<w:rPr><w:b/><w:bCs/></w:rPr>' : '') + '</w:style>';
     };
     return XML + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
       '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="pt-BR" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>' +
