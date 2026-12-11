@@ -2884,7 +2884,8 @@
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
         var nome = relNomeBase(id, rf) + ' (site, para o PDF final).docx', soma = ns.reduce(function (a, x) { return a + x; }, 0);
         var blob = new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
-        anxPdf[k0] = { fase: 'pdf', word: { blob: blob, nome: nome, gid: gid }, anexo: soma, fim: ant0.fim };
+        // (Sol, 9ª rodada) Word novo: o PDF de antes saiu de outro Word e deixa de valer (não baixa nem vai no .zip)
+        anxPdf[k0] = { fase: 'pdf', word: { blob: blob, nome: nome, gid: gid }, anexo: soma, fimAnt: ant0.fim ? ant0.fim.nome : (ant0.fimAnt || '') };
         api.salvarArq(nome, blob, 'P' + id + ': ' + (soma ? 'Word com ' + soma + (soma === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word pronto (sem anexo)') + '. Abra no Word, confira e salve em PDF.');
       }, function (e) { if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', fim: ant0.fim, word: ant0.word }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
     }
@@ -2895,20 +2896,24 @@
       if (!/\.pdf$/i.test(fl.name) && fl.type !== 'application/pdf') { api.toast('Escolha o PDF que o Word salvou.', 5000); return; }
       var d; try { d = anxProntos(id, rf); } catch (e) { api.toast('P' + id + ': ' + e.message + '.', 6000); return; }
       var k0 = id + '|' + rf.n, ant = anxPdf[k0] || {}, mio, prog = function (t) { if (anxSess() === se) anxProg(t); };
-      anxPdf[k0] = { fase: 'juntando', word: ant.word, fim: ant.fim }; prog('Lendo ' + fl.name + '…');
+      anxPdf[k0] = { fase: 'juntando', word: ant.word, fim: ant.fim, fimAnt: ant.fimAnt }; prog('Lendo ' + fl.name + '…');
       var fpsUsado = '';
       comPdf().then(function () { return fl.arrayBuffer(); }).then(function (b) { mio = new Uint8Array(b); return anxFresco(id, rf, se); }).then(function (d2) { d = d2; fpsUsado = anxFps(d); return anxContaTodos(id, d, se); }).then(function (ns) {
         return window.SupPdf.juntar(mio, { prod: id, n: rf.n, prog: prog, slots: d.sls.map(function (sl, k) {
           return { nome: sl.nome + ' · CT ' + sl.ct, n: ns[k], fp: anxFp(d.sits[k]), nArq: d.sits[k].arqs.length, nomeArq: function (i) { return anxNomeVer(d.sits[k].arqs[i].nome); }, arquivo: function (i) { return anxBaixa(d.sits[k].dono, d.sits[k].arqs[i], 'Trazendo ' + sl.nome, se); } };
         }) });
-      }).then(function (r) { mio = null; prog('Conferindo os anexos no Drive…'); return anxAindaVale(id, rf, se, fpsUsado).then(function () { return r; }); }).then(function (r) {
+      }).then(function (r) {
+        mio = null;
+        // (Sol, 9ª rodada) com um Word baixado nesta aba, só vale o PDF desse Word (o de um Word anterior é recusado)
+        if (ant.word && ant.word.gid && r.gid !== ant.word.gid) throw new Error('este PDF não é do último Word baixado (' + ant.word.nome + '): salve em PDF o Word mais novo e envie esse');
+        prog('Conferindo os anexos no Drive…'); return anxAindaVale(id, rf, se, fpsUsado).then(function () { return r; }); }).then(function (r) {
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
         var nome = relNomeBase(id, rf) + '.pdf', blob = new Blob([r.bytes], { type: 'application/pdf' });
         // o Word guardado só vai junto se for o mesmo que gerou este PDF (identidade na marca do relatório)
         var w = ant.word && r.gid && ant.word.gid === r.gid ? ant.word : null;
         anxPdf[k0] = { fase: 'pronto', word: ant.word, fim: { blob: blob, nome: nome, total: r.total, miolo: r.miolo, anexo: r.anexo, word: w, fps: fpsUsado } };
         api.salvarArq(nome, blob, 'PDF final do P' + id + ': ' + r.total + ' páginas (' + r.miolo + ' do Word e ' + r.anexo + ' dos anexos).');
-      }, function (e) { mio = null; if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', word: ant.word, fim: ant.fim }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
+      }, function (e) { mio = null; if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', word: ant.word, fim: ant.fim, fimAnt: ant.fimAnt }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
     }
     // o .zip da medição: "47º MP - JUN 26", com as subpastas da 46ª; cada PDF final e o Word dele
     function anxZip() {
@@ -2970,7 +2975,7 @@
         var ok = e.fim && velho ? '<small class="sup-anx-arq sup-falta">' + esc(e.fim.nome) + ': os anexos mudaram depois deste PDF (baixe o Word de novo e refaça)</small>' : e.fim ? '<small class="sup-anx-arq"><b>' + esc(e.fim.nome) + '</b> · ' + e.fim.miolo + ' + ' + e.fim.anexo + ' = ' + e.fim.total + ' p.' + (e.fim.word ? ' · no .zip vai o Word como saiu do site (o que foi mudado no Word aparece só no PDF)' : ' (o Word dele não está nesta aba: o .zip leva só o PDF)') + (vst ? ' · ' + (vst === 'lendo' ? 'conferindo a lista do Drive…' : 'a lista dos anexos está incompleta ou sem resposta do Drive: o PDF não sai até ela ficar certa') : cel ? '' : ' <button type="button" class="btn small" data-s="anx-baixa" data-p="' + esc(p.id) + '">Baixar</button>') + '</small>' : '';
         var det = e.fase === 'erro' ? '<small class="sup-anx-arq sup-falta">' + esc(e.erro) + '</small>' + (ok && !vst ? ok.replace('<small class="sup-anx-arq">', '<small class="sup-anx-arq">O de antes continua valendo: ') : ok)
           : e.fim ? ok
-          : e.fase === 'pdf' ? '<small class="sup-anx-arq">' + (e.anexo ? 'Word baixado com ' + e.anexo + (e.anexo === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word baixado') + '. Abra no Word, confira e salve em PDF (Arquivo › Salvar como › PDF); depois envie esse PDF aqui.</small>'
+          : e.fase === 'pdf' ? '<small class="sup-anx-arq">' + (e.anexo ? 'Word baixado com ' + e.anexo + (e.anexo === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word baixado') + '. Abra no Word, confira e salve em PDF (Arquivo › Salvar como › PDF); depois envie esse PDF aqui.' + (e.fimAnt ? ' O PDF de antes (' + esc(e.fimAnt) + ') saiu de um Word anterior e não vale mais.' : '') + '</small>'
           : trava ? '<small class="sup-anx-arq sup-cinza">' + esc(trava) + '</small>' : '<small class="sup-anx-arq sup-cinza">' + (p.n ? p.n + (p.n === 1 ? ' anexo' : ' anexos') + ' prontos' : 'sem anexo: o PDF final é o do Word') + '</small>';
         h += '<li class="sup-anx-li">' + st + '<span class="sup-anx-t"><b>P' + esc(p.x[0]) + ' · ' + esc(p.x[1]) + '</b>' + det + '</span>' + acoes + '</li>';
       });
