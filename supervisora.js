@@ -2871,7 +2871,7 @@
       // (Sol, 11ª rodada) de outra pessoa (sessão antiga): não mexe na lista nem no progresso de quem entrou
       if (anxSess() !== se) return Promise.reject(new Error('a pessoa entrando mudou'));
       anxDocs = {}; anxDfpMemo = {};
-      return assinFresca().then(function () { anxDfpMemo = {}; return new Promise(function (ok, no) {
+      return dadosFrescos(rf && rf.iso).then(function () { anxDfpMemo = {}; return new Promise(function (ok, no) {
         var t0 = Date.now();
         (function vai() {
           if (anxSess() !== se) { no(new Error('a pessoa entrando mudou')); return; }
@@ -2903,7 +2903,7 @@
       var k0 = id + '|' + rf.n, ns, ant0 = anxPdf[k0] || {}, gid = anxGid(), prog = function (t) { if (anxSess() === se) anxProg(t); };
       anxPdf[k0] = { fase: 'word', fim: ant0.fim, word: ant0.word }; prog('Preparando o P' + id + '…');
       var dfpW = '';
-      comPdf().then(function () { return assinFresca(); }).then(function () { return anxFresco(id, rf, se); }).then(function (d2) {
+      comPdf().then(function () { return dadosFrescos(rf.iso); }).then(function () { return anxFresco(id, rf, se); }).then(function (d2) {
         d = d2;
         // (Sol, 3ª rodada) o plano é refeito com a lista nova; os anexos do plano têm de ser os mesmos, na mesma ordem
         pp = relPlano(id, 'tab', rf);
@@ -3251,6 +3251,20 @@
     function assinFresca() {
       if (!api.assinLista || !api.admin || !api.admin()) return Promise.resolve();
       return api.assinLista().then(function (r) { assin = {}; (r || []).forEach(function (x) { assin[x.pessoa] = x; }); assinErr = ''; });
+    }
+    // (Sol, 14ª rodada) o que este módulo guarda em memória e entra nos relatórios, lido de novo do banco antes do Word e em toda
+    // reconferência (junção, Baixar, .zip): assinaturas, ICM (o mês e os outros meses já lidos, e a lista), os meses das construtoras
+    // (sup_mes) e a medição da supervisora. Falhou uma leitura: a saída fica bloqueada com o aviso na linha
+    function dadosFrescos(iso) {
+      var ps = [assinFresca()];
+      if (api.icmLer) {
+        var ms = Object.keys(icmMes); if (iso && ms.indexOf(iso) < 0) ms.push(iso);
+        ms.forEach(function (m) { ps.push(api.icmLer(m).then(function (r) { var o = {}; (r || []).forEach(function (x) { o[x.tipo] = x; }); icmMes[m] = o; })); });
+        ps.push(api.icmLer(null).then(function (r) { icmLista = r || []; }));
+      }
+      if (api.mesLer) ps.push(api.mesLer().then(function (r) { var o = {}; (r || []).forEach(function (x) { o[x.contrato + '|' + String(x.mes).slice(0, 10)] = x; }); mesRows = o; }));
+      if (api.medSupLer) ps.push(api.medSupLer().then(function (r) { if (r) msD = r; }));
+      return Promise.all(ps).then(function () { anxDfpMemo = {}; }, function (e) { throw new Error('não deu para reler os dados do relatório no banco (' + ((e && e.message) || 'sem conexão') + '): tente de novo'); });
     }
     function carregaAssin(forca) {
       if (assinVai || (assin && !forca) || !api.assinLista) return;
