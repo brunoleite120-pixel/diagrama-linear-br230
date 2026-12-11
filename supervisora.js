@@ -195,7 +195,7 @@
     // Medição da supervisora, a coluna Montagem / Cadastros
     // v327 (08/12/2026): o menu volta a ser o das pranchas Sup 5 a Sup 10 aprovadas (na v307–v311 eu tinha juntado tudo em
     // "Construtoras no mês" sem perguntar). Km nos relatórios e lista mestra ficam dentro de Fichas, como na Sup 6
-    var NAV_G = [['Montagem', [['medsup', 'Nossa medição'], ['rel', 'Relatórios'], ['anx', 'Anexos'], ['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação']]],
+    var NAV_G = [['Montagem', [['dmes', 'Dados do mês'], ['medsup', 'Nossa medição'], ['rel', 'Relatórios'], ['anx', 'Anexos'], ['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação']]],
       ['Cadastros', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe da supervisora'], ['constr', 'Equipes das construtoras'], ['aval', 'Avaliações e check lists'],
         ['icm', 'ICM'], ['siac', 'Chuva e previsto (SIAC)'], ['textos', 'Textos-modelo'], ['art', 'ART e certidões']]]];
     function navNum(k) {
@@ -224,7 +224,9 @@
         }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
         '<div class="sup-pg">' + corpo() + '</div></div>';
     }
-    function corpo() {
+    function corpo() { var x = corpo0(); return dmVolta && pg !== 'dmes' ? dmBarra() + x : x; }   // F3: "‹ Dados do mês" nas páginas abertas pela grade
+    function corpo0() {
+      if (pg === 'dmes') return dmPg();
       if (pg === 'fichas') return fichas();
       if (pg.indexOf('ficha:') === 0) return ficha(ctX(pg.slice(6)));
       if (pg === 'art') return artPg();
@@ -3550,7 +3552,7 @@
       api.mesLer().then(function (r) {
         var m = {}; (r || []).forEach(function (x) { m[x.contrato + '|' + String(x.mes).slice(0, 10)] = x; }); mesRows = m; mesErr = '';
       }, function (e) { mesRows = mesRows || {}; mesErr = 'Não deu para ler os meses agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { mesVai = false; if (/^(mes|constr|aval|siac|textos|rel|anx)/.test(pg) || pg === 'geral') desenha('manter'); });
+        .then(function () { mesVai = false; if (/^(mes|constr|aval|siac|textos|rel|anx|dmes)/.test(pg) || pg === 'geral') desenha('manter'); });
     }
     function mesNav() {
       return '<div class="sup-mesnav"><button type="button" class="btn small" data-s="mes-ir" data-v="' + mesSoma(mesSel, -1) + '" aria-label="Mês anterior">‹</button>' +
@@ -4056,7 +4058,7 @@
       if (!api.icmLer || (icmLista && !forca) || icmVai.lista) return;
       icmVai.lista = true;
       api.icmLer(null).then(function (r) { icmLista = r || []; icmErr = ''; }, function (e) { icmLista = icmLista || []; icmErr = 'Não deu para ler o ICM agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { icmVai.lista = false; if (pg === 'icm' || pg === 'geral' || pg === 'anx' || /^rel/.test(pg)) desenha('manter'); });
+        .then(function () { icmVai.lista = false; if (pg === 'icm' || pg === 'geral' || pg === 'anx' || pg === 'dmes' || /^rel/.test(pg)) desenha('manter'); });
     }
     function icmCarregaMes(iso, forca) {
       if (!api.icmLer || (icmMes[iso] && !forca) || icmVai[iso]) return;
@@ -4840,6 +4842,49 @@
       img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(sv));
     }
 
+    // ---------------- F3 (prancha Sup 29, 11/12/2026): "Dados do mês", a grade contrato × item do mês. O grosso mora em
+    // sup-dados-mes.js (window.SupDadosMes, carregado na hora); aqui só a ponte com o que já existe (sup_mes, cópia, ICM, SIAC)
+    var dmP = null, dmVolta = false, dmErr = '';
+    function comDadosMes() {
+      if (window.SupDadosMes) return Promise.resolve(window.SupDadosMes);
+      if (dmP) return dmP;
+      dmP = new Promise(function (ok, no) {
+        var sc = document.createElement('script'); sc.src = 'sup-dados-mes.js';
+        sc.onload = function () { if (window.SupDadosMes) ok(window.SupDadosMes); else { dmP = null; sc.remove(); no(new Error('grade incompleta')); } };
+        sc.onerror = function () { dmP = null; sc.remove(); no(new Error('sem sinal para carregar a grade')); };
+        document.head.appendChild(sc);
+      });
+      return dmP;
+    }
+    function dmPg() {
+      if (window.SupDadosMes) return window.SupDadosMes.pagina(dmCtx());
+      comDadosMes().then(function () { dmErr = ''; }, function (e) { dmErr = e && e.message ? e.message : 'erro'; }).then(function () { if (pg === 'dmes') desenha('manter'); });
+      return tit('Dados do mês', dmErr ? '<span class="sup-falta">Não deu para abrir a grade (' + esc(dmErr) + ').</span>' : 'Carregando…');
+    }
+    function dmBarra() { return '<div class="sup-dm-volta"><button type="button" class="btn small" data-s="dm-volta">‹ Dados do mês</button></div>'; }
+    function dmCtx() {
+      return {
+        api: api, esc: esc, tit: tit, hoje: hoje, dBr: dBr, desenha: desenha,
+        artRef: artRef, mesSoma: mesSoma, mesNome: mesNome, mesMed: mesMed,
+        mesCarrega: mesCarrega, msCarrega: msCarrega, icmCarregaLista: icmCarregaLista,
+        mesLido: function () { return !!mesRows; }, mesErr: function () { return mesErr; }, mesRow: mesRow,
+        mesSel: function () { return mesSel; }, usarMes: function (iso) { if (!mesR && iso && mesSel !== iso) mesSel = iso; },
+        ocupado: function () { return mesGrav || chGrav; }, setOcupado: function (b) { mesGrav = !!b; },
+        cts: function () { return SUP_CONSTR.filter(function (id) { return ct(id); }); },
+        partesDe: partesDe, opcional: function (cid) { return !!SUP_EQ_OPC[cid]; }, tecDe: function (cid) { return TEC_CTS[cid] || ''; },
+        comecouEm: comecouEm, copiaDe: copiaDe, mesGuarda: mesGuarda, erroTxt: erroTxt, tecOk: tecOk, PARTE_NOME: PARTE_NOME,
+        ctRot: ctRot, ctCorDe: ctCorDe, executora: function (cid) { var c = ct(cid); return c ? String(c.executora || '').split(' (')[0] : ''; },
+        constr: function () { return msD ? (msD.constr || []) : null; }, msErr: function () { return msErr; },
+        icmLido: function () { return !!icmLista; }, icmTem: icmTem, icmDe: function (cid) { var tem = function (t) { return icmCts(t).some(function (c) { return c.id === cid; }); }; return tem('pav') ? 'pav' : tem('npav') ? 'npav' : ''; },
+        // abre a página de hoje no contrato, no item e no mês da grade, com "‹ Dados do mês" para voltar
+        abrirItem: function (v, cid, iso, o) {
+          if (pg !== 'dmes' || !mesSai()) return;
+          mesSel = iso; mesAuto = false; if (cid) { mesCid = cid; icmCt = cid; } if (o && o.avTab) avTab = o.avTab;
+          dmVolta = true; ir(v);
+        }
+      };
+    }
+
     // ---------------- ações
     function desenha(foco) {
       if (!f || !f.isConnected) return;
@@ -4889,7 +4934,7 @@
       api.copiar(t).then(function () { api.toast('Lista mestra copiada: cole no Word ou no Excel.', 4000); }, function () { api.toast('Não foi possível copiar neste aparelho.', 5000); });
     }
     function abrir(v) {
-      pg = v || 'geral'; sujo = false; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
+      pg = v || 'geral'; sujo = false; dmVolta = false; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true;
       f = api.modal(html(), null, 'sup-box', function () { f = null; });
       if (f.parentNode) f.parentNode.podeFechar = function () { return podeSair(); };   // v336: ×, Esc e Voltar perguntam antes de perder o que não foi salvo
@@ -4897,13 +4942,15 @@
         var b = e.target.closest('[data-s]');
         if (!b) return;
         var a = b.dataset.s;
-        if (a === 'pg') { if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) return; mesSel = b.dataset.mes; mesAuto = false; } ir(b.dataset.v); }
+        if (a === 'pg') { if (b.closest('.sup-nav, .sup-abas')) dmVolta = false; if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) return; mesSel = b.dataset.mes; mesAuto = false; } ir(b.dataset.v); }
         else if (a === 'gravar') gravar(b.dataset.cid);
         else if (a === 'cert-salvar') certSalvar();
         else if (a === 'copiar') copiar();
         else if (a === 'med') { var md = api.medicoes(); if (md && podeSair()) api.closeModal(md); }
         else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
         else if (/^mes-/.test(a)) mesAcao(a, b);
+        else if (a === 'dm-volta') { dmVolta = false; ir('dmes'); }
+        else if (/^dm-/.test(a)) { if (window.SupDadosMes) window.SupDadosMes.acao(dmCtx(), a, b); }   // F3: a grade Dados do mês
         // v372: os botões da página Anexos (o "Tentar de novo" da v370 ficava dentro do mesAcao e nunca era chamado)
         else if (a === 'anx-tenta') anxTenta();
         else if (a === 'anx-word') anxWord(b.dataset.p);

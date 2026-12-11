@@ -15,7 +15,7 @@ var ANTIGO = self.location.hostname === 'brunoleite120-pixel.github.io';
 var SHELL = [
   './', 'index.html', 'app.js', 'banco.js', 'drive.js', 'galeria.js', 'gestos.js', 'foto.js', 'mapa.js', 'snv-br230.js', 'snv-ramais.js', 'snv-conversao.js', 'osm-br230.js', 'tela-cheia.js', 'logo.js', 'logo-dnit.js',
   'dados-iniciais.js', 'fundo-br230.js', 'lib/leaflet.js', 'manifest.webmanifest',
-  'ambiente.js', 'atualizar.js', 'relatorio.js', 'visao.js', 'medicoes.js', 'medmp.js', 'relatorio-logos.js', 'aviso-endereco.js', 'avisos.js', 'sup-dip-logos.js', 'supervisora.js', 'planilha.js', 'le-xlsx.js', 'sup-planilha.js', 'sup-auditoria.js', 'sup-relatorios.js', 'sup-mapa.js', 'sup-logos.js', 'sup-docx.js', 'sup-docx-logos.js', 'sup-pdf.js', 'lib/pdf-lib.min.js', 'mapa-base.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
+  'ambiente.js', 'atualizar.js', 'relatorio.js', 'visao.js', 'medicoes.js', 'medmp.js', 'relatorio-logos.js', 'aviso-endereco.js', 'avisos.js', 'sup-dip-logos.js', 'supervisora.js', 'planilha.js', 'le-xlsx.js', 'sup-planilha.js', 'sup-auditoria.js', 'sup-relatorios.js', 'sup-mapa.js', 'sup-logos.js', 'sup-docx.js', 'sup-docx-logos.js', 'sup-pdf.js', 'sup-dados-mes.js', 'lib/pdf-lib.min.js', 'mapa-base.js', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'icons/favicon-32.png'
 ];
 var LIBS = [
   'https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js',
