@@ -2833,10 +2833,11 @@
       var relAud = relAudCur(), outra = '';   // (Sol, 16ª rodada) o parecer só da medição escolhida
       // (Neon) na página Conferir: o parecer de outra medição (pelo nome do arquivo) aparece, avisando que não vale para a do seletor
       var rS = relRef(), aT = relAud ? null : relAudTodo();
-      if (!relAud && pg === 'audit' && aT && rS && aT.n !== rS.n && aT.med === relAudMed(aT.n)) { relAud = aT; outra = '<p class="sup-nota sup-falta">Este parecer é da ' + aT.n + 'ª (pelo nome do arquivo); a medição escolhida no alto é a ' + rS.n + 'ª, e ele não entra nos Relatórios dela.</p>'; }
+      if (!relAud && pg !== 'audit' && aT && rS && aT.n != null && aT.n !== rS.n && !relAudVai) outra = '<p class="sup-nota sup-falta">A planilha conferida (' + esc(aT.nome || '') + ') é da ' + aT.n + 'ª: o parecer não entra na ' + rS.n + 'ª. Veja em Conferir uma planilha.</p>';
+      if (!relAud && pg === 'audit' && aT && rS && aT.n != null && aT.n !== rS.n && aT.med === relAudMed(aT.n)) { relAud = aT; outra = '<p class="sup-nota sup-falta">Este parecer é da ' + aT.n + 'ª (pelo nome do arquivo); a medição escolhida no alto é a ' + rS.n + 'ª, e ele não entra nos Relatórios dela.</p>'; }
       if (relAudVai) return '<p class="sup-nota">Conferindo a planilha…</p>';
       if (relAud && relAud.err) return outra + '<p class="sup-nota sup-falta">Não deu para conferir ' + esc(relAud.nome) + ': ' + esc(relAud.err) + '.</p>';
-      if (!relAud || !relAud.r) return '';
+      if (!relAud || !relAud.r) return outra;
       var r = relAud.r, G2 = { erro: ['lar', 'corrigir'], aviso: ['az', 'conferir'], ok: ['ok', 'ok'] };
       return outra + '<section class="sup-rel-pc sup-rel-aud"><h4 class="sup-sub">Conferência da planilha · ' + esc(relAud.nome) + '</h4><p class="sup-nota"><span class="sup-sel ' + (r.erros ? 'lar' : r.avisos ? 'az' : 'ok') + '">' + esc(r.status) + '</span> ' +
         r.erros + ' para corrigir · ' + r.avisos + ' para conferir · ' + (r.checks.length - r.erros - r.avisos) + ' ok' + (typeof r.total === 'number' ? ' · valor do mês ' + dinheiro(Math.round(r.total * 100) / 100) : '') + '</p>' +

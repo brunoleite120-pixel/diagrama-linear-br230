@@ -443,16 +443,16 @@
     // a equipe guardada é a de hoje: só monta as DIPs da medição em andamento (ou da última fechada ainda não entregue)
     // (Sol, 20ª) antes de baixar ou enviar as DIPs: relê assinaturas, equipe e medição; mudou ou não deu para ler, para com o motivo
     function dipConfere(m, faz) {
-      var d0 = st.dip[m.n], se0 = sessao(); if (!d0 || st.dipVai || !ehAdm()) return;
+      var d0 = st.dip[m.n], se0 = sessao(), st0 = st; if (!d0 || st.dipVai || !ehAdm()) return;
       st.dipVai = true; X.desenha();   // (Sol, 21ª) o seletor espera a releitura
       X.frescos().then(function () {
-        st.dipVai = false; X.desenha();   // (Sol, 22ª) o "Montando" some em todo caminho
+        st0.dipVai = false; X.desenha();   // (Sol, 22ª) o "Montando" some em todo caminho (Neon: no estado de quem pediu)
         if (X.anxSess() !== se0 || st.dip[m.n] !== d0) { api.toast('A pessoa entrando mudou: as DIPs não foram baixadas nem enviadas.', 7000); return; }
         var rfA = X.relRef(); if (!rfA || rfA.n !== m.n) { api.toast('A medição escolhida mudou: as DIPs da ' + ordinal(m.n) + ' não foram baixadas nem enviadas.', 7000); X.desenha(); return; }
         var m2 = med(m.n);
         if (!dipPodeMontar(m2) || d0.chave !== dipChave(m2)) { api.toast('As DIPs mudaram (assinatura, equipe, período ou versão da medição): monte de novo.', 7000); X.desenha(); return; }
         faz(d0);
-      }, function (e) { st.dipVai = false; X.desenha(); api.toast('Não deu para conferir as assinaturas e a medição agora (' + ((e && e.message) || 'sem conexão') + '): tente de novo.', 7000); });
+      }, function (e) { st0.dipVai = false; X.desenha(); api.toast('Não deu para conferir as assinaturas e a medição agora (' + ((e && e.message) || 'sem conexão') + '): tente de novo.', 7000); });
     }
     function dipPodeMontar(m) {
       // (Sol, F5 2ª rodada) a medição de trabalho: a em montagem; sem ela, a última fechada ainda não entregue; senão a seguinte
@@ -623,7 +623,7 @@
         if (st.dipVai || !(api.admin && api.admin())) return;
         st.dipVai = true; X.desenha();
         var chD = dipChave(m), seD = sessao(), stD = st;
-        dipPdf(m).then(function (r) { r.chave = chD; if (X.anxSess() !== seD || st !== stD) throw new Error('a pessoa entrando mudou'); if (dipChave(med(m.n)) !== chD) throw new Error('a equipe ou o período mudou enquanto as DIPs eram montadas: monte de novo'); st.dip[m.n] = r; api.salvarArq(r.nome, r.blob, 'DIPs da ' + m.n + 'ª em PDF: ' + r.pags + ' páginas' + (r.sem ? ' (' + r.sem + (r.sem === 1 ? ' pessoa sem' : ' pessoas sem') + ' imagem da assinatura)' : '') + '.'); }).catch(function (e) { api.toast('Não deu para montar as DIPs: ' + ((e && e.message) || 'erro') + '.', 7000); }).then(function () { st.dipVai = false; X.desenha(); });
+        dipPdf(m).then(function (r) { r.chave = chD; if (X.anxSess() !== seD || st !== stD) throw new Error('a pessoa entrando mudou'); if (dipChave(med(m.n)) !== chD) throw new Error('a equipe ou o período mudou enquanto as DIPs eram montadas: monte de novo'); st.dip[m.n] = r; api.salvarArq(r.nome, r.blob, 'DIPs da ' + m.n + 'ª em PDF: ' + r.pags + ' páginas' + (r.sem ? ' (' + r.sem + (r.sem === 1 ? ' pessoa sem' : ' pessoas sem') + ' imagem da assinatura)' : '') + '.'); }).catch(function (e) { api.toast('Não deu para montar as DIPs: ' + ((e && e.message) || 'erro') + '.', 7000); }).then(function () { stD.dipVai = false; X.desenha(); });
       } else if (a === 'pac-dip-baixa') { dipConfere(m, function (d) { api.salvarArq(d.nome, d.blob, 'DIPs salvas: ' + d.nome); }); }
       else if (a === 'pac-dip-p01') {
         dipConfere(m, function (d2) {
