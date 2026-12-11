@@ -2506,7 +2506,7 @@
     function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && pg === 'anx') desenha('manter'); }, 150); }
     // o que o Drive respondeu vale só para quem estava entrando: trocou a pessoa, a lista some e as respostas atrasadas são descartadas
     // v372 (Sol): trocou a pessoa, some também o que o PDF final guardou (resultados, bytes, contagens); o trabalho em andamento é descartado
-    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { anxSessao = x; anxDocs = {}; anxPdf = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxOcupa = ''; anxEnv = null; } return x; }
+    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { anxSessao = x; anxDocs = {}; anxPdf = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxUltW = {}; anxOcupa = ''; anxEnv = null; } return x; }
     function anxLer(c, n) {
       var se = anxSess(), k = c.id + '|' + n, x = anxDocs[k];
       if (x) return x;
@@ -2718,7 +2718,8 @@
     // 1) o site conta as páginas de cada anexo (baixa do Drive) e entrega o Word com essas páginas reservadas, cada uma com um link escondido;
     // 2) a pessoa salva esse Word em PDF no Word ("Salvar como PDF") e envia aqui; 3) o site desenha as páginas dos anexos nos lugares
     // reservados (sup-pdf.js, pdf-lib) e entrega o PDF final. A numeração, o índice e o termo saem do Word já certos. Só no computador.
-    var anxPdf = {}, anxOcupa = '', anxCache = {}, anxCacheTam = 0, anxPgs = {}, spP = null;
+    // (Sol, 10ª rodada) o último Word baixado nesta aba, por relatório e medição: fica mesmo quando um envio apaga os PDFs prontos
+    var anxPdf = {}, anxUltW = {}, anxOcupa = '', anxCache = {}, anxCacheTam = 0, anxPgs = {}, spP = null;
     var ANX_ZIP = { '01': '01 - PRODUTO 01 - Coordenação-Geral', '02': '02 - PRODUTO 02 - Acompanhamento Técnico e Controle de Obras',
       '05A': '03 - PRODUTO 05A - Supervisão da Execução das Obras e Serviços de Conservação', '05B': '03 - PRODUTO 05B - Supervisão da Execução das Obras e Serviços de Conservação',
       '06': '04 - PRODUTO 06 - Supervisão da Execução dos Programas de Sinalização e Segurança', '07': '05 - PRODUTO 7 - Supervisão e Apoio à Fiscalização de Obras e Serviços de Reabilitação de OAE',
@@ -2885,6 +2886,7 @@
         var nome = relNomeBase(id, rf) + ' (site, para o PDF final).docx', soma = ns.reduce(function (a, x) { return a + x; }, 0);
         var blob = new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
         // (Sol, 9ª rodada) Word novo: o PDF de antes saiu de outro Word e deixa de valer (não baixa nem vai no .zip)
+        anxUltW[k0] = { gid: gid, nome: nome };
         anxPdf[k0] = { fase: 'pdf', word: { blob: blob, nome: nome, gid: gid }, anexo: soma, fimAnt: ant0.fim ? ant0.fim.nome : (ant0.fimAnt || '') };
         api.salvarArq(nome, blob, 'P' + id + ': ' + (soma ? 'Word com ' + soma + (soma === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word pronto (sem anexo)') + '. Abra no Word, confira e salve em PDF.');
       }, function (e) { if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', fim: ant0.fim, word: ant0.word }; }).then(function () { if (anxSess() === se) anxProg(''); if (pg === 'anx') desenha('manter'); });
@@ -2905,7 +2907,8 @@
       }).then(function (r) {
         mio = null;
         // (Sol, 9ª rodada) com um Word baixado nesta aba, só vale o PDF desse Word (o de um Word anterior é recusado)
-        if (ant.word && ant.word.gid && r.gid !== ant.word.gid) throw new Error('este PDF não é do último Word baixado (' + ant.word.nome + '): salve em PDF o Word mais novo e envie esse');
+        var uw = anxUltW[k0];
+        if (uw && r.gid !== uw.gid) throw new Error('este PDF não é do último Word baixado (' + uw.nome + '): salve em PDF o Word mais novo e envie esse');
         prog('Conferindo os anexos no Drive…'); return anxAindaVale(id, rf, se, fpsUsado).then(function () { return r; }); }).then(function (r) {
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
         var nome = relNomeBase(id, rf) + '.pdf', blob = new Blob([r.bytes], { type: 'application/pdf' });
