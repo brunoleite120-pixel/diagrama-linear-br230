@@ -3216,10 +3216,15 @@
           anxProg('Conferindo os anexos no Drive…');
           return anxReconfere(ids, rf, se).then(function () {
             // (Sol, 7ª rodada) os PDFs que entraram: o mesmo PDF ainda guardado e os anexos dele iguais aos de agora; envio no meio cancela
-            var mud = usados.filter(function (u) { var e = anxPdf[u.id + '|' + rf.n]; return anxEnv || !e || e.fim !== u.fim || anxVelho(u.id, rf, { fim: u.fim }); }).map(function (u) { return u.p; });
-            if (mud.length) throw new Error('os anexos ou os dados mudaram enquanto o .zip era montado (' + mud.join(', ') + '): refaça esses e monte de novo');
-            // (Sol, 21ª/22ª) a medição e as certidões do pacote, depois da última releitura e logo antes de salvar (espera o Drive responder)
-            if (pac && pac.confere) return Promise.resolve(pac.confere(se)).then(function () { return z; });
+            var confRel = function () {
+              anxDfpMemo = {};
+              var mud = usados.filter(function (u) { var e = anxPdf[u.id + '|' + rf.n]; return anxEnv || !e || e.fim !== u.fim || anxVelho(u.id, rf, { fim: u.fim }); }).map(function (u) { return u.p; });
+              if (mud.length) throw new Error('os anexos ou os dados mudaram enquanto o .zip era montado (' + mud.join(', ') + '): refaça esses e monte de novo');
+            };
+            confRel();
+            // (Sol, 21ª/22ª) a medição e as certidões do pacote, depois da última releitura (espera o Drive responder);
+            // (Sol, 23ª) depois dessa espera, os relatórios de novo: nada salvo no meio passa sem aviso
+            if (pac && pac.confere) return Promise.resolve(pac.confere(se)).then(function () { if (anxSess() !== se) throw new Error('a pessoa entrando mudou'); confRel(); return z; });
             return z;
           });
         }).then(function (z) {

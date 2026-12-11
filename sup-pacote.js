@@ -210,8 +210,11 @@
         var reg = at ? String(at.em || at.desde || '') : '', env = d.arqs ? d.arqs.reduce(function (a2, f) { var c2 = String(f.criado || ''); return a2 === null || c2 < a2 ? c2 : a2; }, null) || '' : '';   // (Sol, 22ª) o mais antigo do lote: cada PDF tem de ser posterior ao cadastro   // (Sol, 19ª) sem cortar a hora
         // (Sol, F5 2ª rodada) com a hora: o PDF enviado de manhã é anterior à validade cadastrada à tarde (data sem hora: compara o dia)
         var tR = Date.parse(reg), tE = Date.parse(env), cmp = reg.length > 10 && env.length > 10 && isFinite(tR) && isFinite(tE) ? tE <= tR : env.slice(0, 10) <= reg.slice(0, 10), dd2 = function (x) { return x.slice(0, 10).split('-').reverse().join('/') + (x.length > 15 ? ' ' + x.slice(11, 16) : ''); };
-        if (d.arqs && (!reg || !env || reg.length <= 10 || env.length <= 10 || !isFinite(Date.parse(reg)) || !isFinite(Date.parse(env)))) o.velho = 'sem data e hora do envio ou do cadastro da validade para comprovar que o PDF é o da certidão nova: envie o PDF de novo';   // (Sol, 21ª)
-        else if (d.arqs && reg && env && cmp) o.velho = 'o PDF (' + dd2(env) + ') é anterior à validade cadastrada (' + dd2(reg) + '): envie o PDF da certidão nova';
+        // (Sol, 23ª) cada PDF do lote com data e hora válidas
+        var semHora = d.arqs && d.arqs.some(function (f) { var c3 = String(f.criado || ''); return c3.length <= 10 || !isFinite(Date.parse(c3)); });
+        var antes = d.arqs && reg.length > 10 && isFinite(Date.parse(reg)) && d.arqs.some(function (f) { var t3 = Date.parse(f.criado || ''); return isFinite(t3) && t3 <= Date.parse(reg); });
+        if (d.arqs && (semHora || !reg || !env || reg.length <= 10 || env.length <= 10 || !isFinite(Date.parse(reg)) || !isFinite(Date.parse(env)))) o.velho = 'sem data e hora do envio ou do cadastro da validade para comprovar que o PDF é o da certidão nova: envie o PDF de novo';   // (Sol, 21ª)
+        else if (d.arqs && reg && env && (cmp || antes)) o.velho = 'o PDF (' + dd2(env) + ') é anterior à validade cadastrada (' + dd2(reg) + '): envie o PDF da certidão nova';
         return o;
       });
     }
