@@ -304,9 +304,16 @@
       if (fim && t < fim) return ['vence antes do contrato', 'az'];
       return ['em dia', 'ok'];
     }
-    function certSit(k) {
-      var c = api.sup393 ? api.sup393() : null, at = c ? hist(c, 'cert_' + k).slice(-1)[0] : null, v = at ? isoDe(at.v) : '', h = hoje();
+    // v375 (Neon, melhoria 1): a certidão de uma medição já protocolada é julgada pela data do protocolo (e pela validade cadastrada até lá),
+    // não pelo dia de hoje; a medição ainda não entregue continua pelo dia de hoje, que é quando ela vai ao SEI
+    function entData(n) { var c = n && api.sup393 ? api.sup393() : null, h = c ? hist(c, 'entrega_' + n).filter(function (x) { return x && x.v && /^\d{4}-\d{2}-\d{2}/.test(x.desde || ''); }) : []; return h.length ? String(h[h.length - 1].desde).slice(0, 10) : ''; }
+    function certSit(k, n) {
+      var c = api.sup393 ? api.sup393() : null, hs = c ? hist(c, 'cert_' + k) : [], dE = entData(n), h = dE || hoje();
+      var at = hs.slice(-1)[0];
+      if (dE) { var ate = hs.filter(function (x) { return String(x.desde || x.em || '').slice(0, 10) <= dE; }); if (ate.length) at = ate[ate.length - 1]; }
+      var v = at ? isoDe(at.v) : '';
       if (!v) return ['a preencher', 'lar'];
+      if (dE) return v < dE ? ['vencida na entrega (' + dBr(dE) + ')', 'lar'] : ['válida na entrega (' + dBr(dE) + ')', 'ok'];
       if (v < h) return ['vencida', 'lar'];
       var d = Math.round((Date.parse(v) - Date.parse(h)) / 864e5);
       return d <= 15 ? ['vence em ' + d + (d === 1 ? ' dia' : ' dias'), 'az'] : ['em dia', 'ok'];
@@ -435,7 +442,7 @@
       }
       carregaAssin();
       if (assin) { var semA = eqAtual().pessoas.filter(function (p) { return !assin[p.id]; }); if (semA.length) add('Cadastros', 'aviso', 'Assinaturas da equipe: ' + semA.length + ' de ' + eqAtual().pessoas.length + ' pessoas sem imagem (as DIPs saem sem assinatura).', ['01'], 'equipe'); }
-      var cv = CERTS.filter(function (x) { return certSit(x[0])[1] === 'lar'; });
+      var cv = CERTS.filter(function (x) { return certSit(x[0], ref && ref.n)[1] === 'lar'; });
       if (cv.length) add('Cadastros', 'erro', 'Certidões vencidas ou sem validade: ' + cv.map(function (x) { return x[1].replace(/ \(.*\)/, '') + ' ' + x[2]; }).join(', ') + '.', ['01'], 'art');
       // ART
       cs.forEach(function (c) {
@@ -977,18 +984,33 @@
       var gCab = { cels: [C('km', 0, { cs: 3, b: 1, fill: G }), C('Faixa de Domínio (não total)', 3, { b: 1, fill: G }), C('Controle da vegetação (não total)', 4, { b: 1, fill: G }), C('Dispositivos de Drenagem (não total)', 5, { b: 1, fill: G })] };
       return { m: montaMod(w, tudo, 'Times New Roman'), mCab: montaMod(w, cab.slice(0, 10), 'Times New Roman'), mGrade: montaMod(w, [gCab].concat(lin, rod), 'Times New Roman'), cab: 11, partes: partes, cm: 16, cyMax: 8600000, nome: 'Boletim de desempenho', n: n, kk: kk, ext: ext, nNao: nNao };
     }
-    function relModPlanilha(c, l) {
-      var w = [60, 70, 70, 74, 64, 90, 80], cab = [
-        { h: 24, cels: [{ c: 0, cs: 7, t: 'ICMNP - ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA', b: 1, fill: '#D9D9D9' }] },
-        { cels: [{ c: 0, cs: 7, t: 'CONTRATO ' + numCt(c) + ' · ' + emp(c) + ' · BR-230/PA', b: 1 }] },
-        { cels: ['SENTIDO', 'KM INICIAL', 'KM FINAL', 'EXTENSÃO (KM)', 'ICMNP', 'CONCEITO', 'DATA'].map(function (t, k) { return { c: k, t: t, b: 1, fill: '#D9D9D9' }; }) }];
+    // v375 (Neon, melhoria 1): a planilha do P08B com as 7 ocorrências do ICMWeb (Panelas … Excesso de poeira) e as coordenadas, como a da equipe;
+    // o dado já vinha da planilha importada (linha[7] = classe de cada grupo, linha[9] e [10] = latitude e longitude) e só não era impresso
+    function relModPlanilha(c, l, grupos) {
+      var G = (grupos && grupos.length ? grupos : ['Panelas', 'Corrugações', 'Trilha de Roda', 'Seção trv. imprópria', "Poça d'água", 'Drenagem', 'Excesso de Poeira']).slice(0, 7);
+      var w = [36, 36, 36, 32], k, cz = '#D9D9D9', LET = ['B', 'R', 'Ru', 'P'];
+      G.forEach(function () { w.push(30); });
+      w.push(44, 46, 46, 34, 42);
+      var nC = w.length, c0 = 4, cF = c0 + G.length;
+      var C = function (t, col, o) { var x = { c: col, t: t, b: 1, fill: cz }; if (o) for (var q in o) x[q] = o[q]; return x; };
+      var cab = [
+        { h: 24, cels: [{ c: 0, cs: nC, t: 'ICMNP - ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA', b: 1, fill: cz }] },
+        { cels: [{ c: 0, cs: nC, t: 'CONTRATO ' + numCt(c) + ' · ' + emp(c) + ' · BR-230/PA', b: 1 }] },
+        { h: 14, cels: [C('Sentido', 0, { rs: 2 }), C('km inicial', 1, { rs: 2 }), C('km final', 2, { rs: 2 }), C('Extensão (km)', 3, { rs: 2 }), C('CONDIÇÃO DA PISTA DE ROLAMENTO', c0, { cs: G.length }),
+          C('Data', cF, { rs: 2 }), C('Latitude', cF + 1, { rs: 2 }), C('Longitude', cF + 2, { rs: 2 }), C('ICMNP', cF + 3, { rs: 2 }), C('Conceito', cF + 4, { rs: 2 })] },
+        { h: 48, cels: G.map(function (g, i) { return C(g, c0 + i, { vert: 1 }); }) }];
       var lin = l.map(function (x) {
-        var cl = icmClasse(x[4]);
-        return { cels: [x[0] === 'D' ? 'Decrescente' : 'Crescente', km(x[1]), km(x[2]), km(Number(x[3]) || 0), pc2(x[4]), cl[2], dBr(x[8] || '')].map(function (t, k) { return { c: k, t: t, fill: k === 5 ? COR_CL[cl[1]] : null, b: k === 5 ? 1 : 0 }; }) };
+        var cl = icmClasse(x[4]), cd7 = String(x[7] || '');
+        var cs = [x[0] === 'D' ? 'D' : 'C', km(x[1]), km(x[2]), km(Number(x[3]) || 0)].map(function (t, j) { return { c: j, t: t }; });
+        G.forEach(function (g, i) { var q = COND_COL[cd7.charAt(i)]; cs.push({ c: c0 + i, t: q != null && q >= 0 ? LET[q] : '' }); });
+        cs.push({ c: cF, t: dBr(x[8] || '') }, { c: cF + 1, t: x[9] != null ? String(x[9]).replace('.', ',') : '' }, { c: cF + 2, t: x[10] != null ? String(x[10]).replace('.', ',') : '' },
+          { c: cF + 3, t: pc2(x[4]), b: 1 }, { c: cF + 4, t: cl[2], fill: COR_CL[cl[1]], b: 1 });
+        return { cels: cs };
       });
-      var mod = montaMod(w, cab.concat(lin), 'Calibri'), partes = [], i;
-      for (i = 0; i < lin.length; i += 48) partes.push({ m: montaMod(w, cab.concat(lin.slice(i, i + 48)), 'Calibri') });
-      return { m: mod, cab: 3, partes: partes, cm: 17, cyMax: 8100000, nome: 'Planilha do levantamento' };
+      var leg = { cels: [{ c: 0, cs: nC, t: 'Condição de cada ocorrência: B = Bom · R = Regular · Ru = Ruim · P = Péssimo (classe marcada no levantamento do ICMWeb)', al: 'l' }] };
+      var mod = montaMod(w, cab.concat(lin, [leg]), 'Calibri'), partes = [];
+      for (k = 0; k < lin.length; k += 44) partes.push({ m: montaMod(w, cab.concat(lin.slice(k, k + 44), k + 44 >= lin.length ? [leg] : []), 'Calibri') });
+      return { m: mod, cab: 4, partes: partes, cm: 17, cyMax: 8100000, nome: 'Planilha do levantamento' };
     }
     // v346 (etapa 8): Produto 08A · a planilha do ICMWeb do contrato (um km por linha, com o X de cada grupo) e o unifilar gerencial (classe de cada km)
     var COND_COL = { b: 0, r: 1, u: 2, p: 3 };
@@ -1299,7 +1321,7 @@
         ['Valor global (PI vigente)', fx393.pi_vigente != null ? dinheiro(Number(fx393.pi_vigente)) : ''], ['Valor medido até o mês (PI + reajuste)', ls393.length ? dinheiro(ls393[ls393.length - 1].acT) + ' (até a ' + ls393[ls393.length - 1].n + 'ª medição)' : ''],
         ['Fiscais', val(s393, 'fiscal')], ['Responsáveis Técnicos', val(s393, 'artResp') || val(s393, 'resp') || 'BRUNO CAVALCANTE MARQUES'], ['Anotação de Responsabilidade Técnica (ART)', val(s393, 'art') || 'PA20220872407'],
         ['Data de início dos serviços', dBr(p393 && p393.ini)], ['Data de término dos serviços', dBr(p393 && p393.fim)], ['Vigência', (val(s393, 'iniVig') || '') + (fx393.termino_vigencia ? ' a ' + dBr(fx393.termino_vigencia) : '')],
-        ['Ordem de serviços', val(s393, 'os')]];
+        ['Ordem de serviços', val(s393, 'os') || '12148934']];   // v375 (Neon, melhoria 1): a mesma OS do anexo (SEI 12148934) quando a ficha não tem
       var m1 = relModKv(kv1), f1 = kv1.filter(function (x) { return !String(x[1] || '').trim(); }).map(function (x) { return x[0]; });
       TAB('Dados do contrato da supervisora', m1);
       B('sup', 'Dados do contrato da supervisora', r393 ? (f1.length ? 'mao' : 'auto') : pvErr['ct-393'] ? 'mao' : 'igual', !r393 ? (pvErr['ct-393'] ? 'não deu para ler o SIAC do 393' : 'lendo o SIAC do 393…') : 'ficha do 393 e SIAC' + (f1.length ? ' · sem: ' + f1.join(', ') + ' (sai "a preencher" em vermelho)' : ''), { m: m1, lendo: !r393 && !pvErr['ct-393'] });
@@ -1344,6 +1366,11 @@
       H2('MOBILIZAÇÃO DE EQUIPAMENTOS DO CONTRATO');
       if (q && (q.equip || []).length) { var m4 = relModLista(['Nº', 'EQUIPAMENTO', 'QTD'], [40, 520, 100], q.equip.map(function (x) { return [String(x.nome || '').toUpperCase(), x.qtd != null ? String(x.qtd) : '']; })); TAB('Equipamentos da construtora ' + numCt(c), m4, 1); B('eqqc', 'Equipamentos da construtora', cp ? 'copia' : 'auto', q.equip.length + ' itens', { m: m4 }); }
       else { MAO('equipamentos da construtora'); B('eqqc', 'Equipamentos da construtora', 'mao', 'sem equipamentos lançados: fica para preencher no Word'); }
+      // v375 (Neon, melhoria 1): 3.5 Instalações do canteiro, como nos enviados (14D p16, 14E-385 p14): o texto já era guardado em Construtoras no mês
+      H2('INSTALAÇÕES');
+      var instT = q && String(q.inst || '').trim();
+      if (instT) { instT.split(/\n{2,}|\n/).forEach(function (t) { if (t.trim()) P(t.trim()); }); B('inst', 'Instalações do canteiro', cp ? 'copia' : 'auto', 'texto de Construtoras no mês' + (cp ? ' (copiado do mês anterior: conferir)' : '')); }
+      else { MAO('instalações do canteiro da construtora'); B('inst', 'Instalações do canteiro', 'mao', 'sem o texto das instalações em Construtoras no mês: fica para preencher no Word'); }
       // 4 e 5. Mapa e ocorrências
       H1('MAPA DE SITUAÇÃO'); H2('MAPA DE LOCALIZAÇÃO – SITUAÇÃO');
       corpo.push({ t: 'mapa', ct: k3 }); corpo.push({ t: 'leg', tipo: 'Figura', x: 'Mapa de localização – contrato nº ' + numCt(c) });
@@ -1598,7 +1625,7 @@
           else {
             var rs = icmRes(l), g = relGraficos(c, iso);
             (icmLista || []).filter(function (x) { return x.tipo === 'npav' && String(x.mes).slice(0, 10) <= iso; }).slice(-10).forEach(function (x) { icmCarregaMes(String(x.mes).slice(0, 10)); });
-            cd.blocos.planilha = relModPlanilha(c, l); cd.blocos.diagrama = relModDiagrama(c, l); cd.blocos.graficos = g; cd.blocos.resumo = relModResumo(c, rs);
+            cd.blocos.planilha = relModPlanilha(c, l, icmMes[iso].npav.dados && icmMes[iso].npav.dados.grupos); cd.blocos.diagrama = relModDiagrama(c, l); cd.blocos.graficos = g; cd.blocos.resumo = relModResumo(c, rs);
             cd.pct = { Bom: pc2(rs.pc.b), Regular: pc2(rs.pc.r), Ruim: pc2(rs.pc.u), 'Péssimo': pc2(rs.pc.p) }; cd.pctN = { b: rs.pc.b, r: rs.pc.r, u: rs.pc.u, p: rs.pc.p }; cd.kmLev = rs.tot;
             cd.kmDe = Math.min.apply(null, l.map(icmLo)); cd.kmAte = Math.max.apply(null, l.map(icmHi));   // v354: a faixa avaliada de fato
             bl.push({ k: 'planilha', nome: 'Planilha do levantamento', st: 'auto', det: l.length + ' trechos · ' + km(rs.tot) + ' km', m: cd.blocos.planilha.m });
@@ -1712,7 +1739,7 @@
       P('Na tabela seguinte serão apresentados os trechos rodoviários constantes no Edital Pregão Eletrônico nº 051/2022 - DNIT aos serviços de Supervisão, Lote Único.');
       C.push({ t: 'leg', x: 'RESUMO SEGMENTOS RODOVIÁRIOS NÃO PAVIMENTADOS LOTE ÚNICO' }, { t: 'tab', m: zTab1Npav(), cab: 2 }, { t: 'tab', m: zTab1Tot(), larg: 3900 });
       C.push({ t: 'h2', x: 'ESCOPO DO SERVIÇO DE SUPERVISÃO' }, { t: 'h3', x: 'PRODUTO 8B – LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO – ICMNP' }, { t: 'h3', x: 'DESCRIÇÃO DO PRODUTO' });
-      P('O Relatório Técnico 8B contém informações detalhadas das ações desenvolvidas na Atividade A.8.2, relativas aos levantamentos expeditos de obtenção do Índice de Condição de Manutenção da Malha Rodoviária Não Pavimentada, assim como os critérios de cálculo das avaliações do IP, IC e de cálculo e de classificação do ICMNP.');
+      P('O Relatório Técnico 8B contém informações detalhadas das ações desenvolvidas na Atividade A.8.2, relativas aos levantamentos expeditos de obtenção do Índice de Condição de Manutenção da Malha Rodoviária Não Pavimentada, assim como os critérios de avaliação das ocorrências e de cálculo e classificação do ICMNP.');
       C.push({ t: 'h2', x: 'RECURSOS MOBILIZADOS' }, { t: 'h3', x: 'PRODUTO 8B - LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA – ICMNP' });
       P('As inspeções técnicas realizadas em campo, visando a supervisão das atividades de conservação e manutenção rodoviária, em não pavimentadas, são realizadas por engenheiros e técnicos com experiência significativa no ramo rodoviário, em particular nos contratos de manutenção e restauração. Os profissionais possuem, atualmente, conhecimento detalhado sobre os trechos contratados, identificando não conformidades dos elementos rodoviários e problemas potenciais que possam comprometer a segurança do tráfego e a integridade do corpo estradal.');
       C.push({ t: 'h1', x: 'PANORAMA E CARACTERÍSTICAS DOS EMPREENDIMENTOS' }, { t: 'h2', x: 'IDENTIFICAÇÃO DOS CONTRATOS DAS OBRAS E PROJETOS' });
@@ -1771,7 +1798,7 @@
       var t = introTxt(c.id, iso); if (!t) return '';
       // v354 (Sol): o trecho do contrato é a referência; o levantado é a faixa da planilha do mês (de onde a onde e quantos km)
       return t.replace('procedeu visitas no', 'acompanhou o').replace(/\.$/, '') + '. No levantamento do ICMNP do mês foram avaliados ' + km(kmL) + ' km, do km ' + km(de) + ' ao km ' + km(ate) + (Math.abs((b - a) - kmL) > 0.5 ? ' (a extensão do contrato é de ' + km(Math.round((b - a) * 100) / 100) + ' km)' : '') +
-        (div ? '; o segmento do km ' + km(icmLo(div)) + ' ao km ' + km(icmHi(div)) + ' (' + km(Number(div[3])) + ' km) passa do km ' + km(icmLo(div) < a ? a : b) + ' do contrato e entra inteiro, porque o ponto médio dele (km ' + km((icmLo(div) + icmHi(div)) / 2) + ') fica dentro da faixa do contrato usada para separar a planilha (km ' + km(fx[0]) + ' ao km ' + km(fx[1]) + ')' : '') + '; de acordo com as informações apresentadas acima, ' +
+        '' + '; de acordo com as informações apresentadas acima, ' +
         pct.Bom + '% do trecho encontra-se Bom, ' + pct.Regular + '% do trecho encontra-se Regular, ' + pct.Ruim + '% do trecho encontra-se Ruim e ' + pct['Péssimo'] + '% Péssimo.';
     }
     // ---------------- v359: Produto 08A escrito do zero (sup-docx.js), na ordem do 08A enviado na 46ª. Textos fixos da 46ª; a Tabela 1 (que lá era
@@ -2493,8 +2520,12 @@
       if (!semSiac) {
         var deOae = {};   // v365 (Sol): os códigos que já apareceram na memória por OAE de qualquer medição do 424
         (r.mps || []).forEach(function (mp) { var pts = (mp.dados && mp.dados.pontes) || {}; Object.keys(pts).forEach(function (pid) { (pts[pid].s || []).forEach(function (sv) { var nm = String(sv[0] || '').split('|').pop().trim(), cat = c.catServ && c.catServ[nm]; if (cat) deOae[String(cat[0])] = 1; }); }); });
-        var ks = Object.keys(totMp).concat(Object.keys(qS).filter(function (k) { return !totMp[k] && qS[k].q && deOae[k]; }));
-        ks.forEach(function (k) { var a = totMp[k] ? totMp[k].q : 0, b = qS[k] ? qS[k].q : 0; if (Math.abs(a - b) > 0.0005) dif.push([k, (totMp[k] || qS[k]).d, (totMp[k] || qS[k]).u, qtdPonte(Math.round(a * 1000) / 1000), qtdPonte(Math.round(b * 1000) / 1000)]); });
+        // v375 (Neon, melhoria 1): todo código com quantidade no SIAC entra na conferência, mesmo o que nunca apareceu na memória por OAE
+        // (na 46ª o 93451, 10,553 m³, ficou fora das tabelas e da Tabela 4); o que está só no SIAC vai marcado para a equipe conferir
+        var soSiac = Object.keys(qS).filter(function (k) { return !totMp[k] && Math.abs(qS[k].q) > 0.0005; });
+        var ks = Object.keys(totMp).concat(soSiac);
+        ks.forEach(function (k) { var a = totMp[k] ? totMp[k].q : 0, b = qS[k] ? qS[k].q : 0; if (Math.abs(a - b) > 0.0005) dif.push([k, (totMp[k] || qS[k]).d + (!totMp[k] ? (deOae[k] ? ' (só no SIAC)' : ' (só no SIAC: nunca veio na memória por OAE)') : ''), (totMp[k] || qS[k]).u, qtdPonte(Math.round(a * 1000) / 1000), qtdPonte(Math.round(b * 1000) / 1000)]); });
+        if (soSiac.length) av.push('424: ' + soSiac.length + ' serviço(s) do Controle Físico do SIAC desta medição sem quantidade na memória por OAE (' + soSiac.join(', ') + '): conferir em qual OAE foi feito.');
         dif.sort(function (x, y) { return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0; });
       }
       var ns = lista.map(function (o) { return o.nome; }), MS = MES_UP(iso);
@@ -2632,7 +2663,9 @@
     var ANX_REPETE = { art: 1, 'fotos-estr': 1, 'os-sup': 1, os: 1, croqui: 1, cronog: 1, ficha: 1 };
     // estes são o mesmo documento em qualquer relatório (a ART do 393 do P01 é a mesma do 14E); os outros (RDO, fotos, cartas…) têm
     // chave por produto, para o enviado no P07 não aparecer no P14 nem o do P05B no P07
-    var ANX_COMUM = ANX_REPETE;
+    // v375 (Neon, melhoria 3): o RDO da supervisora também é um só no mês (na 46ª o mesmo PDF foi enviado no P07 e nos quatro P14)
+    var ANX_COMUM = { art: 1, 'fotos-estr': 1, 'os-sup': 1, os: 1, croqui: 1, cronog: 1, ficha: 1, 'rdo-sup': 1 };
+    var ANX_ANTES375 = { 'rdo-sup': ['07', '14C', '14D', '14E-314', '14E-385'] };   // as chaves por produto de antes (os enviados até a 46ª continuam valendo)
     // na construtora, não servem os documentos de trâmite, pagamento e SIAC nem ofício/despacho que só citam o anexo
     var ANX_FORA = { '0 SIAC': 1, '3 Pagamento': 1, '4 Relatórios do SIAC': 1, '6 Trâmite no DNIT': 1 }, ANX_TRAMITE = /(^|_)(oficio|despacho|memorando|requerimento|justificativa|nota_tecnica|carta|encaminha)/;
     // v370 (revisão): nomes de arquivo comparados com tudo que não é letra/número trocado por "_" (espaço, hífen, ponto)
@@ -2691,6 +2724,22 @@
       return m.length ? { ns: m.map(function (x) { return x.n; }) } : { sem: 1 };
     }
     // os PDFs de um anexo da construtora; quando há retificação, de cada peça (mesmo nome sem "retificada") fica a de número SEI maior
+    // os PDFs do Drive da construtora que nenhum tipo reconhece pelo nome (candidatos ao "Usar como…")
+    function anxSemNome(l) {
+      return l.filter(function (x) {
+        if (x.assunto === ANX_PASTA || ANX_FORA[x.assunto] || !/\.pdf$/i.test(x.nome || '')) return false;
+        var sl = anxSlug(x.nome); if (ANX_TRAMITE.test(sl)) return false;
+        return !Object.keys(ANX_ACHA).some(function (t) { return ANX_ACHA[t].test(sl); });
+      });
+    }
+    function anxUsar(cid, tipo, id, nomeSl) {
+      var rf = relRef(); if (!rf || !api.pode()) return;
+      var row = mesRow(cid, rf.iso), d = JSON.parse(JSON.stringify((row && row.dados) || {}));
+      d.anxUsar = d.anxUsar || {}; d.anxUsar[tipo] = [id];
+      var ms = rf.iso, v0 = row ? row.versao : 0;
+      api.mesGravar(cid, ms, d, v0).then(function (x) { mesRows[cid + '|' + ms] = { contrato: cid, mes: ms, dados: d, versao: (x && x.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() }; }).then(function () { api.toast(nomeSl + ' de ' + ctRot(cid) + ': arquivo escolhido.', 4000); desenha('manter'); },
+        function (e) { api.toast('Não deu para guardar a escolha: ' + erroTxt(e) + '.', 6000); mesCarrega(true); });
+    }
     function anxDaConstrutora(tipo, l) {
       var rx = ANX_ACHA[tipo]; if (!rx) return [];
       var g = {};
@@ -2751,6 +2800,7 @@
       else if (a.estado === 'erro') txt93 = 'não deu para ler os enviados do 393 (' + a.erro + ')';
       base.envia = !!(a && a.envia);
       var fs = a && a.estado === 'ok' ? anxDaSup(key, a.l) : [];
+      if (a && a.estado === 'ok' && !fs.length && ANX_ANTES375[tipo]) { var pv = [prod].concat(ANX_ANTES375[tipo]); for (var q = 0; q < pv.length && !fs.length; q++) fs = anxDaSup(key + '-' + pv[q], a.l); }
       // (Sol, 18ª rodada) as DIPs do P01: só o PDF enviado depois de a medição ser fechada (a mesma regra do Pacote)
       if (fs.length && key === 'decl-393-01') { var dv = dipVale(rf.n, fs); if (dv) return r({ ok: false, txt: dv + '; ' + (base.envia ? 'envie aqui o PDF novo' : 'só o Administrador e o engenheiro enviam') }); }
       if (fs.length) return r({ ok: true, fonte: 'enviado no site', cls: 'ok', arqs: fs, dono: s93, aviso: fs.aviso || '' });
@@ -2768,7 +2818,13 @@
           var nm = mp.ns.map(function (n) { return n + 'ª'; }).join(' e ');
           if (le) return r({ lendo: 1, txt: 'procurando no Drive…' });
           if (er) { txt = 'não deu para ler o Drive do contrato (' + er + ')'; falhou = true; }
-          else { var ac = anxDaConstrutora(tipo, ls); if (ac.length) return r({ ok: true, fonte: 'aba Arquivos · ' + nm + ' medição', cls: 'az', arqs: ac, dono: c, incerto: txt93 ? txt93 + ' (o enviado no site vale mais: o PDF final espera o 393 responder)' : '' }); txt = 'não está nos documentos da ' + nm + ' medição no Drive (aba Arquivos do contrato)'; }
+          else {
+            // v375 (Neon, melhoria 3): o arquivo escolhido com "Usar como…" (nome genérico do SEI, "[04]-25076364_Anexo.pdf") vale antes da busca pelo nome
+            var us = (((mesRow(c.id, rf.iso) || {}).dados || {}).anxUsar || {})[tipo], ue = us && us.length ? ls.filter(function (x) { return us.indexOf(x.id) >= 0; }) : [];
+            if (ue.length) return r({ ok: true, fonte: 'aba Arquivos · escolhido ("Usar como")', cls: 'az', arqs: ue, dono: c, incerto: txt93 ? txt93 : '' });
+            var ac = anxDaConstrutora(tipo, ls);
+            if (!ac.length) base.outros = anxSemNome(ls).slice(0, 8), base.cid = c.id, base.tipo = tipo;
+            if (ac.length) return r({ ok: true, fonte: 'aba Arquivos · ' + nm + ' medição', cls: 'az', arqs: ac, dono: c, incerto: txt93 ? txt93 + ' (o enviado no site vale mais: o PDF final espera o 393 responder)' : '' }); txt = 'não está nos documentos da ' + nm + ' medição no Drive (aba Arquivos do contrato)'; }
         }
       }
       if (ANX_REPETE[tipo] && !falhou) {
@@ -2814,6 +2870,7 @@
           var up = st.envia && api.pode() ? '<label class="btn small sup-anx-up">' + (st.ok && !st.ant ? 'Trocar' : 'Enviar') + '<input type="file" accept="application/pdf,.pdf" multiple data-anx-up="' + esc(st.key) + '" data-anx-nome="' + esc(sl.nome) + '"></label>' : '';
           lin += '<li class="sup-anx-li">' + ic + '<span class="sup-anx-t"><b>' + esc(sl.nome) + '</b> <small class="sup-cinza">CT ' + esc(sl.ct) + '</small>' +
             (arqs ? '<small class="sup-anx-arq">' + arqs + '</small>' : '') + (!st.ok && st.txt ? '<small class="sup-anx-arq ' + (st.lendo ? 'sup-cinza' : 'sup-falta') + '">' + esc(st.txt) + '</small>' : '') + (!st.ok && !st.lendo && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + (st.ok && st.incerto ? '<small class="sup-anx-arq sup-falta">' + esc(st.incerto) + '</small>' : '') + (st.ok && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + '</span>' +
+            (!st.ok && !st.lendo && st.outros && st.outros.length && api.pode() ? '<small class="sup-anx-arq">No Drive do contrato, sem nome reconhecido: ' + st.outros.map(function (o) { return esc(anxNomeVer(o.nome)) + ' <button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc(st.cid) + '" data-tipo="' + esc(st.tipo) + '" data-id="' + esc(o.id) + '" data-nome="' + esc(sl.nome) + '">Usar como ' + esc(sl.nome.toLowerCase()) + '</button>'; }).join(' · ') + '</small>' : '') +
             (st.ok ? '<span class="sup-sel ' + (st.cls === 'cin' ? 'sup-anx-cin' : st.cls) + '">' + esc(st.fonte) + '</span>' : st.lendo ? '' : '<span class="sup-sel lar">falta · ' + esc(st.orig) + '</span>') + up + '</li>';
         });
         pr.lin = lin;   // v375 (F4): a lista vai para dentro da linha do relatório
@@ -2845,14 +2902,33 @@
           return '<tr><td><b>' + esc(c.cod) + '</b></td><td>' + esc(c.tit) + '</td><td><span class="sup-sel ' + G2[c.grau][0] + '">' + G2[c.grau][1] + '</span></td><td>' + esc(c.det) + '</td></tr>';
         }).join('') + '</tbody></table></div><p class="sup-nota">As mesmas 10 regras da auditoria do Elaborador da equipe. A planilha não é guardada: a conferência vale só nesta tela.</p></section>';
     }
+    // v375 (Neon e Sol, melhoria 2): uma regra só para "o que falta" num relatório. O selo da lista, a Prévia e o Pacote contam igual:
+    // falta = cadastro com erro (O que falta) + bloco sem dado + bloco que sairia "[A preencher no Word]" no relatório feito do zero;
+    // conferir = aviso de cadastro + bloco copiado do mês anterior. Cada item diz para onde ir resolver.
+    function relPend(prod, rf) {
+      var o = { falta: [], conferir: [], lendo: false };
+      try { relFaltas(rf.iso, rf).forEach(function (g) { g[1].forEach(function (i) { if (i.prods.indexOf(prod) < 0) return; (i.nv === 'erro' ? o.falta : o.conferir).push({ txt: i.txt, ir: i.ir, de: g[0] }); }); }); } catch (e) { }
+      try {
+        relBlocos(prod, rf.iso).forEach(function (x) {
+          x.bl.forEach(function (b) {
+            if (b.lendo) o.lendo = true;
+            var it = { txt: numCt(x.c) + ' · ' + b.nome + (b.det ? ': ' + b.det : ''), bl: x.k3 + ':' + b.k };
+            if (b.st === 'falta' || (b.st === 'mao' && relZero(prod))) o.falta.push(it); else if (b.st === 'copia') o.conferir.push(it);
+          });
+        });
+      } catch (e) { o.lendo = true; }
+      return o;
+    }
     var anxAberto = {}, anxTodos = false;
     function relAnxHtml(rf, prods) {
       var cel = anxCel(), prontos = 0, h = '', G = relFaltas(rf.iso, rf), it = [];
       G.forEach(function (g) { it = it.concat(g[1]); });
       prods.forEach(function (p) {
         var L = anxLinhaPdf(rf, p, cel); if (L.pronto) prontos++;
-        var m = it.filter(function (i) { return i.prods.indexOf(p.id) >= 0; }), ne = m.filter(function (i) { return i.nv === 'erro'; }).length, na = m.filter(function (i) { return i.nv === 'aviso'; }).length;
-        var dados = ne ? '<span class="sup-sel lar">' + ne + (ne === 1 ? ' falta' : ' faltam') + '</span>' : na ? '<span class="sup-sel az">conferir</span>' : '<span class="sup-sel ok">pronto</span>';
+        var pd = relPend(p.id, rf), ne = pd.falta.length, na = pd.conferir.length;
+        var dados = pd.lendo && !ne ? '<span class="sup-cinza">lendo…</span>' : ne ? '<span class="sup-sel lar">' + ne + (ne === 1 ? ' falta' : ' faltam') + '</span>' : na ? '<span class="sup-sel az">' + na + ' conferir</span>' : '<span class="sup-sel ok">pronto</span>';
+        var eF = anxPdf[p.id + '|' + rf.n], mk = eF && eF.fim && eF.fim.marcas;
+        if (mk && mk.length) dados += ' · <span class="sup-sel lar">PDF com ' + mk.length + (mk.length === 1 ? ' marca' : ' marcas') + ' (pág. ' + esc(mk.map(function (x) { return x.pg; }).join(', ')) + ')</span>';
         var anx = !p.n ? '<span class="sup-cinza">sem anexo</span>' : p.lendo ? '<span class="sup-cinza">lendo…</span>' : '<span class="sup-sel ' + (p.falt ? 'lar' : 'ok') + '">' + (p.n - p.falt) + ' de ' + p.n + '</span>';
         var st = L.st, det = L.det, acoes = L.acoes;
         var ab = !!anxAberto[p.id], tem = p.lin && p.lin.indexOf('<li') >= 0;
@@ -2926,7 +3002,17 @@
           delete anxDocs[s93.id + '|' + rf.n];
           // v372 (Neon): um anexo trocado deixa velhos o Word e o PDF final desta medição (não vão mais para o .zip)
           // (Sol, 2ª rodada) todas as medições: um anexo fixo (a ART, por exemplo) vale também nos meses seguintes
-          if (feitos && !(opc && opc.soPacote)) Object.keys(anxPdf).forEach(function (k) { if (anxPdf[k].fim || anxPdf[k].word) anxPdf[k] = { fase: 'erro', erro: 'um anexo foi enviado ou trocado depois: baixe o Word de novo e refaça o PDF' }; });
+          // v375 (Neon, melhoria 3): só os relatórios que usam este anexo; nas outras medições, só se for um anexo fixo (que se repete)
+          if (feitos && !(opc && opc.soPacote)) {
+            var tipoK = String(key).replace(/-\d{3}(-.*)?$/, ''), usa = {};
+            Object.keys(anxPdf).forEach(function (k) {
+              if (!(anxPdf[k].fim || anxPdf[k].word)) return;
+              var id = k.split('|')[0], nK = Number(k.split('|')[1]), vale = true;
+              if (nK === rf.n) { try { if (!(id in usa)) { var dU = anxDoRel(id, rf); usa[id] = dU.erro ? true : dU.sits.some(function (sx) { return sx.key === key; }); } vale = usa[id]; } catch (e) { vale = true; } }
+              else vale = !!(ANX_REPETE[tipoK] && nK > rf.n);
+              if (vale) anxPdf[k] = { fase: 'erro', erro: 'um anexo deste relatório (' + nomeSl + ') foi enviado ou trocado depois: baixe o Word de novo e refaça o PDF' };
+            });
+          }
           if (anxNaTela()) desenha('manter');
         });
     }
@@ -2951,6 +3037,37 @@
       pdfP = (window.PDFLib ? Promise.resolve() : um('lib/pdf-lib.min.js')).then(function () { return window.SupPdf ? 1 : um('sup-pdf.js'); })
         .then(function () { if (!window.SupPdf || !window.PDFLib) throw new Error('montador de PDF incompleto'); return window.SupPdf; }).catch(function (e) { pdfP = null; throw e; });
       return pdfP;
+    }
+    // v375 (Neon e Sol, melhoria 2): o texto do PDF que o Word salvou, para achar marca "[A preencher no Word: …]" ou "a preencher" antes
+    // de o PDF ir para o pacote; o leitor (pdf.js) vem da CDN só nessa hora, como o jsPDF do mapa
+    var pdfjsP = null, PDFJS = ['https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/', 'https://unpkg.com/pdfjs-dist@3.11.174/build/'];
+    function comPdfJs() {
+      if (window.pdfjsLib && window.pdfjsLib.GlobalWorkerOptions.workerSrc) return Promise.resolve(window.pdfjsLib);
+      if (pdfjsP) return pdfjsP;
+      var um = function (src) { return new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = src; sc.onload = ok; sc.onerror = function () { sc.remove(); no(new Error('sem sinal para carregar o leitor de PDF')); }; document.head.appendChild(sc); }); };
+      var base = PDFJS[0];
+      pdfjsP = (window.pdfjsLib ? Promise.resolve() : um(PDFJS[0] + 'pdf.min.js').catch(function () { base = PDFJS[1]; return um(PDFJS[1] + 'pdf.min.js'); })).then(function () {
+        var L = window.pdfjsLib; if (!L) throw new Error('leitor de PDF incompleto');
+        return fetch(base + 'pdf.worker.min.js').then(function (r) { if (!r.ok) throw new Error('leitor de PDF incompleto'); return r.text(); })
+          .then(function (t) { L.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([t], { type: 'text/javascript' })); return L; });
+      }).catch(function (e) { pdfjsP = null; throw e; });
+      return pdfjsP;
+    }
+    // as marcas que sobraram no PDF: [{ pg, txt }] (página do PDF salvo pelo Word, antes dos anexos)
+    function marcasDoPdf(bytes) {
+      return comPdfJs().then(function (L) { return L.getDocument({ data: bytes.slice(0) }).promise; }).then(function (doc) {
+        var achou = [], i = 0;
+        var uma = function () {
+          i++; if (i > doc.numPages) { try { doc.destroy(); } catch (e) { } return achou; }
+          return doc.getPage(i).then(function (pg) { return pg.getTextContent(); }).then(function (tc) {
+            var t = tc.items.map(function (x) { return x.str; }).join(' ').replace(/\s+/g, ' ');
+            var m = t.match(/\[\s*A preencher no Word[^\]]{0,140}\]?/i) || t.match(/\ba preencher\b.{0,60}/i);
+            if (m) achou.push({ pg: i, txt: m[0].slice(0, 160) });
+            return uma();
+          });
+        };
+        return uma();
+      });
     }
     // a impressão digital de um anexo (tipo, contrato e produto, arquivos e tamanhos), no link de cada página reservada
     function anxFp(st) { var t = st.key + '|' + st.arqs.map(function (f) { return f.id + ':' + f.tamanho + ':' + (f.modificado || ''); }).join(','), h = 0x811c9dc5; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); }
@@ -3166,8 +3283,11 @@
       var d; try { d = anxProntos(id, rf); } catch (e) { api.toast('P' + id + ': ' + e.message + '.', 6000); return; }
       var k0 = id + '|' + rf.n, ant = anxPdf[k0] || {}, mio, prog = function (t) { if (anxSess() === se) anxProg(t); };
       anxPdf[k0] = { fase: 'juntando', word: ant.word, fim: ant.fim, fimAnt: ant.fimAnt }; prog('Lendo ' + fl.name + '…');
-      var fpsUsado = '', dfpUsado = '', ch = relChave(rf, id);
-      comPdf().then(function () { return fl.arrayBuffer(); }).then(function (b) { mio = new Uint8Array(b); return anxFresco(id, rf, se); }).then(function (d2) { d = d2; fpsUsado = anxFps(d); return anxContaTodos(id, d, se); }).then(function (ns) {
+      var fpsUsado = '', dfpUsado = '', ch = relChave(rf, id), marcas = null;
+      comPdf().then(function () { return fl.arrayBuffer(); }).then(function (b) {
+        mio = new Uint8Array(b); prog('Procurando marcas "a preencher" no PDF…');
+        return marcasDoPdf(mio).then(function (mk) { marcas = mk; }, function () { marcas = null; });   // sem o leitor: fica "não conferido"
+      }).then(function () { return anxFresco(id, rf, se); }).then(function (d2) { d = d2; fpsUsado = anxFps(d); return anxContaTodos(id, d, se); }).then(function (ns) {
         return window.SupPdf.juntar(mio, { prod: id, n: rf.n, prog: prog, slots: d.sls.map(function (sl, k) {
           return { nome: sl.nome + ' · CT ' + sl.ct, n: ns[k], fp: anxFp(d.sits[k]), nArq: d.sits[k].arqs.length, nomeArq: function (i) { return anxNomeVer(d.sits[k].arqs[i].nome); }, arquivo: function (i) { return anxBaixa(d.sits[k].dono, d.sits[k].arqs[i], 'Trazendo ' + sl.nome, se); } };
         }) });
@@ -3187,8 +3307,8 @@
         var nome = relNomeBase(id, rf) + '.pdf', blob = new Blob([r.bytes], { type: 'application/pdf' });
         // o Word guardado só vai junto se for o mesmo que gerou este PDF (identidade na marca do relatório)
         var w = ant.word && r.gid && ant.word.gid === r.gid ? ant.word : null;
-        anxPdf[k0] = { fase: 'pronto', word: ant.word, fim: { blob: blob, nome: nome, total: r.total, miolo: r.miolo, anexo: r.anexo, word: w, fps: fpsUsado, dfp: dfpUsado } };
-        api.salvarArq(nome, blob, 'PDF final do P' + id + ': ' + r.total + ' páginas (' + r.miolo + ' do Word e ' + r.anexo + ' dos anexos).');
+        anxPdf[k0] = { fase: 'pronto', word: ant.word, fim: { blob: blob, nome: nome, total: r.total, miolo: r.miolo, anexo: r.anexo, word: w, fps: fpsUsado, dfp: dfpUsado, marcas: marcas } };
+        api.salvarArq(nome, blob, 'PDF final do P' + id + ': ' + r.total + ' páginas (' + r.miolo + ' do Word e ' + r.anexo + ' dos anexos).' + (marcas && marcas.length ? ' Atenção: ' + marcas.length + (marcas.length === 1 ? ' página ainda tem' : ' páginas ainda têm') + ' marca "a preencher" (pág. ' + marcas.map(function (x) { return x.pg; }).join(', ') + '): corrija no Word e envie de novo; o pacote não leva este PDF.' : ''));
       }).catch(function (e) { mio = null; if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', word: ant.word, fim: ant.fim, fimAnt: ant.fimAnt }; }).then(function () { if (anxSess() === se) anxProg(''); if (anxNaTela()) desenha('manter'); });
     }
     // o .zip da medição: "47º MP - JUN 26", com as subpastas da 46ª; cada PDF final e o Word dele
@@ -3254,8 +3374,17 @@
     // ---------------- v373 (F5, prancha Sup 31): Pacote para o SEI e "Entregue". O grosso fica em sup-pacote.js (carregado na hora);
     // aqui só a ponte com o que a página precisa da medição, dos Anexos, das certidões e da equipe
     var pacP = null, pacX = null;
+    // v375 (Neon e Sol, melhoria 4): a planilha que o Excel salvou (com os valores das fórmulas) passa pelas 10 regras antes do pacote
+    function auditaXlsx(fl, n) {
+      return Promise.all([comLeitor(), comAuditoria()]).then(function (x) {
+        return x[0].ler(fl).then(function (w) {
+          var ant = ((msD && msD.meds) || []).filter(function (m) { return m.estado === 'fechada' && m.n === n - 1; })[0];
+          return x[1].auditar(w.abas, { nome: fl.name, n: n, acumAnt: ant && ant.dados && typeof ant.dados.acum === 'number' ? ant.dados.acum : null });
+        });
+      });
+    }
     function pacCtx() {
-      return { api: api, esc: esc, tit: tit, extenso: extenso, desenha: function () { desenha('manter'); }, ir: ir,
+      return { api: api, esc: esc, auditaXlsx: auditaXlsx, tit: tit, extenso: extenso, desenha: function () { desenha('manter'); }, ir: ir,
         meds: function () { return msD ? msD.meds || [] : null; }, msCarrega: msCarrega, msErr: function () { return msErr; }, msUlt: msUlt, msRasc: msRasc, msConta: msConta, msXl: function () { return msXl; },
         relRef: relRef, artRef: artRef, relN: function (n) { var a = artRef(); if (n !== undefined && n !== null && a) { mesSel = mesSoma(a.ref + '-01', n - a.n); mesAuto = n === a.n; relRes = {}; } return mesAuto ? null : (relRef() || {}).n; }, RELS: RELS, relZero: relZero, relNomeBase: relNomeBase, ANX_ZIP: ANX_ZIP,
         anxPdf: function () { return anxPdf; }, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
@@ -3324,8 +3453,14 @@
       if (!rf || !mesRows) return tit('Produto ' + prod + ' · ' + REL_TIT[prod], 'Lendo a medição e os meses…');
       icmCarregaMes(rf.iso);
       if (prod === '01' && !window.SUP_LOGOS) carregaLogos().then(function () { if (f && f.isConnected && pg === 'rel:01') desenha('manter'); });
-      var bs = relBlocos(prod, rf.iso), cont = { auto: 0, copia: 0, falta: 0, igual: 0, anexo: 0, mao: 0 }, todos = [];
+      var bs = relBlocos(prod, rf.iso), cont = { auto: 0, copia: 0, falta: 0, igual: 0, anexo: 0, mao: 0 }, todos = [], pend = relPend(prod, rf);
       bs.forEach(function (x) { x.bl.forEach(function (b) { cont[b.st]++; todos.push([x, b]); }); });
+      // v375 (melhoria 2): o que falta fora dos blocos (cadastros, ART, textos) aparece aqui também, com o caminho para resolver
+      var pCad = pend.falta.filter(function (i) { return !i.bl; }).concat(pend.conferir.filter(function (i) { return !i.bl; }));
+      var porque = pCad.length ? '<section class="sup-rel-aud"><h4 class="sup-sub">Fora dos blocos: ' + pCad.length + (pCad.length === 1 ? ' item' : ' itens') + ' de cadastro</h4><ul class="sup-rf">' + pCad.map(function (i) {
+        var er = pend.falta.indexOf(i) >= 0;
+        return '<li class="' + (er ? 'lar' : 'az') + '"><i aria-hidden="true">' + (er ? '!' : 'i') + '</i><span>' + esc(i.txt) + (i.ir ? ' <button type="button" class="btn small" data-s="pg" data-v="' + esc(i.ir) + '">Resolver ›</button>' : '') + '</span></li>';
+      }).join('') + '</ul></section>' : '';
       var sel = relSel[prod] && todos.filter(function (t) { return t[0].k3 + ':' + t[1].k === relSel[prod]; })[0] || todos.filter(function (t) { return t[1].st === 'falta'; })[0] || todos[0];
       var col = bs.map(function (x) {
         return '<div class="sup-rb-ct"><span class="sup-ct"><i style="background:' + api.ctCor(x.c) + '"></i><b>' + esc(numCt(x.c)) + '</b></span><small>' + esc(emp(x.c)) + '</small></div>' + x.bl.map(function (b) {
@@ -3363,9 +3498,10 @@
           res.r.trocas.map(function (t) { return '<li class="ok"><i aria-hidden="true">✓</i><span>' + esc(t) + '</span></li>'; }).join('') +
           '</ul><p class="sup-nota">Ao abrir, o Word pergunta se atualiza os campos: responda Sim para o sumário e o termo de encerramento contarem as páginas.</p></section>';
       }
-      return tit('Produto ' + prod + ' · ' + REL_TIT[prod] + ' · ' + rf.n + 'ª', todos.length + ' blocos · ' + cont.auto + ' automáticos, ' + cont.copia + ' copiados, ' + (relZero(prod) ? (cont.mao ? cont.mao + ' a preencher no Word, ' : '') : cont.igual + ' ficam como no mês anterior, ') + cont.falta + ' faltam' + (cont.anexo ? ', ' + cont.anexo + ' vão como anexo' : ''),
+      return tit('Produto ' + prod + ' · ' + REL_TIT[prod] + ' · ' + rf.n + 'ª', todos.length + ' blocos · ' + cont.auto + ' automáticos, ' + cont.copia + ' copiados, ' + (relZero(prod) ? '' : cont.igual + ' ficam como no mês anterior, ') + (cont.anexo ? cont.anexo + ' vão como anexo · ' : '') +
+        '<b class="' + (pend.falta.length ? 'sup-falta' : '') + '">' + (pend.falta.length ? pend.falta.length + (pend.falta.length === 1 ? ' falta' : ' faltam') : 'nada falta') + '</b>' + (pend.conferir.length ? ', ' + pend.conferir.length + ' para conferir' : '') + ' (a mesma conta da lista e do Pacote)',
           '<button type="button" class="btn small" data-s="pg" data-v="anx">‹ Relatórios e anexos</button>') +
-        topo + '<div class="sup-rb-g"><nav class="sup-rb-col" aria-label="Blocos do relatório">' + col + '</nav><div class="sup-rb-c">' + prev + '</div></div>' + rsd;
+        topo + porque + '<div class="sup-rb-g"><nav class="sup-rb-col" aria-label="Blocos do relatório">' + col + '</nav><div class="sup-rb-c">' + prev + '</div></div>' + rsd;
     }
     function tit(t, d, bts) { return '<div class="sup-h"><div><h3>' + esc(t) + '</h3>' + (d ? '<p>' + d + '</p>' : '') + '</div>' + (bts || '') + '</div>'; }
     function geral() {
@@ -4981,7 +5117,19 @@
       var mS = pvMeses(ini, fim), piC = pvNum(val(c, 'prevPi')), mC = pvNum(val(c, 'prevMeses'));
       var okP = piC != null && isFinite(piC) && piC > 0, okM = mC != null && isFinite(mC) && mC >= 1;
       var pi = okP ? piC : piS, m = okM ? Math.round(mC) : mS;
-      return { ini: ini, fim: fim, piS: piS, mS: mS, pi: pi, m: m, piC: okP, mC: okM, mensal: pi && m ? r2(pi / m) : null };
+      return { ini: ini, fim: fim, piS: piS, mS: mS, pi: pi, m: m, piC: okP, mC: okM, mensal: pi && m ? r2(pi / m) : null, ajs: pvAjustes(val(c, 'prevAjustes')).m };
+    }
+    // v375 (Neon, melhoria 1): o SIAC lido pelo site não traz o ajuste contratual da medição (no 393 a 34ª tem −R$ 70.321,44 no relatório enviado
+    // e o site saía sem ele); quem edita escreve "34: -70.321,44; 40: 1.000,00" e o ajuste entra na coluna de reajuste/ajuste, com histórico na ficha
+    function pvAjustes(t) {
+      var m = {}, ruim = [];
+      String(t || '').split(/[;\n]+/).forEach(function (p) {
+        p = p.trim(); if (!p) return;
+        var x = /^(\d+)\s*[ªa]?\s*[:=]\s*(.+)$/i.exec(p), v = x ? pvNum(x[2]) : NaN;
+        if (!x || v == null || !isFinite(v)) { ruim.push(p); return; }
+        m[Number(x[1])] = r2((m[Number(x[1])] || 0) + v);
+      });
+      return { m: m, ruim: ruim };
     }
     // o PI que anda com o fim da execução: o último confirmado na lista de valores do contrato (419: "PI com o TA de renovação", que vai até 2028),
     // fora o "PI + reajuste"; o que está só previsto (437: "PI com a 6ª etapa") não entra
@@ -4996,9 +5144,9 @@
       return ((r && r.mps) || []).map(function (x, i) {
         var d = x.dados || {}, s = d.siac || {}, md = d.med || {}, ref = md.ref || String(s.inicio || '').slice(0, 7);
         var e = Number(s.pi != null ? s.pi : md.total) || 0, rj = Number(s.reaj) || 0, tot = s.total != null ? Number(s.total) : e + rj;
-        var aj = r2(tot - e - rj), prev = p.mensal != null && i < p.m ? p.mensal : 0, t = r2(e + rj + aj);
+        var aj = r2(tot - e - rj + ((p.ajs && p.ajs[x.n]) || 0)), prev = p.mensal != null && i < p.m ? p.mensal : 0, t = r2(e + rj + aj);
         acP = r2(acP + prev); acE = r2(acE + e); acR = r2(acR + rj + aj); acT = r2(acT + t);
-        return { n: x.n, ref: ref, prev: prev, acP: acP, e: e, acE: acE, rj: rj, aj: aj, acR: acR, t: t, acT: acT, proc: String(s.processado || '').slice(0, 10) };
+        return { n: x.n, ref: ref, prev: prev, acP: acP, e: e, acE: acE, rj: rj, aj: aj, ajM: !!(p.ajs && p.ajs[x.n]), acR: acR, t: t, acT: acT, proc: String(s.processado || '').slice(0, 10) };
       });
     }
     function pct(v) { return isFinite(v) ? (v * 100).toFixed(1).replace('.', ',') + '%' : '—'; }
@@ -5031,9 +5179,11 @@
         '<div class="sup-f' + (ed ? '' : ' ro') + '"><label for="pv-m">Prazo em meses</label>' + (ed ? '<input id="pv-m" data-pv="m" type="text" inputmode="numeric" value="' + esc(p.mC ? val(c, 'prevMeses') : '') + '" placeholder="' + esc(p.mS ? String(p.mS) : '') + '" autocomplete="off">' : '<b>' + (p.m || '—') + '</b>') +
         '<small class="sup-orig' + (p.mC ? '' : ' az') + '">' + (p.mC ? 'editado · pelo site são ' + p.mS : 'do início ao fim da execução (' + esc(dias(p.ini, p.fim) || '?') + ' dias)') + '</small></div>' +
         '<div class="sup-f ro"><span>Previsto por mês</span><b>' + (p.mensal != null ? dinheiro(p.mensal) : '—') + '</b><small class="sup-orig az">PI ÷ prazo</small></div>' +
+        '<div class="sup-f' + (ed ? '' : ' ro') + '"><label for="pv-aj">Ajustes contratuais</label>' + (ed ? '<input id="pv-aj" data-pv="aj" type="text" value="' + esc(val(c, 'prevAjustes')) + '" placeholder="ex.: 34: -70.321,44" autocomplete="off">' : '<b>' + esc(val(c, 'prevAjustes') || '—') + '</b>') +
+        '<small class="sup-orig' + (val(c, 'prevAjustes') ? '' : ' az') + '">' + (val(c, 'prevAjustes') ? 'por medição; entram somados ao reajuste' : 'o SIAC lido não traz o ajuste: escreva nº da medição e valor') + '</small></div>' +
         '<div class="sup-f sup-pv-tit' + (ed ? '' : ' ro') + '"><label for="pv-t">Título da tabela (faixa cinza)</label>' + (ed ? '<input id="pv-t" data-pv="t" type="text" value="' + esc(val(c, 'tabTit')) + '" placeholder="' + esc(TAB_TIT[c.id] || pvTit(c)) + '" autocomplete="off">' : '<b>' + esc(pvTit(c)) + '</b>') +
         '<small class="sup-orig' + (val(c, 'tabTit') ? '' : ' az') + '">' + (val(c, 'tabTit') ? 'editado' : 'o mesmo da 46ª') + '</small></div></div>' +
-        (ed ? '<div class="sup-pe"><span class="sup-st" role="status"></span><button type="button" class="btn primary" data-s="pv-salvar" data-cid="' + esc(cid) + '">Salvar PI, prazo e título</button></div>' : '');
+        (ed ? '<div class="sup-pe"><span class="sup-st" role="status"></span><button type="button" class="btn primary" data-s="pv-salvar" data-cid="' + esc(cid) + '">Salvar PI, prazo, ajustes e título</button></div>' : '');
       if (!ls.length) return cab + par + '<p class="sup-nota">Este contrato ainda não tem medições do SIAC no site.</p>';
       var todas = ls, ate = pvAteN(cid, todas);
       ls = todas.filter(function (x) { return x.n <= ate; }); u = ls[ls.length - 1];
@@ -5104,11 +5254,13 @@
       if (!c || !api.pode()) return;
       var ip = f.querySelector('[data-pv="pi"]'), im = f.querySelector('[data-pv="m"]'), vp = ip ? ip.value.trim() : '', vm = im ? im.value.trim() : '';
       var it = f.querySelector('[data-pv="t"]'), vt = it ? it.value.replace(/\s+/g, ' ').trim() : '';
+      var ia = f.querySelector('[data-pv="aj"]'), va = ia ? ia.value.replace(/\s+/g, ' ').trim() : '', pa = pvAjustes(va);
+      if (pa.ruim.length) { if (st) st.textContent = 'Ajustes: escreva "nº da medição: valor", separados por ponto e vírgula (não entendi: ' + pa.ruim.join('; ') + ').'; return; }
       var np = pvNum(vp), nm = pvNum(vm);
       if (vp && !(np > 0)) { if (st) st.textContent = 'PI: escreva o valor em reais (ex.: 54.649.000,00).'; return; }
       if (vm && !(nm >= 1 && Math.round(nm) === nm)) { if (st) st.textContent = 'Prazo: escreva o número de meses (ex.: 36).'; return; }
       var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), mud = 0, em = new Date().toISOString(), por = api.nome();
-      [['prevPi', vp ? dinheiro(np).replace('R$ ', '') : ''], ['prevMeses', vm ? String(nm) : ''], ['tabTit', vt]].forEach(function (x) {
+      [['prevPi', vp ? dinheiro(np).replace('R$ ', '') : ''], ['prevMeses', vm ? String(nm) : ''], ['tabTit', vt], ['prevAjustes', va]].forEach(function (x) {
         var h = Array.isArray(fi[x[0]]) ? fi[x[0]] : [], at = h.length ? h[h.length - 1] : null;
         if ((at ? at.v : '') === x[1]) return;
         h.push({ v: x[1], desde: hoje(), fonte: 'cadastro', por: por, em: em }); fi[x[0]] = h; mud++;
@@ -5271,6 +5423,7 @@
         else if (/^dm-/.test(a)) { if (window.SupDadosMes) window.SupDadosMes.acao(dmCtx(), a, b); }   // F3: a grade Dados do mês
         // v372: os botões da página Anexos (o "Tentar de novo" da v370 ficava dentro do mesAcao e nunca era chamado)
         else if (a === 'anx-tenta') anxTenta();
+        else if (a === 'anx-usar') anxUsar(b.dataset.cid, b.dataset.tipo, b.dataset.id, b.dataset.nome);
         else if (a === 'anx-abre') { anxAberto[b.dataset.p] = !anxAberto[b.dataset.p]; if (!anxAberto[b.dataset.p]) anxTodos = false; desenha('manter'); }
         // (Sol, F5 1ª rodada) "Ver todos" abre linha por linha: cada uma fecha pelo próprio botão
         else if (a === 'anx-todos') { anxTodos = !anxTodos; anxAberto = {}; if (anxTodos) RELS.forEach(function (x) { if (x[2] === 3) anxAberto[x[3] || x[0]] = true; }); desenha('manter'); }

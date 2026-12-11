@@ -194,21 +194,29 @@
 
     // ---------------------------------------------------------------- o estado de cada peça
     function relProntos(n) {
-      var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0;
-      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { if (X.anxVelho(id, X.relRef(), e)) velhos++; else ok++; } });
-      return { ok: ok, tot: ids.length, velhos: velhos, ids: ids };
+      var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0, marcas = [];
+      // v375 (melhoria 2): o PDF com marca "a preencher" que sobrou do Word não conta como pronto
+      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { if (X.anxVelho(id, X.relRef(), e)) velhos++; else if (e.fim.marcas && e.fim.marcas.length) marcas.push('P' + id + ' (pág. ' + e.fim.marcas.map(function (x) { return x.pg; }).join(', ') + ')'); else ok++; } });
+      return { ok: ok, tot: ids.length, velhos: velhos, marcas: marcas, ids: ids };
     }
     function planilha(m) {
       // (Sol, F5 1ª rodada) o Excel montado só vale se saiu da medição fechada, na mesma versão e com o mesmo valor;
       // o escolhido pela pessoa vale para a versão e o estado em que foi escolhido (reabriu ou mudou, escolhe de novo)
       var xl = X.msXl(), gerado = xl && xl.n === m.n && xl.res && xl.estado === 'fechada' && m.estado === 'fechada' && xl.versao === m.versao && xl.total === m.total ? { nome: xl.res.nome, bytes: xl.res.bytes } : null;
       var vale = function (e) { return e && e.versao === m.versao && e.estado === m.estado ? e.fl : null; };
-      var ex = vale(st.xlsx[m.n]), pf = vale(st.pdf[m.n]);
-      return { xlsx: ex || gerado, xlsxEsc: !!ex, pdf: pf, velho: (!!st.xlsx[m.n] && !ex) || (!!st.pdf[m.n] && !pf) || (!!(xl && xl.n === m.n && xl.res) && !gerado) };
+      var ex = vale(st.xlsx[m.n]), pf = vale(st.pdf[m.n]), ea = ex ? st.xlsx[m.n] : null;
+      // v375 (melhoria 4): só vale o Excel salvo pelo Excel (com os valores das fórmulas) e conferido pelas 10 regras, com o total da medição fechada
+      var aud = ea && ea.aud, audOk = !!(aud && !aud.erros && aud.total != null && Math.abs(aud.total - m.total) <= 0.05);
+      var audTxt = !ea ? (gerado ? 'a planilha montada nesta aba ainda não tem os valores das fórmulas: abra no Excel, salve e escolha aqui o .xlsx salvo (o site confere as 10 regras)' : '') :
+        ea.audVai ? 'conferindo as 10 regras…' : ea.audErr ? 'não deu para conferir (' + ea.audErr + ')' : !aud ? '' :
+        (aud.total == null ? 'sem o TOTAL GERAL no Boletim' : Math.abs(aud.total - m.total) > 0.05 ? 'o Boletim soma ' + dinheiro(aud.total) + ' e a medição fechada é ' + dinheiro(m.total) : '') +
+        (aud.erros ? (aud.total != null && Math.abs(aud.total - m.total) <= 0.05 ? '' : '; ') + aud.checks.filter(function (c) { return c.grau === 'erro'; }).map(function (c) { return c.cod + ': ' + c.det; }).join(' ') : '') +
+        (audOk ? '10 regras conferidas' + (aud.avisos ? ' (' + aud.avisos + ' aviso' + (aud.avisos > 1 ? 's' : '') + ')' : '') + ' · total ' + dinheiro(aud.total) + ' = medição fechada' : '');
+      return { xlsx: ex || gerado, xlsxEsc: !!ex, pdf: pf, audOk: audOk, audTxt: audTxt, velho: (!!st.xlsx[m.n] && !ex) || (!!st.pdf[m.n] && !pf) || (!!(xl && xl.n === m.n && xl.res) && !gerado) };
     }
     function certs(n) {
       return X.CERTS.map(function (x) {
-        var s = X.certSit(x[0]), c = X.s93(), at = c ? X.hist(c, 'cert_' + x[0]).slice(-1)[0] : null;
+        var s = X.certSit(x[0], n), c = X.s93(), at = c ? X.hist(c, 'cert_' + x[0]).slice(-1)[0] : null;
         var d = drv('cert-' + x[0], n, true), o = { k: x[0], nome: x[1], emp: x[2], sit: s, val: at ? at.v : '', d: d };
         // (Sol, F5 1ª rodada) a validade cadastrada é de uma certidão nova: o PDF enviado antes desse cadastro é da antiga
         var reg = at ? String(at.em || at.desde || '') : '', env = d.arqs ? d.arqs.reduce(function (a2, f) { var c2 = String(f.criado || ''); return a2 === null || c2 < a2 ? c2 : a2; }, null) || '' : '';   // (Sol, 22ª) o mais antigo do lote: cada PDF tem de ser posterior ao cadastro   // (Sol, 19ª) sem cortar a hora
@@ -227,7 +235,7 @@
       var rp = relProntos(n);
       E.rel = { ok: rp.ok === rp.tot, rp: rp };
       var pl = planilha(m);
-      E.med = { ok: fech && !!pl.xlsx && !!pl.pdf, pl: pl, fech: fech };
+      E.med = { ok: fech && !!pl.xlsx && pl.xlsxEsc && pl.audOk && !!pl.pdf, pl: pl, fech: fech };
       var dd0 = ehAdm() && dipPodeMontar(m) ? st.dip[n] || null : null, dd = dd0 && dd0.chave === dipChave(m) ? dd0 : null, dr = drv('decl-393-01', n, false);
       // (Sol, F5 2ª rodada) o PDF das DIPs no Drive só vale se foi enviado depois de a medição ser fechada (na versão de agora)
       var drVelho = dr.arqs ? X.dipVale(n, dr.arqs) : '';   // (Sol, 18ª) a mesma regra do anexo do P01
@@ -283,10 +291,10 @@
       // o que vai no pacote
       var l = '';
       var rp = E.rel.rp;
-      l += linha(E.rel.ok ? 'ok' : 'falta', 'PDF final dos ' + rp.tot + ' relatórios', 'do passo 3 (Relatórios e anexos): miolo do Word + anexos. O PDF fica só na aba em que foi montado.' + (rp.velhos ? ' ' + rp.velhos + ' ficaram velhos (anexo ou dado mudou depois): refaça.' : '') + ' O P06 ainda não sai pelo site.',
+      l += linha(E.rel.ok ? 'ok' : 'falta', 'PDF final dos ' + rp.tot + ' relatórios', 'do passo 3 (Relatórios e anexos): miolo do Word + anexos. O PDF fica só na aba em que foi montado.' + (rp.velhos ? ' ' + rp.velhos + ' ficaram velhos (anexo ou dado mudou depois): refaça.' : '') + (rp.marcas.length ? ' Com marca "a preencher" no PDF (não vão para o SEI): ' + esc(rp.marcas.join('; ')) + '.' : '') + ' O P06 ainda não sai pelo site.',
         [rp.ok + ' de ' + rp.tot + ' prontos', E.rel.ok ? 'ok' : 'lar'], bt('Relatórios e anexos ›', 'pg', ' data-v="anx"'));
       var pl = E.med.pl, nmX = pl.xlsx ? (pl.xlsx.name || pl.xlsx.nome) : '', nmP = pl.pdf ? pl.pdf.name : '';
-      l += linha(E.med.ok ? 'ok' : 'falta', 'Planilha da ' + ordinal(m.n) + ' (Excel e PDF)', 'do passo 2 (Nossa medição). ' + (nmX ? 'Excel: ' + esc(nmX) + (pl.xlsxEsc ? '' : ' (montado nesta aba)') + '. ' : 'Excel: monte em Nossa medição ou escolha aqui. ') + (nmP ? 'PDF: ' + esc(nmP) + '.' : 'PDF: o que o Excel salvou (escolha aqui).') + (pl.velho ? ' A medição mudou (reaberta, outra versão ou outro valor) depois do arquivo: monte ou escolha de novo.' : ''),
+      l += linha(E.med.ok ? 'ok' : 'falta', 'Planilha da ' + ordinal(m.n) + ' (Excel e PDF)', 'do passo 2 (Nossa medição). ' + (nmX ? 'Excel: ' + esc(nmX) + (pl.xlsxEsc ? '' : ' (montado nesta aba)') + '. ' : 'Excel: monte em Nossa medição ou escolha aqui. ') + (nmP ? 'PDF: ' + esc(nmP) + '.' : 'PDF: o que o Excel salvou (escolha aqui).') + (pl.velho ? ' A medição mudou (reaberta, outra versão ou outro valor) depois do arquivo: monte ou escolha de novo.' : '') + (pl.audTxt ? ' <b class="' + (pl.audOk ? '' : 'sup-falta') + '">' + esc(pl.audTxt) + '.</b>' : ''),
         E.med.ok ? ['pronta', 'ok'] : !E.med.fech ? [m.estado === 'rascunho' ? 'rascunho · falta fechar' : 'não começou', 'lar'] : ['fechada · faltam arquivos', 'az'],
         up(nmX ? 'Trocar o Excel' : 'Escolher o Excel', 'data-pac-xlsx="' + m.n + '"', '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet') + up(nmP ? 'Trocar o PDF' : 'Escolher o PDF', 'data-pac-mpdf="' + m.n + '"', 'application/pdf,.pdf') + bt('Nossa medição ›', 'pg', ' data-v="medsup"'));
       var eq = X.eqAtual(), nd = eq.dips.length, adm = api.admin && api.admin(), dd = E.dip.mem, dr = E.dip.d;
@@ -667,7 +675,10 @@
       sessao();
       var rf = X.relRef(); if (!rf) return;
       var n = rf.n, fl = t.files && t.files[0];
-      if (t.hasAttribute('data-pac-xlsx')) { t.value = ''; if (fl) { if (!/\.xlsx$/i.test(fl.name)) { api.toast('Escolha o Excel (.xlsx) da medição.', 5000); return; } if (confereArq(fl, n)) { st.xlsx[n] = { fl: fl, versao: med(n).versao, estado: med(n).estado }; X.desenha(); } } return; }
+      if (t.hasAttribute('data-pac-xlsx')) { t.value = ''; if (fl) { if (!/\.xlsx$/i.test(fl.name)) { api.toast('Escolha o Excel (.xlsx) da medição.', 5000); return; } if (confereArq(fl, n)) {
+        var ex = st.xlsx[n] = { fl: fl, versao: med(n).versao, estado: med(n).estado, audVai: true }; X.desenha();
+        X.auditaXlsx(fl, n).then(function (r) { ex.aud = r; }, function (e) { ex.audErr = (e && e.message) || 'erro'; }).then(function () { ex.audVai = false; X.desenha(); });
+      } } return; }
       if (t.hasAttribute('data-pac-mpdf')) { t.value = ''; if (fl) { if (!/\.pdf$/i.test(fl.name) && fl.type !== 'application/pdf') { api.toast('Escolha o PDF da planilha.', 5000); return; } if (confereArq(fl, n)) { st.pdf[n] = { fl: fl, versao: med(n).versao, estado: med(n).estado }; X.desenha(); } } return; }
       if (t.hasAttribute('data-pac-cert')) { var k = t.getAttribute('data-pac-cert'), c = X.CERTS.filter(function (x) { return x[0] === k; })[0], fs = t.files; if (c && fs && fs.length) X.anxEnviar('cert-' + k, 'Certidão ' + c[1] + ' · ' + c[2], fs, { soPacote: true }); t.value = ''; return; }
       if (t.hasAttribute('data-pac-art')) { var fa = t.files; if (fa && fa.length) X.anxEnviar('art-393', 'ART de obra da supervisão', fa); t.value = ''; return; }
