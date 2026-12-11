@@ -3247,6 +3247,7 @@
         relRef: relRef, artRef: artRef, relN: function (n) { var a = artRef(); if (n !== undefined && n !== null && a) { mesSel = mesSoma(a.ref + '-01', n - a.n); mesAuto = n === a.n; relRes = {}; } return mesAuto ? null : (relRef() || {}).n; }, RELS: RELS, relZero: relZero, relNomeBase: relNomeBase, ANX_ZIP: ANX_ZIP,
         anxPdf: function () { return anxPdf; }, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel,
+        frescos: function () { var rf = relRef(); return dadosFrescos(rf ? rf.iso : null); },   // (Sol, 20ª) relê assinaturas, meses e a medição antes de baixar ou enviar
         dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?'; var o = {}; Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
         faltas: function () {   // os "erro" de O que falta (sem a planilha, que tem passo próprio); null enquanto lê
           var rf = relRef(); if (!rf || !mesRows || !icmLista || !msD) return null;
@@ -3255,8 +3256,16 @@
     }
     function pacObj() { if (!pacX && window.SupPacote) pacX = window.SupPacote(pacCtx()); return pacX; }
     // a mesma leitura do sup-pacote.js (entLer), aqui sem carregar o módulo: ficha.entrega_<n> do 393
-    function pacEntregue(n) { var h = hist(ctX('ct-393'), 'entrega_' + n), at = h.length ? h[h.length - 1] : null; if (at && at.v && at.em && api.supRecusadaDesde && api.supRecusadaDesde(String(at.em).slice(0, 19), String(at.em))) return null;   // (Sol, 18ª/19ª) só a recusa desta entrega (a que leva o instante dela)
-      return at && at.v ? { processo: at.v, data: at.desde || '', gravando: !!(api.supSalvo && !api.supSalvo()) } : null; }
+    function pacEntregue(n) {
+      var h = hist(ctX('ct-393'), 'entrega_' + n);
+      // (Sol, 20ª) a última entrada que não foi recusada (uma recusa da tentativa nova não apaga o protocolo já confirmado)
+      for (var i = h.length - 1; i >= 0; i--) {
+        var at = h[i], sx = at && at.v && at.em && api.supEntrega ? api.supEntrega('entrega_' + n, at.em) : '';
+        if (!at || !at.v || sx === 'recusada') continue;
+        return { processo: at.v, data: at.desde || '', por: at.por || '', em: at.em || '', n: i + 1, gravando: sx === 'pendente' };
+      }
+      return null;
+    }
     function pacPg() {
       mesCarrega(); icmCarregaLista();
       if (pacObj()) return pacX.pagina();
@@ -4857,7 +4866,7 @@
     var PV_COLS = ['MEDIÇÃO Nº', 'PERÍODO', 'PREVISTO', 'PREVISTO ACUMULADO', 'EXECUTADO', 'EXECUTADO ACUMULADO', 'REAJUSTAMENTO DO MÊS', 'AJUSTE CONTRATUAL', 'REAJUSTAMENTO ACUMULADO', 'TOTAL', 'TOTAL ACUMULADO'];
     // v315: a tabela sai no formato das que a equipe cola no Produto 01 (imagem do Excel com a faixa cinza do contrato), até a medição escolhida,
     // e o BDP (as seis últimas notas processadas no SIAC, como no Volume 1). Os títulos são os da 46ª; quem edita troca na tela (ficha.tabTit)
-    var PV_TODOS = ['ct-393'].concat(SUP_CTS), pvAte = {};
+    var PV_TODOS = ['ct-393'].concat(SUP_CTS), pvAte = {}, pvMesFalta = {};
     var TAB_TIT = window.SUP_TAB_TIT;
     function ctX(id) { if (id === 'ct-393') return api.sup393 ? api.sup393() : null; return ct(id); }
     function pvTit(c) {
@@ -5038,7 +5047,7 @@
         ['Saldo do PI', saldo != null ? dinheiro(saldo) : '—'], ['Meses que faltam no prazo', String(rest)], ['Para terminar no prazo', rest && saldo != null ? dinheiro(r2(saldo / rest)) + ' por mês' : '—']
       ].map(function (x) { return '<div class="sup-f ro"><span>' + esc(x[0]) + '</span><b>' + esc(x[1]) + '</b></div>'; }).join('') + '</div>';
       return cab + par + '<div class="sup-pv-sel">' + sel + '<small>a tabela, a curva e o BDP vão até esta medição</small></div>' +
-        (escolher ? '<p class="sup-nota sup-falta">A medição do mês escolhido na grade ainda não está no SIAC e não há uma anterior: escolha até qual medição vai a tabela antes de copiar ou exportar.</p>' : '') +
+        (escolher ? '<p class="sup-nota sup-falta">A medição de ' + esc(pvMesFalta[cid] || 'o mês escolhido na grade') + ' ainda não está no SIAC e não há uma anterior: escolha até qual medição vai a tabela antes de copiar ou exportar.</p>' : '') +
         '<h4 class="sup-sub">Acompanhamento financeiro contratual</h4>' +
         '<div class="sup-pv-bts"><button type="button" class="btn" data-s="pv-copiar" data-cid="' + esc(cid) + '">Copiar no formato do relatório</button><button type="button" class="btn" data-s="pv-img" data-cid="' + esc(cid) + '">Baixar a imagem da tabela</button><button type="button" class="btn" data-s="pv-png" data-cid="' + esc(cid) + '">Baixar a Curva S (imagem)</button></div>' +
         tab + '<p class="sup-nota">"Copiar no formato do relatório" leva a tabela com a faixa cinza, as bordas e os títulos da 46ª: cole no Word ou no Excel. A imagem é a mesma tabela pronta para colar como figura.</p>' +
@@ -5173,7 +5182,7 @@
           if (pg !== 'dmes' || !mesSai()) return;
           if (!selMed(iso)) { mesSel = iso; mesAuto = false; } if (cid) { mesCid = cid; icmCt = cid; } if (o && o.avTab) avTab = o.avTab;
           if (o && o.pvN && cid) pvAte[cid] = o.pvN;
-          else if (o && o.pvFalta && cid) { pvAte[cid] = o.pvAte || -1; api.toast(o.pvFalta, 8000); }   // (Sol, 18ª) sem a medição do mês: a tabela para antes dele (ou sem limite) e avisa   // (Sol, F3 2ª) a célula do SIAC abre o Previsto e realizado na medição daquele mês
+          else if (o && o.pvFalta && cid) { pvAte[cid] = o.pvAte || -1; pvMesFalta[cid] = mesNome(iso); api.toast(o.pvFalta, 8000); }   // (Sol, 18ª) sem a medição do mês: a tabela para antes dele (ou sem limite) e avisa   // (Sol, F3 2ª) a célula do SIAC abre o Previsto e realizado na medição daquele mês
           dmVolta = true; ir(v);
         }
       };

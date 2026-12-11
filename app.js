@@ -6655,9 +6655,18 @@
       sup393: function () { return (banco.sup || []).filter(function (x) { return x.id === 'ct-393'; })[0] || (banco.sup || [])[0] || null; },
       gravarSup: function (campo, v) { return supGrava(campo, v); },
       // v374 (Sol, F5): a ficha do 393 já chegou ao banco (nada dela esperando na fila de envio)
-      supSalvo: function () { return !banco.pend.some(function (x) { return x && x.t === 'contrato_campos' && x.id === 'ct-393'; }); },
-      // (Sol, 18ª) o banco recusou de vez uma gravação da ficha do 393 depois deste instante (fica em Alterações guardadas)
-      supRecusadaDesde: function (iso, marca) { return recusadas().some(function (x) { return x && x.op && x.op.t === 'contrato_campos' && x.op.id === 'ct-393' && String(x.em) >= String(iso) && (!marca || JSON.stringify(x.op).indexOf(marca) >= 0); }); },   // (Sol, 19ª) marca = o trecho que só a operação procurada tem
+      // (Sol, 20ª) a situação da gravação que acrescentou a entrada `em` em ficha[chave] do 393: 'pendente' (na fila), 'recusada'
+      // (guardada à parte) ou '' (subiu, ou não é desta aba). Olha só a operação que mudou essa chave e trouxe essa entrada
+      supEntrega: function (chave, em) {
+        var toca = function (op) {
+          if (!op || op.t !== 'contrato_campos' || op.id !== 'ct-393' || !op.campos || !op.campos.ficha) return false;
+          var c = op.campos.ficha, nv = c.v && c.v[chave], ov = c.a && c.a[chave], tem = function (l) { return Array.isArray(l) && l.some(function (e) { return e && e.em === em; }); };
+          return tem(nv) && !tem(ov);
+        };
+        if (banco.pend.some(toca)) return 'pendente';
+        if (recusadas().some(function (x) { return x && toca(x.op); })) return 'recusada';
+        return '';
+      },
       admin: function () { return isAdmin() && !readOnly(); },
       assinLista: function () { return window.Banco.supAssinLista(banco.login.codigo); },
       assinLer: function (ids) { return window.Banco.supAssinLer(banco.login.codigo, ids); },

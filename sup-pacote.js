@@ -134,18 +134,23 @@
     // Para levar para o med_sup faltaria no banco: uma função med_sup_entregar(p_cred, p_n, p_processo, p_data) que grave
     // dados.entrega na medição fechada (nível 2), e o med_sup_reabrir recusar a medição entregue. Basta trocar estas duas funções.
     function entLer(n) {
-      var c = X.s93(), h = c ? X.hist(c, 'entrega_' + n) : [], at = h.length ? h[h.length - 1] : null;
-      if (at && at.v && at.em && api.supRecusadaDesde && api.supRecusadaDesde(String(at.em).slice(0, 19), String(at.em))) return null;   // (Sol, 18ª/19ª) só a recusa desta entrega
-      // (Sol, F5 1ª rodada) "entregue" só depois de a ficha chegar ao banco; enquanto está na fila, fica "gravando"
-      return at && at.v ? { processo: at.v, data: at.desde || '', por: at.por || '', em: at.em || '', n: h.length, gravando: !!(api.supSalvo && !api.supSalvo()) } : null;
+      var c = X.s93(), h = c ? X.hist(c, 'entrega_' + n) : [];
+      // (Sol, 20ª) a última entrada que não foi recusada (uma recusa da tentativa nova não apaga o protocolo já confirmado)
+      for (var i = h.length - 1; i >= 0; i--) {
+        var at = h[i], sx = at && at.v && at.em && api.supEntrega ? api.supEntrega('entrega_' + n, at.em) : '';
+        if (!at || !at.v || sx === 'recusada') continue;
+        return { processo: at.v, data: at.desde || '', por: at.por || '', em: at.em || '', n: i + 1, gravando: sx === 'pendente' };
+      }
+      return null;
     }
     function entregaGravar(n, processo, data) {
       var c = X.s93();
       if (!c || !api.pode() || !api.gravarSup) return false;
       var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), k = 'entrega_' + n, h = Array.isArray(fi[k]) ? fi[k] : [];
-      h.push({ v: processo, desde: data, fonte: 'Pacote para o SEI', por: api.nome(), em: new Date().toISOString() });
+      var em = new Date().toISOString();
+      h.push({ v: processo, desde: data, fonte: 'Pacote para o SEI', por: api.nome(), em: em });
       fi[k] = h;
-      return !!api.gravarSup('ficha', fi);
+      return api.gravarSup('ficha', fi) ? em : '';   // o instante identifica esta tentativa (Sol, 20ª)
     }
 
     // ---------------------------------------------------------------- arquivos da supervisão no Drive (página Anexos: "7 Anexos dos relatórios")
@@ -204,7 +209,7 @@
         // (Sol, F5 1ª rodada) a validade cadastrada é de uma certidão nova: o PDF enviado antes desse cadastro é da antiga
         var reg = at ? String(at.em || at.desde || '') : '', env = d.arqs ? d.arqs.reduce(function (a2, f) { return String(f.criado || '') > a2 ? String(f.criado || '') : a2; }, '') : '';   // (Sol, 19ª) sem cortar a hora
         // (Sol, F5 2ª rodada) com a hora: o PDF enviado de manhã é anterior à validade cadastrada à tarde (data sem hora: compara o dia)
-        var tR = Date.parse(reg), tE = Date.parse(env), cmp = reg.length > 10 && env.length > 10 && isFinite(tR) && isFinite(tE) ? tE < tR : env.slice(0, 10) < reg.slice(0, 10), dd2 = function (x) { return x.slice(0, 10).split('-').reverse().join('/') + (x.length > 15 ? ' ' + x.slice(11, 16) : ''); };
+        var tR = Date.parse(reg), tE = Date.parse(env), cmp = reg.length > 10 && env.length > 10 && isFinite(tR) && isFinite(tE) ? tE <= tR : env.slice(0, 10) <= reg.slice(0, 10), dd2 = function (x) { return x.slice(0, 10).split('-').reverse().join('/') + (x.length > 15 ? ' ' + x.slice(11, 16) : ''); };
         if (d.arqs && reg && env && cmp) o.velho = 'o PDF (' + dd2(env) + ') é anterior à validade cadastrada (' + dd2(reg) + '): envie o PDF da certidão nova';
         return o;
       });
@@ -428,6 +433,15 @@
     // (Sol, F5 1ª rodada) as DIPs montadas valem para o período, a versão e a equipe com que foram montadas
     function dipChave(m) { var e = X.eqAtual(); return JSON.stringify([m.n, m.ini, m.fim, m.versao || 0, e, dipCfg(m), X.assinRev ? X.assinRev() : '']); }   // (Sol, 19ª) e a revisão das assinaturas   // (Sol, 18ª) a equipe inteira (nomes, empresas, vínculos)
     // a equipe guardada é a de hoje: só monta as DIPs da medição em andamento (ou da última fechada ainda não entregue)
+    // (Sol, 20ª) antes de baixar ou enviar as DIPs: relê assinaturas, equipe e medição; mudou ou não deu para ler, para com o motivo
+    function dipConfere(m, faz) {
+      var d0 = st.dip[m.n]; if (!d0) return;
+      X.frescos().then(function () {
+        var m2 = med(m.n);
+        if (!dipPodeMontar(m2) || d0.chave !== dipChave(m2)) { api.toast('As DIPs mudaram (assinatura, equipe, período ou versão da medição): monte de novo.', 7000); X.desenha(); return; }
+        faz(d0);
+      }, function (e) { api.toast('Não deu para conferir as assinaturas e a medição agora (' + ((e && e.message) || 'sem conexão') + '): tente de novo.', 7000); });
+    }
     function dipPodeMontar(m) {
       // (Sol, F5 2ª rodada) a medição de trabalho: a em montagem; sem ela, a última fechada ainda não entregue; senão a seguinte
       var r = X.msRasc(), u = X.msUlt(), w = r ? r.n : u ? (entLer(u.n) ? u.n + 1 : u.n) : null;
@@ -503,8 +517,12 @@
     }
 
     // ---------------------------------------------------------------- o .zip: o da página Anexos (anxZip) com as pastas do SEI e o resto
-    function extras(m, parcial) {
+    // (Sol, 20ª) a medição do clique (estado, versão, período e valor); o .zip para se ela mudou nas releituras
+    function medChave(m) { return JSON.stringify([m.n, m.estado, m.versao || 0, m.ini, m.fim, m.total]); }
+    function extras(m, parcial, ch0) {
+      var confere = function () { if (medChave(med(m.n)) !== ch0) throw new Error('a ' + ordinal(m.n) + ' mudou no banco (reaberta, fechada, outra versão, período ou valor): confira o pacote de novo'); };
       return function (raizZ, se) { X.anxProg('Conferindo as certidões e as DIPs no Drive…'); return esperaDrv(m, se).then(function () {
+        confere();
         // o anxZip acabou de ler o Drive de novo (anxReconfere): o estado é o desta hora
         var out = [], E = estado(m), R = raizZ + '/', fila = Promise.resolve(), ent = entLer(m.n);
         var falta = [];
@@ -527,6 +545,7 @@
         E.cert.cs.forEach(function (c) { if (c.d.arqs && !c.velho && c.sit[1] !== 'lar') baixa(c.d, '05 Certidões e ART/', c.nome.replace(/ \(.*\)/, '') + ' ' + c.emp); else falta.push(c.nome + ' ' + c.emp + (c.velho ? ' (PDF anterior à validade)' : c.sit[1] === 'lar' ? ' (' + c.sit[0] + ')' : ' (sem PDF)')); });
         if (E.cert.art.arqs) baixa(E.cert.art, '05 Certidões e ART/', 'ART 393'); else falta.push('ART 393');
         return fila.then(function () {
+          confere();
           // (Sol, 19ª) a lista do que ficou de fora vai dentro do .zip (o aviso de download apaga a mensagem da tela)
           if (falta.length) out.push({ nome: R + 'LEIA - o que ficou de fora.txt', blob: new Blob(['Pacote da ' + m.n + 'ª: ficaram de fora deste .zip\r\n\r\n' + falta.map(function (x) { return '- ' + x; }).join('\r\n') + '\r\n'], { type: 'text/plain' }) });
           return out;
@@ -551,7 +570,7 @@
       var m = med(rf.n);
       if (!m.ref) return;
       if (!parcial && !estado(m).tudo) { api.toast('O pacote ainda não está completo: veja o que falta na lista.', 6000); return; }
-      X.anxZip({ extras: extras(m, parcial), nome: function (r) { return r + (parcial ? ' - pacote para o SEI (incompleto)' : ' - pacote para o SEI'); } });
+      X.anxZip({ extras: extras(m, parcial, medChave(m)), nome: function (r) { return r + (parcial ? ' - pacote para o SEI (incompleto)' : ' - pacote para o SEI'); } });
     }
 
     // ---------------------------------------------------------------- ações
@@ -578,11 +597,12 @@
         st.dipVai = true; X.desenha();
         var chD = dipChave(m);
         dipPdf(m).then(function (r) { r.chave = chD; if (dipChave(med(m.n)) !== chD) throw new Error('a equipe ou o período mudou enquanto as DIPs eram montadas: monte de novo'); st.dip[m.n] = r; api.salvarArq(r.nome, r.blob, 'DIPs da ' + m.n + 'ª em PDF: ' + r.pags + ' páginas' + (r.sem ? ' (' + r.sem + (r.sem === 1 ? ' pessoa sem' : ' pessoas sem') + ' imagem da assinatura)' : '') + '.'); }).catch(function (e) { api.toast('Não deu para montar as DIPs: ' + ((e && e.message) || 'erro') + '.', 7000); }).then(function () { st.dipVai = false; X.desenha(); });
-      } else if (a === 'pac-dip-baixa') { var d = st.dip[m.n] && st.dip[m.n].chave === dipChave(m) ? st.dip[m.n] : null; if (d) api.salvarArq(d.nome, d.blob, 'DIPs salvas: ' + d.nome); }
+      } else if (a === 'pac-dip-baixa') { dipConfere(m, function (d) { api.salvarArq(d.nome, d.blob, 'DIPs salvas: ' + d.nome); }); }
       else if (a === 'pac-dip-p01') {
-        var d2 = st.dip[m.n] && st.dip[m.n].chave === dipChave(m) ? st.dip[m.n] : null; if (!d2) { api.toast('As DIPs mudaram (equipe, período ou versão): monte de novo.', 6000); X.desenha(); return; }
+        dipConfere(m, function (d2) {
         if (!window.confirm('Enviar o PDF das DIPs (' + d2.pags + ' páginas) como anexo "Declaração de participação" do P01 da ' + m.n + 'ª?\n\nO PDF final do P01 (e dos outros relatórios desta medição) feito antes deixa de valer e precisa ser refeito na página Anexos.')) return;
         X.anxEnviar('decl-393-01', 'Declaração de participação', [new File([d2.blob], d2.nome, { type: 'application/pdf' })]);
+        });
       } else if (a === 'pac-ent') entMarcar(m);
       else if (a === 'pac-ent-corrige') { var en = entLer(m.n); st.ent[m.n] = { proc: en ? en.processo : '', data: en ? en.data : '' }; X.desenha(); }
       else if (a === 'pac-ent-cancela') { delete st.ent[m.n]; X.desenha(); }
@@ -598,15 +618,19 @@
       var ant = entLer(m.n);
       if (ant && ant.processo === proc && ant.data === data) { delete st.ent[m.n]; X.desenha(); return; }
       if (!window.confirm((ant ? 'Corrigir a entrega da ' : 'Marcar a ') + m.n + 'ª como entregue?\n\nProcesso SEI ' + proc + '\nProtocolada em ' + dBr(data) + '\n\nDepois disso ela não reabre em Nossa medição.')) return;
-      if (!entregaGravar(m.n, proc, data)) { api.toast('Não deu para gravar agora (sem conexão ou aba só de consulta).', 6000); return; }
+      var emT = entregaGravar(m.n, proc, data);
+      if (!emT) { api.toast('Não deu para gravar agora (sem conexão ou aba só de consulta).', 6000); return; }
       delete st.ent[m.n];
       api.toast('Gravando a entrega da ' + m.n + 'ª…', 3000); X.desenha();
       // (Sol, F5 1ª rodada) a confirmação vem quando a gravação chega ao banco (a fila de envio esvazia)
-      var t0 = Date.now(), i0 = new Date(t0 - 1000).toISOString(), espera = function () {
-        // (Sol, 18ª) fila vazia não basta: a gravação pode ter sido recusada pelo banco
-        var at2 = (X.s93() ? X.hist(X.s93(), 'entrega_' + m.n) || [] : []).slice(-1)[0];
-        if (api.supRecusadaDesde && at2 && at2.em && api.supRecusadaDesde(i0, String(at2.em))) { api.toast('O banco recusou a entrega da ' + m.n + 'ª: ela NÃO foi registrada (ficou em Menu › Alterações guardadas). Recarregue a página e tente de novo.', 12000); X.desenha(); return; }
-        if (!api.supSalvo || api.supSalvo()) { api.toast(m.n + 'ª marcada como entregue: processo ' + proc + '.', 5000); X.desenha(); return; }
+      // (Sol, 20ª) a confirmação segue a operação desta tentativa (pelo instante): recusada, na fila ou subiu
+      var t0 = Date.now(), espera = function () {
+        var sx = api.supEntrega ? api.supEntrega('entrega_' + m.n, emT) : '';
+        if (sx === 'recusada') { api.toast('O banco recusou a entrega da ' + m.n + 'ª: ela NÃO foi registrada (ficou em Menu › Alterações guardadas). Tente de novo.', 12000); X.desenha(); return; }
+        if (sx === '') {
+          var tem = (X.s93() ? X.hist(X.s93(), 'entrega_' + m.n) || [] : []).some(function (e) { return e && e.em === emT; });
+          api.toast(tem ? m.n + 'ª marcada como entregue: processo ' + proc + '.' : 'A entrega da ' + m.n + 'ª não aparece na ficha relida: confira no Pacote antes de seguir.', tem ? 5000 : 10000); X.desenha(); return;
+        }
         if (Date.now() - t0 > 120000) { api.toast('A entrega da ' + m.n + 'ª ainda não chegou ao banco (sem conexão?). Ela sobe sozinha quando a conexão voltar; confira antes de fechar o site.', 9000); X.desenha(); return; }
         setTimeout(espera, 1500);
       };
