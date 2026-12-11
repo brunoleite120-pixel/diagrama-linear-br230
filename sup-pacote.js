@@ -529,7 +529,13 @@
     // (Sol, 22ª) as certidões que entraram no .zip (os arquivos de cada uma): conferidas de novo logo antes de salvar
     function certIds(c) { return (c.d.arqs || []).map(function (f) { return f.id + ':' + (f.criado || ''); }).join(',') + '|' + c.val; }
     function certConfere(m, inc) {
-      var cs = certs(m.n), ruins = Object.keys(inc).filter(function (k) { var c = cs.filter(function (x) { return x.k === k; })[0]; return !c || !c.d.arqs || c.velho || c.sit[1] === 'lar' || certIds(c) !== inc[k]; });
+      var dI = inc.__dip;
+      if (dI) {
+        var E2 = estado(med(m.n));
+        var okD = dI.mem ? E2.dip.mem === dI.mem && dI.mem.chave === dipChave(med(m.n)) : !!(E2.dip.d.arqs && !E2.dip.velho && E2.dip.d.arqs.map(function (f) { return f.id + ':' + (f.criado || ''); }).join(',') === dI.drv);
+        if (!okD) throw new Error('as DIPs mudaram enquanto o .zip era montado (equipe, assinatura, período ou versão): monte as DIPs de novo');
+      }
+      var cs = certs(m.n), ruins = Object.keys(inc).filter(function (k) { if (k === '__dip') return false; var c = cs.filter(function (x) { return x.k === k; })[0]; return !c || !c.d.arqs || c.velho || c.sit[1] === 'lar' || certIds(c) !== inc[k]; });
       if (ruins.length) throw new Error('certidão mudou enquanto o .zip era montado (' + ruins.join(', ') + '): confira em ART e certidões e monte de novo');
     }
     function extras(m, parcial, ch0, inc) {
@@ -551,8 +557,9 @@
             fila = fila.then(function () { return X.anxBaixa(d.dono, f, 'Trazendo ' + (pre || X.anxNomeVer(f.nome)), se); }).then(function (b) { out.push({ nome: R + pasta + (pre ? pre + ' - ' : '') + X.anxNomeVer(f.nome), blob: new Blob([b], { type: 'application/pdf' }) }); });
           });
         };
-        if (E.dip.mem) out.push({ nome: R + '04 DIPs/' + E.dip.mem.nome, blob: E.dip.mem.blob });
-        else if (E.dip.d.arqs && !E.dip.velho) baixa(E.dip.d, '04 DIPs/', '');
+        // (Sol, 24ª) as DIPs que entraram ficam anotadas para a conferência final (montadas na aba: a chave; do Drive: os arquivos)
+        if (E.dip.mem) { inc.__dip = { mem: E.dip.mem, chave: E.dip.mem.chave }; out.push({ nome: R + '04 DIPs/' + E.dip.mem.nome, blob: E.dip.mem.blob }); }
+        else if (E.dip.d.arqs && !E.dip.velho) { inc.__dip = { drv: E.dip.d.arqs.map(function (f) { return f.id + ':' + (f.criado || ''); }).join(',') }; baixa(E.dip.d, '04 DIPs/', ''); }
         else falta.push('DIPs' + (E.dip.velho ? ' (o PDF do Drive é de antes de fechar)' : ''));
         // (Sol, F5 2ª rodada) o .zip (inteiro ou parcial) leva só o que a tela aceita: certidão anterior à validade fica de fora
         E.cert.cs.forEach(function (c) { if (c.d.arqs && !c.velho && c.sit[1] !== 'lar') { inc[c.k] = certIds(c); baixa(c.d, '05 Certidões e ART/', c.nome.replace(/ \(.*\)/, '') + ' ' + c.emp); } else falta.push(c.nome + ' ' + c.emp + (c.velho ? ' (' + c.velho + ')' : c.sit[1] === 'lar' ? ' (' + c.sit[0] + ')' : ' (sem PDF)')); });
