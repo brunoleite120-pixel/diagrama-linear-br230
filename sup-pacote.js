@@ -147,6 +147,18 @@
       }
       return null;
     }
+    // v376 (melhoria 12): a entrega também trava o mês no banco (sup_mes, ICM e reabrir); só o Administrador desfaz, com motivo
+    function travaBanco(n, proc, data) {
+      if (!api.medSupEntrega) { X.desenha(); return; }
+      api.medSupEntrega(n, proc, data, false, '').then(function () { api.toast('O mês da ' + n + 'ª ficou travado no banco (só leitura).', 5000); }, function (e) { api.toast('A entrega foi anotada, mas o banco não travou o mês (' + ((e && e.message) || 'erro') + '): use "Travar o mês" no Pacote.', 10000); })
+        .then(function () { X.msRele(); });
+    }
+    function desfazEntrega(n) {
+      var mot = window.prompt('Desfazer a entrega da ' + n + 'ª destrava o mês no banco. Motivo (fica no histórico):', '');
+      if (mot == null) return; if (!mot.trim()) { api.toast('Escreva o motivo.', 4000); return; }
+      api.medSupEntrega(n, null, null, true, mot.trim()).then(function () { api.toast('Entrega da ' + n + 'ª desfeita: o mês voltou a aceitar mudanças.', 6000); }, function (e) { api.toast('Não deu para desfazer (' + ((e && e.message) || 'erro') + ').', 8000); })
+        .then(function () { X.msRele(); });
+    }
     function entregaGravar(n, processo, data) {
       var c = X.s93();
       if (!c || !api.pode() || !api.gravarSup) return false;
@@ -347,7 +359,9 @@
       if (ent && !f) {
         return '<div class="pac-ent-ok"><span class="sup-sel ' + (ent.gravando ? 'az">gravando' : 'ok">entregue') + '</span><span>Processo SEI <b>' + esc(ent.processo) + '</b> · protocolada em <b>' + esc(dBr(ent.data)) + '</b></span>' +
           '<small class="sup-cinza">marcado por ' + esc(ent.por) + (ent.em ? ' em ' + esc(dBr(ent.em.slice(0, 10))) : '') + (ent.n > 1 ? ' · corrigido ' + (ent.n - 1) + (ent.n === 2 ? ' vez' : ' vezes') : '') + '</small>' +
-          (pode ? bt('Corrigir', 'pac-ent-corrige') : '') + '</div><p class="sup-nota">A ' + ordinal(m.n) + ' fica só leitura: não reabre em Nossa medição. A seguinte já pode começar.</p>';
+          (pode ? bt('Corrigir', 'pac-ent-corrige') : '') + '</div><p class="sup-nota">A ' + ordinal(m.n) + ' fica só leitura: não reabre em Nossa medição. A seguinte já pode começar.</p>' +
+          (ent.gravando ? '' : X.medEntregue(m.n) ? '<p class="sup-nota">Mês travado no banco (dados do mês, ICM e reabrir).' + (ehAdm() ? ' ' + bt('Desfazer a entrega', 'pac-desfaz') : '') + '</p>'
+            : '<p class="sup-nota sup-falta">O mês ainda não está travado no banco.' + (pode ? ' ' + bt('Travar o mês', 'pac-trava') : '') + '</p>');
       }
       if (m.estado !== 'fechada') return '<p class="sup-nota">Depois de fechar a ' + ordinal(m.n) + ' em Nossa medição e protocolar no SEI, anote aqui o processo e a data.</p>';
       var v = f || { proc: '', data: '' };
@@ -641,6 +655,8 @@
         X.anxEnviar('decl-393-01', 'Declaração de participação', [new File([d2.blob], d2.nome, { type: 'application/pdf' })], { n: m.n });
         });
       } else if (a === 'pac-ent') entMarcar(m);
+      else if (a === 'pac-trava') { var et = entLer(m.n); if (et) travaBanco(m.n, et.processo, et.data); }
+      else if (a === 'pac-desfaz') desfazEntrega(m.n);
       else if (a === 'pac-ent-corrige') { var en = entLer(m.n); st.ent[m.n] = { proc: en ? en.processo : '', data: en ? en.data : '' }; X.desenha(); }
       else if (a === 'pac-ent-cancela') { delete st.ent[m.n]; X.desenha(); }
     }
@@ -666,7 +682,9 @@
         if (sx === 'recusada') { api.toast('O banco recusou a entrega da ' + m.n + 'ª: ela NÃO foi registrada (ficou em Menu › Alterações guardadas). Tente de novo.', 12000); X.desenha(); return; }
         if (sx === '') {
           var tem = (X.s93() ? X.hist(X.s93(), 'entrega_' + m.n) || [] : []).some(function (e) { return e && e.em === emT; });
-          api.toast(tem ? m.n + 'ª marcada como entregue: processo ' + proc + '.' : 'A entrega da ' + m.n + 'ª não aparece na ficha relida: confira no Pacote antes de seguir.', tem ? 5000 : 10000); X.desenha(); return;
+          api.toast(tem ? m.n + 'ª marcada como entregue: processo ' + proc + '.' : 'A entrega da ' + m.n + 'ª não aparece na ficha relida: confira no Pacote antes de seguir.', tem ? 5000 : 10000);
+          if (tem) travaBanco(m.n, proc, data); else X.desenha();
+          return;
         }
         if (Date.now() - t0 > 120000) { api.toast('A entrega da ' + m.n + 'ª ainda não chegou ao banco (sem conexão?). Ela sobe sozinha quando a conexão voltar; confira antes de fechar o site.', 9000); X.desenha(); return; }
         setTimeout(espera, 1500);

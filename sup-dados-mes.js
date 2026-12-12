@@ -62,7 +62,10 @@
       if (ns.length) {
         var nM = Math.max.apply(null, ns), k8 = x.concSit ? x.concSit(cid, iso) : null, m8 = k8 && k8.meds ? k8.meds.filter(function (m) { return m.n === nM; })[0] || k8.meds[k8.meds.length - 1] || null : null;
         var sT = !k8 || k8.lendo ? 'SIAC lendo…' : k8.erro ? 'SIAC ?' : !m8 ? 'SIAC ?' : m8.siacServ || m8.siac ? 'SIAC ✓' : 'SIAC aguardando';
-        if (m8 && m8.abertas) return { st: 'copia', txt: nM + 'ª na MP ✓ · ' + m8.abertas + (m8.abertas === 1 ? ' diferença' : ' diferenças'), tt: 'MP e SIAC trazem códigos ou quantidades diferentes: abra para decidir cada uma', ir: 'conc:' + cid };
+        // (Neon, 3ª) as diferenças abertas de todas as medições do mês; com diferenças já decididas, a casa continua levando à conciliação
+        var ab8 = 0, dc8 = 0; ((k8 && k8.meds) || []).forEach(function (m) { ab8 += m.abertas || 0; dc8 += (m.dif || []).length - (m.abertas || 0); });
+        if (ab8) return { st: 'copia', txt: nM + 'ª na MP ✓ · ' + ab8 + (ab8 === 1 ? ' diferença' : ' diferenças'), tt: 'MP e SIAC trazem códigos ou quantidades diferentes: abra para decidir cada uma', ir: 'conc:' + cid };
+        if (dc8) return { st: 'ok', txt: nM + 'ª na MP ✓ · SIAC ✓ · ' + dc8 + (dc8 === 1 ? ' conciliada' : ' conciliadas'), tt: 'as diferenças entre MP e SIAC já foram decididas: abra para ver ou mudar a decisão', ir: 'conc:' + cid };
         return { st: 'ok', txt: nM + 'ª na MP ✓ · ' + sT, tt: 'medição da construtora carregada no site (MP) e o Controle Físico do SIAC (abre o Previsto e realizado do contrato nessa medição)', ir: 'prev:' + cid, pvN: nM };
       }
       return ns.length ? null

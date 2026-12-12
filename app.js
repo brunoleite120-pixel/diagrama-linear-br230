@@ -6687,6 +6687,8 @@
       medSupGravar: function (n, ref, ini, fim, dados, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupGravar(banco.login.codigo, n, ref, ini, fim, dados, versao); },
       medSupFechar: function (n, versao, dados, uso) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupFechar(banco.login.codigo, n, versao, dados, uso); },
       medSupReabrir: function (n, motivo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupReabrir(banco.login.codigo, n, motivo); },
+      medSupEntrega: function (n, processo, data, desfazer, motivo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupEntrega ? window.Banco.medSupEntrega(banco.login.codigo, n, processo, data, desfazer, motivo) : Promise.reject(new Error('atualize o app')); },
+      supHistLer: function (alvo, chave, limite) { return window.Banco.supHistLer ? window.Banco.supHistLer(banco.login.codigo, alvo, chave, limite) : Promise.resolve([]); },
       medSupDescartar: function (n, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupDescartar(banco.login.codigo, n, versao); }
     });
     return supv;

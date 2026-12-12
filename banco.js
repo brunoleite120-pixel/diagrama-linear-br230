@@ -206,6 +206,9 @@
     medSupGravar: function (cred, n, ref, ini, fim, dados, versao) { return rpc('med_sup_gravar', { p_cred: cred, p_n: n, p_ref: ref, p_ini: ini, p_fim: fim, p_dados: dados, p_versao: versao || 0 }); },
     medSupFechar: function (cred, n, versao, dados, uso) { return rpc('med_sup_fechar', { p_cred: cred, p_n: n, p_versao: versao, p_dados: dados, p_uso: uso }); },
     medSupReabrir: function (cred, n, motivo) { return rpc('med_sup_reabrir', { p_cred: cred, p_n: n, p_motivo: motivo }); },
+    // v376 (36): a entrega trava o mês no banco; histórico das gravações
+    medSupEntrega: function (cred, n, processo, data, desfazer, motivo) { return rpc('med_sup_entrega', { p_cred: cred, p_n: n, p_processo: processo || null, p_data: data || null, p_desfazer: !!desfazer, p_motivo: motivo || null }); },
+    supHistLer: function (cred, alvo, chave, limite) { return rpc('sup_hist_ler', { p_cred: cred, p_alvo: alvo, p_chave: chave, p_limite: limite || 20 }); },
     medSupDescartar: function (cred, n, versao) { return rpc('med_sup_descartar', { p_cred: cred, p_n: n, p_versao: versao }); }
   };
 })();
