@@ -2860,7 +2860,43 @@
     function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && (anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); }, 150); }
     // o que o Drive respondeu vale só para quem estava entrando: trocou a pessoa, a lista some e as respostas atrasadas são descartadas
     // v372 (Sol): trocou a pessoa, some também o que o PDF final guardou (resultados, bytes, contagens); o trabalho em andamento é descartado
-    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { anxSessao = x; anxDocs = {}; anxPdf = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxUltW = {}; anxOcupa = ''; anxEnv = null; } return x; }
+    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { anxSessao = x; anxDocs = {}; anxPdf = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxUltW = {}; anxOcupa = ''; anxEnv = null; guardaRestaura(x); } return x; }
+    // ---------------- v376 (melhoria 9): o que custa caro fica guardado neste computador, por pessoa (a sessão entra só como impressão digital):
+    // as páginas contadas de cada arquivo do Drive (id, tamanho e data) e os PDFs finais montados, até o pacote sair. Recarregar não perde nada;
+    // o PDF guardado passa pelas mesmas conferências (anexos e dados mudaram → "velho"; marcas "a preencher").
+    function guardaId(x) { var h = 0x811c9dc5, t = String(x || ''); for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return 'p' + h.toString(36); }
+    var guardaDb = null;
+    function guardaAbre() {
+      if (guardaDb) return guardaDb;
+      guardaDb = new Promise(function (ok, no) {
+        if (!window.indexedDB) { no(new Error('sem IndexedDB')); return; }
+        var q = indexedDB.open('via230-supervisora', 1);
+        q.onupgradeneeded = function () { var db = q.result; if (!db.objectStoreNames.contains('pdf')) db.createObjectStore('pdf'); if (!db.objectStoreNames.contains('pgs')) db.createObjectStore('pgs'); };
+        q.onsuccess = function () { ok(q.result); }; q.onerror = function () { no(q.error); };
+      }).catch(function (e) { guardaDb = null; throw e; });
+      return guardaDb;
+    }
+    function guardaOp(loja, modo, fn) { return guardaAbre().then(function (db) { return new Promise(function (ok, no) { var tx = db.transaction(loja, modo), r = fn(tx.objectStore(loja)); tx.oncomplete = function () { ok(r && r.result); }; tx.onerror = function () { no(tx.error); }; }); }); }
+    function guardaPdf(k, e) {
+      if (!e || !e.fim || !anxSessao) return;
+      var fim = e.fim, v = { pessoa: guardaId(anxSessao), k: k, em: Date.now(), fim: { blob: fim.blob, nome: fim.nome, total: fim.total, miolo: fim.miolo, anexo: fim.anexo, fps: fim.fps, dfp: fim.dfp, marcas: fim.marcas, word: fim.word ? { blob: fim.word.blob, nome: fim.word.nome } : null } };
+      guardaOp('pdf', 'readwrite', function (st) { return st.put(v, v.pessoa + '|' + k); }).catch(function () { });
+    }
+    function guardaPgs() { if (!anxSessao) return; var p = guardaId(anxSessao), m = {}; for (var k in anxPgs) m[k] = anxPgs[k]; guardaOp('pgs', 'readwrite', function (st) { return st.put(m, p); }).catch(function () { }); }
+    function guardaRestaura(sess) {
+      if (!sess) return;
+      var p = guardaId(sess), lim = Date.now() - 60 * 864e5;
+      guardaOp('pgs', 'readonly', function (st) { return st.get(p); }).then(function (m) { if (anxSessao !== sess || !m) return; for (var k in m) if (!(anxPgs[k] > 0) && m[k] > 0) anxPgs[k] = m[k]; }).catch(function () { });
+      guardaOp('pdf', 'readwrite', function (st) {
+        var rq = st.openCursor(), achou = [];
+        rq.onsuccess = function () { var cu = rq.result; if (!cu) return; var v = cu.value; if (v && v.em < lim) cu.delete(); else if (v && v.pessoa === p) achou.push(v); cu.continue(); };
+        return { get result() { return achou; } };
+      }).then(function (l) {
+        if (anxSessao !== sess || !l || !l.length) return;
+        var n0 = 0; l.forEach(function (v) { if (!anxPdf[v.k]) { anxPdf[v.k] = { fase: 'pronto', word: v.fim.word, fim: v.fim, guardado: v.em }; n0++; } });
+        if (n0 && f && f.isConnected && (anxNaTela() || pg === 'pacote' || pg === 'painel')) desenha('manter');
+      }).catch(function () { });
+    }
     function anxLer(c, n) {
       var se = anxSess(), k = c.id + '|' + n, x = anxDocs[k];
       if (x) return x;
@@ -3292,7 +3328,7 @@
           return anxBaixa(st.dono, f, 'Contando as páginas de ' + sl.nome, se).then(function (b) { return window.SupPdf.contar(b); }).then(function (r) { return r.paginas; },
             function (e) { throw new Error(anxNomeVer(f.nome) + (e && e.protegido ? ' ' + e.message : ' não abre como PDF (' + ((e && e.message) || 'erro') + ')')); }).then(function (n) {
             if (!(n > 0)) throw new Error(anxNomeVer(f.nome) + ' não tem página');
-            if (anxSess() === se) anxPgs[k] = n;   // (Sol, 2ª rodada) só o número válido fica guardado, e só para a mesma pessoa
+            if (anxSess() === se) { anxPgs[k] = n; guardaPgs(); }   // (Sol, 2ª rodada) só o número válido fica guardado, e só para a mesma pessoa; v376: também neste computador
             return n;
           });
         }).then(function (n) { tot += n; });
@@ -3482,7 +3518,7 @@
         var nome = relNomeBase(id, rf) + '.pdf', blob = new Blob([r.bytes], { type: 'application/pdf' });
         // o Word guardado só vai junto se for o mesmo que gerou este PDF (identidade na marca do relatório)
         var w = ant.word && r.gid && ant.word.gid === r.gid ? ant.word : null;
-        anxPdf[k0] = { fase: 'pronto', word: ant.word, fim: { blob: blob, nome: nome, total: r.total, miolo: r.miolo, anexo: r.anexo, word: w, fps: fpsUsado, dfp: dfpUsado, marcas: marcas } };
+        anxPdf[k0] = { fase: 'pronto', word: ant.word, fim: { blob: blob, nome: nome, total: r.total, miolo: r.miolo, anexo: r.anexo, word: w, fps: fpsUsado, dfp: dfpUsado, marcas: marcas } }; guardaPdf(k0, anxPdf[k0]);
         api.salvarArq(nome, blob, 'PDF final do P' + id + ': ' + r.total + ' páginas (' + r.miolo + ' do Word e ' + r.anexo + ' dos anexos).' + (marcas && marcas.length ? ' Atenção: ' + marcas.length + (marcas.length === 1 ? ' página ainda tem' : ' páginas ainda têm') + ' marca "a preencher" (pág. ' + marcas.map(function (x) { return x.pg; }).join(', ') + '): corrija no Word e envie de novo; o pacote não leva este PDF.' : ''));
       }).catch(function (e) { mio = null; if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', word: ant.word, fim: ant.fim, fimAnt: ant.fimAnt }; }).then(function () { if (anxSess() === se) anxProg(''); if (anxNaTela()) desenha('manter'); });
     }
@@ -3494,7 +3530,7 @@
     function fimReconfere(id) {
       var rf = relRef(), k = id + '|' + (rf && rf.n), e = anxPdf[k]; if (!rf || !e || !e.fim || anxOcupa) return;
       var fim = e.fim; anxProg('Procurando marcas "a preencher" no PDF do P' + id + '…');
-      fim.blob.arrayBuffer().then(function (b) { return marcasDoPdf(new Uint8Array(b), fim.miolo); }).then(function (mk) { fim.marcas = mk; api.toast(mk.length ? 'O PDF do P' + id + ' tem ' + mk.length + (mk.length === 1 ? ' marca' : ' marcas') + ' "a preencher": corrija no Word e envie de novo.' : 'PDF do P' + id + ' conferido: nenhuma marca "a preencher".', 6000); },
+      fim.blob.arrayBuffer().then(function (b) { return marcasDoPdf(new Uint8Array(b), fim.miolo); }).then(function (mk) { fim.marcas = mk; guardaPdf(k, anxPdf[k]); api.toast(mk.length ? 'O PDF do P' + id + ' tem ' + mk.length + (mk.length === 1 ? ' marca' : ' marcas') + ' "a preencher": corrija no Word e envie de novo.' : 'PDF do P' + id + ' conferido: nenhuma marca "a preencher".', 6000); },
         function (er) { api.toast('Não deu para ler o PDF agora (' + ((er && er.message) || 'erro') + '). Tente de novo com sinal.', 6000); })
         .then(function () { anxProg(''); if (anxNaTela() || pg === 'pacote' || pg === 'painel') desenha('manter'); });
     }
@@ -3615,7 +3651,7 @@
         var st = e.fase === 'erro' || velho || mq === 'marcas' ? '<span class="sup-anx-ic falta" aria-label="erro"></span>' : e.fim && (vst || mq) ? '<span class="sup-anx-ic" aria-label="esperando a lista do Drive">…</span>' : e.fim ? '<span class="sup-anx-ic ok" aria-label="pronto">✓</span>' : e.fase === 'erro' ? '<span class="sup-anx-ic falta" aria-label="erro"></span>' : '<span class="sup-anx-ic">' + (e.fase === 'pdf' ? '2' : '1') + '</span>';
         var ok = e.fim && velho ? '<small class="sup-anx-arq sup-falta">' + esc(e.fim.nome) + ': os anexos ou os dados do relatório mudaram depois deste PDF (baixe o Word de novo e refaça)</small>' : e.fim ? '<small class="sup-anx-arq"><b>' + esc(e.fim.nome) + '</b> · ' + e.fim.miolo + ' + ' + e.fim.anexo + ' = ' + e.fim.total + ' p.' + (e.fim.word ? ' · no .zip vai o Word como saiu do site (o que foi mudado no Word aparece só no PDF)' : ' (o Word dele não está nesta aba: o .zip leva só o PDF)') + (vst ? ' · ' + (vst === 'lendo' ? 'conferindo a lista do Drive…' : 'a lista dos anexos está incompleta ou sem resposta do Drive: o PDF não sai até ela ficar certa') : cel ? '' : ' <button type="button" class="btn small" data-s="anx-baixa" data-p="' + esc(p.id) + '">Baixar</button>') + '</small>' : '';
         var det = e.fase === 'erro' ? '<small class="sup-anx-arq sup-falta">' + esc(e.erro) + '</small>' + (ok && !vst ? ok.replace('<small class="sup-anx-arq">', '<small class="sup-anx-arq">O de antes continua valendo: ') : ok)
-          : e.fim ? ok + (mq === 'marcas' ? '<small class="sup-anx-arq sup-falta">Sobrou ' + e.fim.marcas.length + (e.fim.marcas.length === 1 ? ' marca' : ' marcas') + ' "a preencher" (pág. ' + esc(e.fim.marcas.map(function (x) { return x.pg; }).join(', ')) + '): corrija no Word e envie o PDF de novo. Este não vai para o pacote.</small>'
+          : e.fim ? ok + (e.guardado ? '<small class="sup-anx-arq sup-cinza">guardado neste computador em ' + esc(new Date(e.guardado).toLocaleString('pt-BR').slice(0, 17)) + '</small>' : '') + (mq === 'marcas' ? '<small class="sup-anx-arq sup-falta">Sobrou ' + e.fim.marcas.length + (e.fim.marcas.length === 1 ? ' marca' : ' marcas') + ' "a preencher" (pág. ' + esc(e.fim.marcas.map(function (x) { return x.pg; }).join(', ')) + '): corrija no Word e envie o PDF de novo. Este não vai para o pacote.</small>'
             : mq === 'sem' ? '<small class="sup-anx-arq sup-falta">As marcas "a preencher" não foram procuradas (o leitor de PDF não carregou). <button type="button" class="btn small" data-s="anx-mk" data-p="' + esc(p.id) + '"' + (anxOcupa ? ' disabled' : '') + '>Procurar as marcas</button></small>' : '')
           : e.fase === 'pdf' ? '<small class="sup-anx-arq">' + (e.anexo ? 'Word baixado com ' + e.anexo + (e.anexo === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word baixado') + '. Abra no Word, confira e salve em PDF (Arquivo › Salvar como › PDF); depois envie esse PDF aqui.' + (e.fimAnt ? ' O PDF de antes (' + esc(e.fimAnt) + ') saiu de um Word anterior e não vale mais.' : '') + '</small>'
           : trava ? '<small class="sup-anx-arq sup-cinza">' + esc(trava) + '</small>' : '<small class="sup-anx-arq sup-cinza">' + (p.n ? p.n + (p.n === 1 ? ' anexo' : ' anexos') + ' prontos' : 'sem anexo: o PDF final é o do Word') + '</small>';
