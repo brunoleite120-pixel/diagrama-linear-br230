@@ -58,11 +58,18 @@
       var l = x.constr();
       if (!l) return { st: 'ler', txt: 'lendo…' };
       var ns = l.filter(function (m) { return m.c === cid && String(m.ref || '').slice(0, 7) === iso.slice(0, 7); }).map(function (m) { return Number(m.n) || 0; });
-      return ns.length ? { st: 'ok', txt: Math.max.apply(null, ns) + 'ª no SIAC ✓', tt: 'medição da construtora no SIAC (abre o Previsto e realizado do contrato nessa medição)', ir: 'prev:' + cid, pvN: Math.max.apply(null, ns) }
+      // v376 (melhoria 8): "na MP" (carregada no site) separado de "no SIAC" (Controle Físico lido); com diferença de código, a casa leva à conciliação
+      if (ns.length) {
+        var nM = Math.max.apply(null, ns), k8 = x.concSit ? x.concSit(cid, iso) : null, m8 = k8 && k8.meds ? k8.meds.filter(function (m) { return m.n === nM; })[0] || k8.meds[k8.meds.length - 1] || null : null;
+        var sT = !k8 || k8.lendo ? 'SIAC lendo…' : k8.erro ? 'SIAC ?' : !m8 ? 'SIAC ?' : m8.siacServ || m8.siac ? 'SIAC ✓' : 'SIAC aguardando';
+        if (m8 && m8.abertas) return { st: 'copia', txt: nM + 'ª na MP ✓ · ' + m8.abertas + (m8.abertas === 1 ? ' diferença' : ' diferenças'), tt: 'MP e SIAC trazem códigos ou quantidades diferentes: abra para decidir cada uma', ir: 'conc:' + cid };
+        return { st: 'ok', txt: nM + 'ª na MP ✓ · ' + sT, tt: 'medição da construtora carregada no site (MP) e o Controle Físico do SIAC (abre o Previsto e realizado do contrato nessa medição)', ir: 'prev:' + cid, pvN: nM };
+      }
+      return ns.length ? null
         : (function () {
           var ant = l.filter(function (m) { return m.c === cid && String(m.ref || '').slice(0, 7) < iso.slice(0, 7); }).map(function (m) { return Number(m.n) || 0; });
           var pa = ant.length ? Math.max.apply(null, ant) : 0;
-          return { st: 'falta', txt: 'falta no SIAC', tt: 'a medição deste mês da construtora ainda não está no banco (abre o Previsto e realizado do contrato)', ir: 'prev:' + cid,
+          return { st: 'falta', txt: 'falta a MP', tt: 'a medição deste mês da construtora ainda não está no banco (abre o Previsto e realizado do contrato)', ir: 'prev:' + cid,
             pvAte: pa, pvFalta: 'A medição de ' + x.mesNome(iso) + ' de ' + x.ctRot(cid) + ' ainda não está no SIAC: a tabela vai ' + (pa ? 'até a ' + pa + 'ª' : 'até a última que houver') + '. Confira o limite antes de copiar ou exportar.' };
         })();
     }

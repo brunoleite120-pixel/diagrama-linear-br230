@@ -317,6 +317,7 @@
       if (pg === 'prev') return prevPg();
       if (pg.indexOf('prev:') === 0) return prevCt(pg.slice(5));
       if (pg.indexOf('mes:') === 0) return mesCt(pg.slice(4));
+      if (pg.indexOf('conc:') === 0) return concPg(pg.slice(5));
       return geral();
     }
     // v333 (etapa 1 da montagem dos relatórios, prancha Sup 21 aprovada em 09/12/2026): a ART de cada contrato com o término previsto,
@@ -2584,6 +2585,69 @@
     // (nome completo e código do cadastro do contrato, catServ, tirado do controle financeiro do SIAC), em ordem alfabética, como a equipe faz
     function unPonte(u) { u = String(u || '').trim(); return { m2: 'm²', m3: 'm³', und: 'Und', un: 'Und' }[u.toLowerCase()] || u; }
     function qtdPonte(v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }); }
+    // ---------------- v376 (melhoria 8): "na MP" separado de "no SIAC" e a conciliação por código (MP × Controle Físico do SIAC da mesma medição).
+    // A decisão de cada diferença fica no mês do contrato (sup_mes.dados.concilia[n][código]) com quem e quando; no 424 o código decidido sai das conferências do P07.
+    function concDec(cid, iso) { var d = ((mesRow(cid, iso) || {}).dados || {}).concilia || {}, o = {}; Object.keys(d).forEach(function (n) { Object.keys(d[n] || {}).forEach(function (k) { o[k] = d[n][k]; }); }); return o; }
+    function concSit(cid, iso) {
+      pvCarrega(cid);
+      var r = pvDados[cid]; if (!r) return pvErr[cid] ? { erro: 1 } : { lendo: 1 };
+      var c = ct(cid), ref = iso.slice(0, 7), sv = r.base && r.base.siac && r.base.siac.servicos, dec = concDec(cid, iso);
+      var mps = (r.mps || []).filter(function (x) { return ((x.dados && x.dados.med && x.dados.med.ref) || '') === ref; });
+      return { meds: mps.map(function (mp) {
+        var sx = (mp.dados && mp.dados.siac) || {}, mS = sv && sv.itens && sv.med ? sv.med[mp.n] : null, qm = {}, qs = {}, dif = [];
+        Object.keys((mp.dados && mp.dados.pontes) || {}).forEach(function (pid) {
+          (mp.dados.pontes[pid].s || []).forEach(function (t) {
+            var ch = String(t[0] || ''), cod = ch.split('|')[0].trim(), nm = ch.split('|').slice(1).join('|').trim();
+            if (!/^\d/.test(cod) && c && c.catServ && c.catServ[nm]) cod = String(c.catServ[nm][0]);
+            if (!cod) return;
+            var sm = (mp.dados.serv || {})[ch] || {};
+            if (!qm[cod]) qm[cod] = { d: nm, u: sm.un || '', q: 0 }; qm[cod].q += Number(t[1]) || 0;
+          });
+        });
+        if (mS) (mS.l || []).forEach(function (x) { var it = sv.itens[x[0]]; if (!it) return; var k = String(it[0]); if (!qs[k]) qs[k] = { d: descServ(it[2]), u: it[3] || '', q: 0 }; qs[k].q += Number(x[1]) || 0; });
+        var temMp = Object.keys(qm).length > 0;
+        if (mS && temMp) Object.keys(qm).concat(Object.keys(qs).filter(function (k) { return !qm[k]; })).forEach(function (k) {
+          var a = qm[k] ? qm[k].q : 0, b = qs[k] ? qs[k].q : 0; if (Math.abs(a - b) <= Math.max(0.0005, Math.abs(b) * 0.0001)) return;
+          dif.push({ cod: k, d: (qs[k] || qm[k]).d, u: (qs[k] || qm[k]).u, mp: qm[k] ? a : null, siac: qs[k] ? b : null, dec: dec[k] || null });
+        });
+        dif.sort(function (x, y) { return x.cod < y.cod ? -1 : x.cod > y.cod ? 1 : 0; });
+        return { n: mp.n, siac: !!(mS || sx.processado), siacServ: !!mS, temMp: temMp, proc: sx.processado || '', dif: dif, abertas: dif.filter(function (x) { return !x.dec; }).length };
+      }) };
+    }
+    var concVai = false;
+    function concPg(cid) {
+      var c = ct(cid), iso = mesSel || mesPadrao(); mesCarrega();
+      if (!c) return tit('Conciliar', 'Contrato fora do cadastro.');
+      var k = concSit(cid, iso), ed = api.pode();
+      var cab = tit('Conciliar · ' + numCt(c) + ' · ' + mesNome(iso), 'A medição da construtora (MP, carregada no site) e o Controle Físico do SIAC da mesma medição, código a código. Cada diferença pede uma decisão; ela fica guardada com quem e quando e vale para os relatórios do mês.');
+      if (k.lendo || !mesRows) return cab + '<p class="sup-nota">Lendo as medições…</p>';
+      if (k.erro) return cab + '<p class="sup-nota sup-falta">Não deu para ler as medições do contrato agora.</p>';
+      if (!k.meds.length) return cab + '<p class="sup-nota">Nenhuma medição da construtora de ' + esc(mesNome(iso)) + ' carregada no site.</p>';
+      var DEC = { siac: 'vale o SIAC', mp: 'vale a MP', igual: 'mesmo serviço' };
+      return cab + k.meds.map(function (m) {
+        var top = '<h4 class="sup-sub">' + m.n + 'ª medição · na MP ✓ · ' + (m.siacServ ? 'no SIAC ✓' + (m.proc ? ' (processada em ' + esc(dBr(m.proc)) + ')' : '') : m.siac ? 'no SIAC, sem o Controle Físico por serviço lido' : 'SIAC aguardando') + '</h4>';
+        if (!m.siacServ) return top + '<p class="sup-nota">Sem o Controle Físico do SIAC desta medição no site: a conciliação espera a próxima leitura do SIAC.</p>';
+        if (!m.temMp) return top + '<p class="sup-nota">A MP desta medição não traz serviços por código: nada a conciliar.</p>';
+        if (!m.dif.length) return top + '<p class="sup-nota">MP e SIAC iguais em todos os códigos.</p>';
+        return top + '<div class="sup-tab"><table><thead><tr><th>Código</th><th>Serviço</th><th class="n">MP</th><th class="n">SIAC</th><th>Decisão</th></tr></thead><tbody>' + m.dif.map(function (x) {
+          var q = function (v) { return v == null ? '—' : qtd(Math.round(v * 1000) / 1000) + (x.u ? ' ' + esc(x.u) : ''); };
+          return '<tr><td>' + esc(x.cod) + '</td><td>' + esc(x.d) + (x.mp == null ? ' <small class="sup-cinza">(só no SIAC)</small>' : x.siac == null ? ' <small class="sup-cinza">(só na MP)</small>' : '') + '</td><td class="n">' + q(x.mp) + '</td><td class="n">' + q(x.siac) + '</td><td>' +
+            (x.dec ? '<span class="sup-sel ok">' + esc(DEC[x.dec.dec] || x.dec.dec) + '</span> <small class="sup-cinza">' + esc(x.dec.por || '') + ', ' + esc(dBr(String(x.dec.em || '').slice(0, 10))) + '</small> ' : '') +
+            (ed ? Object.keys(DEC).filter(function (d) { return !x.dec || x.dec.dec !== d; }).map(function (d) { return '<button type="button" class="btn small" data-s="conc-dec" data-cid="' + esc(cid) + '" data-n="' + m.n + '" data-k="' + esc(x.cod) + '" data-v="' + d + '"' + (concVai ? ' disabled' : '') + '>' + esc(DEC[d].replace(/^./, function (z) { return z.toUpperCase(); })) + '</button>'; }).join(' ') + (x.dec ? ' <button type="button" class="btn small" data-s="conc-dec" data-cid="' + esc(cid) + '" data-n="' + m.n + '" data-k="' + esc(x.cod) + '" data-v=""' + (concVai ? ' disabled' : '') + '>Desfazer</button>' : '') : '') + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+      }).join('');
+    }
+    function concGrava(b) {
+      var cid = b.getAttribute('data-cid'), n = b.getAttribute('data-n'), k = b.getAttribute('data-k'), v = b.getAttribute('data-v'), iso = mesSel || mesPadrao();
+      if (concVai || !api.pode()) return;
+      var row = mesRow(cid, iso), d = JSON.parse(JSON.stringify((row && row.dados) || {})), g = concSit(cid, iso), m = (g.meds || []).filter(function (x) { return String(x.n) === n; })[0], x = m && m.dif.filter(function (y) { return y.cod === k; })[0];
+      d.concilia = d.concilia || {}; d.concilia[n] = d.concilia[n] || {};
+      if (v) d.concilia[n][k] = { dec: v, mp: x ? x.mp : null, siac: x ? x.siac : null, por: api.nome(), em: new Date().toISOString() }; else delete d.concilia[n][k];
+      var v0 = row ? row.versao : 0; concVai = true; desenha('manter');
+      api.mesGravar(cid, iso, d, v0).then(function (r) { if (mesRows) mesRows[cid + '|' + iso] = { contrato: cid, mes: iso, dados: d, versao: (r && r.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() }; },
+        function (e) { api.toast('Não deu para gravar a decisão: ' + erroTxt(e) + '.', 6000); mesCarrega(true); })
+        .then(function () { concVai = false; if (f && f.isConnected) desenha('manter'); });
+    }
     function relPontes(iso) {
       var c = ct('ct-424'), r = pvDados['ct-424'], ref = iso.slice(0, 7);
       if (!c) return { st: 'falta', det: 'o contrato 424 não está no site' };
@@ -2627,6 +2691,8 @@
         var soSiac = Object.keys(qS).filter(function (k) { return !totMp[k] && Math.abs(qS[k].q) > 0.0005; });
         var ks = Object.keys(totMp).concat(soSiac);
         ks.forEach(function (k) { var a = totMp[k] ? totMp[k].q : 0, b = qS[k] ? qS[k].q : 0; if (Math.abs(a - b) > 0.0005) dif.push([k, (totMp[k] || qS[k]).d + (!totMp[k] ? (deOae[k] ? ' (só no SIAC)' : ' (só no SIAC: nunca veio na memória por OAE)') : ''), (totMp[k] || qS[k]).u, qtdPonte(Math.round(a * 1000) / 1000), qtdPonte(Math.round(b * 1000) / 1000)]); });
+        var dc4 = concDec('ct-424', iso);   // v376 (melhoria 8): o código já decidido na conciliação não volta como diferença
+        dif = dif.filter(function (x) { return !dc4[x[0]]; }); soSiac = soSiac.filter(function (k) { return !dc4[k]; });
         if (soSiac.length) av.push('424: ' + soSiac.length + ' serviço(s) do Controle Físico do SIAC desta medição sem quantidade na memória por OAE (' + soSiac.join(', ') + '): conferir em qual OAE foi feito.');
         dif.sort(function (x, y) { return x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0; });
       }
@@ -5586,7 +5652,7 @@
         artRef: artRef, relRef: relRef, mesSoma: mesSoma, mesNome: mesNome, mesMed: mesMed,
         mesCarrega: mesCarrega, msCarrega: msCarrega, icmCarregaLista: icmCarregaLista,
         mesLido: function () { return !!mesRows; }, mesErr: function () { return mesErr; }, mesRow: mesRow,
-        mesSel: function () { return mesSel; }, usarMes: function (iso) { if (!mesR && iso && mesSel !== iso && !selMed(iso)) { mesSel = iso; mesAuto = false; } },
+        mesSel: function () { return mesSel; }, concSit: concSit, usarMes: function (iso) { if (!mesR && iso && mesSel !== iso && !selMed(iso)) { mesSel = iso; mesAuto = false; } },
         ocupado: function () { return mesGrav || chGrav; }, setOcupado: function (b) { mesGrav = !!b; },
         cts: function () { return SUP_CONSTR.filter(function (id) { return ct(id); }); },
         partesDe: partesDe, opcional: function (cid) { return !!SUP_EQ_OPC[cid]; }, tecDe: function (cid) { return TEC_CTS[cid] || ''; },
@@ -5668,6 +5734,7 @@
         else if (a === 'cert-salvar') certSalvar();
         else if (/^s3-/.test(a)) s3Acao(a);
         else if (/^sug-/.test(a)) sugAcao(a, b);
+        else if (a === 'conc-dec') concGrava(b);
         else if (a === 'mpn-ok') { var vm = b.getAttribute('data-v'); SUP_MP_NOVAS = SUP_MP_NOVAS.filter(function (x) { return x.cid !== vm; }); desenha('manter'); }
         else if (a === 'af-salvar' || a === 'af-46') artSupSalvar(a === 'af-46');
         else if (a === 'copiar') copiar();
