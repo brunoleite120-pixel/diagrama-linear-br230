@@ -51,7 +51,7 @@
       { t: 'Onde', l: [{ k: 'laje', n: 'Laje' }, { k: 'viga', n: 'Viga' }, { k: 'pilar', n: 'Pilar' }, { k: 'travessa', n: 'Travessa' }, { k: 'encontro', n: 'Encontro / cortina' }] }],
     pintura: [{ t: 'O que foi observado', l: [
       { k: 'desgastada', n: 'Desgastada', med: /nata de cimento|caia[çc][ãa]o|ep[óo]xi/i }, { k: 'manchas', n: 'Manchas ou sujeira', med: /nata de cimento|caia[çc][ãa]o/i },
-      { k: 'pichacao', n: 'Pichação', med: /nata de cimento|caia[çc][ãa]o/i }] }],
+      { k: 'pichacao', n: 'Pichação', med: /nata de cimento|caia[çc][ãa]o/i }, { k: 'corrosao', n: 'Corrosão (aço)' }] }],   // v381 (Sup 48): vigas e transversinas metálicas
     drenagem: [{ t: 'O que foi observado', l: [
       { k: 'entupido', n: 'Dreno entupido', med: /dreno/i }, { k: 'quebrado', n: 'Quebrado ou ausente', med: /dreno/i }, { k: 'curto', n: 'Dreno curto', med: /dreno/i }] }],
     rotina: [{ t: 'O que foi observado', l: [
@@ -67,7 +67,26 @@
     var ks = (sv && Array.isArray(sv.itens)) ? sv.itens : [], out = [];
     (OAE_ITENS[g] || []).forEach(function (b) { b.l.forEach(function (x) { if (ks.indexOf(x.k) >= 0) out.push(x); }); });
     ks.forEach(function (k) { if (!itemDe(g, k)) out.push({ k: k, n: String(k) }); });
+    if (sv && Array.isArray(sv.elem) && sv.elem.length) out.push({ k: '@elem', n: 'Em ' + elemTxt(sv.elem) });   // v381: o "Onde" pelo elemento do cadastro da OAE
     return out;
+  }
+  // v381 (Sup 48): os elementos do cadastro (os nomes do croqui) em texto: "VL-02 a VL-04, P10 e Junta do Encontro 1"
+  function elemNome(e) {
+    var t = String(e || '');
+    if (/^Junta E[12]$/.test(t)) return 'Junta do Encontro ' + t.slice(-1);
+    if (/^Talude E[12]$/.test(t)) return 'Talude do Encontro ' + t.slice(-1);
+    return t;
+  }
+  function elemTxt(l) {
+    var out = [], i = 0, m = function (e) { return /^(VL-|VT-|P)(\d+)$/.exec(String(e)); };
+    l = (l || []).slice();
+    while (i < l.length) {
+      var a = m(l[i]), j = i;
+      if (a) while (j + 1 < l.length) { var b = m(l[j + 1]); if (!b || b[1] !== a[1] || Number(b[2]) !== Number(m(l[j])[2]) + 1) break; j++; }
+      out.push(j - i >= 2 ? l[i] + ' a ' + l[j] : j > i ? l[i] + ', ' + l[j] : elemNome(l[i]));
+      i = j + 1;
+    }
+    return out.length > 1 ? out.slice(0, -1).join(', ') + ' e ' + out[out.length - 1] : out[0] || '';
   }
   function minus1(t) { return t ? t.charAt(0).toLowerCase() + t.slice(1) : t; }
   // conservação (437, 438): mesmos estados das pontes, com os nomes da conservação (oaeStOf junta s.nomes por cima de OAE_STATUS).
@@ -4361,12 +4380,14 @@
         var ncFotoAntes = !!(mmCel && mmCel.matches) && !mdOn();
         h += '<div class="svc oae nc-on">' + cab + '<div class="nc-card' + (cur === 'EX' ? ' co' : '') + '">' +
           '<div class="nc-l1"><span class="nc-chip ' + (nova ? 'ra">Rascunho' : cur === 'EX' ? 'co">Em correção' : 'ab">Aberta') + '</span>' + (sv.ci ? '<span class="nc-chip in">Correção informada</span>' : '') +
-            '<span class="nc-tipo">' + esc(nova ? 'só neste aparelho' : cur === 'EX' ? 'em execução pela contratada' : 'aguarda a correção') + '</span></div>' +
+            '<span class="nc-tipo">' + esc(nova ? 'só neste aparelho' : cur === 'EX' ? 'em execução pela contratada' : 'aguarda a correção') + '</span>' +
+            (sv.orig && sv.orig.data ? '<span class="nc-orig">veio da inspeção de ' + esc(fmtDate(sv.orig.data)) + (sv.orig.ec ? ' (dano com estado ' + esc(sv.orig.ec) + ')' : '') + '</span>' : '') + '</div>' +   // v381
           (nova ? '' : '<div class="nc-desde">' + esc(ncDesdeTxt(sv.desde)) + '</div>') +
           (ncFotoAntes ? ncFotosHtml(id, s, sv) : '') +   // v251 (C7): no celular a foto vem antes da quantidade e do "onde"
           (s.un ? '<span class="nc-qt" aria-hidden="true">Quantidade estimada</span><div class="pct-in"><input type="number" min="0"' + (s.un === '%' ? ' max="100"' : '') + ' step="any" inputmode="decimal" data-svcpct="' + s.key + '" data-id="' + id + '" value="' + (sv.q != null ? esc(sv.q) : '') + '"' +
             ' placeholder="~" aria-label="' + esc(s.short + ': estimativa, ' + s.q.replace(/ com (dano|defeito)$/, ' na NC')) + '"><span>' + esc(s.un) + '</span></div>' : '') +
           (temItens ? itensHtml(id, s, sv, pv) + (itensMais ? itensMais(s, sv) : '') : '') +
+          (isOae(ownerOf(p)) ? elemHtml(ownerOf(p), p, s, sv) : '') +
           '<input class="svc-nota" type="text" maxlength="140" data-svcpct="' + s.key + '" data-nota="1" data-id="' + id + '" value="' + esc(sv.n || '') + '" placeholder="' + (temItens ? 'Outro item ou local' : 'O que é e onde') + '" aria-label="' + esc((temItens ? 'Outro item ou local: ' : 'Onde ou o quê: ') + s.short) + '">' +
           (ncFotoAntes ? '' : ncFotosHtml(id, s, sv)) +
           '<div class="svc-marcas">' + Object.keys(OAE_MARCAS).map(function (m) {
@@ -4395,6 +4416,55 @@
         return '<button type="button" class="svc-it' + pend + '" data-act="set-item" data-id="' + id + '" data-svc="' + s.key + '" data-it="' + x.k + '" aria-pressed="' + on + '"' + (pend ? ' title="Aguardando aprovação"' : '') + '>' + (on ? '✓ ' : '') + esc(x.n) + '</button>';
       }).join('') + (i === OAE_ITENS[s.key].length - 1 ? '<button type="button" class="svc-it outro" data-act="item-outro" data-id="' + id + '" data-svc="' + s.key + '">+ Outro</button>' : '') + '</div></div>';
     }).join('') + '</div>';
+  }
+
+  // v381 (Sup 48): o "Onde" da NC da OAE pelos elementos do cadastro (os nomes do croqui: VL-03, P10, Junta E1…). O cadastro (sup_oae) é lido
+  // por quem tem nível 2 ou mais (e o analista); sem ele, os elementos já marcados aparecem só em texto
+  var oaeEl = {};
+  function carregaSupOaes() {
+    if (window.SupOaes) return Promise.resolve();
+    if (carregaSupOaes.p) return carregaSupOaes.p;
+    carregaSupOaes.p = new Promise(function (ok, no) {
+      var sc = document.createElement('script');
+      sc.onload = function () { if (window.SupOaes) ok(); else { carregaSupOaes.p = null; no(new Error('arquivo incompleto')); } };
+      sc.onerror = function () { carregaSupOaes.p = null; sc.remove(); no(new Error('sem sinal')); };
+      sc.src = 'sup-oaes.js';
+      document.head.appendChild(sc);
+    });
+    return carregaSupOaes.p;
+  }
+  function oaeElDe(c, p) {
+    // a permissão antes do que está guardado; o guardado é desta sessão (outra pessoa no aparelho lê de novo); vale 10 min (vazio, 1 min)
+    if (!banco.on || !banco.login || (nivel() < 2 && !isAnalista()) || !window.Banco || !window.Banco.supOaeLer) return null;
+    var k = c.id + ':' + p.id, ses = String(banco.login.codigo || ''), e = oaeEl[k], agora = Date.now();
+    if (e && e.ses !== ses) e = null;
+    if (e && e.l && agora - e.ok < (e.l.length ? 600000 : 60000)) return e.l;   // lida com sucesso há pouco
+    if (e && agora - e.tent < 60000) return null;   // lendo, ou a última tentativa falhou há menos de um minuto: a lista vencida não vale
+    var eu = oaeEl[k] = { tent: agora, ses: ses, ok: e ? e.ok : 0, l: e ? e.l : null };
+    carregaSupOaes().then(function () { return window.Banco.supOaeLer(banco.login.codigo, k); }).then(function (rows) {
+      if (oaeEl[k] !== eu || !banco.login || String(banco.login.codigo || '') !== ses) return;   // trocou a pessoa ou leu de novo no meio
+      var cad = (rows || []).filter(function (r) { return r && r.id === 'cad'; })[0], o = { nome: p.nome, km: p.kmIni, ext: Number(p.extensao) || null, larg: Number(p.largura) || null };
+      eu.l = cad && cad.dados && window.SupOaes.elementos ? window.SupOaes.elementos(o, cad.dados) : []; eu.ok = Date.now();
+      var p2 = findPoint(p.id), dentro = p2 && document.activeElement && document.activeElement.closest && document.activeElement.closest('.pt[data-id="' + CSS.escape(p.id) + '"] input, .pt[data-id="' + CSS.escape(p.id) + '"] textarea');
+      if (p2 && ui.open[p.id] && !dentro) rerenderPoint(p2);   // com alguém digitando no cartão, aparece no próximo redesenho
+    }, function () { /* sem sinal ou sem permissão: tenta de novo depois */ });
+    return null;
+  }
+  // na ordem do cadastro (a do croqui)
+  function oaeElOrdem(c, p, l) {
+    var t = oaeEl[c.id + ':' + p.id], ord = t && t.l ? t.l : [];
+    return l.slice().sort(function (a, b) { var i = ord.indexOf(a), j = ord.indexOf(b); return (i < 0 ? 1e4 : i) - (j < 0 ? 1e4 : j); });
+  }
+  function elemHtml(c, p, s, sv) {
+    var sel = Array.isArray(sv.elem) ? sv.elem : [], todos = oaeElDe(c, p), id = esc(p.id);
+    var l = todos && window.SupOaes && window.SupOaes.elemGrupo ? window.SupOaes.elemGrupo(s.key, todos) : null;
+    if (!l || readOnly()) return sel.length ? '<div class="nc-elem-tx"><b>Onde:</b> ' + esc(elemTxt(sel)) + '</div>' : '';
+    sel.forEach(function (e) { if (l.indexOf(e) < 0) l.push(e); });
+    if (!l.length) return '';
+    return '<div class="svc-itens svc-elem"><div class="svc-it-b"><span class="svc-it-t">Onde · elemento do cadastro</span><div class="svc-it-l" role="group" aria-label="' + esc(s.short + ': onde, elemento do cadastro') + '">' + l.map(function (e) {
+      var on = sel.indexOf(e) >= 0;
+      return '<button type="button" class="svc-it" data-act="set-elem" data-id="' + id + '" data-svc="' + s.key + '" data-el="' + esc(e) + '" aria-pressed="' + on + '">' + (on ? '✓ ' : '') + esc(elemNome(e)) + '</button>';
+    }).join('') + '</div></div></div>';
   }
 
   function pointCard(p) {
@@ -6727,12 +6797,13 @@
       oaeApagar: function (oae, id, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supOaeApagar(banco.login.codigo, oae, id, versao); },
       oaeApaga: function () { return nivel() >= 3 && !readOnly(); },
       // v377: as fotos da Galeria tiradas nesta OAE (a leitura das fotos da equipe, que serve 5 minutos) e abrir uma delas
-      oaeFotos: function (cid, pid) {
+      oaeFotos: function (cid, pid, forca) {   // v381: forca = lê a Galeria agora (a NC não aceita foto apagada há pouco); a falha rejeita
         if (!fotosEqPode()) return Promise.resolve(null);
-        var pr = fotosEqVelha() ? fotosEqLer() : fotosEq.p;
-        return Promise.resolve(pr).then(function () {
+        var pr = forca || fotosEqVelha() ? fotosEqLer() : fotosEq.p;
+        return Promise.resolve(pr).then(function (lida) {
+          var base = forca ? lida : fotosEq.arr;   // a leitura forçada usa a própria resposta (outra leitura pode ter trocado fotosEq no meio)
           // as apagadas vêm marcadas (del): contam na ordem dos nomes repetidos da carga, mas não aparecem nem se ligam
-          return (fotosEq.arr || []).filter(function (f) { return f && f.contrato_id === cid && f.ponto_id === pid; })
+          return (base || []).filter(function (f) { return f && f.contrato_id === cid && f.ponto_id === pid; })
             .map(function (f) { return { id: f.id, nome: f.nome_arquivo || '', em: f.tirada_em || f.enviada_em || '', km: f.km != null && isFinite(Number(f.km)) ? Number(f.km) : null, autor: f.autor_nome || '', del: f.situacao === 'deletada' || !!f.deletada_em }; });
         });
       },
@@ -6740,6 +6811,41 @@
       oaeFotoArquivo: function (id) {
         var f = (fotosEq.arr || []).filter(function (z) { return z && z.id === id; })[0];
         return f ? galeriaInst().arquivoDe(f) : Promise.reject(new Error('a foto não está na Galeria'));
+      },
+      // v381 (Sup 48): a NC do dano da inspeção. Leva à OAE no contrato com a NC em rascunho, já preenchida; quem salva é a pessoa
+      // (o fluxo de sempre). Com NC aberta no grupo, só leva até ela. Devolve 'nova' ou 'ja'
+      ncDoDano: function (cid, pid, key, pre) {
+        var c = contractById(cid), p = c && (c.pontos || []).find(function (q) { return q.id === pid; }), s = c && servicesOf(c).find(function (x) { return x.key === key; });
+        if (!c || !p || !p.serv || !s || !isOae(c) || (banco.sup || []).indexOf(c) >= 0) return Promise.reject(new Error('a OAE não está nos contratos'));
+        if (readOnly() || !rascDono() || isFiscal()) return Promise.reject(new Error('só consulta nesta aba'));
+        var ja = comQtd(oaeSt(svSalvo(p, key, c))) || comQtd(oaeSt(p.serv[key]));
+        if (!ja) {
+          var sv = { st: 'DN', desde: hojeDia() };
+          pre = pre || {};
+          var its = (pre.itens || []).filter(function (k) { return !!itemDe(key, k); });
+          if (its.length) sv.itens = its;
+          if (pre.n && String(pre.n).trim()) sv.n = String(pre.n).trim().slice(0, 140);
+          if (pre.q != null && isFinite(pre.q) && s.un && s.un !== '%') sv.q = Number(pre.q);
+          if (Array.isArray(pre.elem) && pre.elem.length) sv.elem = pre.elem.slice(0, 80);
+          if (Array.isArray(pre.fotos) && pre.fotos.length) sv.fotos = pre.fotos.slice(0, 12);
+          if (pre.orig) sv.orig = pre.orig;
+          p.serv[key] = sv;
+          rascAbreJa(c, p, key);
+          afterEdit('set-st', c, true);
+        }
+        var ch = rascChave(c.id, p.id, key);
+        closeModal(function () { rascAbre({ c: c, p: p, ch: ch }); });
+        return Promise.resolve(ja ? 'ja' : 'nova');
+      },
+      // v381: as NCs de uma OAE (para o croqui e a inspeção): grupo, estado, elementos, desde
+      oaeElLimpa: function (k) { delete oaeEl[k]; },   // v381: o cadastro mudou
+      ncDaOae: function (cid, pid) {
+        var c = contractById(cid), p = c && (c.pontos || []).find(function (q) { return q.id === pid; });
+        if (!c || !p || !isOae(c)) return [];
+        return servicesOf(c).map(function (s) {
+          var sv = svSalvo(p, s.key, c) || {}, k = oaeSt(sv);
+          return comQtd(k) ? { key: s.key, nome: s.short, st: k === 'EX' ? 'Em correção' : 'Aberta', elem: Array.isArray(sv.elem) ? sv.elem.slice() : [], desde: sv.desde || '', oque: listaNcOque({ s: s, sv: sv }), orig: sv.orig || null } : null;
+        }).filter(Boolean);
       },
       oaeVerFoto: function (ids, id, nome) { if (galeriaOn()) abrirGaleriaJa({ aba: 'todas', ids: ids, idsNome: nome, foto: id }); },
       supHistLer: function (alvo, chave, limite) { return window.Banco.supHistLer ? window.Banco.supHistLer(banco.login.codigo, alvo, chave, limite) : Promise.resolve([]); },
@@ -7101,7 +7207,7 @@
     }
     if (act === 'login') { openLogin(); return; }
     if (readOnly() && EDIT_ACTS.indexOf(act) >= 0) { if (isAnalista()) { toast('Analista só consulta.'); return; } if (abaSegura()) { avisaAba(); return; } toast('Para editar, entre com o seu código.'); openLogin(); return; }
-    if (isFiscal() && EDIT_ACTS.indexOf(act) >= 0 && act !== 'set-st' && act !== 'set-marca' && act !== 'set-item' && act !== 'set-desemp') { toast('Fiscal de campo só altera o status dos serviços.'); return; }
+    if (isFiscal() && EDIT_ACTS.indexOf(act) >= 0 && act !== 'set-st' && act !== 'set-marca' && act !== 'set-item' && act !== 'set-elem' && act !== 'set-desemp') { toast('Fiscal de campo só altera o status dos serviços.'); return; }
     if (act === 'prop-ok' || act === 'prop-no') { decidirPropostas([Number(b.dataset.prop)], act === 'prop-ok'); return; }
     if (act === 'fotos-ponto') { abrirGaleria({ cid: c.id, pid: b.dataset.id }); return; }
     if (act === 'foto-ponto') {   // v256 (D9): "Tirar a primeira foto" do quadro de fotos do cartão
@@ -7383,7 +7489,7 @@
           delete sv.pct;
           if (!comQtd(st)) {
             // tinha o que perder: "Desfazer" por alguns segundos (um toque sem querer no celular apagava a anotação)
-            var temDet = sv.q != null || (sv.n && String(sv.n).trim()) || sv.pri || sv.ci || (sv.itens && Object.keys(sv.itens).length) || (sv.fotos && sv.fotos.length);
+            var temDet = sv.q != null || (sv.n && String(sv.n).trim()) || sv.pri || sv.ci || (sv.itens && Object.keys(sv.itens).length) || (sv.fotos && sv.fotos.length) || (sv.elem && sv.elem.length);
             if (temDet || corr) {
               var antes = JSON.parse(JSON.stringify(sv)), svK = b.dataset.svc, pId = p.id, cId = c.id, rmC = rascLer(), rdC = corr ? rmC[rascChave(cId, pId, svK)] : null;
               // Corrigida sobe direto: a descrição mudada e ainda não salva sai junto, e o Desfazer devolve o rascunho
@@ -7402,7 +7508,7 @@
                 afterEdit('set-st', c2);
               }, { fica: corr });
             }
-            delete sv.q; delete sv.n; delete sv.pri; delete sv.ci; delete sv.itens; delete sv.fotos; delete sv.desde;
+            delete sv.q; delete sv.n; delete sv.pri; delete sv.ci; delete sv.itens; delete sv.fotos; delete sv.desde; delete sv.elem; delete sv.orig;
           } else if (!comQtd(oaeSt(sv))) sv.desde = hojeDia();   // v211 (item 50): nasceu agora; de aberta para em correção, a data continua a da abertura
         } else if (st === 'OK' || st === 'NA') {
           // ponto crítico: o % digitado sumia ao passar por OK ou N/A (de volta, Ativo vira 50% e Parado 0%): Desfazer devolve
@@ -7525,6 +7631,19 @@
         rerenderPoint(p);
         var fi = document.querySelector('.pt[data-id="' + CSS.escape(p.id) + '"] [data-act="set-item"][data-svc="' + b.dataset.svc + '"][data-it="' + ki + '"]');
         if (fi) try { fi.focus({ preventScroll: true }); } catch (e) { /* sem foco */ }
+        break;
+      case 'set-elem':   // v381 (Sup 48): o "Onde" pelo elemento do cadastro da OAE
+        p = findPoint(b.dataset.id);
+        if (!p || !isOae(c)) return;
+        var sve = p.serv[b.dataset.svc], ke = b.dataset.el;
+        if (!sve || !ke || !comQtd(oaeSt(sve))) return;
+        var le = Array.isArray(sve.elem) ? sve.elem.slice() : [], je = le.indexOf(ke);
+        if (je >= 0) le.splice(je, 1); else le.push(ke);
+        if (le.length) sve.elem = oaeElOrdem(c, p, le); else delete sve.elem;
+        rascAbreJa(c, p, b.dataset.svc);
+        rerenderPoint(p);
+        var fe = [].find.call(document.querySelectorAll('.pt[data-id="' + CSS.escape(p.id) + '"] [data-act="set-elem"][data-svc="' + b.dataset.svc + '"]'), function (z) { return z.dataset.el === ke; });
+        if (fe) try { fe.focus({ preventScroll: true }); } catch (e) { /* sem foco */ }
         break;
       case 'add-point':
         var pts = sortedPoints(c), last = pts[pts.length - 1];
@@ -9381,7 +9500,7 @@
     var x = ch.split('|'), c = s.contracts.find(function (q) { return q.id === x[0]; }), p = c && c.pontos.find(function (q) { return q.id === x[1]; });
     return p ? { p: p, svc: x[2] } : null;
   }
-  function ncDet(sv) { return JSON.stringify([sv.q == null ? null : sv.q, sv.n || '', sv.itens || [], !!sv.pri, !!sv.ci, sv.fotos || []]); }
+  function ncDet(sv) { return JSON.stringify([sv.q == null ? null : sv.q, sv.n || '', sv.itens || [], !!sv.pri, !!sv.ci, sv.fotos || [], sv.elem || []]); }
   // a mesma NC, seja qual for a ordem das chaves (o banco devolve em outra ordem)
   function ncIgual(a, b) { a = a || { st: 'NV' }; b = b || { st: 'NV' }; return oaeSt(a) === oaeSt(b) && ncDet(a) === ncDet(b); }
   function ncDescrita(sv) { return !!((sv.n && String(sv.n).trim()) || (Array.isArray(sv.itens) && sv.itens.length)); }
@@ -11012,9 +11131,9 @@
     if (readOnly()) $('editor').querySelectorAll('input,select,textarea').forEach(function (el) { if (!el.hasAttribute('data-anmed') && !el.hasAttribute('data-lbusca')) el.disabled = true; });
     else if (isFiscal()) $('editor').querySelectorAll('input,select,textarea').forEach(function (el) { if (!el.hasAttribute('data-svcpct') && !el.hasAttribute('data-lbusca')) el.disabled = true; });
   }
-  var EDIT_ACTS = ['set-st', 'set-marca', 'set-item', 'set-desemp', 'add-point', 'dup-point', 'del-point', 'add-dev', 'del-dev', 'add-marco', 'del-marco', 'new-contract', 'del-contract',
+  var EDIT_ACTS = ['set-st', 'set-marca', 'set-item', 'set-elem', 'set-desemp', 'add-point', 'dup-point', 'del-point', 'add-dev', 'del-dev', 'add-marco', 'del-marco', 'new-contract', 'del-contract',
     'add-prazo', 'del-prazo', 'set-prazo-sit', 'add-valor', 'del-valor', 'set-valor-sit', 'preencher-trechos', 'gerar-segmentos'];
-  var POINT_ACTS = ['set-st', 'set-marca', 'set-item', 'add-point', 'dup-point', 'del-point', 'add-dev', 'del-dev'];   // ações que mexem nos pontos
+  var POINT_ACTS = ['set-st', 'set-marca', 'set-item', 'set-elem', 'add-point', 'dup-point', 'del-point', 'add-dev', 'del-dev'];   // ações que mexem nos pontos
   function initBanco() {
     if (!banco.on) { var lb = $('btnLogin'); if (lb) lb.hidden = true; return; }
     prepareOld();
