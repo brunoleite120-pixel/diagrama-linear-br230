@@ -2802,7 +2802,7 @@
       if (/^05[AB]$/.test(prod) && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = prod; plano.titulo = Z05_TIT[prod]; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v361
       if (prod === '08A' && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = '08A'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA PAVIMENTADA – ICM'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v359
       if (prod === '08B' && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = '08B'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA – ICMNP'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }
-      if (p14c) { plano.corpo = bs[0].cd.corpo; plano.cod = p14c.cod; plano.titulo = p14c.titulo; plano.subtitulo = 'CONTRATO Nº ' + p14c.ctNum + ' – ' + p14c.ctEmp; plano.tituloIndice = 'SUMÁRIO'; plano.numMiolo = true; plano.pagina = 'pag'; plano.ctNum = p14c.ctNum; plano.ctEmp = p14c.ctEmp; plano.fonte = 'Times New Roman'; plano.mapa = relMapa(rf.ref); }
+      if (p14c) { plano.corpo = ajAplica(prod, bs[0].cd.corpo, rf.iso); plano.cod = p14c.cod; plano.titulo = p14c.titulo; plano.subtitulo = 'CONTRATO Nº ' + p14c.ctNum + ' – ' + p14c.ctEmp; plano.tituloIndice = 'SUMÁRIO'; plano.numMiolo = true; plano.pagina = 'pag'; plano.ctNum = p14c.ctNum; plano.ctEmp = p14c.ctEmp; plano.fonte = 'Times New Roman'; plano.mapa = relMapa(rf.ref); }
       return { plano: plano, chOut: chOut, zero: zero, mod: mod };
     }
     // o nome dos arquivos como os da equipe (47_393_ R. PROD.02 JUNHO-26)
@@ -2854,7 +2854,52 @@
     var ANX_ACHA = { rdo: /(^|_)rdo(_|$)|diario/, fotos: /fotograf/, ctrl: /ensaio|controle_tecnol|laudo/, art: /(^|_)art(_|$)/, cronog: /cronograma/, os: /ordem_de_servico/, ficha: /ficha_contrat/, croqui: /croqui/ };
     function anxTipo(nome) { var n = anxSemAc(nome).replace(/\s+/g, ' '); for (var i = 0; i < ANX_TIPO.length; i++) if (ANX_TIPO[i][0].test(n)) return ANX_TIPO[i][1]; return n.replace(/[^a-z0-9]+/g, '-').slice(0, 30); }
     var anxDocs = {}, anxEnv = null, anxSessao = null, anxTimer = 0;
-    function relCorpo(prod, bs, rf) {
+    // ---------------- v376 (melhoria 10): corrigir na Prévia, sem ir ao Word. Cada marca "[A preencher no Word: …]" pode receber o texto aqui;
+    // o ajuste fica no mês do 393 (sup_mes.dados.ajustes[produto][chave da marca]) com quem e quando, vale em todo Word novo e
+    // "Voltar à marca" desfaz. A chave é a do texto da marca: se o dado mudar e a marca mudar, o ajuste deixa de valer (aparece como "não se aplica mais").
+    function ajChave(x) { var h = 0x811c9dc5, t = String(x || ''); for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return 'm' + h.toString(36); }
+    function ajDe(prod, iso) { var d = ((mesRow('ct-393', iso) || {}).dados || {}).ajustes || {}; return d[prod] || {}; }
+    function ajAplica(prod, corpo, iso) {
+      if (!corpo || !corpo.length) return corpo;
+      var aj = ajDe(prod, iso); if (!Object.keys(aj).length) return corpo;
+      return corpo.map(function (it) { if (!it || it.t !== 'mao') return it; var a = aj[ajChave(it.x)]; return a && a.txt ? { t: 'p', x: a.txt, aj: 1 } : it; });
+    }
+    function relCorpo(prod, bs, rf) { return ajAplica(prod, relCorpo0(prod, bs, rf), rf.iso); }
+    var ajVai = false;
+    function ajHtml(prod, rf, bs) {
+      var cp = relCorpo0(prod, bs, rf) || [], aj = ajDe(prod, rf.iso), ed = api.pode(), vis = {}, mk = [];
+      cp.forEach(function (it) { if (it && it.t === 'mao') { var k = ajChave(it.x); if (!vis[k]) { vis[k] = 1; mk.push({ k: k, x: it.x }); } } });
+      var orf = Object.keys(aj).filter(function (k) { return !vis[k]; });
+      if (!mk.length && !orf.length) return '';
+      var fe = mk.filter(function (m) { return aj[m.k]; }).length;
+      return '<section class="sup-rel-aud sup-aj"><h4 class="sup-sub">Marcas "a preencher" · ' + fe + ' de ' + mk.length + ' preenchidas aqui</h4><p class="sup-nota">Escreva o texto que entra no lugar da marca: ele vale em todo Word novo, fica com quem escreveu e quando, e "Voltar à marca" desfaz. O que não for preenchido aqui sai em amarelo no Word.</p><ul class="sup-aj-l">' +
+        mk.map(function (m) {
+          var a = aj[m.k];
+          return '<li' + (a ? ' class="ok"' : '') + '><small class="sup-cinza">' + esc(m.x) + '</small>' + (a ? '<p>' + esc(a.txt) + '</p><small class="sup-cinza">' + esc(a.por || '') + ', ' + esc(new Date(a.em).toLocaleString('pt-BR').slice(0, 17)) + '</small>' + (ed ? ' <button type="button" class="btn small" data-s="aj-volta" data-p="' + esc(prod) + '" data-k="' + m.k + '"' + (ajVai ? ' disabled' : '') + '>Voltar à marca</button>' : '')
+            : ed ? '<textarea data-aj="' + m.k + '" rows="2" aria-label="Texto no lugar da marca"></textarea><button type="button" class="btn small" data-s="aj-usa" data-p="' + esc(prod) + '" data-k="' + m.k + '"' + (ajVai ? ' disabled' : '') + '>Usar no lugar da marca</button>' : '') + '</li>';
+        }).join('') + orf.map(function (k) {
+          return '<li class="cz"><small class="sup-cinza">Não se aplica mais (o dado mudou e a marca saiu ou mudou): ' + esc(aj[k].marca || '') + '</small><p>' + esc(aj[k].txt) + '</p>' + (ed ? '<button type="button" class="btn small" data-s="aj-volta" data-p="' + esc(prod) + '" data-k="' + k + '"' + (ajVai ? ' disabled' : '') + '>Apagar</button>' : '') + '</li>';
+        }).join('') + '</ul></section>';
+    }
+    function ajGrava(b, usa) {
+      var rf = relRef(), prod = b.getAttribute('data-p'), k = b.getAttribute('data-k'); if (!rf || ajVai || !api.pode()) return;
+      var row = mesRow('ct-393', rf.iso), d = JSON.parse(JSON.stringify((row && row.dados) || {}));
+      d.ajustes = d.ajustes || {}; d.ajustes[prod] = d.ajustes[prod] || {};
+      if (usa) {
+        var ta = f.querySelector('[data-aj="' + k + '"]'), t = ta ? ta.value.replace(/\s+$/, '').trim() : '';
+        if (!t) { api.toast('Escreva o texto antes.', 3000); return; }
+        var bs = relBlocos(prod, rf.iso), cp = relCorpo0(prod, bs, rf) || [], mx = cp.filter(function (it) { return it && it.t === 'mao' && ajChave(it.x) === k; })[0];
+        d.ajustes[prod][k] = { txt: t, marca: mx ? mx.x : '', por: api.nome(), em: new Date().toISOString() };
+      } else delete d.ajustes[prod][k];
+      var v0 = row ? row.versao : 0; ajVai = true; sujo = false;
+      api.mesGravar('ct-393', rf.iso, d, v0).then(function (x) {
+        if (mesRows) mesRows['ct-393|' + rf.iso] = { contrato: 'ct-393', mes: rf.iso, dados: d, versao: (x && x.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() };
+        if (relRes[prod] && !relRes[prod].erro) relRes[prod] = null; anxDfpMemo = {};
+        api.toast(usa ? 'Texto guardado: o próximo Word sai com ele no lugar da marca.' : 'Voltou à marca.', 4000);
+      }, function (e) { api.toast('Não deu para gravar: ' + erroTxt(e) + '.', 6000); mesCarrega(true); })
+        .then(function () { ajVai = false; if (f && f.isConnected && pg === 'rel:' + prod) desenha('manter'); });
+    }
+    function relCorpo0(prod, bs, rf) {
       if (prod === '01') return corpo01(bs, rf);
       if (prod === '02') return corpo02(bs, rf);
       if (prod === '07') return corpo07(bs, rf);
@@ -3134,12 +3179,15 @@
         bs.forEach(function (x) {
           x.bl.forEach(function (b) {
             if (b.lendo) o.lendo = true;
-            var it = { txt: numCt(x.c) + ' · ' + b.nome + (b.det ? ': ' + b.det : ''), bl: x.k3 + ':' + b.k };
+            var it = { txt: numCt(x.c) + ' · ' + b.nome + (b.det ? ': ' + b.det : ''), bl: x.k3 + ':' + b.k, mao: b.st === 'mao' ? 1 : 0 };
             if (b.st === 'falta' || (b.st === 'mao' && relZero(prod))) o.falta.push(it); else if (b.st === 'copia') o.conferir.push(it);
           });
         });
         // v376: as marcas "conferir: …" do corpo (plano de trabalho, quadros de outro mês) não são blocos: entram na conta como "para conferir"
-        if (relZero(prod) && !o.lendo) (relCorpo(prod, bs, rf) || []).forEach(function (it) { if (it && it.t === 'mao' && /^conferir/.test(it.x)) o.conferir.push({ txt: it.x.replace(/^conferir:?\s*/, '').replace(/^./, function (c) { return c.toUpperCase(); }), word: 1, ir: /plano de trabalho|Quadros 1 e 2/.test(it.x) ? 's393' : null }); });
+        var cpA = relZero(prod) && !o.lendo ? relCorpo(prod, bs, rf) || [] : null;
+        // v376 (melhoria 10): com todas as marcas "a preencher" preenchidas na Prévia, os blocos "fica para o Word" deixam de faltar
+        if (cpA && !cpA.some(function (it) { return it && it.t === 'mao' && !/^conferir/.test(it.x); })) o.falta = o.falta.filter(function (i) { return !i.mao; });
+        if (cpA) cpA.forEach(function (it) { if (it && it.t === 'mao' && /^conferir/.test(it.x)) o.conferir.push({ txt: it.x.replace(/^conferir:?\s*/, '').replace(/^./, function (c) { return c.toUpperCase(); }), word: 1, ir: /plano de trabalho|Quadros 1 e 2/.test(it.x) ? 's393' : null }); });
       } catch (e) { o.lendo = true; }
       return o;
     }
@@ -3695,10 +3743,11 @@
       bs.forEach(function (x) { x.bl.forEach(function (b) { cont[b.st]++; todos.push([x, b]); }); });
       // v375 (melhoria 2): o que falta fora dos blocos (cadastros, ART, textos) aparece aqui também, com o caminho para resolver
       var pCad = pend.falta.filter(function (i) { return !i.bl; }).concat(pend.conferir.filter(function (i) { return !i.bl; }));
-      var porque = pCad.length ? '<section class="sup-rel-aud"><h4 class="sup-sub">Fora dos blocos: ' + pCad.length + (pCad.length === 1 ? ' item' : ' itens') + ' de cadastro</h4><ul class="sup-rf">' + pCad.map(function (i) {
+      var ajH = relZero(prod) && !todos.some(function (t) { return t[1].lendo; }) ? ajHtml(prod, rf, bs) : '';
+      var porque = ajH + (pCad.length ? '<section class="sup-rel-aud"><h4 class="sup-sub">Fora dos blocos: ' + pCad.length + (pCad.length === 1 ? ' item' : ' itens') + ' de cadastro</h4><ul class="sup-rf">' + pCad.map(function (i) {
         var er = pend.falta.indexOf(i) >= 0;
         return '<li class="' + (er ? 'lar' : 'az') + '"><i aria-hidden="true">' + (er ? '!' : 'i') + '</i><span>' + esc(i.txt) + (i.ir ? ' <button type="button" class="btn small" data-s="pg" data-v="' + esc(i.ir) + '">Resolver ›</button>' : '') + '</span></li>';
-      }).join('') + '</ul></section>' : '';
+      }).join('') + '</ul></section>' : '');
       var sel = relSel[prod] && todos.filter(function (t) { return t[0].k3 + ':' + t[1].k === relSel[prod]; })[0] || todos.filter(function (t) { return t[1].st === 'falta'; })[0] || todos[0];
       var col = bs.map(function (x) {
         return '<div class="sup-rb-ct"><span class="sup-ct"><i style="background:' + api.ctCor(x.c) + '"></i><b>' + esc(numCt(x.c)) + '</b></span><small>' + esc(emp(x.c)) + '</small></div>' + x.bl.map(function (b) {
@@ -5755,7 +5804,7 @@
     }
     function ir(v) {
       if (sujo && pg.indexOf('ficha:') === 0 && v !== pg && !window.confirm('A ficha tem mudanças não salvas. Sair sem salvar?')) return;
-      if (sujo && v !== pg && (pg === 's393' || pg === 'art' || pg.indexOf('prev:') === 0) && !window.confirm('Esta página tem mudanças não salvas. Sair sem salvar?')) return;   // (Neon, 2ª)
+      if (sujo && v !== pg && (pg === 's393' || pg === 'art' || pg.indexOf('prev:') === 0 || pg.indexOf('rel:') === 0) && !window.confirm('Esta página tem mudanças não salvas. Sair sem salvar?')) return;   // (Neon, 2ª)
       if (v !== pg) { s3R = null; s3Msg = ''; }
       if (eqR && eqSujo && v !== pg && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return;
       if (v !== pg && !mesSai()) return;
@@ -5808,6 +5857,7 @@
         else if (/^s3-/.test(a)) s3Acao(a);
         else if (/^sug-/.test(a)) sugAcao(a, b);
         else if (a === 'conc-dec') concGrava(b);
+        else if (a === 'aj-usa' || a === 'aj-volta') ajGrava(b, a === 'aj-usa');
         else if (a === 'mpn-ok') { var vm = b.getAttribute('data-v'); SUP_MP_NOVAS = SUP_MP_NOVAS.filter(function (x) { return x.cid !== vm; }); desenha('manter'); }
         else if (a === 'af-salvar' || a === 'af-46') artSupSalvar(a === 'af-46');
         else if (a === 'copiar') copiar();
@@ -5893,6 +5943,7 @@
         if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mbd') || e.target.hasAttribute('data-mt') || e.target.hasAttribute('data-mtc') || e.target.hasAttribute('data-mtp')) { mesCampo(e.target); return; }
         if (e.target.hasAttribute('data-msk')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3p')) e.target.dataset.mexeu = '1';
+        if (e.target.hasAttribute('data-aj')) { sujo = true; return; }
         if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3cola') || e.target.hasAttribute('data-s3p')) { sujo = true; var sa = f.querySelector(e.target.hasAttribute('data-af') ? '.sup-st-af' : '.sup-st'); if (sa) sa.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv')) { sujo = true; var sc = f.querySelector('.sup-st'); if (sc) sc.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-pv')) { sujo = true; var sp = f.querySelector('.sup-st'); if (sp) sp.textContent = 'Mudanças não salvas'; return; }   // (Sol, 18ª) conta como edição
