@@ -6019,7 +6019,8 @@
       return { api: api, esc: esc, tit: tit, erroTxt: erroTxt, histHtml: histHtml, pg: function () { return pg; },
         histLimpa: function (a, k) { histCk(); delete histC[a + '|' + k]; },
         erroOae: function (e) { var m = e && e.message ? String(e.message) : ''; return /conflito/.test(m) ? 'outra pessoa salvou esta OAE antes' : erroTxt(e); },
-        redesenha: function () { if (f && f.isConnected && pg.indexOf('oae') === 0) desenha('manter'); } };
+        redesenha: function () { if (f && f.isConnected && pg.indexOf('oae') === 0) desenha('manter'); },
+        assin: function () { return zAssin(Z08B_RESP); } };   // v380: a assinatura do coordenador no fim do volume (só quando o Administrador monta)
     }
     function dmBarra() { return '<div class="sup-dm-volta"><button type="button" class="btn small" data-s="dm-volta">‹ Dados do mês</button></div>'; }
     function dmCtx() {

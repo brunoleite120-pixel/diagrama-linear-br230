@@ -1,4 +1,7 @@
-/* v379 (Sup 47 e Sup 49, etapa 4, 12/12/2026): na inspeção aberta (Norma 010/2024), "Relatório (Word)" e "Ficha A e B (Excel)", no modelo
+/* v380 (Sup 49, resto da etapa 4, 12/12/2026): na lista, "Volume e planilha resumo": escolher as inspeções (por mês ou uma a uma) e gerar o
+   volume de várias OAEs em Word (modelo do volume enviado em 01/12/2026, com índice, mapa de situação, quadro, metodologia com as tabelas da Norma,
+   as OAEs e o resumo 7.0) e a planilha resumo em Excel; o resumo 7.0 vem dos pares "patologia → intervenção" da inspeção (s.pares).
+   v379 (Sup 47 e Sup 49, etapa 4, 12/12/2026): na inspeção aberta (Norma 010/2024), "Relatório (Word)" e "Ficha A e B (Excel)", no modelo
    do relatório que a equipe envia (sup-oae-rel.js), com o croqui das fotos e o lugar de cada foto (relatório fotográfico situado).
    v377 (Sup 42 e Sup 46, 12/12/2026): Nova inspeção e editor do Anexo B pelo site (computador e celular, nota final calculada pela
    regra do Anexo C, conferida nas 25 inspeções da equipe), as fotos ligadas à Galeria e marcadas no croqui (cinco vistas, partes
@@ -14,11 +17,12 @@
    Banco: tabela sup_oae (migração 37), uma linha por OAE e registro ('cad' ou 'i-aaaa-mm-dd'). Editam Administrador, engenheiro e
    auxiliar (como o resto da Supervisão); tudo fica em sup_hist, com quem mudou e quando.
    Tudo o que vem de supervisora.js chega pelo objeto x (oaCtx()). As próximas versões: v377 croqui com as fotos e a inspeção
-   pelo celular; v379 relatórios (P14A, P09, relatório fotográfico situado); v380 a NC ligada ao elemento; v381 medição e pacote. */
+   pelo celular; v379 relatórios (P14A, P09, relatório fotográfico situado); v380 volume e planilha resumo; v381 a NC ligada ao elemento; v382 medição e pacote. */
 (function () {
   'use strict';
 
   var NOTA = { 1: 'Crítica', 2: 'Ruim', 3: 'Regular', 4: 'Boa', 5: 'Excelente' };
+  function notaTxt0(n) { var m = Number(n); return m >= 1 && m <= 5 ? m + ' - ' + NOTA[m] : String(n); }
   var ORIG_CARGA = 'carga de 12/12/2026 (pastas da equipe)';
   // o que se edita no cadastro: [caminho, rótulo, tipo ('n' número | 't' texto), dica]
   var IDENT = [['ident.sge', 'Código SGE', 't'], ['ident.snv', 'SNV', 't'], ['ident.municipio', 'Município', 't'], ['ident.tipo', 'Tipo de estrutura', 't'],
@@ -134,7 +138,7 @@
   function lista(x) {
     carregaLista(x);
     var os = oaes(x), carregada = !!S.lista;
-    var bts = (x.api.pode() ? '<button type="button" class="btn" data-s="pg" data-v="oaes-carga">Conferir a carga das pastas</button>' : '');
+    var bts = '<button type="button" class="btn" data-s="pg" data-v="oaes-vol">Volume e planilha resumo</button> ' + (x.api.pode() ? '<button type="button" class="btn" data-s="pg" data-v="oaes-carga">Conferir a carga das pastas</button>' : '');
     var h = x.tit('OAEs · P09 e P14A', 'As pontes da BR-230 com o cadastro (Anexo A), o croqui e as inspeções (Anexo B) da Norma DNIT 010/2024. Vale todo mês; a medição só escolhe quais entram.', bts);
     if (S.listaErr) h += '<p class="sup-nota sup-falta">Não deu para ler o cadastro das OAEs (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
     var cont = {}; FILS.forEach(function (f) { cont[f[0]] = os.filter(function (o) { return passa(f[0], o, resumoDe(o.k)); }).length; });
@@ -622,7 +626,10 @@
     if (S.iaba === 'laudo') {
       if (antiga) return h + ['descricao', 'Descrição sucinta da obra', 'problemas', 'Problemas principais observados', 'diagnostico', 'Diagnóstico', 'rec_ef', 'Recomendações · estético-funcionais', 'rec_est', 'Recomendações · estruturais', 'rec_comp', 'Recomendações complementares']
         .reduce(function (a, v, j, l) { if (j % 2) return a; var t = f[v]; return (t && (t.length || t)) ? a + '<section class="sup-pcard"><b>' + x.esc(l[j + 1]) + '</b>' + texto(x, t) + '</section>' : a; }, '');
-      return h + [['laudo', 'Laudo'], ['resultados', 'Resultados'], ['avaliacao', 'Avaliação'], ['recomendacoes', 'Recomendações']].map(function (p) { return s[p[0]] && s[p[0]].length ? '<section class="sup-pcard"><b>' + x.esc(p[1]) + '</b>' + texto(x, s[p[0]]) + '</section>' : ''; }).join('');
+      return h + [['laudo', 'Laudo'], ['resultados', 'Resultados'], ['avaliacao', 'Avaliação'], ['recomendacoes', 'Recomendações'], ['laudo_esp', '5. Laudo especializado']].map(function (p) { return s[p[0]] && s[p[0]].length ? '<section class="sup-pcard"><b>' + x.esc(p[1]) + '</b>' + texto(x, s[p[0]]) + '</section>' : ''; }).join('') +
+        (s.nota_sge != null && s.nota_sge !== '' ? '<section class="sup-pcard"><b>Nota SGE de referência</b><p>' + x.esc(notaTxt0(s.nota_sge)) + '</p></section>' : '') +
+        ((s.pares || []).length ? '<section class="sup-pcard"><b>Resumo 7.0: patologias e intervenções</b>' + (s.pares_conferir ? '<p class="sup-nota sup-falta">Os danos ou as recomendações mudaram depois deste resumo: confira em Editar.</p>' : '') +
+          tabela(x, [['patologia', 'Patologia'], ['intervencao', 'Intervenção sugerida']], s.pares) + '</section>' : '');
     }
     return h + fotosVer(x, k, r, s, antiga);
   }
@@ -687,10 +694,16 @@
       edTab(x, 'danos', [['familia', 'Família (a região vem dela)', 's', fams], ['individuais', 'Elementos', 't'], ['dano', 'Dano', 't'], ['quant', 'Quant.', 't'], ['localizacao', 'Localização', 'a'], ['ec', 'Estado (Anexo D)', 's', ecs], ['fig', 'Fig.', 't']], s.danos, '+ Dano') + '</section>';
     if (S.iaba === 'insuf') return h + '<section class="sup-pcard"><b>Insuficiências</b>' +
       edTab(x, 'insuf', [['regiao', 'Região', 's', regs], ['familia', 'Família', 's', fams], ['individuais', 'Elementos', 't'], ['insuficiencia', 'Insuficiência', 'a'], ['causa', 'Causa provável', 'a']], s.insuf, '+ Insuficiência') + '</section>';
-    if (S.iaba === 'laudo') return h + [['laudo', 'Laudo', 't', 5], ['resultados', 'Resultados (um parágrafo por linha)', 'p', 6], ['avaliacao', 'Avaliação (um parágrafo por linha)', 'p', 4], ['recomendacoes', 'Recomendações (uma por linha)', 'p', 5]].map(function (p) {
+    if (S.iaba === 'laudo') return h + [['laudo', 'Laudo', 't', 5], ['resultados', 'Resultados (um parágrafo por linha)', 'p', 6], ['avaliacao', 'Avaliação (um parágrafo por linha)', 'p', 4], ['recomendacoes', 'Recomendações (uma por linha)', 'p', 5],
+      ['laudo_esp', '5. Laudo especializado (em branco: “Não se aplica (inspeção rotineira).”; com nota 2 ou menor, o texto de laudo necessário)', 't', 3]].map(function (p) {
       var v = s[p[0]], t = Array.isArray(v) ? v.join('\n') : (v || '');
       return '<section class="sup-pcard sup-oa-txe"><label for="oa-i-' + p[0] + '"><b>' + x.esc(p[1]) + '</b></label><textarea id="oa-i-' + p[0] + '" data-oa="i:' + p[0] + '" data-oat="' + p[2] + '" rows="' + p[3] + '"' + dis + '>' + x.esc(t) + '</textarea></section>';
-    }).join('');
+    }).join('') +   // v380: a nota SGE de referência e o resumo 7.0 (volume e planilha resumo)
+      '<section class="sup-pcard"><label for="oa-i-nsge"><b>Nota SGE de referência</b> <small>(coluna "Nota SGE" da planilha resumo; em branco = a do cadastro do contrato)</small></label> ' +
+      selE(x, 'i:nota_sge', notas(), s.nota_sge, 'Nota SGE de referência', 'nota').replace('<select ', '<select id="oa-i-nsge" ') + '</section>' +
+      '<section class="sup-pcard"><b>Resumo 7.0: patologias e intervenções</b><p class="sup-nota">O que vai ao item 7.0 do volume e à planilha resumo, uma linha por patologia. Sem linhas, sai um resumo dos danos e das recomendações.</p>' +
+      (s.pares_conferir ? '<p class="sup-nota sup-falta">Os danos ou as recomendações mudaram depois deste resumo: confira as linhas. Se estiverem certas, toque em "Resumo conferido" e salve. <button type="button" class="btn small" data-s="oa-pares-ok"' + dis + '>Resumo conferido</button></p>' : '') +
+      edTab(x, 'pares', [['patologia', 'Patologia', 'a'], ['intervencao', 'Intervenção sugerida', 'a']], s.pares, '+ Linha do resumo') + '</section>';
     // fotos: as desta inspeção e as da Galeria tiradas nesta OAE no dia (o carimbo do site já traz o km e a hora)
     carregaFotos(x, k);
     var arr = fotosDe(k), st = S.fp[k] || {}, dia = (arr || []).filter(function (z) { return dLoc(z.em) === s.data; }).sort(function (p, q) { return p.em < q.em ? -1 : p.em > q.em ? 1 : 0; }), usados = {};
@@ -801,6 +814,7 @@
   }
   function campoMuda(x, t) {
     var cam = t.getAttribute('data-oa') || '';
+    if (cam === 'vol:capa') { if (S.vol) S.vol.capa = t.value; return; }   // v380
     if (cam === 'cq:insp') { if (S.ie && S.ieSujo) return; if (S.ie && !S.ieNova) ieSai(); if (S.cq.insp !== t.value) { S.cq.insp = t.value; S.cq.sel = null; S.cq.parte = null; x.redesenha(); } return; }
     if (cam === 'cq:onde') { if (t.value && S.cq.sel != null && !S.grav) { cqPoe(x, S.cq.sel, t.value); x.redesenha(); refoca('#oa-cq-onde'); } return; }
     if (cam.indexOf('i:') === 0) { ieCampo(x, t, cam.slice(2)); return; }
@@ -820,6 +834,12 @@
   }
 
   // ---------------- v377: a inspeção em edição (S.ie): nova, editada ou com as fotos marcadas no croqui
+  function drSig(s) {   // v380: os danos e as recomendações, só pelo que se escreve (sem linhas vazias nem a região calculada ao salvar)
+    var t = function (v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim(); };
+    return JSON.stringify([(s.danos || []).map(function (r) { return r ? ['familia', 'individuais', 'dano', 'quant', 'localizacao', 'ec', 'fig'].map(function (c) { return t(r[c]); }) : []; }).filter(function (a) { return a.join(''); }),
+      (Array.isArray(s.recomendacoes) ? s.recomendacoes : [s.recomendacoes]).map(t).filter(Boolean)]);
+  }
+  function paresSig(l) { return JSON.stringify((l || []).map(function (p) { return [String((p || {}).patologia || '').replace(/\s+/g, ' ').trim(), String((p || {}).intervencao || '').replace(/\s+/g, ' ').trim()]; })); }   // v380: só o texto conta
   function ieSai() { S.ie = null; S.ieOae = ''; S.ieId = ''; S.ieVer = 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; }
   function ieCampo(x, t, cam) {
     if (!S.ie || S.grav) return;
@@ -862,6 +882,7 @@
     S.ie = clone(r.dados); S.ieOae = k; S.ieId = id; S.ieVer = r.versao || 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieOrfaOk = ''; ligaFids(k);
     S.ieNums0 = {}; (S.ie.fotos || []).forEach(function (f) { S.ieNums0[f.n] = 1; });
     S.ieFalta0 = faltasRef(S.ie);   // citações que já vinham sem foto no documento da equipe: toleradas
+    S.ieBase = { dr: drSig(S.ie), p: paresSig(S.ie.pares) }; S.ieParesOk = '';   // v380: o resumo 7.0 fica a conferir quando os danos mudam e ele não
     return true;
   }
   // o próximo número de figura: depois do maior que já existiu nesta inspeção (um número tirado não volta)
@@ -892,8 +913,12 @@
   }
   function figsDoDano(r) { var l = figsCitadas(r && r.localizacao); figsCol(r && r.fig).forEach(function (n) { if (l.indexOf(n) < 0) l.push(n); }); return l; }
   // onde a figura n é citada: danos e textos do laudo (resultados, avaliação, recomendações)
-  var TXT_LAUDO = [['laudo', 'laudo'], ['resultados', 'resultados'], ['avaliacao', 'avaliação'], ['recomendacoes', 'recomendações']];
-  function txtLaudo(s, c) { var v = s && s[c]; return Array.isArray(v) ? v.join('\n') : String(v || ''); }
+  var TXT_LAUDO = [['laudo', 'laudo'], ['resultados', 'resultados'], ['avaliacao', 'avaliação'], ['recomendacoes', 'recomendações'], ['laudo_esp', 'laudo especializado'], ['pares', 'resumo 7.0']];
+  function txtLaudo(s, c) {
+    var v = s && s[c];
+    if (c === 'pares') return (Array.isArray(v) ? v : []).map(function (p) { return p ? (p.patologia || '') + '\n' + (p.intervencao || '') : ''; }).join('\n');   // v380
+    return Array.isArray(v) ? v.join('\n') : String(v || '');
+  }
   function ondeCita(s, nf) {
     var l = [], nd = (s.danos || []).filter(function (r) { return figsDoDano(r).indexOf(nf) >= 0; }).length;
     if (nd) l.push(nd + (nd === 1 ? ' dano' : ' danos'));
@@ -932,6 +957,10 @@
     if (semNome) return msg('Escreva o nome da família nas ' + semNome + ' linha(s) de nota sem família (ou tire a linha).');
     d.danos = (d.danos || []).filter(function (r) { return tem(r, ['familia', 'individuais', 'dano', 'quant', 'localizacao', 'ec', 'fig']); });
     d.insuf = (d.insuf || []).filter(function (r) { return tem(r, ['familia', 'individuais', 'insuficiencia', 'causa']); });
+    d.pares = (d.pares || []).filter(function (r) { return tem(r, ['patologia', 'intervencao']); });   // v380
+    if (!d.pares.length) { delete d.pares; delete d.pares_conferir; }
+    if (d.nota_sge === '' || d.nota_sge == null || isNaN(d.nota_sge)) delete d.nota_sge;
+    if (!String(d.laudo_esp || '').trim()) delete d.laudo_esp;
     d.fotos = (d.fotos || []).filter(Boolean);
     var semFam = d.danos.filter(function (r) { return !String(r.familia || '').trim(); }).length + d.insuf.filter(function (r) { return !String(r.familia || '').trim(); }).length;
     if (semFam) return msg('Escolha a família nas ' + semFam + ' linha(s) de dano ou insuficiência sem família (ou tire a linha).');
@@ -950,13 +979,20 @@
       figsCitadas(r.localizacao).forEach(function (n) { if (!nums[n] && !tol[n] && falta.indexOf(n) < 0) falta.push(n); });
     });
     TXT_LAUDO.forEach(function (c) { figsCitadas(txtLaudo(d, c[0])).forEach(function (n) { if (!nums[n] && !tol[n] && falta.indexOf(n) < 0) falta.push(n); }); });
-    if (falta.length) return msg('A inspeção cita figuras que não estão nas fotos dela: Fig. ' + falta.sort(function (a, b) { return a - b; }).join(', ') + '. Acrescente a foto na aba Fotos ou acerte a coluna "Fig.", a localização dos danos e o laudo.');
+    if (falta.length) return msg('A inspeção cita figuras que não estão nas fotos dela: Fig. ' + falta.sort(function (a, b) { return a - b; }).join(', ') + '. Acrescente a foto na aba Fotos ou acerte a coluna "Fig.", a localização dos danos, o laudo e o resumo 7.0.');
     var vazias = d.fotos.filter(function (f) { return f.site && !f.fid; }).map(function (f) { return f.n; });
     if (vazias.length) return msg('A' + (vazias.length > 1 ? 's figuras ' : ' Fig. ') + vazias.join(', ') + (vazias.length > 1 ? ' estão' : ' está') + ' sem foto: escolha uma foto da Galeria ou tire a figura (aba Fotos).');
     // 17: foto trazida pela Galeria que é de outro dia
     var outroDia = [], semDia = [];
     d.fotos.forEach(function (f) { if (!f.site || !f.fid) return; var df = diaFoto(f, k); if (!df) semDia.push(f.n); else if (df !== d.data) outroDia.push(f.n); });
     if ((outroDia.length || semDia.length) && !window.confirm((outroDia.length ? 'As fotos da Galeria das figuras ' + outroDia.join(', ') + ' não são de ' + dBr(d.data) + ' (a data da inspeção). ' : '') + (semDia.length ? 'Não deu para conferir o dia das fotos das figuras ' + semDia.join(', ') + '. ' : '') + 'Salvar mesmo assim?')) return msg('Confira as fotos das figuras ' + outroDia.concat(semDia).join(', ') + ' (outro dia ou dia não conferido).');
+    if (d.pares && S.ieParesOk && paresSig(d.pares) === S.ieBase.p) {   // "Resumo conferido": vale para os danos e as recomendações daquele momento
+      if (drSig(d) === S.ieParesOk) delete d.pares_conferir; else d.pares_conferir = true;
+    }
+    else if (d.pares && S.ieBase && !S.ieNova) {   // v380: resumo 7.0 mexido = conferido; danos ou recomendações mudados com o resumo parado = a conferir
+      if (paresSig(d.pares) !== S.ieBase.p) delete d.pares_conferir;
+      else if (drSig(d) !== S.ieBase.dr) d.pares_conferir = true;
+    }
     d.fig_max = Math.max(Number(d.fig_max) || 0, d.fotos.reduce(function (m, f) { return Math.max(m, f.n); }, 0));
     d.nota_final = notaFinal(d.notas);
     d.resumo = { data: d.data, tipo: 'rotineira', nota: d.nota_final, nfotos: d.fotos.length };
@@ -1033,7 +1069,7 @@
       var sc = document.createElement('script');
       sc.onload = function () { if (window[glob]) ok(); else { JS_P[glob] = null; sc.remove(); no(new Error('arquivo incompleto')); } };
       sc.onerror = function () { JS_P[glob] = null; sc.remove(); no(new Error('sem sinal para carregar o montador do relatório')); };
-      if (glob === 'Planilha') sc.src = 'planilha.js'; else if (glob === 'SUP_OAE_LOGOS') sc.src = 'sup-oae-logos.js'; else sc.src = 'sup-oae-rel.js';
+      if (glob === 'Planilha') sc.src = 'planilha.js'; else if (glob === 'SUP_OAE_LOGOS') sc.src = 'sup-oae-logos.js'; else if (glob === 'SUP_OAE_NORMA') sc.src = 'sup-oae-norma.js'; else sc.src = 'sup-oae-rel.js';
       document.head.appendChild(sc);
     });
     return JS_P[glob];
@@ -1119,7 +1155,7 @@
       return { n: f.n, legenda: f.legenda || 'Fig. ' + f.n, km: f.km || '', arquivo: f.arquivo || '', local: lt.t, sug: lt.sug, lugar: lt.l, mostra: (lp.cat ? lp.cat + ' – ' : '') + lp.tx, f: f };
     });
     return { oae: { nome: i.nome || o.nome, km: o.km != null ? o.km : i.km, sge: i.sge || o.codigo, municipio: i.municipio || o.municipio, snv: i.snv || o.snv, versaoSnv: i.versaoSnv || '', lat: i.lat, lon: i.lon },
-      data: dBr(s.data), hoje: new Date(), s: s, cad: cad, nota: N.nf, teto: N.teto, dimTxt: dim, comp: m && m.ext, larg: m && m.larg, rel: rel,
+      data: dBr(s.data), hoje: new Date(), s: s, cad: cad, nota: N.nf, teto: N.teto, dimTxt: dim, comp: m && m.ext, larg: m && m.larg, dimDe: m && m.de, rel: rel,
       campanha: ano + (ms.length ? ' (vistorias de ' + (ms.length > 1 ? ms.slice(0, -1).join(', ') + ' e ' + ms[ms.length - 1] : ms[0]) + ')' : ''), croquis: [], fotos: fotos };
   }
   // a foto da Galeria de cada figura, pela lista inteira desta OAE (com as apagadas, que contam na ordem dos nomes repetidos),
@@ -1147,20 +1183,26 @@
     }).then(function (arr) {
       var todas = Array.isArray(arr) ? arr.slice() : [], n = 0, tot = R.fotos.length;
       R.fotos.forEach(function (f) { f.id = fidRel(f.f, todas); });
-      return R.fotos.reduce(function (p, f) {
-        return p.then(function () {
-          if (!vale()) throw new Error('parado');
-          n++; msg('Baixando as fotos: ' + n + ' de ' + tot + '…');
-          if (!f.id) { f.erro = arr == null ? 'sem acesso às fotos da equipe' : 'sem a foto na Galeria'; return; }
-          if (!x.api.oaeFotoArquivo) { f.erro = 'esta versão não baixa a foto'; return; }
-          return x.api.oaeFotoArquivo(f.id).then(fotoJpg).then(function (img) { f.img = img; }, function (e) { f.erro = x.erroTxt(e); });
-        });
-      }, Promise.resolve());
+      // v380: três fotos de cada vez; a que falha tenta de novo uma vez (a falha passageira do Drive)
+      var fila2 = R.fotos.slice(), uma = function (f) {
+        if (!f.id) { f.erro = arr == null ? 'sem acesso às fotos da equipe' : 'sem a foto na Galeria'; return Promise.resolve(); }
+        if (!x.api.oaeFotoArquivo) { f.erro = 'esta versão não baixa a foto'; return Promise.resolve(); }
+        var pega = function () { return x.api.oaeFotoArquivo(f.id).then(fotoJpg); };
+        return pega().catch(function () { if (!vale()) throw new Error('parado'); return new Promise(function (ok) { setTimeout(ok, 1500); }).then(function () { if (!vale()) throw new Error('parado'); return pega(); }); })
+          .then(function (img) { f.img = img; }, function (e) { if (e && e.message === 'parado') throw e; f.erro = x.erroTxt(e); });
+      };
+      var vez = function () {
+        var f = fila2.shift(); if (!f) return Promise.resolve();
+        if (!vale()) return Promise.reject(new Error('parado'));
+        return uma(f).then(function () { n++; msg('Baixando as fotos: ' + n + ' de ' + tot + '…'); return vez(); });
+      };
+      if (tot) msg('Baixando as fotos: 0 de ' + tot + '…');
+      return Promise.all([vez(), vez(), vez()]);
     });
   }
   function relNome(R, ext) { return ('RELATÓRIO_INSPEÇÃO_NORMA_010-2024_' + String(R.oae.nome).toUpperCase().replace(/^PONTE SOBRE O /, 'PONTE ') + ' (' + R.data.replace(/\//g, '-') + ', site).' + ext).replace(/[\/\\:*?"<>|\u0000-\u001F]/g, '-'); }
   function relMonta(x, k, id, tipo) {
-    if ((S.rel && S.rel.ocupado) || S.ed || S.ie) return;   // com o cadastro ou a inspeção em edição, o relatório sairia com o que está no banco
+    if ((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado) || S.ed || S.ie) return;   // com o cadastro ou a inspeção em edição, o relatório sairia com o que está no banco
     var o = acha(x, k), r = inspsDe(k).filter(function (z) { return z.id === id; })[0], cr = cadDe(k);
     if (!o || !r || !r.dados || r.dados.tipo === 'antiga') return;
     var s = clone(r.dados), cad = cr && cr.dados ? clone(cr.dados) : {}, se = S.ses, eu = S.rel = { k: k, id: id, ocupado: true, msg: 'Preparando…' };
@@ -1188,7 +1230,7 @@
           var nm = relNome(R, 'docx'), semF = R.fotos.filter(function (f) { return !f.img; }).length, outros = res.avisos.filter(function (a) { return !/^Fig\./.test(a); });
           x.api.salvarArq(nm, res.blob, 'Relatório salvo: ' + nm);
           fim('Word salvo: ' + nm + ' (' + R.fotos.length + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + ', ' + R.croquis.length + (R.croquis.length === 1 ? ' croqui' : ' croquis') + ').' +
-            (lug ? ' Atenção: ' + lug + '.' : '') + flT + (outros.length ? ' ' + outros.join(' ') + '.' : '') + ' Para o PDF, abra no Word e salve como PDF.');
+            (lug ? ' Atenção: ' + lug + '.' : '') + flT + (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Para o PDF, abra no Word e salve como PDF.');
         });
       })
       .catch(function (e) { if (e && e.message === 'parado') return; fim('Não deu para montar: ' + x.erroTxt(e), true); });
@@ -1198,6 +1240,205 @@
     return '<div class="sup-oa-rel"><button type="button" class="btn small" data-s="oa-rel" data-v="' + x.esc(r.id) + '"' + (oc ? ' disabled' : '') + '>Relatório (Word)</button> ' +
       '<button type="button" class="btn small" data-s="oa-ficha" data-v="' + x.esc(r.id) + '"' + (oc ? ' disabled' : '') + '>Ficha A e B (Excel)</button>' +
       (R0 ? ' <span id="oa-rel-st" class="sup-st' + (R0.erro ? ' sup-falta' : '') + '" role="status">' + x.esc(R0.msg) + '</span>' : '') + '</div>';
+  }
+  // ---------------- v380: o volume de várias OAEs e a planilha resumo (Sup 49, etapa 4; modelo do volume enviado em 01/12/2026)
+  var EXT = ['zero', 'uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'catorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove', 'vinte'];
+  var MESX = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  var NCOR = { 1: '#C00000', 2: '#ED7D31', 3: '#FFC000', 4: '#70AD47', 5: '#548235' };   // as cores do mapa de situação da equipe
+  function eLista(l) { return l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0] || ''; }
+  // as inspeções na Norma de cada OAE (a lista resumida do banco)
+  function volInsp(x) {
+    var l = [];
+    oaes(x).forEach(function (o) {
+      resumoDe(o.k).insp.forEach(function (r) { if (r.resumo && r.resumo.tipo !== 'antiga' && /^\d{4}-\d{2}-\d{2}$/.test(String(r.resumo.data || ''))) l.push({ k: o.k, id: r.id, o: o, data: r.resumo.data, nota: notaN(r.resumo.nota), nfotos: r.resumo.nfotos || 0 }); });
+    });
+    return l;
+  }
+  // de começo: a mais nova de cada OAE, do ano mais recente
+  function volPadrao(l) {
+    var ano = l.reduce(function (m, r) { return r.data.slice(0, 4) > m ? r.data.slice(0, 4) : m; }, ''), sel = {}, visto = {};
+    l.slice().sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : 0; }).forEach(function (r) { if (r.data.slice(0, 4) === ano && !visto[r.k]) { visto[r.k] = 1; sel[r.k + '|' + r.id] = 1; } });
+    return sel;
+  }
+  function volEscolhidas(x) {
+    var V = S.vol || {}, sel = V.sel || {};
+    return volInsp(x).filter(function (r) { return sel[r.k + '|' + r.id]; }).sort(function (a, b) { return (a.o.km == null ? 9999 : a.o.km) - (b.o.km == null ? 9999 : b.o.km); });
+  }
+  // "Inspeção de campo: 29/10/2026" ou "Inspeções de campo: 03-04/09/2026 e 28-29/10/2026"
+  function volDatas(esc) {
+    var por = {};
+    esc.forEach(function (r) { var m = r.data.slice(0, 7); (por[m] = por[m] || {})[r.data.slice(8, 10)] = 1; });
+    var ms = Object.keys(por).sort();
+    return ms.map(function (m) { var d = Object.keys(por[m]).sort(); return { m: m, dias: d, txt: (d.length > 2 ? d.slice(0, -1).join(', ') + ' e ' + d[d.length - 1] : d.join('-')) + '/' + m.slice(5, 7) + '/' + m.slice(0, 4) }; });
+  }
+  function volCapa(esc) {
+    var ds = volDatas(esc), l = [];
+    if (esc.length && esc.length <= 6) l.push(eLista(esc.map(function (r) { return String(r.o.nome).replace(/^Ponte sobre (o|a) (Rio|Igarapé|Canal)\s+/i, '').replace(/^Ponte sobre (o|a) /i, ''); })));
+    if (ds.length) l.push((ds.length > 1 || ds[0].dias.length > 1 ? 'Inspeções de campo: ' : 'Inspeção de campo: ') + eLista(ds.map(function (d) { return d.txt; })));
+    return l;
+  }
+  function volFatos(esc, Rs) {
+    var ds = volDatas(esc), n = esc.length, mun = [];
+    Rs.forEach(function (R) { var m = (R.oae || {}).municipio; if (m && mun.indexOf(m) < 0) mun.push(m); });
+    var anos = {}; ds.forEach(function (d) { anos[d.m.slice(0, 4)] = 1; });
+    var varios = Object.keys(anos).length > 1;   // de anos diferentes: cada mês leva o seu ano
+    var dias = ds.map(function (d) { return eLista(d.dias.map(Number)) + ' de ' + MESX[Number(d.m.slice(5, 7)) - 1] + (varios ? ' de ' + d.m.slice(0, 4) : ''); });
+    var quando = (ds.length === 1 && ds[0].dias.length === 1 ? 'No dia ' : 'Nos dias ') + eLista(dias) + (varios || !ds.length ? '' : ' de ' + ds[0].m.slice(0, 4));
+    var kms = Rs.map(function (R) { var v = (R.oae || {}).km; return v == null || v === '' ? NaN : Number(v); }).filter(isFinite);
+    return quando + ' a equipe técnica da Supervisora realizou a vistoria de campo de ' + n + ' (' + (EXT[n] || n) + ') ' + (n === 1 ? 'OAE' : 'OAEs') + ' da BR-230/PA' +
+      (kms.length ? ', entre o km ' + nBr(Math.min.apply(null, kms)) + ' e o km ' + nBr(Math.max.apply(null, kms)) : '') +
+      (mun.length ? (mun.length > 1 ? ', nos municípios de ' : ', no município de ') + eLista(mun) : '') +
+      '. Para cada estrutura foram registrados, por elemento, os danos, as quantidades e as notas técnicas, ' +
+      (Rs.every(function (R) { return /^medida em campo/.test(R.dimDe || ''); }) ? 'medidos o comprimento e a largura da OAE ' : Rs.some(function (R) { return /^medida em campo/.test(R.dimDe || ''); }) ? 'medidos o comprimento e a largura das OAEs indicadas no item 4.0 ' : '') +
+      'e realizado registro fotográfico datado e georreferenciado.';
+  }
+  // o mapa de situação (Figura 1): as OAEs pelas coordenadas do cadastro, ligadas na ordem do km, com o número do item 4.0 e a cor da nota
+  function volMapaSvg(Rs, titulo) {
+    var pts = Rs.map(function (R, i) { var o = R.oae || {}; return { i: i + 1, lat: Number(o.lat), lon: Number(o.lon), nome: String(o.nome || '').replace(/^Ponte sobre (o|a) /i, ''), nota: Number(R.nota) }; })
+      .filter(function (p) { return isFinite(p.lat) && isFinite(p.lon) && p.lat && p.lon; });
+    if (!pts.length) return null;
+    titulo = titulo.replace(/^Localização das \d+ OAEs/, 'Localização das ' + pts.length + (pts.length === 1 ? ' OAE' : ' OAEs'));
+    var W = 1000, H = 720, L = 90, T = 60, Wd = W - L - 40, Hd = H - T - 120;
+    var x0 = Math.min.apply(null, pts.map(function (p) { return p.lon; })), x1 = Math.max.apply(null, pts.map(function (p) { return p.lon; }));
+    var y0 = Math.min.apply(null, pts.map(function (p) { return p.lat; })), y1 = Math.max.apply(null, pts.map(function (p) { return p.lat; }));
+    var mx = Math.max(0.12, (x1 - x0) * 0.25), my = Math.max(0.08, (y1 - y0) * 0.25); x0 -= mx; x1 += mx; y0 -= my; y1 += my;
+    // a mesma escala nos dois eixos (graus), para o desenho não deformar
+    var esc = Math.min(Wd / (x1 - x0), Hd / (y1 - y0)), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    var X = function (v) { return r1(L + Wd / 2 + (v - cx) * esc); }, Y = function (v) { return r1(T + Hd / 2 - (v - cy) * esc); };
+    var e = function (t) { return String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;'); }, g = '';
+    var passo = function (a, b) { var d = (b - a) / 5, p = Math.pow(10, Math.floor(Math.log(d) / Math.LN10)), m = d / p; return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p; };
+    var vx0 = cx - Wd / 2 / esc, vx1 = cx + Wd / 2 / esc, vy0 = cy - Hd / 2 / esc, vy1 = cy + Hd / 2 / esc, px = passo(vx0, vx1), py = passo(vy0, vy1);
+    for (var v = Math.ceil(vx0 / px) * px; v <= vx1; v += px) g += '<line x1="' + X(v) + '" y1="' + T + '" x2="' + X(v) + '" y2="' + (T + Hd) + '" stroke="#ddd"/><text x="' + X(v) + '" y="' + (T + Hd + 20) + '" text-anchor="middle" font-size="13" fill="#444">' + v.toFixed(px < 0.1 ? 2 : 1).replace('.', ',') + '</text>';
+    for (var u = Math.ceil(vy0 / py) * py; u <= vy1; u += py) g += '<line x1="' + L + '" y1="' + Y(u) + '" x2="' + (L + Wd) + '" y2="' + Y(u) + '" stroke="#ddd"/><text x="' + (L - 8) + '" y="' + (Y(u) + 4) + '" text-anchor="end" font-size="13" fill="#444">' + u.toFixed(py < 0.1 ? 2 : 1).replace('.', ',') + '</text>';
+    g += '<rect x="' + L + '" y="' + T + '" width="' + Wd + '" height="' + Hd + '" fill="none" stroke="#888"/>';
+    g += '<polyline points="' + pts.map(function (p) { return X(p.lon) + ',' + Y(p.lat); }).join(' ') + '" fill="none" stroke="#9a9a9a" stroke-width="2"/>';
+    pts.forEach(function (p, j) {
+      g += '<circle cx="' + X(p.lon) + '" cy="' + Y(p.lat) + '" r="9" fill="' + (NCOR[p.nota] || '#bbb') + '" stroke="#000" stroke-width="1.3"/>' +
+        '<text x="' + (X(p.lon) + 12) + '" y="' + (Y(p.lat) + (j % 2 ? 20 : -10)) + '" font-size="14" font-weight="700" fill="#111">' + e(p.i + ' – ' + p.nome) + '</text>';
+    });
+    var notas = [1, 2, 3, 4, 5].filter(function (n) { return pts.some(function (p) { return p.nota === n; }); }), NM = { 1: 'Crítica', 2: 'Ruim', 3: 'Regular', 4: 'Boa', 5: 'Excelente' };
+    var lg = '<line x1="' + (L + 10) + '" y1="' + (H - 62) + '" x2="' + (L + 40) + '" y2="' + (H - 62) + '" stroke="#9a9a9a" stroke-width="2"/><text x="' + (L + 48) + '" y="' + (H - 58) + '" font-size="13">BR-230/PA (ligação entre as OAEs)</text>';
+    notas.forEach(function (n, i) { var xx = L + 300 + i * 150; lg += '<circle cx="' + xx + '" cy="' + (H - 62) + '" r="8" fill="' + NCOR[n] + '" stroke="#000"/><text x="' + (xx + 14) + '" y="' + (H - 58) + '" font-size="13">Nota ' + n + ' - ' + NM[n] + '</text>'; });
+    return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" font-family="Arial, sans-serif"><rect width="100%" height="100%" fill="#fff"/>' +
+      '<text x="' + (W / 2) + '" y="34" text-anchor="middle" font-size="18" font-weight="700">' + e(titulo) + '</text>' + g +
+      '<text x="' + (L + Wd / 2) + '" y="' + (T + Hd + 44) + '" text-anchor="middle" font-size="13">Longitude (°)</text><text transform="translate(22 ' + (T + Hd / 2) + ') rotate(-90)" text-anchor="middle" font-size="13">Latitude (°)</text>' + lg + '</svg>';
+  }
+  // o resumo 7.0: o da inspeção (pares escritos pela equipe); sem ele, os danos e as recomendações da inspeção, em uma linha
+  function volResumo(R, o) {
+    var s = R.s || {}, ps = (Array.isArray(s.pares) ? s.pares : []).filter(function (p) { return p && (String(p.patologia || '').trim() || String(p.intervencao || '').trim()); });
+    var proprio = ps.length > 0;
+    if (!proprio) {
+      var ds = (s.danos || []).filter(function (z) { return z && z.dano; }).map(function (z) { return z.dano + (z.familia ? ' – ' + z.familia : '') + (z.quant ? ' (' + z.quant + ')' : ''); });
+      var rc = (Array.isArray(s.recomendacoes) ? s.recomendacoes : []).filter(function (t) { return String(t || '').trim(); });
+      ps = ds.length || rc.length ? [{ patologia: ds.join('\n') || '-', intervencao: rc.join('\n') || '-' }] : [];
+    }
+    var ns = s.nota_sge != null && s.nota_sge !== '' ? s.nota_sge : o.nota;   // a nota SGE de referência gravada na inspeção; senão a do cadastro do contrato
+    return { sge: (R.oae || {}).sge, nome: (R.oae || {}).nome, municipio: (R.oae || {}).municipio, km: (R.oae || {}).km, nota: R.nota, notaSge: ns, pares: ps, proprio: proprio, conferir: proprio && !!s.pares_conferir };
+  }
+  function volNome(n, ext, hoje) {
+    var d = dBr(hoje.toISOString().slice(0, 10)).replace(/\//g, '-');
+    return (ext === 'docx' ? 'RELATÓRIO DE INSPEÇÃO DE OAEs - UL ALTAMIRA-PA - ' : 'PLANILHA RESUMO PATOLOGIAS E INTERVENÇÕES - UL ALTAMIRA - ') + n + (n === 1 ? ' OAE' : ' OAEs') + ' (' + d + ', site).' + ext;
+  }
+  // fora da página do volume, a montagem para (e o botão volta)
+  function volPara() { var V = S.vol; if (V && V.ocupado) { V.job = null; V.ocupado = false; V.erro = true; V.msg = 'Parou: a página foi trocada antes de terminar. Toque de novo para montar.'; } }
+  function volMonta(x, tipo) {
+    var V0 = S.vol; if (!V0 || V0.ocupado) return;
+    if ((S.rel && S.rel.ocupado) || S.ed || S.ie) { x.api.toast('Termine o relatório ou a edição aberta antes de montar o volume.', 5000); return; }
+    var esc = volEscolhidas(x); if (!esc.length) return;
+    var se = S.ses, eu = V0.job = {}, hoje = new Date();
+    var vale = function () { return se === S.ses && S.vol === V0 && V0.job === eu; };
+    var msg = function (t) { if (!vale()) return; V0.msg = t; var el = document.getElementById('oa-vol-st'); if (el) el.textContent = t; };
+    var fim = function (t, erro) { if (!vale()) return; V0.ocupado = false; V0.msg = t; V0.erro = !!erro; x.redesenha(); };
+    V0.ocupado = true; V0.erro = false; V0.msg = 'Preparando…'; x.redesenha();
+    var Rs = [], res = [], semRes = [], aConf = [], faltaFig = [], lidos = {};
+    carregaJs('Planilha').then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_LOGOS'); }).then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_NORMA'); }).then(function () { return carregaJs('SupOaeRel'); })
+      .then(function () {
+        // lê cada OAE (cadastro e inspeção inteiros), uma por vez
+        return esc.reduce(function (p, r, i) {
+          return p.then(function () {
+            if (!vale()) throw new Error('parado');
+            msg('Lendo as OAEs: ' + (i + 1) + ' de ' + esc.length + '…');
+            return lidos[r.k] ? lidos[r.k] : x.api.oaeLer(r.k).then(function (rows) { lidos[r.k] = normRows(rows); return lidos[r.k]; });
+          }).then(function (rows) {
+            var ins = (rows || []).filter(function (z) { return z.id === r.id; })[0], cr = (rows || []).filter(function (z) { return z.id === 'cad'; })[0];
+            if (!ins || !ins.dados) throw new Error('a inspeção de ' + dBr(r.data) + ' da ' + r.o.nome + ' não está mais no banco');
+            var cad = cr && cr.dados ? clone(cr.dados) : {}, R = relDados(x, r.o, r.k, clone(ins.dados), cad);
+            R.tipoEstr = (cad.ident || {}).material || r.o.material || ((cad.tramos || [])[0] || {}).tipo_estrutura || '';
+            R.k = r.k; R.o = r.o; Rs.push(R);
+            var fl = faltasRef(ins.dados), ca = cad.anexoA || {}, fs0 = ins.dados.fotos || [];   // v380: as figuras citadas que não estão nas fotos, como no relatório de uma OAE
+            [].concat(ca.aspectos_especiais || [], ca.deficiencias_funcionais || []).forEach(function (t) { figsCitadas(t).forEach(function (n) { if (!fs0.some(function (f) { return f && f.n === n; })) fl[n] = 1; }); });
+            fl = Object.keys(fl).map(Number).sort(function (a, b) { return a - b; });
+            if (fl.length) faltaFig.push(String(r.o.nome).replace(/^Ponte sobre (o|a) /i, '') + ' (Fig. ' + eLista(fl.map(String)) + ')');
+            var z = volResumo(R, r.o); res.push(z); if (!z.proprio) semRes.push(r.o.nome); if (z.conferir) aConf.push(r.o.nome);
+          });
+        }, Promise.resolve());
+      })
+      .then(function () {
+        if (!vale()) return;
+        var nm = volNome(Rs.length, tipo, hoje), ms = volDatas(esc).map(function (d) { return MES3[Number(d.m.slice(5, 7)) - 1] + '/' + d.m.slice(0, 4); });
+        var avRes = (semRes.length ? ' Sem o resumo 7.0 da equipe (' + semRes.length + '): ' + eLista(semRes) + '; saiu com os danos e as recomendações da inspeção.' : '') +
+          (aConf.length ? ' Resumo 7.0 a conferir (os danos mudaram depois dele): ' + eLista(aConf) + '.' : '') +
+          (faltaFig.length ? ' Referências a figuras que não estão nas fotos da inspeção: ' + eLista(faltaFig) + '; confira a relação fotográfica.' : '');
+        var semXY = Rs.filter(function (R) { var o = R.oae || {}; return !(isFinite(Number(o.lat)) && isFinite(Number(o.lon)) && Number(o.lat) && Number(o.lon)); }).map(function (R) { return R.oae.nome; });
+        var V = { oaes: Rs, resumo: res, hoje: hoje, capa: String(V0.capa || '').trim() ? String(V0.capa).split(/\n/).filter(function (t) { return t.trim(); }) : volCapa(esc),
+          fatos: volFatos(esc, Rs), mesesTxt: eLista(ms), tituloPlanilha: 'PLANILHA RESUMO DE PATOLOGIAS E INTERVENÇÕES DE MANUTENÇÃO SUGERIDAS – UL ALTAMIRA/PA – BR-230/PA – INSPEÇÃO ' + eLista(ms).toUpperCase() };
+        if (tipo === 'xlsx') { x.api.salvarArq(nm, window.SupOaeRel.resumoXlsx(V), 'Planilha resumo salva: ' + nm); fim('Planilha resumo salva: ' + nm + '.' + avRes); return; }
+        // o mapa, a assinatura e, OAE por OAE, os croquis e as fotos da Galeria
+        var nFotos = Rs.reduce(function (t, R) { return t + R.fotos.length; }, 0);
+        msg('Desenhando o mapa de situação…');
+        var svg = volMapaSvg(Rs, 'Localização das ' + Rs.length + ' OAEs – UL Altamira/PA – BR-230/PA (' + eLista(ms) + ')');
+        V.mapaMotivo = svg ? '' : 'as OAEs não têm coordenadas no cadastro';
+        return (svg ? svgPng(svg, 1600).then(function (im) { V.mapa = im; }, function () { V.mapa = null; V.mapaMotivo = 'não foi possível desenhar o mapa neste aparelho'; }) : Promise.resolve())
+          .then(function () { if (!vale()) throw new Error('parado'); var fa = x.assin ? x.assin() : null; return fa ? fa().then(function (a) { V.assin = { bytes: a.bytes, w: a.w, h: a.h, tipo: 'png' }; }, function () { V.assin = null; }) : null; })
+          .then(function () {
+            var feitas = 0;
+            return Rs.reduce(function (p, R, i) {
+              return p.then(function () {
+                if (!vale()) throw new Error('parado');
+                var pre = (i + 1) + '/' + Rs.length + ' ' + String(R.oae.nome).replace(/^Ponte sobre (o|a) /i, '') + ': ';
+                return relImagens(x, R.o, R.k, R, function (t) { msg(pre + t.charAt(0).toLowerCase() + t.slice(1) + ' (' + feitas + ' de ' + nFotos + ' fotos no volume)'); }, vale)
+                  .then(function () { feitas += R.fotos.length; });
+              });
+            }, Promise.resolve());
+          })
+          .then(function () { if (!vale()) throw new Error('parado'); msg('Montando o Word…'); return window.SupOaeRel.volume(V); })
+          .then(function (r) {
+            if (!vale()) return;
+            var semF = Rs.reduce(function (t, R) { return t + R.fotos.filter(function (f) { return !f.img; }).length; }, 0), outros = r.avisos.filter(function (a) { return !/^Fig\./.test(a); });
+            x.api.salvarArq(nm, r.blob, 'Volume salvo: ' + nm);
+            fim('Word salvo: ' + nm + ' (' + Rs.length + ' OAEs, ' + nFotos + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + (V.mapa ? (semXY.length ? ', fora do mapa por falta de coordenadas: ' + eLista(semXY) : '') : semXY.length === Rs.length ? ', sem o mapa: faltam as coordenadas' : ', sem o mapa: não deu para desenhar') + (V.assin ? '' : ', assinatura em branco') + ').' + avRes +
+              (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Ao abrir, o Word pergunta se atualiza os campos: responda Sim (é o índice). Para o PDF, salve como PDF no Word.');
+          });
+      })
+      .catch(function (e) { if (e && e.message === 'parado') return; fim('Não deu para montar: ' + x.erroTxt(e), true); });
+  }
+  function pagVol(x) {
+    carregaLista(x);
+    var h = '<div class="sup-oa-volta"><button type="button" class="btn small" data-s="pg" data-v="oaes">‹ OAEs</button></div>' +
+      x.tit('Volume e planilha resumo', 'O relatório de várias OAEs num arquivo só (capa, índice, mapa de situação, quadro das OAEs, metodologia, a ficha, as fotos e a avaliação de cada uma e o resumo das patologias e intervenções) e a planilha resumo, no modelo do volume enviado em 01/12/2026.');
+    if (S.listaErr) return h + '<p class="sup-nota sup-falta">Não deu para ler o cadastro das OAEs (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
+    if (!S.lista) return h + '<p class="sup-nota sup-cinza">Lendo o cadastro e as inspeções…</p>';
+    var l = volInsp(x);
+    if (!l.length) return h + '<p class="sup-nota">Nenhuma inspeção na Norma 010/2024 no site ainda.</p>';
+    if (!S.vol) S.vol = { sel: volPadrao(l), capa: '', ocupado: false, msg: '' };
+    var V = S.vol, esc = volEscolhidas(x), oc = !!V.ocupado;
+    // atalhos por mês: escolhe a inspeção mais nova de cada OAE naquele mês
+    var meses = {}; l.forEach(function (r) { var m = r.data.slice(0, 7); meses[m] = (meses[m] || 0) + 1; });
+    h += '<div class="sup-chips sup-oa-fil" role="group" aria-label="Escolher pelo mês da inspeção">' + Object.keys(meses).sort().reverse().map(function (m) {
+      return '<button type="button" data-s="oa-vol-mes" data-v="' + m + '"' + (oc ? ' disabled' : '') + '>' + MES3[Number(m.slice(5, 7)) - 1] + '/' + m.slice(0, 4) + ' (' + meses[m] + ')</button>';
+    }).join('') + '<button type="button" data-s="oa-vol-mes" data-v=""' + (oc ? ' disabled' : '') + '>Nenhuma</button></div>';
+    var lin = l.slice().sort(function (a, b) { return (a.o.km == null ? 9999 : a.o.km) - (b.o.km == null ? 9999 : b.o.km) || (a.data < b.data ? 1 : -1); }).map(function (r) {
+      var key = r.k + '|' + r.id;
+      return '<tr><td><input type="checkbox" data-oa-ck="vol|' + x.esc(key) + '"' + (V.sel[key] ? ' checked' : '') + (oc ? ' disabled' : '') + ' aria-label="Pôr no volume: ' + x.esc(r.o.nome) + ', ' + x.esc(dBr(r.data)) + '"></td>' +
+        '<td><b>' + x.esc(r.o.nome) + '</b><small>' + x.esc(r.o.ct) + '</small></td><td class="n">' + (r.o.km != null ? nBr(r.o.km, 2) : '—') + '</td><td>' + x.esc(dBr(r.data)) + '</td><td>' + notaHtml(x, r.nota) + '</td><td class="n">' + (r.nfotos || 0) + '</td></tr>';
+    }).join('');
+    var nF = esc.reduce(function (t, r) { return t + (r.nfotos || 0); }, 0), dup = {}, rep = esc.filter(function (r) { if (dup[r.k]) return true; dup[r.k] = 1; return false; });
+    h += '<div class="sup-tab sup-oa-lista"><table><thead><tr><th><span class="sr-only">No volume</span></th><th>OAE</th><th class="n">km</th><th>Inspeção</th><th>Nota</th><th class="n">Fotos</th></tr></thead><tbody>' + lin + '</tbody></table></div>';
+    h += '<div class="sup-f sup-oa-volcapa"><label for="oa-vol-capa">Linhas da capa (uma por linha; em branco = automático)</label><textarea id="oa-vol-capa" rows="2" data-oa="vol:capa"' + (oc ? ' disabled' : '') + ' placeholder="' + x.esc(volCapa(esc).join('\n')) + '">' + x.esc(V.capa || '') + '</textarea></div>';
+    h += '<div class="sup-oa-rel"><button type="button" class="btn small primary" data-s="oa-vol-word"' + (oc || !esc.length ? ' disabled' : '') + '>Volume (Word)</button> ' +
+      '<button type="button" class="btn small" data-s="oa-vol-xlsx"' + (oc || !esc.length ? ' disabled' : '') + '>Planilha resumo (Excel)</button>' +
+      ' <span id="oa-vol-st" class="sup-st' + (V.erro ? ' sup-falta' : '') + '" role="status">' + x.esc(V.msg || (esc.length + (esc.length === 1 ? ' inspeção escolhida' : ' inspeções escolhidas') + ', ' + nF + ' fotos.' + (rep.length ? ' Atenção: ' + eLista(rep.map(function (r) { return r.o.nome; })) + ' com mais de uma inspeção escolhida.' : '') + (nF > 150 ? ' Com tantas fotos, use o computador: o volume fica grande e demora para baixar as fotos.' : ''))) + '</span></div>';
+    return h;
   }
   function acao(x, a, b) {
     var v = b.getAttribute('data-v');
@@ -1224,6 +1465,9 @@
     else if (a === 'oa-ied') { if (!x.api.pode()) return; if (comecaIe(x, S.vista, v)) { S.insp = v; S.aba = 'insp'; x.redesenha(); } }
     else if (a === 'oa-iapaga') apagaInsp(x, S.vista, v);
     else if (a === 'oa-rel' || a === 'oa-ficha') relMonta(x, S.vista, v, a === 'oa-rel' ? 'docx' : 'xlsx');
+    else if (a === 'oa-pares-ok' && S.ie && !S.grav) { S.ieParesOk = drSig(S.ie); S.ie.pares_conferir = false; S.ieSujo = true; x.redesenha(); }   // v380
+    else if (a === 'oa-vol-word' || a === 'oa-vol-xlsx') volMonta(x, a === 'oa-vol-word' ? 'docx' : 'xlsx');   // v380
+    else if (a === 'oa-vol-mes') { if (S.vol && !S.vol.ocupado) { var l0 = volInsp(x), sel = {}, vi = {}; if (v) l0.filter(function (r) { return r.data.slice(0, 7) === v; }).sort(function (p, q) { return p.data < q.data ? 1 : -1; }).forEach(function (r) { if (!vi[r.k]) { vi[r.k] = 1; sel[r.k + '|' + r.id] = 1; } }); S.vol.sel = sel; S.vol.msg = ''; S.vol.erro = false; x.redesenha(); } }
     else if (a === 'oa-fver') { var fl = (fotosDe(S.vista) || []).map(function (z) { return z.id; }), oo = acha(x, S.vista); if (fl.indexOf(v) < 0) { x.api.toast('Esta foto não está mais na Galeria.', 5000); return; } if (x.api.oaeVerFoto) x.api.oaeVerFoto(fl, v, 'Fotos de ' + (oo ? oo.nome : 'OAE')); }
     else if (a === 'oa-cq-vista') { S.cq.vista = v; S.cq.parte = null; x.redesenha(); }
     else if (a === 'oa-cq-solta') { S.cq.parte = null; x.redesenha(); }
@@ -1284,6 +1528,16 @@
   }
   function muda(x, t) {
     if (t.hasAttribute('data-oa-arq')) { var fl = t.files && t.files[0]; t.value = ''; cargaLe(x, fl); return; }
+    if (t.hasAttribute('data-oa-ck') && /^vol\|/.test(t.getAttribute('data-oa-ck'))) {   // v380: as inspeções do volume
+      var vk = t.getAttribute('data-oa-ck'), vkk = vk.slice(4), vo = vkk.split('|')[0];
+      if (S.vol && !S.vol.ocupado) {
+        if (t.checked) { Object.keys(S.vol.sel).forEach(function (q) { if (q.split('|')[0] === vo) delete S.vol.sel[q]; }); S.vol.sel[vkk] = 1; }   // uma inspeção por OAE: a outra da mesma OAE sai
+        else delete S.vol.sel[vkk];
+        S.vol.msg = ''; S.vol.erro = false; x.redesenha();
+      }
+      var nv = [].filter.call(document.querySelectorAll('[data-oa-ck]'), function (z) { return z.getAttribute('data-oa-ck') === vk; })[0]; if (nv) nv.focus();
+      return;
+    }
     if (t.hasAttribute('data-oa-ck')) {
       var ck = t.getAttribute('data-oa-ck'); S.cMarca[ck] = t.checked; x.redesenha();
       var n = [].filter.call(document.querySelectorAll('[data-oa-ck]'), function (z) { return z.getAttribute('data-oa-ck') === ck; })[0]; if (n) n.focus();
@@ -1293,14 +1547,16 @@
   }
   function pagina(x) {
     var p = x.pg(); S.api = x.api;
+    if (p !== 'oaes-vol') volPara();   // v380: fora da página do volume, a montagem para
     if (p === 'oaes-carga') return pagCarga(x);
+    if (p === 'oaes-vol') return pagVol(x);
     if (p.indexOf('oae:') === 0) { var k = p.slice(4); if (S.edOae && S.edOae !== k) { S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; } if (S.ieOae && S.ieOae !== k) ieSai(); if (S.vista !== k) { S.vista = k; S.aba = 'cad'; S.insp = ''; S.cq = { insp: '', vista: 'planta', sel: null, parte: null, partes: [] }; } return pagOae(x, k); }
     S.vista = '';
     return lista(x);
   }
   function sujo() { return !!((S.ed && S.edSujo) || (S.ie && S.ieSujo)); }
   function editando() { return !!(S.ed || S.ie || S.cVai); }
-  function sai() { S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; ieSai(); }
+  function sai() { volPara(); S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; ieSai(); }
 
   window.SupOaes = { pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair,
     _t: { nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas } };
