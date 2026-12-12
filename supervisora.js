@@ -477,7 +477,7 @@
       return auP;
     }
     function relProds(cid, iso) {
-      var m = { 'ct-393': [], 'ct-061': ['14C'], 'ct-267': ['14D'], 'ct-314': ['14E-314'], 'ct-315': ['14E-314'], 'ct-385': ['14E-385'], 'ct-424': ['07'] };
+      var m = { 'ct-393': [], 'ct-061': ['14C'], 'ct-267': ['14D'], 'ct-314': ['14E-314'], 'ct-315': ['14E-314'], 'ct-385': ['14E-385'] };   // (Neon, 8ª) o 424 pela ficha (sem ficha, o 07 da 46ª)
       if (m[cid]) return ['01'].concat(m[cid]);
       // (Neon, 6ª) os demais pela ficha (melhoria 14; sem ficha, a lista da 46ª); o 709 também no 06
       var c = ctX(cid), rf = relRef(), l = c ? prodsFi(c, iso || (rf ? rf.iso : null)).l : [];
@@ -560,7 +560,7 @@
       // textos do mês (conferências 3, 4 e 11): outro mês, outro ano, outro contrato, lista vazia
       if (mesRows) {
         var mt = MESES[Number(iso.slice(5, 7)) - 1].toLowerCase(), ano = iso.slice(0, 4), tx = [], vistos = 0;
-        supCts(iso).filter(function (cid) { return !SEM_P02[cid]; }).forEach(function (cid) {
+        supTodos(iso).filter(function (cid) { return partesDe(cid, iso).indexOf('textos') >= 0; }).forEach(function (cid) {   // (Neon, 8ª) também os sem o 01
           var r = mesRow(cid, iso), t = r && r.dados && r.dados.textos, c = ct(cid);
           if (!t) return;
           vistos++;
@@ -761,7 +761,7 @@
       if (p != null) return { l: String(p).split(',').filter(Boolean), ficha: true };
       return { l: PRODS_FI.filter(function (x) { return (REL_CTS[x] || []).indexOf(c && c.id) >= 0; }), ficha: false };
     }
-    function sup07(iso) { var l = supCts(iso), c4 = ctX('ct-424'); return l.indexOf('ct-424') < 0 && !(c4 && ctSaiu(c4, iso)) ? l.concat(['ct-424']) : l; }   // (Neon, 6ª) o 424 uma vez só, se estiver na supervisão
+    function sup07(iso) { var l = supCts(iso); return l.concat(relCts('07', iso).filter(function (id) { return id !== 'ct-393' && l.indexOf(id) < 0; })); }   // (Neon, 6ª e 8ª) a do 01 e os do 07 (o 424), uma vez só   // (Neon, 6ª) o 424 uma vez só, se estiver na supervisão
     function supCts(iso) { return relCts('01', iso).filter(function (id) { return id !== 'ct-393'; }); }   // (Neon, 5ª) os contratos de obra supervisionados no mês (lista mestra, telas do mês)
     function relCts(prod, iso) {
       var base = REL_CTS[prod] || [];
@@ -4381,7 +4381,7 @@
     // v309: os textos do mês ("os dois"): o parágrafo de abertura sai da ficha; a lista de serviços, o componente ambiental e a OAE vêm do mês anterior e se editam
     var TEM_OAE = { 'ct-437': 1, 'ct-438': 1 };   // os dois de revestimento primário que também entram no Produto 07
     function temOae(cid) { if (cid === 'ct-424') return false; var c = ctX(cid); return c ? prodsFi(c, mesSel || (relRef() || {}).iso).l.indexOf('07') >= 0 : !!TEM_OAE[cid]; }   // (Neon, 6ª) pela ficha (melhoria 14)
-    function pvTodos() { return ['ct-393'].concat(supCts(mesSel || (relRef() || {}).iso)); }
+    function pvTodos() { var i = mesSel || (relRef() || {}).iso, l = supCts(i); return ['ct-393'].concat(l, relCts('02', i).filter(function (id) { return id !== 'ct-393' && l.indexOf(id) < 0; })); }
     var TXT_AMB = 'Não foi disponibilizado a tabela com a situação das licenças pela construtora até o término da confecção deste relatório.';
     var mesAuto = true, mesSel = null, mesRows = null, mesVai = false, mesErr = '', mesR = null, mesSujo = false, mesGrav = false, mesMsg = '';
 
@@ -4403,8 +4403,8 @@
       var c = ctX(cid); if (!c) return SEM_P02[cid] ? ['equipe'] : ['equipe', 'aval', 'check', 'dren', 'amb', 'textos'];
       var rf = relRef(), l = prodsFi(c, iso || mesSel || (rf && rf.iso)).l, o = [];
       if (l.indexOf('01') >= 0) o.push('equipe');
-      if (l.indexOf('02') >= 0 && !SEM_P02[cid]) o.push('aval', 'check', 'dren', 'amb');
-      if (!SEM_P02[cid] && ['02', '05A', '05B', '07'].some(function (p) { return l.indexOf(p) >= 0; })) o.push('textos');
+      if (l.indexOf('02') >= 0) o.push('aval', 'check', 'dren', 'amb');   // (Neon, 8ª) a ficha manda (o 709, sem ficha, não tem 02 na lista da 46ª)
+      if (['02', '05A', '05B', '07'].some(function (p) { return l.indexOf(p) >= 0; })) o.push('textos');
       return o;
     }
     function MES_UP(iso) { return MESES[Number(iso.slice(5, 7)) - 1].toUpperCase(); }
@@ -4456,7 +4456,7 @@
       api.mesLer().then(function (r) {
         var m = {}; (r || []).forEach(function (x) { m[x.contrato + '|' + String(x.mes).slice(0, 10)] = x; }); mesRows = m; mesErr = '';
       }, function (e) { mesRows = mesRows || {}; mesErr = 'Não deu para ler os meses agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { mesVai = false; if (/^(mes|constr|aval|siac|textos|rel|anx|dmes|pacote|painel)/.test(pg) || pg === 'geral' || (!sujo && !eqR && !mesR && !msSujo)) desenha('manter'); });
+        .then(function () { mesVai = false; if ((/^(mes|constr|aval|siac|textos|anx|dmes|pacote|painel)/.test(pg) || pg === 'rel' || (pg.indexOf('rel:') === 0 && !sujo)) || pg === 'geral' || (!sujo && !eqR && !mesR && !msSujo)) desenha('manter'); });
     }
     function mesNav() {   // v373 (F1): o mês é o da medição escolhida no alto da coluna
       return '<div class="sup-mesnav"><b>' + esc(mesNome(mesSel).replace(/^./, function (x) { return x.toUpperCase(); })) + '</b><span class="sup-cinza">' + mesMed(mesSel) + 'ª medição · troque no alto da coluna</span></div>';
@@ -4735,7 +4735,7 @@
     function cidAt() { return pg.indexOf('mes:') === 0 ? pg.slice(4) : mesCid; }
     function ctsPg(tipo) {
       var sc = supTodos(mesSel);   // (Neon, 5ª e 7ª) os da ficha (melhoria 14), de qualquer relatório
-      if (tipo === 'constr') return supConstr(mesSel);
+      if (tipo === 'constr') return supConstr(mesSel).filter(function (id) { return partesDe(id).indexOf('equipe') >= 0; });   // (Neon, 8ª)
       if (tipo === 'textos') return sc.concat(Object.keys(TEC_CTS).concat(['ct-424']).filter(function (id, i, a) { var cc = ctX(id); return sc.indexOf(id) < 0 && a.indexOf(id) === i && !(cc && ctSaiu(cc, mesSel)); })).filter(function (id) { return ct(id); });   // (Neon, 6ª) o 424 também, para os eventos
       if (tipo !== 'siac') return sc.filter(function (id) { return ct(id); });
       return sc.concat(lista().map(function (c) { return c.id; }).filter(function (id) { return sc.indexOf(id) < 0 && id !== 'ct-393'; }));
@@ -4752,7 +4752,7 @@
       var cs = ctsPg(tipo);
       if (cs.indexOf(mesCid) < 0) mesCid = cs[0];
       return '<div class="sup-chips" role="tablist" aria-label="Contrato">' + cs.map(function (cid) {
-        var r = mesRow(cid, mesSel), d = r && r.dados, ks = tipo === 'aval' ? (SEM_P02[cid] ? [] : ['aval', 'check', 'dren', 'amb']) : partesPg(tipo, cid);
+        var r = mesRow(cid, mesSel), d = r && r.dados, ks = tipo === 'aval' ? (partesDe(cid).indexOf('aval') < 0 ? [] : ['aval', 'check', 'dren', 'amb']) : partesPg(tipo, cid);
         var st = tipo === 'siac' ? (d && d.chuva ? 'ok' : '') : !d || !ks.length ? '' : ks.some(function (k) { return d[k] && !d[k].conf; }) ? 'az' : ks.every(function (k) { return d[k]; }) ? 'ok' : '';
         var tt = st === 'ok' ? (tipo === 'siac' ? 'com a chuva do mês' : 'conferido') : st === 'az' ? 'falta conferir' : 'sem dados no mês';
         return '<button type="button" role="tab" data-s="mes-ct" data-cid="' + esc(cid) + '" class="' + st + '" aria-selected="' + (cid === mesCid) + '" title="' + esc(ctRot(cid) + ' · ' + tt) + '">' +
@@ -5059,7 +5059,8 @@
     // os contratos de cada tipo: pavimentado = conservação com pista pavimentada; não pavimentado = conservação sem superfície (437, 438)
     function icmCts(tipo, iso) {
       var rf = relRef(); iso = iso || mesSel || (rf && rf.iso);
-      return lista().filter(function (c) { return !ctSaiu(c, iso) && api.conserva(c) && (tipo === 'pav' ? c.superficie === 'pavimentada' : !c.superficie); });
+      var pI = tipo === 'pav' ? '08A' : '08B', lI = relCts(pI, iso);   // (Neon, 8ª) quem está no 08A/08B no mês (pela ficha)
+      return lista().filter(function (c) { return !ctSaiu(c, iso) && (lI.indexOf(c.id) >= 0 || !hist(c, 'supProds').length) && api.conserva(c) && (tipo === 'pav' ? c.superficie === 'pavimentada' : !c.superficie); });
     }
     function icmFaixa(c) {
       var a = kmN(val(c, 'kmRelIni')), b = kmN(val(c, 'kmRelFim'));
