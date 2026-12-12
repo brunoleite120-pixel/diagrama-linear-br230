@@ -2351,6 +2351,26 @@
     return null;
   }
   var saveTimer = null, localFalhou = false;
+  // v378: sem espaço no armazenamento do navegador, saem primeiro as cópias que se leem de novo do banco (análises dos contratos)
+  // degrau 1: encolhe a cópia para 300 mil letras (só se ela for maior); degrau 2: tira a cópia. false = não há mais o que liberar
+  function liberaEspaco(degrau) {
+    var antes = 0; try { antes = (localStorage.getItem('diagrama-linear.analise') || '').length; } catch (e) { return false; }
+    if (!antes) return false;
+    if (degrau !== 2 && antes > 300000) { try { if (typeof guardaAnalise === 'function' && guardaAnalise(300000)) return true; } catch (e) { /* segue */ } }
+    try { localStorage.removeItem('diagrama-linear.analise'); return true; } catch (e) { return false; }
+  }
+  // grava uma chave; sem espaço, libera em degraus e tenta de novo (lança o erro se nada adiantar)
+  function lsGravaComEspaco(k, js) {
+    try { localStorage.setItem(k, js); return; } catch (e1) {
+      if (!liberaEspaco(1)) throw e1;
+      try { localStorage.setItem(k, js); return; } catch (e2) { if (!liberaEspaco(2)) throw e2; localStorage.setItem(k, js); }
+    }
+  }
+  // o principal (dados da equipe neste aparelho): o mesmo caminho para a edição e para o que vem do banco
+  function gravaPrincipal() {
+    try { lsGravaComEspaco(STORE_KEY, JSON.stringify(state)); localFalhou = false; return true; }
+    catch (e) { localFalhou = true; return false; }
+  }
   function save() {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(gravarAgora, 300);
@@ -2363,14 +2383,11 @@
     if (aba.ro) return;   // outra aba edita: esta não grava por cima
     undoConfere();
     var el = document.getElementById('saveState');
-    try {
-      localStorage.setItem(STORE_KEY, JSON.stringify(state));
-      localFalhou = false;
+    if (gravaPrincipal()) {   // v378: as cópias que se leem do banco cedem o lugar
       var d = new Date();
       el.textContent = 'Salvo às ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
       el.classList.remove('warn');
-    } catch (e) {
-      localFalhou = true;
+    } else {
       el.textContent = 'Não salvou no navegador: use "Salvar backup"';
       el.classList.add('warn');
     }
@@ -4497,7 +4514,22 @@
       if ((banco.sup || []).some(function (x) { return x.id === cid; })) return;   // as medições da Supervisora valem para todo analista (v173)
       if (!(a && (a.med || a.acomp))) { delete analise.dados[cid]; tirou = true; }   // a mesma regra de parte() (v126)
     });
-    if (tirou) lsPut(AN_KEY, { dados: analise.dados });
+    if (tirou) guardaAnalise();
+  }
+  // v378: a cópia das análises no aparelho (para abrir sem sinal) tem teto. No iPhone o armazenamento do navegador é de uns 5 MB
+  // (cada letra conta 2 bytes) e a cópia de todos os contratos passava disso, tirando o espaço dos dados da equipe
+  // ("não salvou no navegador"). Ficam os contratos lidos por último até ~1,2 milhão de letras; os outros se leem do banco.
+  var AN_TETO = 1200000, AN_TETO_MIN = 300000, anVisto = {}, anGuardados = {};   // anGuardados: os contratos que estão na cópia gravada   // anVisto[cid]: quando a pessoa abriu a análise já lida (prioridade da cópia; anLido continua sendo a leitura do banco)
+  function guardaAnalise(teto) {
+    var d = analise && analise.dados ? analise.dados : {}, ids = Object.keys(d), ca = active(), guarda = {}, tam = 0, T = teto || AN_TETO;
+    var at = (medicoesOn && mdAberto()) || (ca && ca.id);   // o contrato na tela (Medições tem o seu) vem primeiro
+    var vis = function (k) { return Math.max(anVisto[k] || 0, anLido[k] || 0); };
+    ids.sort(function (a, b) { return (b === at) - (a === at) || vis(b) - vis(a); });
+    // o que não couber fica de fora (só na memória), e os seguintes ainda entram se couberem
+    ids.forEach(function (cid) { var t = 0; try { t = JSON.stringify(d[cid]).length; } catch (e) { return; } if (tam + t <= T) { guarda[cid] = d[cid]; tam += t; } });
+    if (lsPut(AN_KEY, { dados: guarda })) { anGuardados = {}; Object.keys(guarda).forEach(function (k) { anGuardados[k] = 1; }); return true; }
+    if (T > AN_TETO_MIN) return guardaAnalise(AN_TETO_MIN);   // não coube: a cópia menor ainda serve sem sinal
+    lsPut(AN_KEY, null); anGuardados = {}; return false;   // nada antigo fica (nem dados de quem perdeu o acesso)
   }
   // Alerta da análise (por ponte): a ponte atendida mais de uma vez na mesma etapa. Passagem = medições seguidas com
   // serviço na ponte (uma passagem pode atravessar o mês). O PTO prevê uma passagem por estrutura em cada etapa, então
@@ -4661,7 +4693,8 @@
     if (!c || (!naArea && !(isOae(c) || isConserva(c))) || !banco.on || !parte(c, 'med') || !window.Banco || !window.Banco.analise) return Promise.resolve();
     var e = analise.estado[c.id];
     if (e === 'carregando') return anPedidos[c.id] || Promise.resolve();
-    if (e === 'ok' || e === 'vazia' || e === 'erro') return Promise.resolve();   // erro: só de novo ao trocar de aba ou voltar ao app
+    if (e === 'ok') { anVisto[c.id] = Date.now(); if (!anGuardados[c.id]) guardaAnalise(); return Promise.resolve(); }   // v378: aberta de novo e fora da cópia sem sinal: entra (as outras saem pela ordem)
+    if (e === 'vazia' || e === 'erro') return Promise.resolve();   // erro: só de novo ao trocar de aba ou voltar ao app
     analise.estado[c.id] = 'carregando';
     var cred = banco.login.codigo, cid = c.id;
     return (anPedidos[cid] = lerAnalise(cred, cid).then(function (r) {
@@ -4680,7 +4713,7 @@
         delete analise.dados[cid];
         analise.estado[cid] = 'vazia';
       }
-      lsPut(AN_KEY, { dados: analise.dados });
+      guardaAnalise();
       // digitando no cartão: só a folha agora; o cartão é refeito quando a pessoa sair do campo
       if (medicoesOn) desenhaMedicoes();
       else if (visaoOn) {   // a lista Contratos também mostra a última medição: refaz a que estiver na tela
@@ -7205,7 +7238,7 @@
         if (v) (mks[pidM] = mks[pidM] || {})[gM] = v;
         else if (mks[pidM]) { delete mks[pidM][gM]; if (!Object.keys(mks[pidM]).length) delete mks[pidM]; }
         anCache = { raw: null, view: null };
-        lsPut(AN_KEY, { dados: analise.dados });
+        guardaAnalise();
         if (tela && !visaoOn && active() && active().id === cidM) { var pp = findPoint(pidM); if (pp) rerenderPoint(pp); renderPreview(); }
       };
       var mAgora = function () { var raw = analise.dados[cidM], m = raw && raw.marcas && raw.marcas[pidM]; return m && m[gM] ? m[gM] : null; };
@@ -8749,9 +8782,11 @@
   function lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function lsPut(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   // a fila guardada no aparelho; sem espaço, as alterações ficam só na memória: a barra avisa até voltar a gravar
+  // v378: a fila de alterações não enviadas vem antes da cópia das análises
+  function lsPutEspaco(k, v) { try { lsGravaComEspaco(k, JSON.stringify(v)); return true; } catch (e) { return false; } }
   function keepSync() {
     if (aba.ro) return true;   // outra aba edita: esta não grava a fila por cima da dela
-    var ok = lsPut(SYNC_KEY, { versao: banco.versao, pend: banco.pend, cfg: banco.cfg, meta: banco.meta, conf: banco.conf, propostas: banco.propostas, acesso: banco.acesso, arquivados: banco.arquivados, sup: banco.sup, fotosEquipe: banco.fotosEquipe });
+    var ok = lsPutEspaco(SYNC_KEY, { versao: banco.versao, pend: banco.pend, cfg: banco.cfg, meta: banco.meta, conf: banco.conf, propostas: banco.propostas, acesso: banco.acesso, arquivados: banco.arquivados, sup: banco.sup, fotosEquipe: banco.fotosEquipe });
     if (!ok && !banco.semEspaco && banco.pend.length) toast('Este aparelho está sem espaço: ' + banco.pend.length + (banco.pend.length === 1 ? ' alteração está' : ' alterações estão') + ' só na memória. Deixe o app aberto com internet ou salve um backup (no Menu).', 9000);
     banco.semEspaco = !ok;
     return ok;
@@ -9265,7 +9300,7 @@
     if (!d) return;
     rascMem = { d: d, m: m };   // não gravou (sem espaço): vale o da memória, com selo e Salvar, e nada se perde em silêncio
     if (Object.keys(m).length) t[d] = m; else delete t[d];
-    var so = !lsPut(RASC_KEY, Object.keys(t).length ? t : null) && Object.keys(m).length > 0;
+    var so = !(Object.keys(t).length ? lsPutEspaco(RASC_KEY, t) : lsPut(RASC_KEY, null)) && Object.keys(m).length > 0;   // v378: com recuperação de espaço
     if (so && !rascSoMem) toast('Este aparelho está sem espaço: o rascunho da NC está só na memória. ' + (isFiscal() ? 'Envie para aprovação' : 'Salve a NC') + ' antes de fechar o app.', 9000);
     rascSoMem = so;
   }
@@ -9380,6 +9415,7 @@
     Object.keys(m).forEach(function (ch) {
       var r = rascPonto(state, ch), sv = r && r.p.serv[r.svc], a = m[ch].a;
       if (!r && !contractById(ch.split('|')[0])) return;   // a lista ainda não veio (saiu e entrou de novo neste aparelho): o rascunho fica
+      if (!r && m[ch].guardar) return;   // v378: o item saiu e não houve espaço para guardar: fica até a próxima leitura do banco guardar
       if (!sv || same(sv, a)) { delete m[ch]; mudou = true; return; }
       // nunca foi salva e deixou de ser NC: volta a ser o que está no banco
       if (!comQtd(oaeSt(sv)) && !(a && comQtd(oaeSt(a)))) { r.p.serv[r.svc] = a ? clone(a) : { st: 'NV' }; delete m[ch]; mudou = true; return; }
@@ -9405,14 +9441,14 @@
     var tx = String(d.v.n || '').trim() || itensDe(x[2], d.v).map(function (i) { return minus1(i.n); }).join(', ');
     campos['serv.' + x[2]] = { a: d.a || null, v: clone(d.v) };
     var gravou = gravarRecusadas(recusadas().concat([{ em: new Date().toISOString(), por: a.por, uid: a.uid, papel: a.papel, tipo: 'rascunho', erro: 'NC em rascunho' + (tx ? ' (' + tx + ')' : '') + ': o item saiu da sua lista', op: { t: 'ponto_campos', cid: x[0], id: x[1], nome: bp ? bp.nome || '' : '', campos: campos } }]));
-    return nome + ' · ' + grupo + (tx ? ': "' + tx.slice(0, 80) + '"' : '') + (gravou ? '' : ' (sem espaço para guardar neste aparelho: anote agora)');
+    return { txt: nome + ' · ' + grupo + (tx ? ': "' + tx.slice(0, 80) + '"' : '') + (gravou ? '' : ' (sem espaço para guardar neste aparelho: o rascunho continua aqui; anote agora)'), ok: gravou };
   }
   // o banco acabou de ser lido (s): o rascunho volta por cima, e o "como está no banco" passa a ser o de agora
   function rascReaplica(s) {
     var m = rascLer(), mudou = false, alterou = false, saiu = [];
     Object.keys(m).forEach(function (ch) {
       var r = rascPonto(s, ch);
-      if (!r && m[ch].v && comQtd(oaeSt(m[ch].v))) saiu.push(rascGuardaSaiu(ch, m[ch]));
+      if (!r && m[ch].v && comQtd(oaeSt(m[ch].v))) { var gs = rascGuardaSaiu(ch, m[ch]); saiu.push(gs.txt); if (!gs.ok) { if (!m[ch].guardar) { m[ch].guardar = true; mudou = true; } return; } }   // v378: não guardou nas alterações guardadas: o rascunho fica (tenta de novo na próxima leitura)
       // rascunho sem sentido, de antes (nunca foi salva e não é mais NC): o aparelho fica com o que está no banco
       if (!r || !m[ch].v || (!comQtd(oaeSt(m[ch].v)) && !(m[ch].a && comQtd(oaeSt(m[ch].a))))) { delete m[ch]; mudou = true; return; }
       var agora = r.p.serv[r.svc];
@@ -9552,7 +9588,7 @@
   //   e o histórico diz de quem era).
   //   envio: o nº do envio que estava a caminho do banco quando a sessão terminou (se a resposta chegar e gravou, sai daqui)
   function recusadas() { var l = lsGet(RECUSA_KEY); return Array.isArray(l) ? l : []; }
-  function gravarRecusadas(l) { if (aba.ro) return false; try { if (l.length) localStorage.setItem(RECUSA_KEY, JSON.stringify(l)); else localStorage.removeItem(RECUSA_KEY); return true; } catch (e) { return false; } }
+  function gravarRecusadas(l) { if (aba.ro) return false; try { if (l.length) lsGravaComEspaco(RECUSA_KEY, JSON.stringify(l)); else localStorage.removeItem(RECUSA_KEY); return true; } catch (e) { return false; } }   // v378: com recuperação de espaço
   function autorAgora() { var l = banco.login; return { por: (l && l.nome) || null, uid: (l && l.uid) || null, papel: (l && l.papel) || null }; }
   function guardarRecusada(op, err) {
     var a = autorAgora(), l = recusadas();
@@ -9742,7 +9778,7 @@
         separarSup(state);
         banco.base = clone(state);
         rascNaBase();
-        try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) { /* sem armazenamento */ }
+        gravaPrincipal();   // v378: com a mesma recuperação de espaço e o mesmo aviso
         if (undoFica) { if (undoGrupoMudou()) undoFecha(); else undoFica.j = JSON.stringify(state.contracts); }   // o que veio do banco não é a próxima ação da pessoa, a não ser que tenha mudado o grupo que o Desfazer trocaria
         renderAll();
         entradaFiscal();

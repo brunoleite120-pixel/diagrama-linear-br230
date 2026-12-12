@@ -20,11 +20,17 @@ rm -rf "$DEST"
 mkdir -p "$DEST"
 # tudo o que a página carrega (scripts do index.html), mais o manifest, as bibliotecas e os ícones
 cp "$SRC/index.html" "$SRC/manifest.webmanifest" "$DEST/"
-for f in $(grep -o '<script src="[^"]*"' "$SRC/index.html" | sed 's/^<script src="//; s/"$//'); do
+# (a lista é tirada antes e conferida: uma extração vazia não pode passar calada)
+SCRIPTS=$(grep -o '<script src="[^"]*"' "$SRC/index.html" | sed 's/^<script src="//; s/"$//') || true
+[ -n "$SCRIPTS" ] || { echo "Não achei os scripts do index.html"; exit 1; }
+while IFS= read -r f; do
   case "$f" in lib/*) ;; *) cp "$SRC/$f" "$DEST/" ;; esac
+done <<< "$SCRIPTS"
+# carregados só quando pedidos (v220: planilha.js; v378: todos — sup-oaes.js, sup-dados-mes.js, sup-pacote.js, sup-docx.js, sup-pdf.js,
+# mapa-base.js etc. não estavam no app e a página dizia "sem sinal para carregar a página"): todo .js da raiz, menos o sw.js
+for f in "$SRC"/*.js; do
+  case "$(basename "$f")" in sw.js) ;; *) cp "$f" "$DEST/" ;; esac
 done
-# carregados só quando pedidos (v220: planilha.js, o Excel do painel da OAE)
-cp "$SRC/planilha.js" "$DEST/"
 cp -R "$SRC/lib" "$SRC/icons" "$DEST/"
 rm -rf "$DEST/icons/android"
 
@@ -47,9 +53,15 @@ grep -q "var ORDEM = $ORDEM;" "$DEST/ambiente.js" || { echo "Não consegui marca
 cp "$SRC/node_modules/jspdf/dist/jspdf.umd.min.js" "$SRC/node_modules/svg2pdf.js/dist/svg2pdf.umd.min.js" "$DEST/lib/"
 
 # todo script que a página carrega tem de estar no app
-for f in $(grep -o '<script src="[^"]*"' "$DEST/index.html" | sed 's/^<script src="//; s/"$//'); do
+while IFS= read -r f; do
   [ -f "$DEST/$f" ] || { echo "Falta no app: $f"; exit 1; }
-done
+done <<< "$SCRIPTS"
+# e todo script carregado na hora (.src = 'x.js' ou "x.js", com ou sem espaços) também; a lista não pode vir vazia
+NAHORA=$(grep -hoE "\.src *= *['\"][A-Za-z0-9/_.-]+\.js['\"]" "$DEST"/*.js | sed -E "s/^\.src *= *['\"]//; s/['\"]$//" | sort -u) || true
+[ -n "$NAHORA" ] || { echo "Não achei os scripts carregados na hora (o padrão .src = 'x.js' mudou?)"; exit 1; }
+while IFS= read -r f; do
+  [ -f "$DEST/$f" ] || { echo "Falta no app (carregado na hora): $f"; exit 1; }
+done <<< "$NAHORA"
 # nada escondido (o plugin de atualização recusa pacote com arquivo oculto)
 find "$DEST" -mindepth 1 -name '.*' -prune -exec rm -rf {} +
 
