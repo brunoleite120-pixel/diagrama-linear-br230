@@ -6693,6 +6693,17 @@
       oaeGravar: function (oae, id, dados, versao, resumo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supOaeGravar(banco.login.codigo, oae, id, dados, versao, resumo); },
       oaeApagar: function (oae, id, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supOaeApagar(banco.login.codigo, oae, id, versao); },
       oaeApaga: function () { return nivel() >= 3 && !readOnly(); },
+      // v377: as fotos da Galeria tiradas nesta OAE (a leitura das fotos da equipe, que serve 5 minutos) e abrir uma delas
+      oaeFotos: function (cid, pid) {
+        if (!fotosEqPode()) return Promise.resolve(null);
+        var pr = fotosEqVelha() ? fotosEqLer() : fotosEq.p;
+        return Promise.resolve(pr).then(function () {
+          // as apagadas vêm marcadas (del): contam na ordem dos nomes repetidos da carga, mas não aparecem nem se ligam
+          return (fotosEq.arr || []).filter(function (f) { return f && f.contrato_id === cid && f.ponto_id === pid; })
+            .map(function (f) { return { id: f.id, nome: f.nome_arquivo || '', em: f.tirada_em || f.enviada_em || '', km: f.km != null && isFinite(Number(f.km)) ? Number(f.km) : null, autor: f.autor_nome || '', del: f.situacao === 'deletada' || !!f.deletada_em }; });
+        });
+      },
+      oaeVerFoto: function (ids, id, nome) { if (galeriaOn()) abrirGaleriaJa({ aba: 'todas', ids: ids, idsNome: nome, foto: id }); },
       supHistLer: function (alvo, chave, limite) { return window.Banco.supHistLer ? window.Banco.supHistLer(banco.login.codigo, alvo, chave, limite) : Promise.resolve([]); },
       medSupDescartar: function (n, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupDescartar(banco.login.codigo, n, versao); }
     });

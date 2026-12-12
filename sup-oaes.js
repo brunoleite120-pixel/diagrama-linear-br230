@@ -1,4 +1,7 @@
-/* v376 (pranchas Sup 39–49 do canvas de Medições, aprovadas em 12/12/2026: "sim para todas, pode implantar"): OAEs · P09 e P14A.
+/* v377 (Sup 42 e Sup 46, 12/12/2026): Nova inspeção e editor do Anexo B pelo site (computador e celular, nota final calculada pela
+   regra do Anexo C, conferida nas 25 inspeções da equipe), as fotos ligadas à Galeria e marcadas no croqui (cinco vistas, partes
+   com nome, número da figura e seta), lugar sugerido pela legenda da equipe.
+   v376 (pranchas Sup 39–49 do canvas de Medições, aprovadas em 12/12/2026: "sim para todas, pode implantar"): OAEs · P09 e P14A.
    Item novo em Cadastros da Medição da supervisora. As 61 OAEs do site (36 do Proarte, CT 424, e 25 sem Proarte) com:
      - o cadastro (Anexo A da Norma DNIT 010/2024): identificação, tramos, famílias de elementos e os números do croqui;
      - o croqui cadastral desenhado pelo site a partir desses números (a planta do QD-01 da equipe);
@@ -23,8 +26,8 @@
   var TRAMO = [['tramo', 'Tramo'], ['tipo_estrutura', 'Tipo de estrutura'], ['sistema_construtivo', 'Sistema construtivo'], ['extensao', 'Extensão (m)']];
   var ELEM = [['familia', 'Família de elementos'], ['detalhe', 'Detalhe'], ['individuais', 'Elementos']];
 
-  var S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: 0 };
-  function zera() { S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: S.ses + 1 }; }
+  var S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: 0, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } };
+  function zera() { S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: S.ses + 1, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } }; }
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function nBr(v, d) { if (v === null || v === undefined || v === '' || !isFinite(Number(v))) return ''; return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d }); }
@@ -74,21 +77,33 @@
     var se = S.ses, rq = S.lreq = (S.lreq || 0) + 1, vale = function () { return se === S.ses && rq === S.lreq; };
     S.lendo = true; S.listaErr = '';
     x.api.oaeLer(null).then(function (r) { if (vale()) S.lista = Array.isArray(r) ? r : []; }, function (e) { if (vale()) S.listaErr = x.erroTxt(e); })
-      .then(function () { if (!vale()) return; S.lendo = false; if (!S.ed) x.redesenha(); });
+      .then(function () { if (!vale()) return; S.lendo = false; if (podeRedesenhar()) x.redesenha(); });
   }
   function resumoDe(k) {
     var rs = (S.lista || []).filter(function (r) { return r.oae === k; }), cad = rs.filter(function (r) { return r.id === 'cad'; })[0] || null;
     var ins = rs.filter(function (r) { return r.id !== 'cad'; }).sort(function (a, b) { return a.id < b.id ? 1 : a.id > b.id ? -1 : 0; });
     return { cad: cad, insp: ins };
   }
+  // a inspeção em edição sumiu do banco (outra pessoa tirou)
+  function ieOrfa(k) { var l = linhas(k); return !!(S.ie && S.ieOae === k && !S.ieNova && l && !l.some(function (r) { return r.id === S.ieId; })); }
   function carregaOae(x, k, forca) {
     var o = S.oae[k]; if (o && !forca && (o.lendo || o.rows || o.erro)) return;
     var se = S.ses, rq = (o && o.rq || 0) + 1, vale = function () { return se === S.ses && S.oae[k] && S.oae[k].rq === rq; };
     S.oae[k] = { lendo: true, rows: o && o.rows, rq: rq };
-    x.api.oaeLer(k).then(function (r) { if (vale()) S.oae[k] = { rows: Array.isArray(r) ? r : [], rq: rq }; }, function (e) { if (vale()) S.oae[k] = { erro: x.erroTxt(e), rows: o && o.rows, rq: rq }; })
-      .then(function () { if (vale() && !S.ed) x.redesenha(); });   // com o cadastro em edição não redesenha (a tela nova aparece ao salvar ou cancelar)
+    x.api.oaeLer(k).then(function (r) { if (vale()) S.oae[k] = { rows: normRows(r), rq: rq }; }, function (e) { if (vale()) S.oae[k] = { erro: x.erroTxt(e), rows: o && o.rows, rq: rq }; })
+      .then(function () { if (vale() && (podeRedesenhar() || ieOrfa(k))) x.redesenha(); });   // com o cadastro em edição não redesenha (a tela nova aparece ao salvar ou cancelar)
   }
   function linhas(k) { var o = S.oae[k]; return o && o.rows ? o.rows : null; }
+  // v377: o número da figura vira inteiro positivo e único (ele entra no HTML e no desenho); o resto do que vem do banco passa por x.esc
+  function normFotos(d) {
+    if (!d || typeof d !== 'object' || !Array.isArray(d.fotos)) return d;
+    var vistos = {}, mx = 0;
+    d.fotos = d.fotos.filter(function (f) { return f && typeof f === 'object'; });
+    d.fotos.forEach(function (f) { var n = parseInt(f.n, 10); f.n = isFinite(n) && n > 0 && n < 100000 && !vistos[n] ? n : 0; if (f.n) { vistos[f.n] = 1; mx = Math.max(mx, f.n); } });
+    d.fotos.forEach(function (f) { if (!f.n) { f.n = ++mx; vistos[f.n] = 1; } });
+    return d;
+  }
+  function normRows(r) { return (Array.isArray(r) ? r : []).map(function (z) { if (z && z.dados) normFotos(z.dados); return z; }); }
   function cadDe(k) { var r = (linhas(k) || []).filter(function (r) { return r.id === 'cad'; })[0]; return r || null; }
   function inspsDe(k) { return (linhas(k) || []).filter(function (r) { return r.id !== 'cad'; }).sort(function (a, b) { return a.id < b.id ? 1 : a.id > b.id ? -1 : 0; }); }
 
@@ -149,15 +164,17 @@
     var edita = S.ed && S.edOae === k, d = edita ? S.ed : cad || {};
     var i = d.ident || {}, m = medidas(o, d);
     var sub = [i.sge || (/^\d{6}$/.test(o.codigo) ? o.codigo : ''), 'BR-230/PA km ' + (o.km != null ? nBr(o.km, 2) : '—'), i.material || o.material, (d.tramos || []).length ? d.tramos.length + (d.tramos.length === 1 ? ' tramo' : ' tramos') : '', o.ct].filter(Boolean).map(x.esc).join(' · ');
-    var h = '<div class="sup-oa-volta"><button type="button" class="btn small" data-s="pg" data-v="oaes">‹ OAEs</button></div>' + x.tit(i.nome || o.nome, sub, '');
+    var h = '<div class="sup-oa-volta"><button type="button" class="btn small" data-s="pg" data-v="oaes">‹ OAEs</button></div>' + x.tit(i.nome || o.nome, sub, x.api.pode() && st.rows && !S.ed && !S.ie ? '<button type="button" class="btn primary" data-s="oa-inova">Nova inspeção</button>' : '');
     if (st.erro) h += '<p class="sup-nota sup-falta">Não deu para ler esta OAE (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-rele-oae" data-v="' + x.esc(k) + '">Tentar de novo</button></p>';
     if (!st.rows) return h + (st.erro ? '' : '<p class="sup-nota sup-cinza">Lendo o cadastro e as inspeções…</p>');   // sem ler, não mostra cadastro vazio nem "Editar"
     var nf = ins.length, nfotos = ins[0] && ins[0].dados && ins[0].dados.fotos ? ins[0].dados.fotos.length : 0;
     var ABAS = [['cad', 'Cadastro (Anexo A)'], ['croqui', 'Croqui'], ['insp', 'Inspeções (' + nf + ')']];
     if (S.insp && !ins.some(function (r) { return r.id === S.insp; })) S.insp = '';
     h += '<nav class="sup-seg sup-oa-abas" aria-label="Partes da OAE">' + ABAS.map(function (a) { return '<button type="button" data-s="oa-aba" data-v="' + a[0] + '" aria-pressed="' + (S.aba === a[0]) + '">' + x.esc(a[1]) + '</button>'; }).join('') + '</nav>';
-    if (S.aba === 'croqui') return h + abaCroqui(x, o, k, d, edita, cr);
-    if (S.aba === 'insp') return h + (S.insp ? inspecao(x, o, k, ins.filter(function (r) { return r.id === S.insp; })[0]) : abaInsp(x, o, k, ins));
+    var orfa = !!(S.ie && S.ieOae === k && !S.ieNova && !ins.some(function (r) { return r.id === S.ieId; }));
+    if (orfa && S.aba !== 'insp') h += '<p class="sup-nota sup-falta" role="alert">A inspeção de ' + x.esc(dBr(S.ie.data)) + ' que você editava foi tirada por outra pessoa. O rascunho (com as marcações do croqui) continua com você: abra para salvar como uma inspeção nova, ou descarte. <button type="button" class="btn small" data-s="oa-aba" data-v="insp">Abrir o rascunho</button> <button type="button" class="btn small" data-s="oa-icancela">Descartar</button></p>';
+    if (S.aba === 'croqui') return h + (orfa ? '' : abaCroqui(x, o, k, d, edita, cr));
+    if (S.aba === 'insp') return h + (S.ie && S.ieOae === k && (S.ieNova || orfa) ? inspEd(x, o, k, orfa) : S.insp ? inspecao(x, o, k, ins.filter(function (r) { return r.id === S.insp; })[0]) : abaInsp(x, o, k, ins));
     return h + abaCad(x, o, k, d, edita, cr, ins, m, nfotos);
   }
   function campo(x, d, cam, rot, tp, edita, dica) {
@@ -211,32 +228,93 @@
   }
 
   // ---------------- o croqui (Sup 43): a planta do QD-01 desenhada com os números do cadastro
-  function croquiSvg(x, o, d, mini) {
-    var c = d.croqui || {}, i = d.ident || {}, w = 860, h = 520, e = x.esc;
-    var comp = isFinite(c.comp) && c.comp ? c.comp : isFinite(i.ext) && i.ext ? i.ext : o.ext, larg = isFinite(c.larg) && c.larg ? c.larg : isFinite(i.larg) && i.larg ? i.larg : o.larg;
-    var ap = Math.max(0, Math.min(40, Math.round(Number(c.apoios) || 0))), vg = Math.max(0, Math.min(12, Math.round(Number(c.vigas) || 0))), pl = Math.max(0, Math.min(8, Math.round(Number(c.pilares) || 0)));
-    var falta = []; if (!c.apoios) falta.push('linhas de apoio'); if (!c.vigas) falta.push('longarinas'); if (!c.pilares) falta.push('pilares por linha');
-    var s = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" class="sup-oa-svg" role="img" aria-label="Croqui cadastral (planta) de ' + e(i.nome || o.nome) + '" font-family="Arial, Helvetica, sans-serif">',
-      '<defs><pattern id="oaq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#D9DEE5" stroke-width=".6"/></pattern></defs>',
+  // v377 (Sup 46): cinco vistas (planta, vista inferior, elevação LE e LD, seção) com as partes que se tocam (cada uma com o nome:
+  // VL-03 no vão 3, P13, VT-02, Encontro 1...) e as fotos da inspeção como um círculo com o número da figura e a ponta para onde a
+  // câmera olhava. op = { vista, marca (partes tocáveis), pins, sel (nº da foto escolhida), parte ('el|vão' escolhida) }; sem op = o
+  // desenho do cadastro, como na v376. As partes desenhadas ficam em op.partes (a lista do "Onde" e a posição das fotos).
+  var VISTAS = [['planta', 'Planta (de cima)'], ['inferior', 'Vista inferior'], ['elev_le', 'Elevação LE'], ['elev_ld', 'Elevação LD'], ['secao', 'Seção']];
+  var AZP = '#1E4E9C', LARP = '#C2410C';
+  function geo(o, d) {
+    var c = d.croqui || {}, i = d.ident || {};
+    return { c: c, comp: pos(c.comp) ? c.comp : pos(i.ext) ? i.ext : o && o.ext, larg: pos(c.larg) ? c.larg : pos(i.larg) ? i.larg : o && o.larg,
+      ap: Math.max(0, Math.min(40, Math.round(Number(c.apoios) || 0))), vg: Math.max(0, Math.min(12, Math.round(Number(c.vigas) || 0))), pl: Math.max(0, Math.min(8, Math.round(Number(c.pilares) || 0))) };
+  }
+  function dois(n) { return String(n).padStart(2, '0'); }
+  function r1(v) { return Math.round(v * 10) / 10; }
+  function apoiosX(ap, X0, X1) { var l = []; for (var j = 0; j < ap; j++) l.push(ap === 1 ? (X0 + X1) / 2 : X0 + 26 + j * (X1 - X0 - 52) / (ap - 1)); return l; }
+  // os vãos: entre uma linha de apoio e a seguinte (vão n = entre VT-n e VT-n+1); sem as linhas, a ponte inteira é um vão só
+  // a meia largura da linha de apoio (VT) cabe no espaço entre linhas (com 20 ou mais linhas o desenho afina, sem largura negativa)
+  function meiaVt(XA) { return XA.length < 2 ? 16 : Math.max(2, Math.min(16, (XA[1] - XA[0]) * 0.3)); }
+  function vaos(XA, X0, X1) { var l = [], m = meiaVt(XA); if (XA.length < 2) return [[1, X0 + 10, X1 - 10]]; for (var v = 1; v < XA.length; v++) l.push([v, XA[v - 1] + m, XA[v] - m]); return l; }
+  function lugarTxt(l) {
+    if (!l || !l.el) return '';
+    var t = String(l.el);
+    if (/^Junta E[12]$/.test(t)) t = 'Junta do Encontro ' + t.slice(-1); else if (/^Talude E[12]$/.test(t)) t = 'Talude do Encontro ' + t.slice(-1); else if (/^Coluna \d+$/.test(t)) t = 'Pilar (coluna ' + t.slice(7) + ' da linha)';
+    return t + (l.vao ? ', vão ' + l.vao : '');
+  }
+  function vistaTxt(v) { var a = VISTAS.filter(function (z) { return z[0] === v; })[0]; return a ? a[1] : ''; }
+  function chave(l) { return l.el + '|' + (l.vao || ''); }
+  function parte(P, el, vao, x0, y0, w0, h0) { P.push({ el: el, vao: vao || null, x: r1(x0 + w0 / 2), y: r1(y0 + h0 / 2), r: [r1(x0), r1(y0), r1(w0), r1(h0)] }); }
+  function camadaToque(x, P, op) {
+    if (!op || !op.marca) return '';
+    return '<g class="sup-oa-hit">' + P.map(function (p) {
+      var k = chave(p);
+      return '<rect x="' + p.r[0] + '" y="' + p.r[1] + '" width="' + p.r[2] + '" height="' + p.r[3] + '" data-s="oa-cq-p" data-v="' + x.esc(k) + '"' + (op.parte === k ? ' class="on"' : '') + '><title>' + x.esc(lugarTxt(p)) + '</title></rect>';
+    }).join('') + '</g>';
+  }
+  var DESL = [[0, 0], [26, 0], [-26, 0], [0, 26], [0, -26], [26, 26], [-26, 26], [26, -26], [-26, -26]];
+  function camadaFotos(x, P, op) {
+    if (!op || !op.pins) return '';
+    var por = {}, out = [];
+    op.pins.forEach(function (q) {
+      var l = q.lugar || q.sug; if (!l || l.vista !== op.vista) return;
+      var pt = P.filter(function (p) { return p.el === l.el && (p.vao || null) === (l.vao || null); })[0];
+      var cx = pt ? pt.x : Number(l.x), cy = pt ? pt.y : Number(l.y); if (!isFinite(cx) || !isFinite(cy)) return;
+      var kk = Math.round(cx) + ',' + Math.round(cy), i0 = por[kk] = (por[kk] || 0) + 1, dd = DESL[(i0 - 1) % DESL.length], vz = Math.floor((i0 - 1) / DESL.length);
+      cx = r1(cx + dd[0] + vz * 8); cy = r1(cy + dd[1] + vz * 8);
+      var sel = op.sel === q.n, sug = !q.lugar, cor = sel ? LARP : AZP, temDir = !semDir(l), a = (Number(l.ang) || 0) * Math.PI / 180;
+      var t = [cx + 30 * Math.cos(a), cy + 30 * Math.sin(a)], b1 = [cx + 10 * Math.cos(a + 0.55), cy + 10 * Math.sin(a + 0.55)], b2 = [cx + 10 * Math.cos(a - 0.55), cy + 10 * Math.sin(a - 0.55)];
+      out.push('<g class="sup-oa-pin' + (sel ? ' sel' : '') + '"' + (op.toca || op.marca ? ' data-s="oa-cq-sel" data-v="' + q.n + '"' : '') + '><title>Fig. ' + q.n + (sug ? ' (sugerido)' : '') + ' · ' + x.esc(lugarTxt(l)) + '</title>' +
+        (temDir ? '<path d="M' + r1(b1[0]) + ' ' + r1(b1[1]) + 'L' + r1(t[0]) + ' ' + r1(t[1]) + 'L' + r1(b2[0]) + ' ' + r1(b2[1]) + 'Z" fill="' + cor + '"' + (sug ? ' opacity=".55"' : '') + '/>' : '') +
+        '<circle cx="' + cx + '" cy="' + cy + '" r="11" fill="' + (sug ? '#fff' : cor) + '" stroke="' + cor + '" stroke-width="2"' + (sug ? ' stroke-dasharray="3 2"' : '') + '/>' +
+        '<text x="' + cx + '" y="' + r1(cy + 3.8) + '" text-anchor="middle" font-size="10.5" font-weight="800" fill="' + (sug ? cor : '#fff') + '">' + q.n + '</text></g>');
+    });
+    return out.join('');
+  }
+  function moldura(x, o, d, titulo, w, h) {
+    var i = d.ident || {}, e = x.esc;
+    return ['<defs><pattern id="oaq" width="10" height="10" patternUnits="userSpaceOnUse"><path d="M10 0H0V10" fill="none" stroke="#D9DEE5" stroke-width=".6"/></pattern></defs>',
       '<rect width="' + w + '" height="' + h + '" fill="url(#oaq)"/><rect x="1" y="1" width="' + (w - 2) + '" height="' + (h - 2) + '" fill="none" stroke="#111" stroke-width="2"/>',
-      '<rect x="1" y="1" width="' + (w - 2) + '" height="34" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="' + (w / 2) + '" y="24" text-anchor="middle" font-size="16" font-weight="700">' + e(String(i.nome || o.nome).toUpperCase()) + '   km: ' + (o.km != null ? nBr(o.km, 2) : '—') + '</text>'];
+      '<rect x="1" y="1" width="' + (w - 2) + '" height="34" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="' + (w / 2) + '" y="24" text-anchor="middle" font-size="16" font-weight="700">' + e(String(i.nome || o.nome).toUpperCase()) + '   km: ' + (o.km != null ? nBr(o.km, 2) : '—') + (titulo ? '   ·   ' + e(titulo) : '') + '</text>'].join('');
+  }
+  function croquiSvg(x, o, d, mini, op) {
+    if (op && (op.vista === 'elev_le' || op.vista === 'elev_ld')) return elevSvg(x, o, d, op);
+    if (op && op.vista === 'secao') return secaoSvg(x, o, d, op);
+    var G = geo(o, d), c = G.c, i = d.ident || {}, w = 860, h = 520, e = x.esc, inv = !!(op && op.vista === 'inferior');
+    var comp = G.comp, larg = G.larg, ap = G.ap, vg = G.vg, pl = G.pl;
+    var falta = []; if (!c.apoios) falta.push('linhas de apoio'); if (!c.vigas) falta.push('longarinas'); if (!c.pilares) falta.push('pilares por linha');
+    var s = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" class="sup-oa-svg" role="img" aria-label="Croqui cadastral (' + (inv ? 'vista inferior' : 'planta') + ') de ' + e(i.nome || o.nome) + '" font-family="Arial, Helvetica, sans-serif">',
+      moldura(x, o, d, inv ? 'VISTA INFERIOR' : '', w, h)];
     if (c.de || c.para) s.push('<g font-size="12" font-weight="700"><rect x="30" y="50" width="150" height="22" fill="#fff" stroke="#111"/><text x="105" y="65" text-anchor="middle">← ' + e(String(c.de || '').toUpperCase()) + '</text>' +
       '<rect x="' + (w - 180) + '" y="50" width="150" height="22" fill="#fff" stroke="#111"/><text x="' + (w - 105) + '" y="65" text-anchor="middle">' + e(String(c.para || '').toUpperCase()) + ' →</text></g>');
     [[70, c.c1], [w - 250, c.c2]].forEach(function (p) { if (p[1] && (p[1][0] || p[1][1])) s.push('<g font-size="11.5"><rect x="' + p[0] + '" y="84" width="180" height="38" fill="#fff" stroke="#111"/><text x="' + (p[0] + 8) + '" y="99">S: ' + e(p[1][0] || '') + '</text><text x="' + (p[0] + 8) + '" y="116">W: ' + e(p[1][1] || '') + '</text></g>'); });
-    var X0 = 110, X1 = w - 100, Y0 = 175, Y1 = 345;
+    var X0 = 110, X1 = w - 100, Y0 = 175, Y1 = 345, fy = function (y) { return inv ? Y0 + Y1 - y : y; };
+    var XA = apoiosX(ap, X0, X1), P = [];
     s.push('<rect x="' + X0 + '" y="' + Y0 + '" width="' + (X1 - X0) + '" height="' + (Y1 - Y0) + '" fill="#fff" stroke="#111" stroke-width="2.4"/>');
-    var j, k, y, xx;
-    for (j = 0; j < vg; j++) { y = vg === 1 ? (Y0 + Y1) / 2 : Y0 + 14 + j * (Y1 - Y0 - 28) / (vg - 1); s.push('<rect x="' + (X0 + 6) + '" y="' + (y - 5) + '" width="' + (X1 - X0 - 12) + '" height="10" fill="#E5E7EB" stroke="#6B7280" stroke-width=".7"/><text x="' + (X0 - 28) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11">VL-' + String(j + 1).padStart(2, '0') + '</text>'); }
+    var j, k, y, xx, VY = [];
+    for (j = 0; j < vg; j++) { y = r1(fy(vg === 1 ? (Y0 + Y1) / 2 : Y0 + 14 + j * (Y1 - Y0 - 28) / (vg - 1))); VY.push(y); s.push('<rect x="' + (X0 + 6) + '" y="' + (y - 5) + '" width="' + (X1 - X0 - 12) + '" height="10" fill="#E5E7EB" stroke="#6B7280" stroke-width=".7"/><text x="' + (X0 - 28) + '" y="' + (y + 4) + '" text-anchor="end" font-size="11">VL-' + dois(j + 1) + '</text>'); }
+    var PIL = [];
+    var mv = r1(meiaVt(XA)), mp = r1(Math.min(12, mv * 0.75));
     for (j = 0; j < ap; j++) {
-      xx = ap === 1 ? (X0 + X1) / 2 : X0 + 26 + j * (X1 - X0 - 52) / (ap - 1);
-      s.push('<rect x="' + (xx - 16) + '" y="' + (Y0 + 4) + '" width="32" height="' + (Y1 - Y0 - 8) + '" fill="#CBD0D6" stroke="#6B7280" stroke-width=".7" opacity=".85"/><text x="' + xx + '" y="' + (Y0 - 8) + '" text-anchor="start" font-size="10.5" transform="rotate(-90 ' + xx + ' ' + (Y0 - 8) + ')">VT-' + String(j + 1).padStart(2, '0') + '</text>');
-      for (k = 0; k < pl; k++) { y = pl === 1 ? (Y0 + Y1) / 2 : Y0 + 14 + k * (Y1 - Y0 - 28) / (pl - 1); s.push('<rect x="' + (xx - 12) + '" y="' + (y - 9) + '" width="24" height="18" fill="#fff" stroke="#111"/><text x="' + xx + '" y="' + (y + 4) + '" text-anchor="middle" font-size="10">P' + (j * pl + k + 1) + '</text>'); }
+      xx = r1(XA[j]);
+      s.push('<rect x="' + r1(xx - mv) + '" y="' + (Y0 + 4) + '" width="' + r1(2 * mv) + '" height="' + (Y1 - Y0 - 8) + '" fill="#CBD0D6" stroke="#6B7280" stroke-width=".7" opacity=".85"/><text x="' + xx + '" y="' + (Y0 - 8) + '" text-anchor="start" font-size="10.5" transform="rotate(-90 ' + xx + ' ' + (Y0 - 8) + ')">VT-' + dois(j + 1) + '</text>');
+      for (k = 0; k < pl; k++) { y = r1(fy(pl === 1 ? (Y0 + Y1) / 2 : Y0 + 14 + k * (Y1 - Y0 - 28) / (pl - 1))); PIL.push([j * pl + k + 1, xx, y]); s.push('<rect x="' + r1(xx - mp) + '" y="' + (y - 9) + '" width="' + r1(2 * mp) + '" height="18" fill="#fff" stroke="#111"/><text x="' + xx + '" y="' + (y + 4) + '" text-anchor="middle" font-size="' + (mp < 10 ? 7 : 10) + '">P' + (j * pl + k + 1) + '</text>'); }
     }
     var ym = (Y0 + Y1) / 2;
     s.push('<text x="' + (X0 - 12) + '" y="' + ym + '" font-size="10.5" transform="rotate(-90 ' + (X0 - 12) + ' ' + ym + ')" text-anchor="middle">ENCONTRO 1</text><text x="' + (X1 + 16) + '" y="' + ym + '" font-size="10.5" transform="rotate(90 ' + (X1 + 16) + ' ' + ym + ')" text-anchor="middle">ENCONTRO 2</text>');
     if (comp) s.push('<path d="M' + (X0 + 20) + ' ' + (Y1 + 22) + 'H' + (X1 - 20) + 'M' + (X0 + 20) + ' ' + (Y1 + 16) + 'v12M' + (X1 - 20) + ' ' + (Y1 + 16) + 'v12" stroke="#111"/><text x="' + (w / 2) + '" y="' + (Y1 + 18) + '" text-anchor="middle" font-size="12">' + nBr(comp) + ' m</text>');
     if (larg) s.push('<path d="M' + (X1 + 50) + ' ' + Y0 + 'V' + Y1 + 'M' + (X1 + 44) + ' ' + Y0 + 'h12M' + (X1 + 44) + ' ' + Y1 + 'h12" stroke="#111"/><text x="' + (X1 + 64) + '" y="' + ym + '" font-size="12" transform="rotate(90 ' + (X1 + 64) + ' ' + ym + ')" text-anchor="middle">' + nBr(larg) + ' m</text>');
-    s.push('<text x="' + (X0 - 40) + '" y="' + (Y0 - 10) + '" font-size="11">LE</text><text x="' + (X0 - 40) + '" y="' + (Y1 + 18) + '" font-size="11">LD</text>');
+    s.push('<text x="' + (X0 - 40) + '" y="' + (Y0 - 10) + '" font-size="11">' + (inv ? 'LD' : 'LE') + '</text><text x="' + (X0 - 40) + '" y="' + (Y1 + 18) + '" font-size="11">' + (inv ? 'LE' : 'LD') + '</text>');
     var ob1 = comp && larg ? 'Comprimento ' + nBr(comp) + ' m; largura ' + nBr(larg) + ' m' + (pos(o.ext) && pos(o.larg) ? ' (cadastro do site: ' + nBr(o.ext) + ' × ' + nBr(o.larg) + ').' : '.') : 'Faltam o comprimento e a largura.';
     var ob2 = 'Desenho do site a partir do cadastro: ' + (ap ? ap + ' linhas de apoio, ' : '') + (vg ? vg + ' longarinas, ' : '') + (pl ? pl + ' pilares por linha.' : '');
     s.push('<g font-size="11.5"><rect x="60" y="' + (h - 92) + '" width="250" height="76" fill="#fff" stroke="#111"/><text x="185" y="' + (h - 77) + '" text-anchor="middle" font-weight="700">INFORMAÇÕES</text>' +
@@ -244,57 +322,291 @@
       '<rect x="330" y="' + (h - 92) + '" width="' + (w - 390) + '" height="76" fill="#fff" stroke="#111"/><text x="' + (330 + (w - 390) / 2) + '" y="' + (h - 77) + '" text-anchor="middle" font-weight="700">OBSERVAÇÕES</text>' +
       '<text x="340" y="' + (h - 60) + '">' + e(ob1) + '</text><text x="340" y="' + (h - 44) + '">' + e(ob2.replace(/, $/, '.')) + '</text>' +
       (falta.length ? '<text x="340" y="' + (h - 28) + '" fill="#B45309">Faltam: ' + e(falta.join(', ')) + '.</text>' : '<text x="340" y="' + (h - 28) + '">Muda o número e o desenho acompanha.</text>') + '</g>');
+    if (op) {
+      // as partes, da maior para a menor (a de cima ganha o toque)
+      parte(P, 'Talude E1', null, 24, Y0 - 10, X0 - 60, Y1 - Y0 + 20); parte(P, 'Talude E2', null, X1 + 36, Y0 - 10, w - 24 - X1 - 36, Y1 - Y0 + 20);
+      parte(P, 'Encontro 1', null, X0 - 34, Y0, 32, Y1 - Y0); parte(P, 'Encontro 2', null, X1 + 2, Y0, 32, Y1 - Y0);
+      vaos(XA, X0, X1).forEach(function (v) {
+        parte(P, inv ? 'Laje' : 'Pista', v[0], v[1], Y0 + 3, v[2] - v[1], Y1 - Y0 - 6);
+        if (!inv) { parte(P, 'Guarda-corpo LE', v[0], v[1], Y0 - 8, v[2] - v[1], 12); parte(P, 'Guarda-corpo LD', v[0], v[1], Y1 - 4, v[2] - v[1], 12); }
+        VY.forEach(function (yy, n) { parte(P, 'VL-' + dois(n + 1), v[0], v[1], yy - 6, v[2] - v[1], 12); });
+      });
+      XA.forEach(function (xa, n) { parte(P, 'VT-' + dois(n + 1), null, xa - mv, Y0 + 4, 2 * mv, Y1 - Y0 - 8); });
+      PIL.forEach(function (p) { parte(P, 'P' + p[0], null, p[1] - mp, p[2] - 9, 2 * mp, 18); });
+      parte(P, 'Junta E1', null, X0 + 1, Y0, 8, Y1 - Y0); parte(P, 'Junta E2', null, X1 - 9, Y0, 8, Y1 - Y0);
+      s.push(camadaToque(x, P, op), camadaFotos(x, P, op)); op.partes = P;
+    }
     s.push('</svg>');
     return s.join('');
   }
-  function abaCroqui(x, o, k, d, edita, cr) {
-    var par = '<section class="sup-pcard sup-oa-par"><div class="sup-oa-h"><b>Os números que desenham</b>' + barraEd(x, k, edita, cr) + '</div><div class="sup-grid sup-oa-grid2">' +
+  // elevação: o lado esquerdo (LE, o Encontro 1 à esquerda) ou o direito (LD, espelhado: o Encontro 2 à esquerda)
+  function elevSvg(x, o, d, op) {
+    var G = geo(o, d), c = G.c, i = d.ident || {}, w = 860, h = 520, e = x.esc, ld = op.vista === 'elev_ld';
+    var X0 = 110, X1 = w - 100, YT = 196, YB = 220, YG = 400, ap = G.ap, pl = G.pl, XA = apoiosX(ap, X0, X1), P = [];
+    var fx = function (v) { return r1(ld ? X0 + X1 - v : v); }, rx = function (x0, w0) { return ld ? X0 + X1 - x0 - w0 : x0; };
+    var pts = function (l) { return l.map(function (p) { return fx(p[0]) + ',' + p[1]; }).join(' '); };
+    var s = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" class="sup-oa-svg" role="img" aria-label="Croqui (elevação ' + (ld ? 'LD' : 'LE') + ') de ' + e(i.nome || o.nome) + '" font-family="Arial, Helvetica, sans-serif">',
+      moldura(x, o, d, 'ELEVAÇÃO ' + (ld ? 'LD' : 'LE'), w, h)];
+    var esq = ld ? c.para : c.de, dir = ld ? c.de : c.para;
+    if (esq || dir) s.push('<g font-size="12" font-weight="700"><rect x="30" y="50" width="150" height="22" fill="#fff" stroke="#111"/><text x="105" y="65" text-anchor="middle">← ' + e(String(esq || '').toUpperCase()) + '</text>' +
+      '<rect x="' + (w - 180) + '" y="50" width="150" height="22" fill="#fff" stroke="#111"/><text x="' + (w - 105) + '" y="65" text-anchor="middle">' + e(String(dir || '').toUpperCase()) + ' →</text></g>');
+    s.push('<path d="M24 300L' + (X0 - 10) + ' 300L' + (X0 + 60) + ' ' + YG + 'L' + (X1 - 60) + ' ' + YG + 'L' + (X1 + 10) + ' 300L' + (w - 24) + ' 300" fill="none" stroke="#8B6F47" stroke-width="2"/>');
+    s.push('<polygon points="' + pts([[X0 - 34, YT], [X0 + 8, YT], [X0 + 8, 330], [X0 - 34, 300]]) + '" fill="#E5E7EB" stroke="#111"/><polygon points="' + pts([[X1 - 8, YT], [X1 + 34, YT], [X1 + 34, 300], [X1 - 8, 330]]) + '" fill="#E5E7EB" stroke="#111"/>');
+    s.push('<rect x="' + X0 + '" y="' + YT + '" width="' + (X1 - X0) + '" height="' + (YB - YT) + '" fill="#E5E7EB" stroke="#111" stroke-width="1.6"/>');
+    s.push('<path d="M' + X0 + ' ' + (YT - 14) + 'H' + X1 + '" stroke="#111" stroke-width="1.4"/>');
+    for (var gx = X0; gx <= X1; gx += 30) s.push('<path d="M' + gx + ' ' + (YT - 14) + 'V' + YT + '" stroke="#111" stroke-width=".8"/>');
+    s.push('<text x="' + fx(X0 - 14) + '" y="' + (YT - 26) + '" text-anchor="middle" font-size="10.5">E1</text><text x="' + fx(X1 + 14) + '" y="' + (YT - 26) + '" text-anchor="middle" font-size="10.5">E2</text>');
+    var mt = r1(Math.min(22, meiaVt(XA) * 1.375)), mc = r1(Math.min(9, mt * 0.4));
+    for (var j = 1; j < ap - 1; j++) {
+      var xx = fx(XA[j]), np = pl ? (ld ? j * pl + pl : j * pl + 1) : 0;
+      s.push('<rect x="' + r1(xx - mt) + '" y="' + YB + '" width="' + r1(2 * mt) + '" height="12" fill="#CBD0D6" stroke="#111"/><rect x="' + r1(xx - mc) + '" y="' + (YB + 12) + '" width="' + r1(2 * mc) + '" height="' + (YG - YB - 12) + '" fill="#fff" stroke="#111"/>' +
+        '<text x="' + xx + '" y="' + (YG + 16) + '" text-anchor="middle" font-size="10">' + (np ? 'P' + np : 'VT-' + dois(j + 1)) + '</text>');
+    }
+    vaos(XA, X0, X1).forEach(function (v) { s.push('<text x="' + fx((v[1] + v[2]) / 2) + '" y="' + (YB + 14) + '" text-anchor="middle" font-size="10" fill="#6B7280">vão ' + v[0] + '</text>'); });
+    s.push('<text x="' + (w / 2) + '" y="' + (h - 40) + '" text-anchor="middle" font-size="11.5" fill="#374151">Elevação ' + (ld ? 'do lado direito (LD), vista de fora: o Encontro 2 fica à esquerda' : 'do lado esquerdo (LE), vista de fora: o Encontro 1 fica à esquerda') + '. Desenho esquemático, a partir do cadastro.</text>');
+    parte(P, 'Talude E1', null, rx(24, X0 - 24), 270, X0 - 24, 90); parte(P, 'Talude E2', null, rx(X1, w - 24 - X1), 270, w - 24 - X1, 90);
+    parte(P, 'Encontro 1', null, rx(X0 - 34, 42), YT, 42, 134); parte(P, 'Encontro 2', null, rx(X1 - 8, 42), YT, 42, 134);
+    vaos(XA, X0, X1).forEach(function (v) {
+      parte(P, 'Laje', v[0], rx(v[1], v[2] - v[1]), YT, v[2] - v[1], YB - YT);
+      parte(P, 'Guarda-corpo ' + (ld ? 'LD' : 'LE'), v[0], rx(v[1], v[2] - v[1]), YT - 18, v[2] - v[1], 16);
+    });
+    for (j = 1; j < ap - 1; j++) {
+      parte(P, 'VT-' + dois(j + 1), null, rx(XA[j] - mt, 2 * mt), YB, 2 * mt, 12);
+      if (pl) parte(P, 'P' + (ld ? j * pl + pl : j * pl + 1), null, rx(XA[j] - mc, 2 * mc), YB + 12, 2 * mc, YG - YB - 12);
+    }
+    parte(P, 'Junta E1', null, rx(X0 + 1, 8), YT - 4, 8, YB - YT + 8); parte(P, 'Junta E2', null, rx(X1 - 9, 8), YT - 4, 8, YB - YT + 8);
+    s.push(camadaToque(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
+    return s.join('');
+  }
+  // seção transversal típica: o LE à esquerda, as longarinas na ordem do cadastro, a travessa e as colunas de uma linha de apoio
+  function secaoSvg(x, o, d, op) {
+    var G = geo(o, d), i = d.ident || {}, w = 860, h = 520, e = x.esc, vg = G.vg, pl = G.pl, XL = 230, XR = 630, P = [], j, xv;
+    var s = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" class="sup-oa-svg" role="img" aria-label="Croqui (seção transversal) de ' + e(i.nome || o.nome) + '" font-family="Arial, Helvetica, sans-serif">',
+      moldura(x, o, d, 'SEÇÃO TRANSVERSAL', w, h)];
+    s.push('<text x="' + (XL - 40) + '" y="168" font-size="12" font-weight="700">LE</text><text x="' + (XR + 24) + '" y="168" font-size="12" font-weight="700">LD</text>');
+    s.push('<rect x="' + XL + '" y="168" width="' + (XR - XL) + '" height="10" fill="#9CA3AF" stroke="#111" stroke-width=".8"/><rect x="' + XL + '" y="178" width="' + (XR - XL) + '" height="22" fill="#E5E7EB" stroke="#111" stroke-width="1.4"/>');
+    s.push('<rect x="' + (XL - 4) + '" y="140" width="10" height="28" fill="#fff" stroke="#111"/><rect x="' + (XR - 6) + '" y="140" width="10" height="28" fill="#fff" stroke="#111"/>');
+    var XV = []; for (j = 0; j < vg; j++) XV.push(r1(vg === 1 ? (XL + XR) / 2 : XL + 40 + j * (XR - XL - 80) / (vg - 1)));
+    XV.forEach(function (xx, n) { s.push('<path d="M' + (xx - 14) + ' 200h28v5h-11v50h11v5h-28v-5h11v-50h-11z" fill="#CBD0D6" stroke="#111" stroke-width=".8"/><text x="' + xx + '" y="278" text-anchor="middle" font-size="10">VL-' + dois(n + 1) + '</text>'); });
+    s.push('<rect x="' + (XL + 20) + '" y="290" width="' + (XR - XL - 40) + '" height="20" fill="#CBD0D6" stroke="#111"/>');
+    var XP = []; for (j = 0; j < pl; j++) XP.push(r1(pl === 1 ? (XL + XR) / 2 : XL + 60 + j * (XR - XL - 120) / (pl - 1)));
+    XP.forEach(function (xx, n) { s.push('<rect x="' + (xx - 10) + '" y="310" width="20" height="100" fill="#fff" stroke="#111"/><text x="' + xx + '" y="426" text-anchor="middle" font-size="10">coluna ' + (n + 1) + '</text>'); });
+    s.push('<path d="M150 410H710" stroke="#8B6F47" stroke-width="2"/>');
+    if (pos(G.larg)) s.push('<path d="M' + XL + ' 122H' + XR + 'M' + XL + ' 116v12M' + XR + ' 116v12" stroke="#111"/><text x="' + ((XL + XR) / 2) + '" y="114" text-anchor="middle" font-size="12">' + nBr(G.larg) + ' m</text>');
+    s.push('<text x="' + (w / 2) + '" y="' + (h - 40) + '" text-anchor="middle" font-size="11.5" fill="#374151">Seção típica (vale para todos os vãos), vista de quem vai para ' + e(String(G.c.para || 'o fim da ponte')) + '. Desenho esquemático, a partir do cadastro.</text>');
+    parte(P, 'Pista', null, XL, 166, XR - XL, 12); parte(P, 'Laje', null, XL, 178, XR - XL, 22);
+    parte(P, 'Guarda-corpo LE', null, XL - 8, 136, 18, 34); parte(P, 'Guarda-corpo LD', null, XR - 10, 136, 18, 34);
+    XV.forEach(function (xx, n) { parte(P, 'VL-' + dois(n + 1), null, xx - 14, 200, 28, 62); });
+    parte(P, 'Travessa', null, XL + 20, 290, XR - XL - 40, 20);
+    XP.forEach(function (xx, n) { parte(P, 'Coluna ' + (n + 1), null, xx - 10, 310, 20, 100); });
+    s.push(camadaToque(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
+    return s.join('');
+  }
+  // o lugar sugerido pela legenda da equipe ("Fig. 17 - PILAR - P13", "VIGA - VL-03, vão 3"): só quando ela diz a peça
+  function sugere(leg, d) {
+    var L = String(leg || ''), U = L.toUpperCase(), G = geo(null, d || {}), m, cat = ((/^FIG\.?\s*\d+\s*[-–]\s*([^-–]+?)\s*[-–]/i.exec(L) || [])[1] || '').toUpperCase();
+    var vao = (m = /V[ÃA]O\s*(\d{1,2})/.exec(U)) ? Number(m[1]) : null, nv = Math.max(1, G.ap - 1);
+    if (vao && (vao < 1 || vao > nv)) vao = null;
+    if ((m = /\bVL-?\s?(\d{1,2})\b/.exec(U)) && Number(m[1]) >= 1 && Number(m[1]) <= G.vg && vao) return { vista: 'inferior', el: 'VL-' + dois(Number(m[1])), vao: vao, ang: null };
+    if ((m = /\bVT-?\s?(\d{1,2})\b/.exec(U)) && Number(m[1]) >= 1 && Number(m[1]) <= G.ap) return { vista: 'inferior', el: 'VT-' + dois(Number(m[1])), vao: null, ang: null };
+    if ((m = /\bP\s?(\d{1,3})\b/.exec(U)) && /PILAR|TRAVESSA|COLUNA/.test(cat + ' ' + U) && Number(m[1]) >= 1 && Number(m[1]) <= G.ap * G.pl) return { vista: 'inferior', el: 'P' + Number(m[1]), vao: null, ang: null };
+    if ((m = /ENCONTRO\s*([12])\b/.exec(U) || /\bE([12])\b/.exec(L))) {
+      var n = m[1] || m[2], qual = cat || U;   // sem a categoria entre traços, vale o texto da legenda
+      if (/JUNTA/.test(qual)) return { vista: 'planta', el: 'Junta E' + n, vao: null, ang: null };
+      if (/TALUDE|ATERRO/.test(qual)) return { vista: 'planta', el: 'Talude E' + n, vao: null, ang: null };
+      return { vista: 'planta', el: 'Encontro ' + n, vao: null, ang: null };
+    }
+    if (vao && /LAJE/.test(cat)) return { vista: 'inferior', el: 'Laje', vao: vao, ang: null };
+    if (vao && /PAVIMENTO|PISTA/.test(cat)) return { vista: 'planta', el: 'Pista', vao: vao, ang: null };
+    return null;
+  }
+  // para onde a câmera olhava, em palavras (a ponta da seta): 0° = para a direita do desenho
+  // sem direção definida (sugestão ou marcação nova): a seta só aparece depois de girar
+  function semDir(l) { return !l || l.ang === null || l.ang === undefined || l.ang === ''; }
+  function olhaTxt(l, c) {
+    if (!l) return '';
+    if (semDir(l)) return 'Direção a confirmar (gire a seta)';
+    var a = ((Math.round(Number(l.ang) || 0) % 360) + 360) % 360, de = c.de || 'o início da ponte', pa = c.para || 'o fim da ponte', D;
+    if (l.vista === 'planta' || l.vista === 'inferior') { D = { 0: 'para ' + pa, 180: 'para ' + de }; D[l.vista === 'inferior' ? 90 : 270] = 'para o lado esquerdo (LE)'; D[l.vista === 'inferior' ? 270 : 90] = 'para o lado direito (LD)'; }
+    else if (l.vista === 'elev_ld') D = { 0: 'para ' + de, 180: 'para ' + pa, 90: 'para baixo', 270: 'para cima' };
+    else if (l.vista === 'elev_le') D = { 0: 'para ' + pa, 180: 'para ' + de, 90: 'para baixo', 270: 'para cima' };
+    else D = { 0: 'para o LD', 180: 'para o LE', 90: 'para baixo', 270: 'para cima' };
+    if (D[a]) return D[a];
+    var a1 = Math.floor(a / 90) * 90, a2 = (a1 + 90) % 360;
+    return D[a1] + ' e ' + String(D[a2]).replace(/^para /, '');
+  }
+  function parNumeros(x, k, d, edita, cr) {
+    return '<div class="sup-oa-h"><b>Os números que desenham</b>' + barraEd(x, k, edita, cr) + '</div><div class="sup-grid sup-oa-grid2">' +
       CROQ.map(function (f) { return campo(x, d, f[0], f[1], f[2], edita); }).join('') +
       (edita ? ['c1', 'c2'].map(function (p, n) { return ['0', '1'].map(function (q) { return campo(x, d, 'croqui.' + p + '.' + q, 'Cabeceira ' + (n + 1) + ' · ' + (q === '0' ? 'S (latitude)' : 'W (longitude)'), 't', true); }).join(''); }).join('')
         : ['c1', 'c2'].map(function (p, n) { var c = (d.croqui || {})[p]; return '<div class="sup-f ro"><span>Cabeceira ' + (n + 1) + '</span><b>' + (c && (c[0] || c[1]) ? 'S ' + x.esc(c[0] || '') + ' · W ' + x.esc(c[1] || '') : '<em class="sup-falta">a preencher</em>') + '</b></div>'; }).join('')) +
       '</div><p class="sup-nota sup-cinza">Pontes fora do padrão (arco, estaiada, curva) continuam com o croqui da equipe, enviado como anexo.' +
-      ((d.croquis || []).length ? ' Croquis da equipe: ' + d.croquis.map(function (c) { return x.esc(dBr(c.data) || 'sem data') + ' (' + x.esc(c.fonte || '') + ')'; }).join(', ') + '.' : '') + '</p></section>';
-    return '<div class="sup-oa-cq">' + par + '<section class="sup-pcard sup-oa-desenho"><div class="sup-oa-h"><b>Croqui cadastral · planta</b><small>QD-01</small></div>' + croquiSvg(x, o, d, false) + '</section></div>';
+      ((d.croquis || []).length ? ' Croquis da equipe: ' + d.croquis.map(function (c) { return x.esc(dBr(c.data) || 'sem data') + ' (' + x.esc(c.fonte || '') + ')'; }).join(', ') + '.' : '') + '</p>';
+  }
+  // v377 (Sup 46): o croqui da OAE com as fotos da inspeção. Toque numa parte e escolha a foto (ou o contrário); o número da figura
+  // entra no desenho e a seta gira pelo botão. As marcações são um rascunho da inspeção (S.ie) até "Salvar as marcações".
+  function abaCroqui(x, o, k, d, edita, cr) {
+    if (edita) return '<div class="sup-oa-cq"><section class="sup-pcard sup-oa-par">' + parNumeros(x, k, d, edita, cr) + '</section><section class="sup-pcard sup-oa-desenho"><div class="sup-oa-h"><b>Croqui cadastral · planta</b><small>QD-01</small></div>' + croquiSvg(x, o, d, false) + '</section></div>';
+    var ns = inspsDe(k).filter(function (r) { return r.dados && r.dados.tipo !== 'antiga'; }), C = S.cq, emIe = !!(S.ie && S.ieOae === k && !S.ieNova);
+    if (emIe) C.insp = S.ieId;
+    if (!ns.some(function (r) { return r.id === C.insp; })) C.insp = ns[0] ? ns[0].id : '';
+    var r = ns.filter(function (z) { return z.id === C.insp; })[0] || null, s = r ? (emIe ? S.ie : r.dados) : null;
+    var pode = x.api.pode() && !!r && !(S.ie && S.ieNova) && !S.ed;
+    if (r) carregaFotos(x, k);
+    var arr = fotosDe(k), fotos = s ? (s.fotos || []) : [];
+    if (C.sel != null && !fotos.some(function (f) { return f.n === C.sel; })) C.sel = null;
+    var pins = fotos.map(function (f) { return { n: f.n, lugar: f.lugar || null, sug: f.lugar ? null : sugere(f.legenda, d) }; });
+    var op = { vista: C.vista, marca: pode, toca: !!r, pins: pins, sel: C.sel, parte: C.parte }, svg = croquiSvg(x, o, d, false, op);
+    C.partes = op.partes || [];
+    var vis = '<nav class="sup-seg sup-oa-vis" aria-label="Vista do croqui">' + VISTAS.map(function (v) { return '<button type="button" data-s="oa-cq-vista" data-v="' + v[0] + '" aria-pressed="' + (C.vista === v[0]) + '">' + x.esc(v[1]) + '</button>'; }).join('') + '</nav>';
+    var selI = ns.length > 1 ? '<label class="sup-oa-cqi">Inspeção <select data-oa="cq:insp"' + (emIe && S.ieSujo ? ' disabled' : '') + '>' + ns.map(function (z) { return '<option value="' + x.esc(z.id) + '"' + (z.id === C.insp ? ' selected' : '') + '>' + x.esc(dBr(z.dados.data)) + '</option>'; }).join('') + '</select></label>' : '';
+    var leg = r ? '<div class="sup-oa-leg"><span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="' + AZP + '"/></svg>foto da inspeção (nº = Fig.)</span><span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="' + LARP + '"/></svg>a foto escolhida</span>' +
+      '<span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="#fff" stroke="' + AZP + '" stroke-width="1.6" stroke-dasharray="3 2"/></svg>lugar sugerido pela legenda (confirme)</span><span>a ponta mostra para onde a câmera olhava</span></div>' : '';
+    var barra = emIe ? '<div class="sup-oa-ieb"><button type="button" class="btn small primary" data-s="oa-isalva"' + (S.grav || !S.ieSujo ? ' disabled' : '') + '>' + (S.grav ? 'Salvando…' : 'Salvar as marcações') + '</button> <button type="button" class="btn small" data-s="oa-icancela"' + (S.grav ? ' disabled' : '') + '>Descartar</button> <span class="sup-st" role="status">' + x.esc(S.ieMsg || (S.ieSujo ? 'Marcações não salvas' : '')) + '</span></div>' : '';
+    var tit = r ? 'Croqui · inspeção de ' + dBr(s.data) : 'Croqui cadastral';
+    var esq = '<section class="sup-pcard sup-oa-desenho sup-oa-cqd"><div class="sup-oa-h"><b>' + x.esc(tit) + '</b><small>' + (pode ? 'toque numa parte da ponte' : r ? (x.api.pode() ? 'salve a outra edição para marcar' : 'só consulta') : 'as fotos entram pela inspeção na Norma 010/2024') + '</small>' + selI + '</div>' +
+      vis + '<div class="sup-oa-svgw">' + svg + '</div>' + leg + barra + '</section>';
+    var dir = r ? painelFoto(x, o, k, d, s, fotos, pins, op, arr) : '<section class="sup-pcard"><p class="sup-nota">Esta OAE ainda não tem inspeção na Norma 010/2024 no site. ' + (x.api.pode() ? 'Comece por "Nova inspeção"; as fotos dela entram aqui.' : '') + '</p></section>';
+    return '<div class="sup-oa-cq2"><div>' + esq + '</div><div>' + dir + '<details class="sup-pcard sup-oa-numd"' + (!r ? ' open' : '') + '><summary>Os números que desenham</summary>' + parNumeros(x, k, d, false, cr) + '</details></div></div>';
+  }
+  function legPartes(leg) {
+    var m = /^Fig\.?\s*(\d+)\s*[-–]\s*([^-–]+?)\s*[-–]\s*(.*)$/i.exec(String(leg || ''));
+    return m ? { cat: m[2], tx: m[3] } : { cat: '', tx: String(leg || '').replace(/^Fig\.?\s*\d+\s*[-–]?\s*/i, '') };
+  }
+  function painelFoto(x, o, k, d, s, fotos, pins, op, arr) {
+    var C = S.cq, pode = op.marca, c = d.croqui || {}, h = '', f = fotos.filter(function (z) { return z.n === C.sel; })[0];
+    if (f) {
+      var fid = fidDe(f, arr), l = f.lugar || null, sg = l ? null : sugere(f.legenda, d), ll = l || sg, lp = legPartes(f.legenda), vv = {};
+      var opts = (C.partes || []).filter(function (p) { var kk = chave(p); if (vv[kk]) return false; vv[kk] = 1; return true; })
+        .map(function (p) { return '<option value="' + x.esc(chave(p)) + '"' + (l && l.vista === C.vista && chave(l) === chave(p) ? ' selected' : '') + '>' + x.esc(lugarTxt(p)) + '</option>'; }).join('');
+      var entre = ll && ll.vao && /^(VL-|Laje|Pista|Guarda)/.test(ll.el) && geo(o, d).ap >= 2 ? ' (entre VT-' + dois(ll.vao) + ' e VT-' + dois(ll.vao + 1) + ')' : '';
+      h += '<section class="sup-pcard sup-oa-fsel"><div class="sup-oa-fsel-t">' + (fid ? '<button type="button" class="sup-oa-fbig" data-s="oa-fver" data-v="' + x.esc(fid) + '" aria-label="Ver a Fig. ' + f.n + ' na Galeria"><span class="nc-ft" data-foto="' + x.esc(fid) + '"><img alt=""></span></button>' : '<span class="nc-ft sem sup-oa-fbig" title="Esta foto não está na Galeria do site"></span>') +
+        '<div><b>Fig. ' + f.n + (lp.cat ? ' · ' + x.esc(lp.cat) : '') + '</b><small>' + x.esc(lp.tx) + '</small>' +
+        '<div class="sup-f ro"><span>Onde</span><b>' + (ll ? x.esc(lugarTxt(ll) + entre) + '<small class="sup-orig">' + x.esc(vistaTxt(ll.vista)) + (sg ? ' · sugerido pela legenda' : '') + '</small>' : '<em class="sup-falta">sem lugar no croqui</em>') + '</b></div>' +
+        (ll ? '<div class="sup-f ro"><span>Para onde olha</span><b>' + x.esc(olhaTxt(ll, c)) + '</b></div>' : '') + '</div></div>';
+      if (pode) h += '<div class="sup-f"><label for="oa-cq-onde">' + (l ? 'Mudar o lugar' : 'Lugar') + ' na ' + x.esc(vistaTxt(C.vista).toLowerCase()) + '</label><select id="oa-cq-onde" data-oa="cq:onde"' + (S.grav ? ' disabled' : '') + '><option value="">' + (l && l.vista === C.vista ? '' : 'escolha a parte (ou toque no desenho)') + '</option>' + opts + '</select></div>' +
+        '<div class="sup-oa-fbt">' + (sg ? '<button type="button" class="btn small primary" data-s="oa-cq-conf"' + (S.grav ? ' disabled' : '') + '>Confirmar o lugar sugerido</button>' : '') +
+        (l ? '<button type="button" class="btn small" data-s="oa-cq-gira" data-v="-45"' + (S.grav ? ' disabled' : '') + ' aria-label="Girar a seta para a esquerda">↺</button><button type="button" class="btn small" data-s="oa-cq-gira" data-v="45"' + (S.grav ? ' disabled' : '') + '>' + (semDir(l) ? 'Pôr a seta' : 'Girar a seta ↻') + '</button><button type="button" class="btn small" data-s="oa-cq-tira"' + (S.grav ? ' disabled' : '') + '>Tirar do croqui</button>' : '') +
+        (l && l.vista !== C.vista ? '<button type="button" class="btn small" data-s="oa-cq-vista" data-v="' + x.esc(l.vista) + '">Ir para a ' + x.esc(vistaTxt(l.vista).toLowerCase()) + '</button>' : '') +
+        '<button type="button" class="btn small" data-s="oa-cq-fim">' + (C.recem === f.n ? 'Pronto, próxima foto' : 'Escolher outra foto') + '</button></div>' +
+        (C.recem === f.n ? '<p class="sup-nota" role="status">Marcada. Gire a seta se quiser; o próximo toque noutra parte do desenho começa a próxima foto.</p>' : '');
+      h += '</section>';
+    } else if (C.parte && pode) {
+      var pp = C.parte.split('|');
+      h += '<section class="sup-pcard"><p class="sup-nota" role="status">Você tocou em <b>' + x.esc(lugarTxt({ el: pp[0], vao: pp[1] ? Number(pp[1]) : null })) + '</b>. Agora escolha a foto na lista abaixo. <button type="button" class="btn small" data-s="oa-cq-solta">Trocar</button></p></section>';
+    } else h += '<section class="sup-pcard"><p class="sup-nota">' + (pode ? 'Toque numa parte do desenho e escolha a foto, ou escolha a foto e depois a parte. O número da figura entra sozinho; a seta gira pelo botão.' : 'Escolha uma foto para ver onde ela fica.') + '</p></section>';
+    var nNo = fotos.filter(function (z) { return z.lugar; }).length, nSug = pins.filter(function (p) { return p.sug; }).length, st = S.fp[k] || {};
+    h += '<section class="sup-pcard"><div class="sup-oa-h"><b>Fotos desta inspeção</b><small>' + fotos.length + ' · ' + nNo + ' no croqui' + (nSug ? ' · ' + nSug + ' sugeridas' : '') + '</small>' +
+      (pode && nSug ? '<button type="button" class="btn small" data-s="oa-cq-confall"' + (S.grav ? ' disabled' : '') + '>Confirmar as ' + nSug + ' sugeridas</button>' : '') + '</div>' +
+      (fotos.length ? '<ul class="sup-oa-fl">' + fotos.map(function (z) {
+        var id = fidDe(z, arr), p = pins.filter(function (q) { return q.n === z.n; })[0] || {};
+        var pill = z.lugar ? '<span class="sup-sel ok">' + x.esc(lugarTxt(z.lugar)) + '</span>' : p.sug ? '<span class="sup-sel az">sugerido: ' + x.esc(lugarTxt(p.sug)) + '</span>' : '<span class="sup-sel lar">sem lugar</span>';
+        return '<li><button type="button" class="sup-oa-fi" data-s="oa-cq-sel" data-v="' + z.n + '" aria-pressed="' + (C.sel === z.n) + '">' + (id ? '<span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span>' : '<span class="nc-ft sem"></span>') +
+          '<span class="sup-oa-fit"><b>Fig. ' + z.n + '</b> · ' + x.esc(curta(z.legenda)) + '</span>' + pill + '</button></li>';
+      }).join('') + '</ul>' : '<p class="sup-nota"><em class="sup-falta">Esta inspeção não tem fotos.</em>' + (x.api.pode() ? ' Elas entram pela aba Fotos da inspeção ("Editar a inspeção").' : '') + '</p>') +
+      (st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : st.sem ? '<p class="sup-nota sup-cinza">As miniaturas vêm da Galeria da equipe, que este acesso não vê.</p>' : '') + '</section>';
+    return h;
   }
 
-  // ---------------- as inspeções (lista e uma aberta, Sup 42 no computador; o editor e o celular vêm na v377)
+  // ---------------- as inspeções (Sup 42): a lista, uma aberta e, desde a v377, o editor (no computador e no celular)
+  var REG = ['Superestrutura', 'Mesoestrutura', 'Infraestrutura'];
+  var EC = ['4 - Bom', '3 - Razoável', '2 - Ruim', '1 - Severo'];
+  var NAO_EST = /PAVIMENTO|CAL[CÇ]ADA|PASSEIO|JUNTA|ATERRO|TALUDE|GUARDA|BARREIRA|DEFENSA|DRENAGEM|PINGADEIRA|SINALIZA|ILUMINA|PLACA/i;
+  // Anexo C da Norma 010/2024: a nota final é a menor das famílias com função estrutural. Nas 25 inspeções da equipe (out/2026)
+  // ela nunca passa de 4 (com todas as notas 5, a final é 4): o site faz igual (conferido nas 25 em 12/12/2026)
+  function notaFinal(notas) {
+    var l = (notas || []).filter(function (n) { return n && String(n.familia || '').trim() && !NAO_EST.test(n.familia) && notaN(n.nota); }).map(function (n) { return notaN(n.nota); });
+    return l.length ? Math.min(4, Math.min.apply(null, l)) : null;
+  }
+  function dLoc(em) { var t = new Date(em); return isFinite(t.getTime()) ? t.getFullYear() + '-' + dois(t.getMonth() + 1) + '-' + dois(t.getDate()) : ''; }
+  function hLoc(em) { var t = new Date(em); return isFinite(t.getTime()) ? dois(t.getHours()) + 'h' + dois(t.getMinutes()) : ''; }
+  // a foto da Galeria de uma foto da inspeção: a ligada (fid) ou, nas da carga, pelo nome do arquivo ("… 16h02 (2).jpg" = a 2ª com esse nome)
+  function nomeBase(a) {
+    var s0 = String(a || ''), i = s0.lastIndexOf(' · '); if (i >= 0) s0 = s0.slice(i + 3);
+    var m = /^(.*?)(?: \((\d+)\))?(\.jpe?g)$/i.exec(s0);
+    return m ? { nome: (m[1] + m[3]).toLowerCase(), i: m[2] ? Number(m[2]) : 1 } : { nome: s0.toLowerCase(), i: 1 };
+  }
+  function fidAuto(f, arr) {
+    if (!f || !arr || !f.arquivo) return null;
+    var b = nomeBase(f.arquivo), l = arr.filter(function (z) { return String(z.nome || '').toLowerCase() === b.nome; }).sort(function (p, q) { return p.em < q.em ? -1 : p.em > q.em ? 1 : 0; });
+    var z = l[b.i - 1];   // as apagadas ficam na lista para não mudar a posição; se a escolhida foi apagada, fica sem foto
+    return z && !z.del ? z.id : null;
+  }
+  function fidDe(f, arr) {
+    if (f && f.fid !== undefined && f.fid !== null) { if (!f.fid) return null; return fotoApagada(f) ? null : f.fid; }
+    return fidAuto(f, arr && S.vista ? fotosTodas(S.vista) || arr : arr);
+  }
+  // a foto ligada foi apagada da Galeria: o vínculo fica guardado, mas não se abre
+  function fotoApagada(f) { var all = f && f.fid && S.vista ? fotosTodas(S.vista) : null, z = all ? all.filter(function (q) { return q.id === f.fid; })[0] : null; return !!(z && z.del); }
+  function curta(leg) { var t = legPartes(leg); t = (t.cat ? t.cat + ' – ' : '') + t.tx; return t.length > 64 ? t.slice(0, 62) + '…' : t; }
+  function carregaFotos(x, k) {
+    var f = S.fp[k]; if (f && (f.lendo || ((f.arr || f.erro) && Date.now() - (f.em || 0) < 300000))) return;
+    var o = acha(x, k); if (!o || !x.api.oaeFotos) { S.fp[k] = { arr: [], sem: true }; return; }
+    var se = S.ses; S.fp[k] = { lendo: true };
+    Promise.resolve().then(function () { return x.api.oaeFotos(o.cid, o.pid); }).then(function (l) { if (se !== S.ses) return; S.fp[k] = l == null ? { arr: [], sem: true, em: Date.now() } : { arr: l, em: Date.now() }; ligaFids(k); }, function (e) { if (se === S.ses) S.fp[k] = { erro: x.erroTxt(e), em: Date.now() }; })
+      .then(function () { if (se === S.ses && podeRedesenhar()) x.redesenha(); });
+  }
+  function fotosDe(k) { var f = S.fp[k]; return f && f.arr ? f.arr.filter(function (z) { return !z.del; }) : null; }
+  function fotosTodas(k) { var f = S.fp[k]; return f && f.arr ? f.arr : null; }
+  // as leituras que chegam depois não redesenham por cima do cadastro em edição nem de um campo da inspeção com o cursor
+  function podeRedesenhar() { if (S.ed) return false; var a = document.activeElement; return !(S.ie && a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
+  function ligaFids(k) { if (!S.ie || S.ieOae !== k) return; var arr = fotosTodas(k); if (!arr) return; (S.ie.fotos || []).forEach(function (f) { if (f.fid === undefined || f.fid === null) { var id = fidAuto(f, arr); if (id) f.fid = id; } }); }
   function abaInsp(x, o, k, ins) {
-    if (!ins.length) return '<p class="sup-nota"><em class="sup-falta">Nenhuma inspeção desta OAE no site.</em></p>';
-    return '<div class="sup-tab"><table><thead><tr><th>Data</th><th>Tipo</th><th>Nota</th><th class="n">Danos</th><th class="n">Fotos</th><th>De onde veio</th></tr></thead><tbody>' + ins.map(function (r) {
-      var s = r.dados || {}, nd = s.tipo === 'antiga' ? ((s.ficha || {}).danos || []).length : (s.danos || []).length;
+    var nova = x.api.pode() && !S.ed && !S.ie ? '<div class="sup-oa-h"><button type="button" class="btn small primary" data-s="oa-inova">Nova inspeção</button></div>' : '';
+    if (!ins.length) return nova + '<p class="sup-nota"><em class="sup-falta">Nenhuma inspeção desta OAE no site.</em></p>';
+    return nova + '<div class="sup-tab"><table><thead><tr><th>Data</th><th>Tipo</th><th>Nota</th><th class="n">Danos</th><th class="n">Fotos</th><th class="n">No croqui</th><th>De onde veio</th></tr></thead><tbody>' + ins.map(function (r) {
+      var s = r.dados || {}, nd = s.tipo === 'antiga' ? ((s.ficha || {}).danos || []).length : (s.danos || []).length, nc = (s.fotos || []).filter(function (f) { return f.lugar; }).length;
       return '<tr data-s="oa-insp" data-v="' + x.esc(r.id) + '" tabindex="0"><td><b>' + x.esc(dBr(s.data)) + '</b></td><td>' + (s.tipo === 'antiga' ? 'Ficha antiga<small>só consulta</small>' : 'Rotineira expedita<small>Norma DNIT 010/2024 · Anexo B</small>') + '</td>' +
-        '<td>' + notaHtml(x, notaInsp(s)) + '</td><td class="n">' + nd + '</td><td class="n">' + (s.fotos || []).length + '</td><td>' + x.esc(s.origem || r.por || '') + '<small>' + x.esc(r.por || '') + (r.em ? ' · ' + x.esc(new Date(r.em).toLocaleDateString('pt-BR')) : '') + '</small></td></tr>';
+        '<td>' + notaHtml(x, notaInsp(s)) + '</td><td class="n">' + nd + '</td><td class="n">' + (s.fotos || []).length + '</td><td class="n">' + (s.tipo === 'antiga' ? '—' : nc) + '</td><td>' + x.esc(s.origem || r.por || '') + '<small>' + x.esc(r.por || '') + (r.em ? ' · ' + x.esc(new Date(r.em).toLocaleDateString('pt-BR')) : '') + '</small></td></tr>';
     }).join('') + '</tbody></table></div>';
   }
   function tabela(x, cols, l) {
     if (!l || !l.length) return '<p class="sup-nota"><em class="sup-falta">Nada registrado.</em></p>';
     return '<div class="sup-tab"><table><thead><tr>' + cols.map(function (c) { return '<th>' + x.esc(c[1]) + '</th>'; }).join('') + '</tr></thead><tbody>' + l.map(function (r) {
-      return '<tr>' + cols.map(function (c) { var v = Array.isArray(r) ? r[c[0]] : r[c[0]]; return '<td>' + (c[2] ? c[2](v, r) : x.esc(v == null ? '' : v)) + '</td>'; }).join('') + '</tr>';
+      return '<tr>' + cols.map(function (c) { var v = r[c[0]]; return '<td>' + (c[2] ? c[2](v, r) : x.esc(v == null ? '' : v)) + '</td>'; }).join('') + '</tr>';
     }).join('') + '</tbody></table></div>';
   }
   function texto(x, t) { if (Array.isArray(t)) return t.length ? '<ul class="sup-oa-tx">' + t.map(function (p) { return '<li>' + x.esc(p) + '</li>'; }).join('') + '</ul>' : ''; return t ? '<p class="sup-oa-tx">' + x.esc(t) + '</p>' : ''; }
+  function finHtml(x, s, antiga, ed) {
+    var f = s.ficha || {}, nf = ed ? notaFinal(s.notas) : s.nota_final != null ? Number(s.nota_final) : notaN(f.nota);
+    if (!nf) return ed ? '<div class="sup-oa-fin"><b>—</b><span><strong>Nota final: falta dar nota às famílias estruturais</strong><small>a menor nota entre as famílias com função estrutural (Anexo C da Norma 010/2024); o site calcula</small></span></div>' : '';
+    return '<div class="sup-oa-fin n' + nf + '"><b>' + nf + '</b><span><strong>Nota ' + (antiga ? '' : 'final') + ': ' + nf + ' – ' + x.esc(NOTA[nf] || '') + '</strong><small>' +
+      (antiga ? x.esc([f.estabilidade ? 'estabilidade: ' + f.estabilidade : '', f.conservacao ? 'conservação: ' + f.conservacao : ''].filter(Boolean).join(' · ')) : 'a menor nota entre as famílias com função estrutural (Anexo C da Norma 010/2024)' + (ed ? ', no máximo 4 como nas inspeções da equipe; o site calcula, não se digita' : '')) + '</small></span></div>';
+  }
+  function fotosVer(x, k, r, s, antiga) {
+    carregaFotos(x, k);
+    var arr = fotosDe(k), l = s.fotos || [], st = S.fp[k] || {};
+    if (!l.length) return '<p class="sup-nota"><em class="sup-falta">Nenhuma foto nesta inspeção.</em></p>';
+    return '<div class="sup-oa-fg">' + l.map(function (f) {
+      var id = antiga ? null : fidDe(f, arr), lp = legPartes(f.legenda);
+      return '<figure class="sup-oa-fc">' + (id ? '<button type="button" class="sup-oa-fbig" data-s="oa-fver" data-v="' + x.esc(id) + '" aria-label="Ver a Fig. ' + f.n + ' na Galeria"><span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span></button>' : '<span class="nc-ft sem sup-oa-fbig"></span>') +
+        '<figcaption><b>Fig. ' + f.n + (lp.cat ? ' · ' + x.esc(lp.cat) : '') + '</b>' + x.esc(lp.tx) + '<small>' + (fotoApagada(f) ? '<span class="sup-falta">foto apagada da Galeria</span> · ' : '') + (f.lugar ? 'Local: ' + x.esc(lugarTxt(f.lugar)) + ' (' + x.esc(vistaTxt(f.lugar.vista).toLowerCase()) + ')' : antiga ? x.esc(f.arquivo || '') : 'sem lugar no croqui') + (f.km ? ' · km ' + x.esc(f.km) : '') + '</small>' +
+        (!antiga ? '<button type="button" class="btn small" data-s="oa-cq-ir" data-v="' + x.esc(r.id) + '" data-n="' + f.n + '">' + (f.lugar ? 'Ver no croqui' : x.api.pode() ? 'Marcar no croqui' : 'Abrir o croqui') + '</button>' : '') + '</figcaption></figure>';
+    }).join('') + '</div>' + (antiga ? '<p class="sup-nota sup-cinza">As fotos das fichas antigas estão só nas pastas da equipe (não foram tiradas pelo site).</p>' : st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : '');
+  }
   function inspecao(x, o, k, r) {
     if (!r) return '';
+    if (S.ie && S.ieOae === k && S.ieId === r.id && !S.ieNova) return inspEd(x, o, k);
     var s = r.dados || {}, f = s.ficha || {}, antiga = s.tipo === 'antiga';
+    var bt = (!antiga && x.api.pode() && !S.ed && !S.ie ? '<button type="button" class="btn small" data-s="oa-ied" data-v="' + x.esc(r.id) + '">Editar a inspeção</button>' : '') +
+      (x.api.oaeApaga && x.api.oaeApaga() && !S.ed && !S.ie ? ' <button type="button" class="btn small" data-s="oa-iapaga" data-v="' + x.esc(r.id) + '">Tirar esta inspeção</button>' : '');
     var h = '<div class="sup-oa-volta"><button type="button" class="btn small" data-s="oa-insp" data-v="">‹ Inspeções</button></div>' +
       '<div class="sup-h"><div><h4 class="sup-oa-h4">Inspeção de ' + x.esc(dBr(s.data)) + '</h4><p>' + (antiga ? 'Ficha "Inspeção Rotineira" no modelo antigo · só consulta (a Norma pede ver a evolução das anomalias)' : 'Rotineira expedita · Norma DNIT 010/2024 · Anexo B') +
-      (f.consultor ? ' · consultor: ' + x.esc(f.consultor) : '') + '</p></div></div>';
+      (f.consultor ? ' · consultor: ' + x.esc(f.consultor) : '') + (s.equipe ? ' · equipe: ' + x.esc(s.equipe) : '') + '</p></div>' + (bt ? '<div class="sup-oa-ibt">' + bt + '</div>' : '') + '</div>';
     var abas = antiga ? [['notas', 'Condições'], ['danos', 'Danos (' + (f.danos || []).length + ')'], ['insuf', 'Insuficiências (' + (f.insuf || []).length + ')'], ['laudo', 'Observações e recomendações'], ['fotos', 'Fotos (' + (s.fotos || []).length + ')']]
       : [['notas', 'Notas'], ['danos', 'Danos (' + (s.danos || []).length + ')'], ['insuf', 'Insuficiências (' + (s.insuf || []).length + ')'], ['laudo', 'Laudo e recomendações'], ['fotos', 'Fotos (' + (s.fotos || []).length + ')']];
     if (!abas.some(function (a) { return a[0] === S.iaba; })) S.iaba = 'notas';
     h += '<nav class="sup-seg sup-oa-abas" aria-label="Partes da inspeção">' + abas.map(function (a) { return '<button type="button" data-s="oa-iaba" data-v="' + a[0] + '" aria-pressed="' + (S.iaba === a[0]) + '">' + x.esc(a[1]) + '</button>'; }).join('') + '</nav>';
-    var nf = s.nota_final != null ? Number(s.nota_final) : notaN(f.nota);
-    var fin = nf ? '<div class="sup-oa-fin n' + nf + '"><b>' + nf + '</b><span><strong>Nota ' + (antiga ? '' : 'final') + ': ' + nf + ' – ' + x.esc(NOTA[nf] || '') + '</strong><small>' +
-      (antiga ? x.esc([f.estabilidade ? 'estabilidade: ' + f.estabilidade : '', f.conservacao ? 'conservação: ' + f.conservacao : ''].filter(Boolean).join(' · ')) : 'a menor nota entre os elementos com função estrutural (Anexo C da Norma 010/2024)') + '</small></span></div>' : '';
-    var dE = function (v) { return ecHtml(x, v); }, nE = function (v) { return notaHtml(x, typeof v === 'number' ? v : v); };
+    var fin = finHtml(x, s, antiga, false), pe = x.histHtml('sup_oae', k + '|' + r.id, 'da inspeção');
+    var dE = function (v) { return ecHtml(x, v); }, nE = function (v) { return notaHtml(x, v); };
     if (S.iaba === 'notas') {
-      if (antiga) return h + fin + '<section class="sup-pcard"><b>Observações</b>' + texto(x, f.obs) + '</section>';
+      if (antiga) return h + fin + '<section class="sup-pcard"><b>Observações</b>' + texto(x, f.obs) + '</section>' + pe;
       return h + fin + (s.identificacao ? '<section class="sup-pcard"><b>Identificação</b>' + texto(x, s.identificacao.caracterizacao) + (s.identificacao.elementos_inspecionados ? '<p class="sup-oa-tx"><small>Elementos inspecionados: ' + x.esc(s.identificacao.elementos_inspecionados) + '</small></p>' : '') + '</section>' : '') +
-        '<section class="sup-pcard"><b>Nota técnica por família</b>' + tabela(x, [['regiao', 'Região'], ['familia', 'Família de elementos'], ['individuais', 'Elementos'], ['nota', 'Nota', nE]], s.notas) + '</section>';
+        '<section class="sup-pcard"><b>Nota técnica por família</b>' + tabela(x, [['regiao', 'Região'], ['familia', 'Família de elementos'], ['individuais', 'Elementos'], ['nota', 'Nota', nE]], s.notas) + '</section>' + pe;
     }
     if (S.iaba === 'danos') {
       if (antiga) return h + tabela(x, [['elemento', 'Elemento'], ['dano', 'Dano'], ['unid', 'Unid.'], ['quant', 'Quant.'], ['ext_relativa', 'Ext. relativa'], ['localizacao', 'Localização']], f.danos);
-      return h + tabela(x, [['regiao', 'Região'], ['familia', 'Família'], ['individuais', 'Elem.'], ['dano', 'Dano'], ['quant', 'Quant.'], ['localizacao', 'Localização'], ['ec', 'Estado (Anexo D)', dE]], s.danos);
+      return h + tabela(x, [['regiao', 'Região'], ['familia', 'Família'], ['individuais', 'Elem.'], ['dano', 'Dano'], ['quant', 'Quant.'], ['localizacao', 'Localização'], ['fig', 'Fig.'], ['ec', 'Estado (Anexo D)', dE]], s.danos);
     }
     if (S.iaba === 'insuf') {
       if (antiga) return h + tabela(x, [['elemento', 'Elemento'], ['insuficiencia', 'Insuficiência'], ['causa', 'Causa provável'], ['comentario', 'Comentários']], (f.insuf || []).filter(function (z) { return z.elemento || z.insuficiencia; }));
@@ -305,9 +617,91 @@
         .reduce(function (a, v, j, l) { if (j % 2) return a; var t = f[v]; return (t && (t.length || t)) ? a + '<section class="sup-pcard"><b>' + x.esc(l[j + 1]) + '</b>' + texto(x, t) + '</section>' : a; }, '');
       return h + [['laudo', 'Laudo'], ['resultados', 'Resultados'], ['avaliacao', 'Avaliação'], ['recomendacoes', 'Recomendações']].map(function (p) { return s[p[0]] && s[p[0]].length ? '<section class="sup-pcard"><b>' + x.esc(p[1]) + '</b>' + texto(x, s[p[0]]) + '</section>' : ''; }).join('');
     }
-    // fotos: a legenda e o arquivo; a ligação com a Galeria e o lugar no croqui vêm na v377 (Sup 46)
-    return h + tabela(x, [['n', 'Nº'], ['legenda', 'Legenda'], ['km', 'km'], ['arquivo', 'Arquivo da equipe', function (v) { return '<small>' + x.esc(v || '') + '</small>'; }]], s.fotos) +
-      '<p class="sup-nota sup-cinza">As fotos de 2026 foram tiradas pelo site e estão na Galeria; na próxima versão elas se ligam a esta inspeção e ganham o lugar no croqui.</p>';
+    return h + fotosVer(x, k, r, s, antiga);
+  }
+
+  // ---------------- o editor da inspeção (Anexo B): notas por família, danos com o estado (Anexo D), insuficiências, laudo e fotos
+  function novaInsp(x, k) {
+    var cr = cadDe(k), cad = cr ? cr.dados : {}, ns = inspsDe(k).filter(function (r) { return r.dados && r.dados.tipo !== 'antiga'; }), ant = ns[0] ? ns[0].dados : null;
+    var regDe = function (fam) { var a = ant && (ant.notas || []).filter(function (n) { return n.familia === fam; })[0]; return a && a.regiao ? a.regiao : regPalpite(fam); };
+    var notas = (cad.elementos || []).filter(function (e) { return e && e.familia; }).map(function (e) { return { regiao: regDe(e.familia), familia: e.familia, individuais: e.individuais || '', nota: null }; });
+    if (!notas.length && ant) notas = (ant.notas || []).map(function (n) { return { regiao: n.regiao || '', familia: n.familia || '', individuais: n.individuais || '', nota: null }; });
+    return { tipo: 'rotineira', norma: '010/2024', data: dLoc(new Date().toISOString()), origem: 'inspeção pelo site', equipe: '', notas: notas, danos: [], insuf: [], laudo: '', resultados: [], avaliacao: [], recomendacoes: [], fotos: [] };
+  }
+  // a região pelo nome da família, como nas 25 inspeções da equipe (só um palpite: o editor deixa trocar)
+  function regPalpite(fam) {
+    var f = String(fam || '').toUpperCase();
+    if (/TRAVESSA|PILAR|APARELHO|COLUNA/.test(f)) return 'Mesoestrutura';
+    if (/ENCONTRO|CORTINA|TUBUL|ESTAC|BLOCO|SAPATA|ATERRO|TALUDE|FUNDA/.test(f)) return 'Infraestrutura';
+    if (/LAJE|VIGA|LONGARINA|TRANSVERSINA|PAVIMENTO|CAL[CÇ]ADA|JUNTA|GUARDA|BARREIRA|DRENAGEM|PINGADEIRA|TABULEIRO/.test(f)) return 'Superestrutura';
+    return '';
+  }
+  function idLivre(k, data) {
+    var base = 'i-' + data, ids = {}; (linhas(k) || []).forEach(function (r) { ids[r.id] = 1; });
+    if (!ids[base]) return base;
+    for (var n = 2; n < 100; n++) if (!ids[base + '-' + n]) return base + '-' + n;
+    return null;
+  }
+  function selE(x, cam, opts, v, lab, tp) {
+    var tem = opts.some(function (o) { return String(o[0]) === String(v == null ? '' : v); });
+    if (!tem && v != null && v !== '') opts = opts.concat([[v, v]]);
+    return '<select data-oa="' + cam + '" data-oat="' + (tp || 't') + '"' + (S.grav ? ' disabled' : '') + (lab ? ' aria-label="' + x.esc(lab) + '"' : '') + '>' + opts.map(function (o) { return '<option value="' + x.esc(o[0]) + '"' + (String(v == null ? '' : v) === String(o[0]) ? ' selected' : '') + '>' + x.esc(o[1]) + '</option>'; }).join('') + '</select>';
+  }
+  function edTab(x, nome, cols, l, mais) {
+    var dis = S.grav ? ' disabled' : '';
+    return '<div class="sup-tab sup-oa-edt"><table><thead><tr>' + cols.map(function (c) { return '<th>' + x.esc(c[1]) + '</th>'; }).join('') + '<th><span class="sr-only">Tirar</span></th></tr></thead><tbody>' + (l || []).map(function (r, j) {
+      return '<tr>' + cols.map(function (c) {
+        var cam = 'i:' + nome + '.' + j + '.' + c[0], v = r[c[0]], lab = c[1] + ' ' + (j + 1);
+        var inp = c[2] === 's' ? selE(x, cam, c[3](r), v, lab, c[4]) : c[2] === 'a' ? '<textarea data-oa="' + cam + '" data-oat="t" rows="2" aria-label="' + x.esc(lab) + '"' + dis + '>' + x.esc(v == null ? '' : v) + '</textarea>'
+          : '<input type="text" data-oa="' + cam + '" data-oat="t" value="' + x.esc(v == null ? '' : v) + '" aria-label="' + x.esc(lab) + '"' + dis + '>';
+        return '<td data-l="' + x.esc(c[1]) + '">' + inp + '</td>';
+      }).join('') + '<td><button type="button" class="btn small" data-s="oa-itira" data-v="' + nome + '" data-i="' + j + '"' + dis + ' aria-label="Tirar a linha ' + (j + 1) + '">Tirar</button></td></tr>';
+    }).join('') + '</tbody></table></div><button type="button" class="btn small" data-s="oa-imais" data-v="' + nome + '"' + dis + '>' + x.esc(mais) + '</button>';
+  }
+  function inspEd(x, o, k, orfa) {
+    var s = S.ie, nova = S.ieNova, dis = S.grav ? ' disabled' : '';
+    if (orfa) S.ieOrfaOk = S.ieId;   // o aviso está na tela: "Salvar como nova" já pode gravar
+    var regs = function () { return [['', '—']].concat(REG.map(function (r) { return [r, r]; })); };
+    var fams = function () { var v = {}; return [['', '—']].concat((s.notas || []).filter(function (n) { if (!n.familia || v[n.familia]) return false; v[n.familia] = 1; return true; }).map(function (n) { return [n.familia, n.familia]; })); };
+    var notas = function () { return [['', '—']].concat([1, 2, 3, 4, 5].map(function (n) { return [n, n + ' - ' + NOTA[n]]; })); };
+    var ecs = function () { return [['', '—']].concat(EC.map(function (e) { return [e, e]; })); };
+    var h = '<div class="sup-oa-volta">' + (nova ? '' : '<button type="button" class="btn small" data-s="oa-insp" data-v="">‹ Inspeções</button>') + '</div>' +
+      '<div class="sup-h"><div><h4 class="sup-oa-h4">' + (nova ? 'Nova inspeção' : 'Inspeção de ' + x.esc(dBr(s.data))) + '</h4><p>Rotineira expedita · Norma DNIT 010/2024 · Anexo B · as famílias vêm do cadastro da OAE</p></div></div>' +
+      (orfa ? '<p class="sup-nota sup-falta" role="alert">Esta inspeção foi tirada por outra pessoa enquanto você editava. O que está na tela continua com você: "Salvar" grava como uma inspeção nova (com outro número, se a data já tiver uma), ou cancele para descartar.</p>' : '');
+    h += '<div class="sup-oa-ieb sup-oa-ietop">' + (nova ? '<div class="sup-f"><label for="oa-i-data">Data da ida a campo</label><input type="date" id="oa-i-data" data-oa="i:data" data-oat="t" value="' + x.esc(s.data || '') + '"' + dis + '></div>' : '') +
+      '<div class="sup-f sup-oa-ieq"><label for="oa-i-eq">Equipe (campo e consultor)</label><input type="text" id="oa-i-eq" data-oa="i:equipe" data-oat="t" value="' + x.esc(s.equipe || '') + '"' + dis + '></div>' +
+      '<span class="sup-oa-ibt"><button type="button" class="btn small primary" data-s="oa-isalva"' + dis + '>' + (S.grav ? 'Salvando…' : orfa ? 'Salvar como nova' : 'Salvar') + '</button> <button type="button" class="btn small" data-s="oa-icancela"' + dis + '>Cancelar</button> <span class="sup-st" role="status">' + x.esc(S.ieMsg || (S.ieSujo ? 'Mudanças não salvas' : '')) + '</span></span></div>';
+    var abas = [['notas', 'Notas'], ['danos', 'Danos (' + (s.danos || []).length + ')'], ['insuf', 'Insuficiências (' + (s.insuf || []).length + ')'], ['laudo', 'Laudo e recomendações'], ['fotos', 'Fotos (' + (s.fotos || []).length + ')']];
+    if (!abas.some(function (a) { return a[0] === S.iaba; })) S.iaba = 'notas';
+    h += '<nav class="sup-seg sup-oa-abas" aria-label="Partes da inspeção">' + abas.map(function (a) { return '<button type="button" data-s="oa-iaba" data-v="' + a[0] + '" aria-pressed="' + (S.iaba === a[0]) + '">' + x.esc(a[1]) + '</button>'; }).join('') + '</nav>';
+    if (S.iaba === 'notas') return h + finHtml(x, s, false, true) + '<section class="sup-pcard"><b>Nota técnica por família</b><p class="sup-nota sup-cinza">De 1 (crítica) a 5 (excelente). Pavimento, calçada, junta, guarda-corpo, drenagem e aterro não entram na nota final.</p>' +
+      edTab(x, 'notas', [['regiao', 'Região', 's', regs], ['familia', 'Família de elementos', 't'], ['individuais', 'Elementos', 't'], ['nota', 'Nota', 's', notas, 'nota']], s.notas, '+ Família') + '</section>';
+    if (S.iaba === 'danos') return h + '<section class="sup-pcard"><b>Danos aos elementos</b><p class="sup-nota sup-cinza">Estado de condição pelo Anexo D (4 Bom, 3 Razoável, 2 Ruim, 1 Severo). Em "Fig." vão os números das fotos (ex.: 20, 26).</p>' +
+      edTab(x, 'danos', [['familia', 'Família (a região vem dela)', 's', fams], ['individuais', 'Elementos', 't'], ['dano', 'Dano', 't'], ['quant', 'Quant.', 't'], ['localizacao', 'Localização', 'a'], ['ec', 'Estado (Anexo D)', 's', ecs], ['fig', 'Fig.', 't']], s.danos, '+ Dano') + '</section>';
+    if (S.iaba === 'insuf') return h + '<section class="sup-pcard"><b>Insuficiências</b>' +
+      edTab(x, 'insuf', [['regiao', 'Região', 's', regs], ['familia', 'Família', 's', fams], ['individuais', 'Elementos', 't'], ['insuficiencia', 'Insuficiência', 'a'], ['causa', 'Causa provável', 'a']], s.insuf, '+ Insuficiência') + '</section>';
+    if (S.iaba === 'laudo') return h + [['laudo', 'Laudo', 't', 5], ['resultados', 'Resultados (um parágrafo por linha)', 'p', 6], ['avaliacao', 'Avaliação (um parágrafo por linha)', 'p', 4], ['recomendacoes', 'Recomendações (uma por linha)', 'p', 5]].map(function (p) {
+      var v = s[p[0]], t = Array.isArray(v) ? v.join('\n') : (v || '');
+      return '<section class="sup-pcard sup-oa-txe"><label for="oa-i-' + p[0] + '"><b>' + x.esc(p[1]) + '</b></label><textarea id="oa-i-' + p[0] + '" data-oa="i:' + p[0] + '" data-oat="' + p[2] + '" rows="' + p[3] + '"' + dis + '>' + x.esc(t) + '</textarea></section>';
+    }).join('');
+    // fotos: as desta inspeção e as da Galeria tiradas nesta OAE no dia (o carimbo do site já traz o km e a hora)
+    carregaFotos(x, k);
+    var arr = fotosDe(k), st = S.fp[k] || {}, dia = (arr || []).filter(function (z) { return dLoc(z.em) === s.data; }).sort(function (p, q) { return p.em < q.em ? -1 : p.em > q.em ? 1 : 0; }), usados = {};
+    (s.fotos || []).forEach(function (f) { var id = fidDe(f, arr); if (id) usados[id] = 1; });
+    var prox = proxFig(s);
+    var lst = (s.fotos || []).map(function (f, j) {
+      var id = fidDe(f, arr);
+      return '<div class="sup-oa-fe">' + (id ? '<button type="button" class="sup-oa-fbig sup-oa-fsm" data-s="oa-fver" data-v="' + x.esc(id) + '" aria-label="Ver a Fig. ' + f.n + '"><span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span></button>' : '<span class="nc-ft sem"></span>') +
+        '<div class="sup-f"><label for="oa-i-fl' + j + '">Fig. ' + f.n + ' · legenda</label><input type="text" id="oa-i-fl' + j + '" data-oa="i:fotos.' + j + '.legenda" data-oat="t" value="' + x.esc(f.legenda || '') + '"' + dis + '></div>' +
+        (dia.length || id ? '<div class="sup-f sup-oa-fgal"><label>Foto da Galeria</label>' + selE(x, 'i:fotos.' + j + '.fid', [['', '— sem foto —']].concat(dia.map(function (z) { return [z.id, hLoc(z.em) + (z.km != null ? ' · km ' + nBr(z.km, 3) : '')]; })), id || '', 'Foto da Galeria da Fig. ' + f.n) + '</div>' : '') +
+        '<button type="button" class="btn small" data-s="oa-itira" data-v="fotos" data-i="' + j + '"' + dis + '>Tirar</button></div>';
+    }).join('');
+    var gal = dia.filter(function (z) { return !usados[z.id]; });
+    return h + '<section class="sup-pcard"><div class="sup-oa-h"><b>Fotos desta inspeção</b><small>' + (s.fotos || []).length + '</small></div>' + (lst || '<p class="sup-nota"><em class="sup-falta">Nenhuma foto ainda.</em></p>') + '</section>' +
+      '<section class="sup-pcard"><div class="sup-oa-h"><b>Na Galeria, desta OAE em ' + x.esc(dBr(s.data) || '—') + '</b><small>' + gal.length + ' sem uso</small></div>' +
+      (st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : st.sem ? '<p class="sup-nota sup-cinza">Este acesso não vê a Galeria da equipe.</p>' :
+        gal.length ? '<div class="sup-oa-gal">' + gal.map(function (z, n) { return '<button type="button" data-s="oa-fadd" data-v="' + x.esc(z.id) + '"' + dis + '><span class="nc-ft" data-foto="' + x.esc(z.id) + '"><img alt=""></span><span>' + x.esc(hLoc(z.em) + (z.km != null ? ' · km ' + nBr(z.km, 2) : '')) + '</span><b>+ Fig. ' + prox + '</b></button>'; }).join('') + '</div>'
+          : '<p class="sup-nota">Nenhuma foto desta OAE nesse dia na Galeria. Tire as fotos pelo botão Foto do site, na OAE: elas aparecem aqui com o km e a hora.</p>') + '</section>';
   }
 
   // ---------------- conferir a carga (Sup 45)
@@ -359,6 +753,7 @@
       if (!j || j.tipo !== 'carga-oaes' || !Array.isArray(j.linhas)) { x.api.toast('Este arquivo não é a carga das OAEs (carga-oaes.json).', 6000); return; }
       var ok = j.linhas.filter(function (l) { return l && /^ct-[A-Za-z0-9_-]{2,40}:[A-Za-z0-9_.-]{1,60}$/.test(l.oae || '') && (l.id === 'cad' || /^i-\d{4}-\d{2}-\d{2}(-\d{1,2})?$/.test(l.id || '')) && l.dados && typeof l.dados === 'object'; });
       if (ok.length !== j.linhas.length) x.api.toast((j.linhas.length - ok.length) + ' linhas do arquivo foram deixadas de fora (formato errado).', 6000);
+      ok.forEach(function (l) { normFotos(l.dados); });
       j.linhas = ok; S.carga = j; S.cMarca = {}; S.cFil = 'todas'; S.lista = null; carregaLista(x, true); x.redesenha();   // as marcas saem da lista relida
     };
     rd.onerror = function () { x.api.toast('Não deu para ler o arquivo.', 5000); };
@@ -389,16 +784,21 @@
 
   // ---------------- edição do cadastro
   function podeSair() {
-    if (S.grav) { if (S.api) S.api.toast('Espere terminar de salvar o cadastro da OAE.', 4000); return false; }
+    if (S.grav) { if (S.api) S.api.toast('Espere terminar de salvar.', 4000); return false; }
     if (S.cVai) {
       if (!window.confirm('A carga ainda está gravando (' + S.cVai.feitas + ' de ' + S.cVai.tot + '). Sair agora para a gravação no meio? O que já foi gravado fica; o resto você grava depois, pela mesma tela.')) return false;
       S.ses++; S.cVai = null; S.lendo = false; S.lista = null; S.listaErr = ''; S.cMarca = {}; S.oae = {}; if (S.carga) S.carga.fim = null;   // relê tudo ao voltar
     }
-    return !(S.ed && S.edSujo) || window.confirm('O cadastro da OAE tem mudanças não salvas. Sair sem salvar?');
+    if (S.ed && S.edSujo && !window.confirm('O cadastro da OAE tem mudanças não salvas. Sair sem salvar?')) return false;
+    return !(S.ie && S.ieSujo) || window.confirm(S.ieNova ? 'A nova inspeção não foi salva. Sair sem salvar?' : 'A inspeção tem mudanças não salvas (ou marcações do croqui). Sair sem salvar?');
   }
   function campoMuda(x, t) {
+    var cam = t.getAttribute('data-oa') || '';
+    if (cam === 'cq:insp') { if (S.ie && S.ieSujo) return; if (S.ie && !S.ieNova) ieSai(); if (S.cq.insp !== t.value) { S.cq.insp = t.value; S.cq.sel = null; S.cq.parte = null; x.redesenha(); } return; }
+    if (cam === 'cq:onde') { if (t.value && S.cq.sel != null && !S.grav) { cqPoe(x, S.cq.sel, t.value); x.redesenha(); refoca('#oa-cq-onde'); } return; }
+    if (cam.indexOf('i:') === 0) { ieCampo(x, t, cam.slice(2)); return; }
     if (!S.ed || S.grav) return;
-    var cam = t.getAttribute('data-oa'), tp = t.getAttribute('data-oat'), v = t.value;
+    var tp = t.getAttribute('data-oat'), v = t.value;
     S.edBad = S.edBad || {};
     if (tp === 'n') {   // número errado não entra no cadastro: fica marcado até ser consertado (e o Salvar avisa)
       var n = nLe(v), ok = v.trim() === '' || (isFinite(n) && (!INTEIRO[cam] || n === Math.floor(n)));
@@ -410,6 +810,177 @@
     // o croqui acompanha o número enquanto se escreve (troca só o desenho; o campo fica com o foco)
     var dz = document.querySelector('.sup-oa-desenho .sup-oa-svg, .sup-oa-mini .sup-oa-svg'), o = acha(x, S.edOae);
     if (dz && o && /^(croqui\.|ident\.(ext|larg))/.test(cam)) dz.outerHTML = croquiSvg(x, o, S.ed, !!dz.closest('.sup-oa-mini'));
+  }
+
+  // ---------------- v377: a inspeção em edição (S.ie): nova, editada ou com as fotos marcadas no croqui
+  function ieSai() { S.ie = null; S.ieOae = ''; S.ieId = ''; S.ieVer = 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; }
+  function ieCampo(x, t, cam) {
+    if (!S.ie || S.grav) return;
+    var tp = t.getAttribute('data-oat'), v = t.value;
+    if (cam === 'data') {
+      if (!S.ieNova) return; S.ie.data = v;
+      var od = (S.ie.fotos || []).filter(function (f) { var df = diaFoto(f, S.ieOae); return df && df !== v; }).map(function (f) { return f.n; });
+      if (od.length) x.api.toast('As fotos das figuras ' + od.join(', ') + ' são de outro dia. Troque ou tire na aba Fotos.', 7000);
+      if (S.iaba === 'fotos') { S.ieSujo = true; x.redesenha(); refoca('#oa-i-data'); return; }
+    }
+    else if (tp === 'p') poe(S.ie, cam, String(v).split(/\n/).map(function (z) { return z.trim(); }).filter(Boolean));
+    else if (tp === 'nota') poe(S.ie, cam, v ? Number(v) : null);
+    else poe(S.ie, cam, v);
+    var mr = /^(danos|insuf)\.(\d+)\.familia$/.exec(cam);   // família trocada: a região antiga sai (volta a da família ao salvar)
+    if (mr) {   // a região passa a ser a da família (a das notas, senão o palpite); a insuficiência mostra o campo já trocado
+      var lr = (S.ie[mr[1]] || [])[Number(mr[2])], nr = (S.ie.notas || []).filter(function (q) { return q && q.familia === v && q.regiao; })[0];
+      if (lr) lr.regiao = nr ? nr.regiao : regPalpite(v);
+      if (mr[1] === 'insuf') { x.redesenha(); refoca('[data-oa="i:' + cam + '"]'); }
+    }
+    S.ieSujo = true; S.ieMsg = '';
+    var st = document.querySelector('.sup-oa-ieb .sup-st'); if (st) st.textContent = 'Mudanças não salvas';
+    if (/^notas\./.test(cam)) { var fe = document.querySelector('.sup-oa-fin'); if (fe) fe.outerHTML = finHtml(x, S.ie, false, true); }
+    var mf = /^fotos\.(\d+)\.fid$/.exec(cam);
+    if (mf) {   // a foto da Galeria trocou: o arquivo e o km passam a ser os dela (o da carga fica guardado em arquivo0)
+      var fo = (S.ie.fotos || [])[Number(mf[1])], z = v ? (fotosDe(S.ieOae) || []).filter(function (q) { return q.id === v; })[0] : null;
+      if (fo && fo.lugar && z && !window.confirm('A Fig. ' + fo.n + ' já está marcada no croqui (' + lugarTxt(fo.lugar) + '). Manter essa marcação para a foto nova? (Cancelar tira a marcação.)')) delete fo.lugar;
+      if (fo && z) { if (!fo.site && fo.arquivo0 === undefined) { fo.arquivo0 = fo.arquivo || ''; fo.km0 = fo.km || ''; } fo.arquivo = (z.autor ? z.autor + ' · ' : '') + (z.nome || ''); fo.km = z.km != null ? nBr(z.km, 2) : ''; fo.data_foto = dLoc(z.em); }
+      else if (fo && !v) {   // sem foto: a da carga volta ao que era; a trazida pelo site fica sem arquivo e sem km
+        if (fo.arquivo0 !== undefined) { fo.arquivo = fo.arquivo0; fo.km = fo.km0 || ''; delete fo.arquivo0; delete fo.km0; }
+        else if (fo.site) { fo.arquivo = ''; fo.km = ''; }
+        delete fo.data_foto;
+      }
+      x.redesenha(); refoca('[data-oa="i:' + cam + '"]');
+    }
+  }
+  function comecaIe(x, k, id) {
+    if (S.ed) { x.api.toast('Salve ou cancele o cadastro da OAE antes.', 5000); return false; }
+    if (S.ie) { if (S.ieOae === k && S.ieId === id && !S.ieNova) return true; x.api.toast('Salve ou cancele a outra inspeção antes.', 5000); return false; }
+    var r = inspsDe(k).filter(function (z) { return z.id === id; })[0]; if (!r || !r.dados || r.dados.tipo === 'antiga') return false;
+    S.ie = clone(r.dados); S.ieOae = k; S.ieId = id; S.ieVer = r.versao || 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieOrfaOk = ''; ligaFids(k);
+    S.ieNums0 = {}; (S.ie.fotos || []).forEach(function (f) { S.ieNums0[f.n] = 1; });
+    S.ieFalta0 = faltasRef(S.ie);   // citações que já vinham sem foto no documento da equipe: toleradas
+    return true;
+  }
+  // o próximo número de figura: depois do maior que já existiu nesta inspeção (um número tirado não volta)
+  // os números citados depois de "Fig."/"Figs."/"Figura", em lista com vírgula ou "e" ("Fig. 6, 7, 8 e 9")
+  // o dia da foto da Galeria ligada à figura: o guardado na figura, senão o da Galeria (null = não deu para saber)
+  function diaFoto(f, k) { if (f.data_foto) return f.data_foto; var z = f.fid ? (fotosTodas(k) || []).filter(function (q) { return q.id === f.fid; })[0] : null; return z ? dLoc(z.em) : null; }
+  function figsCitadas(t) {
+    var out = [], tx = String(t || ''), re = /\b(?:FIG(?:URA)?S?\.?|FOTOS?)\s*(\d+(?:\s*(?:[,;\/]|\be\b|\ba\b|até|[-–—])\s*\d+)*)/gi, m;
+    while ((m = re.exec(tx))) {
+      // "FOTOS 4 e 7 do relatório de 28/08" (ou de inspeção/vistoria anterior) são de outro documento: não contam
+      // de outro documento só quando ele vem identificado: com data ("do relatório de 28/08/2026") ou como anterior/passado
+      if (/^\s*(?:(?:d[oae]s?\s+(?:relat[óo]rio|inspe[çc][ãa]o|vistoria|ficha)\b[^.;:()]{0,30}?(?:\d{1,2}\/\d{1,2}|\b(?:19|20)\d{2}\b|anterior|passad))|anterior)/i.test(tx.slice(re.lastIndex, re.lastIndex + 60))) continue;
+      m[1].split(/\s*(?:[,;\/]|\be\b)\s*/i).forEach(function (it) {   // "9 a 13" = 9, 10, 11, 12, 13
+        var ab = it.split(/\s*(?:\ba\b|até|[-–—])\s*/i).map(Number), i0 = ab[0], i1 = ab.length > 1 ? ab[ab.length - 1] : ab[0];
+        if (!(i0 > 0) || !(i1 >= i0) || i1 - i0 > 60) i1 = i0;
+        for (var n = i0; n <= i1; n++) if (n && out.indexOf(n) < 0) out.push(n);
+      });
+    }
+    return out;
+  }
+  // a coluna Fig. ("20, 26", "9 a 13", "6;7") lida como uma enumeração depois de "Fig."
+  // "9-13"/"9 – 13" = intervalo; "12 14" = lista; e todo número escrito na célula conta, mesmo num formato que a leitura não entenda
+  function figsCol(t) {
+    var c = String(t || '').replace(/^\s*FIG(?:URA)?S?\.?\s*/i, '').replace(/[;/]/g, ',').replace(/(\d)\s*[-–—]\s*(?=\d)/g, '$1 a ').replace(/(\d)\s+(?=\d)/g, '$1, ');
+    var l = figsCitadas('Fig. ' + c);
+    c.split(/[^0-9]+/).filter(Boolean).forEach(function (n) { n = Number(n); if (n && l.indexOf(n) < 0) l.push(n); });
+    return l;
+  }
+  function figsDoDano(r) { var l = figsCitadas(r && r.localizacao); figsCol(r && r.fig).forEach(function (n) { if (l.indexOf(n) < 0) l.push(n); }); return l; }
+  // onde a figura n é citada: danos e textos do laudo (resultados, avaliação, recomendações)
+  var TXT_LAUDO = [['laudo', 'laudo'], ['resultados', 'resultados'], ['avaliacao', 'avaliação'], ['recomendacoes', 'recomendações']];
+  function txtLaudo(s, c) { var v = s && s[c]; return Array.isArray(v) ? v.join('\n') : String(v || ''); }
+  function ondeCita(s, nf) {
+    var l = [], nd = (s.danos || []).filter(function (r) { return figsDoDano(r).indexOf(nf) >= 0; }).length;
+    if (nd) l.push(nd + (nd === 1 ? ' dano' : ' danos'));
+    TXT_LAUDO.forEach(function (c) { if (figsCitadas(txtLaudo(s, c[0])).indexOf(nf) >= 0) l.push(c[1]); });
+    return l;
+  }
+  // as figuras citadas (danos e laudo) que não estão nas fotos da inspeção
+  function faltasRef(s) {
+    var nums = {}, out = {}; (s.fotos || []).forEach(function (f) { if (f) nums[f.n] = 1; });
+    (s.danos || []).forEach(function (r) { figsDoDano(r).forEach(function (n) { if (!nums[n]) out[n] = 1; }); });
+    TXT_LAUDO.forEach(function (c) { figsCitadas(txtLaudo(s, c[0])).forEach(function (n) { if (!nums[n]) out[n] = 1; }); });
+    return out;
+  }
+  function proxFig(s) { return Math.max(Number(s && s.fig_max) || 0, ((s && s.fotos) || []).reduce(function (m, f) { return Math.max(m, Number(f.n) || 0); }, 0)) + 1; }
+  function cqFoto(n) { return S.ie ? (S.ie.fotos || []).filter(function (f) { return f.n === n; })[0] || null : null; }
+  function cqPoe(x, n, kk) {
+    var k = S.vista, C = S.cq; if (!x.api.pode() || !C.insp || !comecaIe(x, k, C.insp)) return;
+    var f = cqFoto(n), pp = String(kk).split('|'), el = pp[0], vao = pp[1] ? Number(pp[1]) : null;
+    var pt = (C.partes || []).filter(function (p) { return p.el === el && (p.vao || null) === vao; })[0];
+    if (!f || !pt) return;
+    f.lugar = { vista: C.vista, el: el, vao: vao, x: pt.x, y: pt.y, ang: f.lugar && f.lugar.vista === C.vista && !semDir(f.lugar) ? Number(f.lugar.ang) || 0 : null };
+    S.ieSujo = true; S.ieMsg = ''; C.sel = n; C.parte = null; C.recem = n;
+  }
+  function salvaInsp(x, k) {
+    if (!S.ie || S.grav || S.ieOae !== k) return;
+    var d = clone(S.ie), o = acha(x, k), msg = function (m) { S.ieMsg = m; var e = document.querySelector('.sup-oa-ieb .sup-st'); if (e) e.textContent = m; };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.data || '')) return msg('Escolha a data da ida a campo.');
+    if (!S.ieNova && !inspsDe(k).some(function (z) { return z.id === S.ieId; })) {   // tirada por outra pessoa: vira nova, mas só depois de a pessoa ver o aviso
+      if (S.ieOrfaOk !== S.ieId) { S.ieOrfaOk = S.ieId; S.aba = 'insp'; S.ieMsg = 'Esta inspeção foi tirada por outra pessoa. Confira e toque em "Salvar como nova" para gravar o rascunho como uma inspeção nova.'; x.redesenha(); return; }
+      S.ieNova = true; S.ieVer = 0;
+    }
+    var id = S.ieNova ? idLivre(k, d.data) : S.ieId; if (!id) return msg('Já há inspeções demais nesse dia.');
+    var tem = function (r, cs) { return r && cs.some(function (c) { return String(r[c] == null ? '' : r[c]).trim(); }); };
+    d.notas = (d.notas || []).filter(function (r) { return tem(r, ['familia', 'nota']); });
+    var semNome = d.notas.filter(function (r) { return !String(r.familia || '').trim(); }).length;
+    if (semNome) return msg('Escreva o nome da família nas ' + semNome + ' linha(s) de nota sem família (ou tire a linha).');
+    d.danos = (d.danos || []).filter(function (r) { return tem(r, ['familia', 'individuais', 'dano', 'quant', 'localizacao', 'ec', 'fig']); });
+    d.insuf = (d.insuf || []).filter(function (r) { return tem(r, ['familia', 'individuais', 'insuficiencia', 'causa']); });
+    d.fotos = (d.fotos || []).filter(Boolean);
+    var semFam = d.danos.filter(function (r) { return !String(r.familia || '').trim(); }).length + d.insuf.filter(function (r) { return !String(r.familia || '').trim(); }).length;
+    if (semFam) return msg('Escolha a família nas ' + semFam + ' linha(s) de dano ou insuficiência sem família (ou tire a linha).');
+    var regDe = {}; d.notas.forEach(function (r) { if (r.familia && r.regiao && !regDe[r.familia]) regDe[r.familia] = r.regiao; });
+    var semReg = {};
+    // a região: a da família nas notas; senão a que a linha já tinha (some quando a família é trocada no editor); senão o palpite pelo nome
+    d.danos.forEach(function (r) { r.regiao = regDe[r.familia] || r.regiao || regPalpite(r.familia); if (!r.regiao) semReg[r.familia] = 1; });
+    d.insuf.forEach(function (r) { r.regiao = r.regiao || regDe[r.familia] || regPalpite(r.familia); if (!r.regiao) semReg[r.familia] = 1; });   // a insuficiência tem o campo Região: vale o que está nele
+    if (Object.keys(semReg).length) return msg('Escolha a região (aba Notas) da família: ' + Object.keys(semReg).join(', ') + '. Os danos e as insuficiências usam a região dela.');
+    // toda figura citada (coluna Fig. e localização dos danos, laudo, resultados, avaliação, recomendações) precisa estar nas fotos;
+    // a exceção são as citações que já vinham sem foto no documento da equipe quando a edição começou (S.ieFalta0)
+    var nums = {}; d.fotos.forEach(function (f) { nums[f.n] = 1; });
+    var tol = S.ieFalta0 || {}, falta = [];
+    d.danos.forEach(function (r) {
+      figsCol(r.fig).forEach(function (n) { if (!nums[n] && !tol[n] && falta.indexOf(n) < 0) falta.push(n); });
+      figsCitadas(r.localizacao).forEach(function (n) { if (!nums[n] && !tol[n] && falta.indexOf(n) < 0) falta.push(n); });
+    });
+    TXT_LAUDO.forEach(function (c) { figsCitadas(txtLaudo(d, c[0])).forEach(function (n) { if (!nums[n] && !tol[n] && falta.indexOf(n) < 0) falta.push(n); }); });
+    if (falta.length) return msg('A inspeção cita figuras que não estão nas fotos dela: Fig. ' + falta.sort(function (a, b) { return a - b; }).join(', ') + '. Acrescente a foto na aba Fotos ou acerte a coluna "Fig.", a localização dos danos e o laudo.');
+    var vazias = d.fotos.filter(function (f) { return f.site && !f.fid; }).map(function (f) { return f.n; });
+    if (vazias.length) return msg('A' + (vazias.length > 1 ? 's figuras ' : ' Fig. ') + vazias.join(', ') + (vazias.length > 1 ? ' estão' : ' está') + ' sem foto: escolha uma foto da Galeria ou tire a figura (aba Fotos).');
+    // 17: foto trazida pela Galeria que é de outro dia
+    var outroDia = [], semDia = [];
+    d.fotos.forEach(function (f) { if (!f.site || !f.fid) return; var df = diaFoto(f, k); if (!df) semDia.push(f.n); else if (df !== d.data) outroDia.push(f.n); });
+    if ((outroDia.length || semDia.length) && !window.confirm((outroDia.length ? 'As fotos da Galeria das figuras ' + outroDia.join(', ') + ' não são de ' + dBr(d.data) + ' (a data da inspeção). ' : '') + (semDia.length ? 'Não deu para conferir o dia das fotos das figuras ' + semDia.join(', ') + '. ' : '') + 'Salvar mesmo assim?')) return msg('Confira as fotos das figuras ' + outroDia.concat(semDia).join(', ') + ' (outro dia ou dia não conferido).');
+    d.fig_max = Math.max(Number(d.fig_max) || 0, d.fotos.reduce(function (m, f) { return Math.max(m, f.n); }, 0));
+    d.nota_final = notaFinal(d.notas);
+    d.resumo = { data: d.data, tipo: 'rotineira', nota: d.nota_final, nfotos: d.fotos.length };
+    var nova = S.ieNova, se = S.ses, croq = S.aba === 'croqui';
+    S.grav = true; S.ieMsg = ''; x.redesenha();
+    x.api.oaeGravar(k, id, d, nova ? 0 : (S.ieVer || 0), nova ? 'inspeção nova pelo site' : croq ? 'fotos marcadas no croqui' : 'inspeção editada pelo site').then(function (r) {
+      if (se !== S.ses) return;
+      var st = S.oae[k] = S.oae[k] || { rows: [] }, rows = (st.rows || []).filter(function (z) { return z.id !== id; });
+      rows.push({ oae: k, id: id, dados: d, versao: r && r.versao ? r.versao : (nova ? 1 : (S.ieVer || 0) + 1), em: new Date().toISOString(), por: x.api.nome() }); st.rows = rows;
+      ieSai(); x.histLimpa('sup_oae', k + '|' + id);
+      if (!croq) { S.aba = 'insp'; S.insp = id; }
+      x.api.toast((croq ? 'Marcações do croqui salvas' : nova ? 'Inspeção de ' + dBr(d.data) + ' criada' : 'Inspeção salva') + (o ? ' · ' + o.nome : '') + '.', 4000); carregaLista(x, true);
+    }, function (e) {
+      if (se !== S.ses) return;
+      var cf = /conflito/.test(e && e.message || '');
+      S.ieMsg = 'Não deu para salvar (' + x.erroOae(e) + ').' + (cf ? ' O que está na tela continua com você: copie o que precisar, cancele e edite de novo sobre o que a outra pessoa salvou.' : '');
+      if (cf) { carregaOae(x, k, true); carregaLista(x, true); }
+      x.api.toast(S.ieMsg, 9000);
+    }).then(function () { if (se === S.ses) { S.grav = false; x.redesenha(); } });
+  }
+  function apagaInsp(x, k, id) {
+    var r = inspsDe(k).filter(function (z) { return z.id === id; })[0];
+    if (!r || !x.api.oaeApaga || !x.api.oaeApaga() || S.grav || S.ed || S.ie) return;
+    if (!window.confirm('Tirar a inspeção de ' + dBr(r.dados && r.dados.data) + '? O conteúdo fica no histórico da OAE.')) return;
+    var se = S.ses; S.grav = true; x.redesenha();
+    x.api.oaeApagar(k, id, r.versao).then(function () {
+      if (se !== S.ses) return;
+      var st = S.oae[k]; if (st && st.rows) st.rows = st.rows.filter(function (z) { return z.id !== id; });
+      S.insp = ''; x.api.toast('Inspeção tirada (fica no histórico).', 5000); carregaLista(x, true);
+    }, function (e) { if (se !== S.ses) return; x.api.toast('Não deu para tirar (' + x.erroOae(e) + ').', 8000); if (/conflito/.test(e && e.message || '')) carregaOae(x, k, true); })
+      .then(function () { if (se === S.ses) { S.grav = false; x.redesenha(); } });
   }
   function salva(x, k) {
     if (!S.ed || S.grav || S.edOae !== k) return;
@@ -440,14 +1011,24 @@
       .then(function () { if (se === S.ses) { S.grav = false; x.redesenha(); } });
   }
 
+  function refoca(sel) {
+    var a = document.activeElement; if (a && a !== document.body && a.isConnected) return;
+    var n = null; try { n = document.querySelector(sel); } catch (e) { n = null; }
+    if (n && n.focus) n.focus();
+  }
   function acao(x, a, b) {
     var v = b.getAttribute('data-v');
+    var es = function (t) { return window.CSS && CSS.escape ? CSS.escape(t) : t; }, di = b.getAttribute('data-i');
+    try { acao0(x, a, b, v); } finally { if (b.tagName === 'BUTTON' || b.tagName === 'TR') refoca(b.tagName.toLowerCase() + '[data-s="' + a + '"]' + (v != null ? '[data-v="' + es(v) + '"]' : '') + (di != null ? '[data-i="' + es(di) + '"]' : '')); }
+  }
+  function acao0(x, a, b, v) {
     if (a === 'oa-fil') { S.fil = v; x.redesenha(); }
     else if (a === 'oa-rele') { S.listaErr = ''; carregaLista(x, true); x.redesenha(); }
     else if (a === 'oa-rele-oae') { carregaOae(x, v, true); x.redesenha(); }
     else if (a === 'oa-aba') { if (S.aba !== v) { S.aba = v; S.insp = ''; } x.redesenha(); }
     else if (a === 'oa-insp') { S.aba = 'insp'; S.insp = v || ''; S.iaba = 'notas'; x.redesenha(); }
     else if (a === 'oa-iaba') { S.iaba = v; x.redesenha(); }
+    else if (a === 'oa-ed' && S.ie) { x.api.toast('Salve ou cancele a inspeção antes de editar o cadastro.', 5000); }
     else if (a === 'oa-ed') { if (!x.api.pode()) return; var cr = cadDe(v); S.ed = clone(cr ? cr.dados : { origem: 'cadastro pelo site', ident: {}, tramos: [], elementos: [], croqui: {} }); S.ed.croqui = S.ed.croqui || {}; S.edOae = v; S.edVer = cr ? cr.versao : 0; S.edSujo = false; S.edBad = {}; S.edMsg = ''; x.redesenha(); }
     else if (S.grav && /^oa-(cancela|mais|tira)$/.test(a)) return;
     else if (a === 'oa-cancela') { if (S.edSujo && !window.confirm('Descartar as mudanças do cadastro?')) return; S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; x.redesenha(); }
@@ -455,6 +1036,66 @@
     else if (a === 'oa-mais' && S.ed) { (S.ed[v] = S.ed[v] || []).push(v === 'tramos' ? { tramo: String(S.ed[v].length + 1) } : {}); S.edSujo = true; x.redesenha(); }
     else if (a === 'oa-tira' && S.ed) { (S.ed[v] || []).splice(Number(b.getAttribute('data-i')), 1); S.edSujo = true; x.redesenha(); }
     else if (a === 'oa-cfil') { S.cFil = v; x.redesenha(); }
+    // v377: a inspeção pelo site e as fotos no croqui
+    else if (a === 'oa-inova') { if (!x.api.pode()) return; if (S.ed || S.ie) { x.api.toast('Salve ou cancele o que está em edição antes.', 5000); return; } S.ie = novaInsp(x, S.vista); S.ieNums0 = {}; S.ieFalta0 = {}; S.ieOrfaOk = ''; S.ieOae = S.vista; S.ieId = ''; S.ieVer = 0; S.ieNova = true; S.ieSujo = false; S.ieMsg = ''; S.aba = 'insp'; S.insp = ''; S.iaba = 'notas'; x.redesenha(); }
+    else if (a === 'oa-ied') { if (!x.api.pode()) return; if (comecaIe(x, S.vista, v)) { S.insp = v; S.aba = 'insp'; x.redesenha(); } }
+    else if (a === 'oa-iapaga') apagaInsp(x, S.vista, v);
+    else if (a === 'oa-fver') { var fl = (fotosDe(S.vista) || []).map(function (z) { return z.id; }), oo = acha(x, S.vista); if (fl.indexOf(v) < 0) { x.api.toast('Esta foto não está mais na Galeria.', 5000); return; } if (x.api.oaeVerFoto) x.api.oaeVerFoto(fl, v, 'Fotos de ' + (oo ? oo.nome : 'OAE')); }
+    else if (a === 'oa-cq-vista') { S.cq.vista = v; S.cq.parte = null; x.redesenha(); }
+    else if (a === 'oa-cq-solta') { S.cq.parte = null; x.redesenha(); }
+    else if (a === 'oa-frele') { delete S.fp[S.vista]; carregaFotos(x, S.vista); x.redesenha(); }
+    else if (a === 'oa-cq-ir' && S.ie && (S.ieNova || S.ieId !== v)) { x.api.toast('Salve ou descarte a inspeção em edição' + (S.ie.data ? ' (' + dBr(S.ie.data) + ')' : '') + ' antes de marcar as fotos de outra.', 6000); }
+    else if (a === 'oa-cq-ir') {
+      var rr = inspsDe(S.vista).filter(function (z) { return z.id === v; })[0], nn = Number(b.getAttribute('data-n')), src = S.ie && S.ieId === v ? S.ie : rr && rr.dados, ff = src ? (src.fotos || []).filter(function (f) { return f.n === nn; })[0] : null;
+      S.aba = 'croqui'; S.cq.insp = v; S.cq.sel = nn; S.cq.parte = null; S.cq.recem = null; if (ff && ff.lugar && ff.lugar.vista) S.cq.vista = ff.lugar.vista; x.redesenha();
+    }
+    else if (S.grav && /^oa-(i(cancela|mais|tira)|fadd|cq-(sel|p|gira|tira|conf|confall))$/.test(a)) return;
+    else if (a === 'oa-cq-sel') {
+      var n = Number(v);
+      if (S.cq.parte && x.api.pode()) { cqPoe(x, n, S.cq.parte); S.cq.sel = n; }
+      else if (S.cq.sel === n) { S.cq.sel = null; S.cq.recem = null; }   // tocar de novo na foto escolhida solta a escolha (o lugar fica)
+      else { S.cq.sel = n; S.cq.recem = null; }
+      x.redesenha();
+    }
+    else if (a === 'oa-cq-fim') { S.cq.sel = null; S.cq.recem = null; S.cq.parte = null; x.redesenha(); }
+    else if (a === 'oa-cq-p') {
+      if (!x.api.pode()) return;
+      // a foto escolhida acabou de ser marcada: o toque noutra parte começa a próxima (para mudar o lugar dela, escolha a foto de novo)
+      if (S.cq.sel != null && S.cq.recem === S.cq.sel) { S.cq.sel = null; S.cq.recem = null; S.cq.parte = v; }
+      else if (S.cq.sel != null) cqPoe(x, S.cq.sel, v); else S.cq.parte = v;
+      x.redesenha();
+    }
+    else if (/^oa-cq-(gira|tira|conf|confall)$/.test(a)) {
+      if (!x.api.pode() || !comecaIe(x, S.vista, S.cq.insp)) return;
+      var cd = cadDe(S.vista), dd = cd ? cd.dados : {};
+      if (a === 'oa-cq-confall') (S.ie.fotos || []).forEach(function (f) { if (!f.lugar) { var g = sugere(f.legenda, dd); if (g) { f.lugar = g; if (f.n === S.cq.sel) S.cq.recem = f.n; } } });
+      else {
+        var f = cqFoto(S.cq.sel); if (!f) return;
+        if (a === 'oa-cq-gira') { if (!f.lugar) return; f.lugar.ang = semDir(f.lugar) ? 0 : ((Number(f.lugar.ang) || 0) + Number(v) + 360) % 360; }   // o 1º toque mostra a seta (para frente); os outros giram
+        else if (a === 'oa-cq-tira') { delete f.lugar; S.cq.recem = null; }
+        else { var g2 = sugere(f.legenda, dd); if (!g2) return; f.lugar = g2; S.cq.vista = g2.vista; S.cq.recem = f.n; }   // confirmada: o próximo toque começa outra foto
+      }
+      S.ieSujo = true; S.ieMsg = ''; x.redesenha();
+    }
+    else if (a === 'oa-isalva') salvaInsp(x, S.ieOae);
+    else if (a === 'oa-icancela') { if (S.ieSujo && !window.confirm(S.ieNova ? 'Descartar a nova inspeção?' : 'Descartar as mudanças da inspeção?')) return; var nv = S.ieNova; ieSai(); if (nv) S.insp = ''; x.redesenha(); }
+    else if (a === 'oa-imais' && S.ie) { (S.ie[v] = S.ie[v] || []).push(v === 'notas' ? { regiao: '', familia: '', individuais: '', nota: null } : {}); S.ieSujo = true; x.redesenha(); }
+    else if (a === 'oa-itira' && S.ie) {
+      var ii = Number(b.getAttribute('data-i')), lst = S.ie[v] || [];
+      if (v === 'fotos' && lst[ii]) {
+        var nf = lst[ii].n, onde = ondeCita(S.ie, nf);
+        if (onde.length && !window.confirm('A Fig. ' + nf + ' é citada em: ' + onde.join(', ') + '. Tirar mesmo assim? (O número ' + nf + ' não será usado de novo nesta inspeção; acerte os textos que a citam.)')) return;
+        S.ie.fig_max = Math.max(Number(S.ie.fig_max) || 0, nf);
+      }
+      lst.splice(ii, 1); S.ieSujo = true; x.redesenha();
+    }
+    else if (a === 'oa-fadd' && S.ie) {
+      var z = (fotosDe(S.ieOae) || []).filter(function (q) { return q.id === v; })[0]; if (!z) return;
+      if (dLoc(z.em) !== S.ie.data) { x.api.toast('Esta foto é de outro dia (' + dBr(dLoc(z.em)) + '); a inspeção é de ' + dBr(S.ie.data) + '.', 6000); x.redesenha(); return; }
+      var n2 = proxFig(S.ie); S.ie.fig_max = n2; (S.ieNums0 = S.ieNums0 || {})[n2] = 1;
+      (S.ie.fotos = S.ie.fotos || []).push({ n: n2, legenda: 'Fig. ' + n2 + ' - ', arquivo: (z.autor ? z.autor + ' · ' : '') + (z.nome || ''), km: z.km != null ? nBr(z.km, 2) : '', fid: z.id, site: true, data_foto: dLoc(z.em) });
+      S.ieSujo = true; x.redesenha();
+    }
     else if (a === 'oa-cgrava') cargaGrava(x);
   }
   function muda(x, t) {
@@ -469,14 +1110,14 @@
   function pagina(x) {
     var p = x.pg(); S.api = x.api;
     if (p === 'oaes-carga') return pagCarga(x);
-    if (p.indexOf('oae:') === 0) { var k = p.slice(4); if (S.edOae && S.edOae !== k) { S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; } if (S.vista !== k) { S.vista = k; S.aba = 'cad'; S.insp = ''; } return pagOae(x, k); }
+    if (p.indexOf('oae:') === 0) { var k = p.slice(4); if (S.edOae && S.edOae !== k) { S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; } if (S.ieOae && S.ieOae !== k) ieSai(); if (S.vista !== k) { S.vista = k; S.aba = 'cad'; S.insp = ''; S.cq = { insp: '', vista: 'planta', sel: null, parte: null, partes: [] }; } return pagOae(x, k); }
     S.vista = '';
     return lista(x);
   }
-  function sujo() { return !!(S.ed && S.edSujo); }
-  function editando() { return !!(S.ed || S.cVai); }
-  function sai() { S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; }
+  function sujo() { return !!((S.ed && S.edSujo) || (S.ie && S.ieSujo)); }
+  function editando() { return !!(S.ed || S.ie || S.cVai); }
+  function sai() { S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; ieSai(); }
 
   window.SupOaes = { pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair,
-    _t: { nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, oaes: oaes, poe: poe, notaN: notaN } };
+    _t: { nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas } };
 })();
