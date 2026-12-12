@@ -658,6 +658,34 @@
       return { p1: p1, p2: p2, cad: cad, m: m, rels: rels, prontos: prontos, okIds: rels.filter(okPdf), e1: e1, e2: e2, e3: e3, e4: e4, ent: ent,
         feitos: [e1, e2, e3].filter(function (e) { return e[1] === 'ok'; }).length + (ent && !ent.gravando ? 2 : 0) };
     }
+    // v376 (melhoria 11): a grade contrato × produto no Painel, cada casa com a mesma regra de pendências (relPend), e o que mudou desde a anterior
+    function gradePainel(rf) {
+      var ps = RELS.map(function (x) { return x[3] || x[0]; }).filter(function (id) { return relZero(id) && REL_CTS[id]; }), pe = {}, lendo = false;
+      ps.forEach(function (p) { pe[p] = relPend(p, rf); if (pe[p].lendo) lendo = true; });
+      var cids = ['ct-393']; ps.forEach(function (p) { REL_CTS[p].forEach(function (cid) { if (cids.indexOf(cid) < 0) cids.push(cid); }); });
+      var lin = cids.map(function (cid) {
+        var c = ctX(cid), k3 = c ? n3(c) : cid.replace('ct-', '');
+        return '<tr><th scope="row">' + esc(k3) + '</th>' + ps.map(function (p) {
+          var tem = REL_CTS[p].indexOf(cid) >= 0 || (cid === 'ct-393' && p === '01');   // nos P14 o 393 entra pela seção 1.2 do contrato da obra
+          if (!tem) return '<td class="cz">—</td>';
+          var x = pe[p], noCt = function (l) { return l.filter(function (i) { return i.bl && i.bl.split(':')[0] === k3; }).length; };
+          var fa = noCt(x.falta), co = noCt(x.conferir), cl = x.lendo ? 'cz' : fa ? 'lar' : co ? 'az' : 'ok', tx = x.lendo ? '…' : fa ? fa + ' falta' + (fa > 1 ? 'm' : '') : co ? co + ' conferir' : 'pronto';
+          return '<td><button type="button" class="sup-gp ' + cl + '" data-s="pg" data-v="rel:' + esc(p) + '" title="P' + esc(p) + ' · ' + esc(k3) + '">' + esc(tx) + '</button></td>';
+        }).join('') + '</tr>';
+      }).join('');
+      var fora = ps.map(function (p) { var n = pe[p].falta.filter(function (i) { return !i.bl; }).length; return n ? 'P' + p + ' ' + n : ''; }).filter(Boolean);
+      // o que mudou desde a anterior
+      var meds = (msD && msD.meds) || [], mA = meds.filter(function (m) { return m.n === rf.n - 1; })[0], mN = meds.filter(function (m) { return m.n === rf.n; })[0];
+      var mps = ((msD && msD.constr) || []).filter(function (m) { return String(m.ref || '').slice(0, 7) === rf.iso.slice(0, 7); }).length;
+      var venc = CERTS.filter(function (x) { return certSit(x[0], rf.n)[1] === 'lar'; }).length, mud = [];
+      mud.push(mps + (mps === 1 ? ' medição de construtora carregada' : ' medições de construtora carregadas') + ' para ' + mesNome(rf.iso, true));
+      if (venc) mud.push(venc + (venc === 1 ? ' certidão vencida ou sem validade' : ' certidões vencidas ou sem validade'));
+      if (mA && mN && mA.total != null && mN.total != null) { var dv = Math.round((mN.total - mA.total) * 100) / 100; mud.push('total da ' + rf.n + 'ª ' + (dv >= 0 ? '+' : '−') + dinheiro(Math.abs(dv)).replace('R$ ', 'R$ ') + ' sobre a ' + (rf.n - 1) + 'ª'); }
+      return '<section class="sup-pcard sup-pcard-l sup-gpain"><div class="sup-pcard-h"><b>Contratos × relatórios</b><span class="sup-cinza">' + (lendo ? 'lendo os dados…' : 'a mesma conta da Prévia e do Pacote; toque na casa para abrir o relatório') + '</span></div>' +
+        '<div class="sup-tab"><table class="sup-gp-t"><thead><tr><th scope="col">CT</th>' + ps.map(function (p) { return '<th scope="col">P' + esc(p.replace('-', ' ')) + '</th>'; }).join('') + '</tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        (fora.length ? '<p class="sup-nota">Fora dos contratos (cadastros, planilha, ART): ' + esc(fora.join(' · ')) + '.</p>' : '') +
+        '<p class="sup-nota"><b>Desde a ' + (rf.n - 1) + 'ª:</b> ' + esc(mud.join(' · ')) + '.</p></section>';
+    }
     function painelPg() {
       msCarrega(); mesCarrega(); icmCarregaLista();
       var rf = relRef();
@@ -690,7 +718,7 @@
         (ent ? '<li><b>' + (ent.gravando ? 'Gravando a entrega' : 'Entregue') + '</b> · processo ' + esc(ent.processo) + (ent.data ? ' em ' + esc(dBr(ent.data)) : '') + '</li>' : '<li>Depois de protocolar, anote o processo SEI em "Entregue".</li>') + '</ul>';
       var c2 = (m ? '<p class="sup-nota">A ' + rf.n + 'ª está ' + (m.estado === 'fechada' ? 'fechada' : 'em rascunho') + (m.por ? ' · ' + esc(m.por) : '') + '.</p>' : '') + lst(p2, 4);
       return tit('Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso), 'Tudo o que falta para entregar a medição e os relatórios, na ordem do trabalho. Cada linha leva ao lugar certo. A medição se troca no alto da coluna.') +
-        avErr + trilha + '<div class="sup-pcards">' +
+        avErr + trilha + gradePainel(rf) + '<div class="sup-pcards">' +
         cart(passos[0], lst(p1, 6), '<button type="button" class="btn primary" data-s="pg" data-v="dmes">Abrir a grade do mês</button>') +
         cart(passos[1], c2, '<button type="button" class="btn" data-s="pg" data-v="medsup">Abrir a medição</button>') +
         cart(passos[2], c3, '<button type="button" class="btn" data-s="pg" data-v="anx">Abrir os relatórios e anexos</button>') +
