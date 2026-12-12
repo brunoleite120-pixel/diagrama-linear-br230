@@ -43,7 +43,7 @@
     ctx = ctx || {};
     var A = {}, vis = abas.filter(function (a) { return !a.oculta; }); abas.forEach(function (a) { A[a.nome] = a; });
     var out = [], add = function (cod, tit, grau, det) { out.push({ cod: cod, tit: tit, grau: grau, det: det }); };
-    var mn = /^(\d+)\s*[ªa°º]/i.exec(String(ctx.nome || '').trim()), nArq = mn ? +mn[1] : null, N = nArq || ctx.n || null;
+    var mn = /^(\d+)\s*[ªa°º]/i.exec(String(ctx.nome || '').trim()), nArq = mn ? +mn[1] : null, N = ctx.n || nArq || null;   // (Neon, fase A) a medição pedida vale mais que o número no nome ("2ª via - 47ª…")
     // 1 e 2
     var nums = {}, pers = {};
     ['CAPA', 'RESUMO', 'Boletim nº 01'].forEach(function (sn) {
@@ -57,7 +57,7 @@
     });
     if (N) {
       var mis = Object.keys(nums).filter(function (k) { return nums[k] !== N; }).map(function (k) { return k + ': ' + nums[k] + 'ª'; });
-      add('AUD-01', 'Número da medição (arquivo × abas)', mis.length ? 'erro' : 'ok', mis.length ? (nArq ? 'O nome do arquivo diz ' : 'A medição em montagem é a ') + N + 'ª, mas dentro está ' + mis.join(', ') + '.' : 'CAPA, RESUMO e Boletim dizem ' + N + 'ª.');
+      add('AUD-01', 'Número da medição (arquivo × abas)', mis.length ? 'erro' : 'ok', mis.length ? (ctx.n ? 'A medição conferida é a ' : 'O nome do arquivo diz ') + N + 'ª, mas dentro está ' + mis.join(', ') + '.' : 'CAPA, RESUMO e Boletim dizem ' + N + 'ª.');
       var cp = competencia(N), mm = String(cp.m).padStart(2, '0'), pi = Object.keys(pers).filter(function (k) { return pers[k].indexOf('/' + mm + '/' + cp.y) < 0; }).map(function (k) { return k + ' ("' + pers[k] + '")'; });
       add('AUD-02', 'Período do mês', pi.length ? 'erro' : 'ok', pi.length ? 'A ' + N + 'ª é de ' + cp.nome + ', mas o período está: ' + pi.join('; ') + '.' : 'Período de ' + cp.nome + ' nas abas principais.');
     } else add('AUD-01', 'Número da medição (arquivo × abas)', 'aviso', 'O nome do arquivo não começa com o número da medição (ex.: "47ª Medição_JUN_2026..."); dentro: ' + (JSON.stringify(nums) || '—') + '.');
@@ -78,10 +78,10 @@
     // 5 a 10, no Boletim
     var bn = abas.map(function (a) { return a.nome; }).filter(function (s) { return /boletim/i.test(s); })[0], res = { total: null, ant: null, acum: null };
     if (bn) {
-      var L = A[bn].linhas, mes = 0, ant = 0, acu = 0, ext = '', itens = {}, neg = [], mat = [], soma = 0;
+      var L = A[bn].linhas, mes = null, ant = 0, acu = 0, ext = '', itens = {}, neg = [], mat = [], soma = 0;
       for (var r = 12; r < L.length; r++) {
         var l = L[r] || [], ca = String(l[0] == null ? '' : l[0]).trim().toUpperCase(), cb = String(l[1] == null ? '' : l[1]).trim(), ub = cb.toUpperCase();
-        if (ca.indexOf('TOTAL GERAL') >= 0 || ub.indexOf('TOTAL GERAL') >= 0) { ant = nz(l[9]); mes = nz(l[11]); acu = nz(l[13]); }
+        if (ca.indexOf('TOTAL GERAL') >= 0 || ub.indexOf('TOTAL GERAL') >= 0) { ant = nz(l[9]); mes = num(l[11]) != null ? l[11] : null; acu = nz(l[13]); }   // (Neon, fase A) sem valor: total null, não 0
         else if (ca.indexOf('VALOR DESTA MEDI') >= 0) { for (var c = 1; c < 14; c++) if (typeof l[c] === 'string' && l[c].indexOf('(') >= 0) { ext = l[c].trim(); break; } }
         else if (/^(PRODUTO|ESTORNO)/.test(ub)) {
           var qa = l[8], qm = l[10], vm = l[11], qc = l[12], sq = l[14];
@@ -95,10 +95,13 @@
       }
       res = { total: mes, ant: ant, acum: acu };
       var pe = extensoValor(ext);
-      if (!ext) add('AUD-05', 'Valor por extenso × valor da medição', 'aviso', 'Não achei a linha do valor por extenso no Boletim.');
+      if (mes == null) {   // (Neon, fase A) sem o valor do TOTAL GERAL as regras 5 e 6 não têm com o que comparar
+        add('AUD-05', 'Valor por extenso × valor da medição', 'erro', 'Não achei o valor do TOTAL GERAL no Boletim (a planilha foi salva sem os valores das fórmulas? Abra no Excel e salve).');
+        add('AUD-06', 'Soma das linhas × TOTAL GERAL', 'erro', 'Sem o valor do TOTAL GERAL no Boletim; as linhas somam ' + brl(soma) + '.');
+      } else if (!ext) add('AUD-05', 'Valor por extenso × valor da medição', 'aviso', 'Não achei a linha do valor por extenso no Boletim.');
       else if (pe == null) add('AUD-05', 'Valor por extenso × valor da medição', 'aviso', 'Não deu para ler o extenso ("' + ext.slice(0, 80) + '"): confira à mão com ' + brl(mes) + '.');
       else add('AUD-05', 'Valor por extenso × valor da medição', Math.abs(pe - Math.round(mes * 100) / 100) > 0.05 ? 'erro' : 'ok', Math.abs(pe - Math.round(mes * 100) / 100) > 0.05 ? 'O Boletim soma ' + brl(mes) + ', mas o extenso diz ' + brl(pe) + '.' : 'O extenso confere com ' + brl(mes) + '.');
-      add('AUD-06', 'Soma das linhas × TOTAL GERAL', Math.abs(soma - mes) > 0.1 ? 'erro' : 'ok', Math.abs(soma - mes) > 0.1 ? 'As linhas somam ' + brl(soma) + ' e o TOTAL GERAL é ' + brl(mes) + '.' : 'As linhas somam o TOTAL GERAL (' + brl(mes) + ').');
+      if (mes != null) add('AUD-06', 'Soma das linhas × TOTAL GERAL', Math.abs(soma - mes) > 0.1 ? 'erro' : 'ok', Math.abs(soma - mes) > 0.1 ? 'As linhas somam ' + brl(soma) + ' e o TOTAL GERAL é ' + brl(mes) + '.' : 'As linhas somam o TOTAL GERAL (' + brl(mes) + ').');
       if (ctx.acumAnt != null) add('AUD-07', 'Executado anterior × acumulado da anterior', Math.abs(ant - ctx.acumAnt) > 0.5 ? 'erro' : 'ok', Math.abs(ant - ctx.acumAnt) > 0.5 ? 'O executado anterior é ' + brl(ant) + ' e o acumulado da ' + (N ? (N - 1) + 'ª' : 'anterior') + ' no site é ' + brl(ctx.acumAnt) + '.' : 'Executado anterior igual ao acumulado da anterior (' + brl(ant) + ').');
       else add('AUD-07', 'Executado anterior × acumulado da anterior', 'aviso', 'Sem a medição anterior no site para comparar (executado anterior: ' + brl(ant) + ').');
       add('AUD-08', 'Saldo negativo', neg.length ? 'erro' : 'ok', neg.length ? neg.slice(0, 6).join('; ') + '.' : 'Nenhum produto com saldo negativo.');

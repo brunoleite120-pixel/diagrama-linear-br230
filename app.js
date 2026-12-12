@@ -8211,6 +8211,8 @@
     });
   }
   function recarregarMedicoes(c) {
+    // v376 (melhoria 6): a medição da supervisora fica sabendo da MP nova (relê o contrato e mostra o que ela muda)
+    try { document.dispatchEvent(new CustomEvent('via-mp-gravada', { detail: { cid: c.id, em: Date.now() } })); } catch (e) { }
     delete analise.estado[c.id];
     Object.keys(anOcorr).forEach(function (k) { if (k.indexOf(c.id + '|') === 0) delete anOcorr[k]; });
     carregarAnalise(c, true);

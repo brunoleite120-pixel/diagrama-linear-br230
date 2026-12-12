@@ -194,10 +194,10 @@
 
     // ---------------------------------------------------------------- o estado de cada peça
     function relProntos(n) {
-      var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0, marcas = [];
+      var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0, marcas = [], semConf = [];
       // v375 (melhoria 2): o PDF com marca "a preencher" que sobrou do Word não conta como pronto
-      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { if (X.anxVelho(id, X.relRef(), e)) velhos++; else if (e.fim.marcas && e.fim.marcas.length) marcas.push('P' + id + ' (pág. ' + e.fim.marcas.map(function (x) { return x.pg; }).join(', ') + ')'); else ok++; } });
-      return { ok: ok, tot: ids.length, velhos: velhos, marcas: marcas, ids: ids };
+      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { if (X.anxVelho(id, X.relRef(), e)) velhos++; else if (e.fim.marcas == null) semConf.push('P' + id); else if (e.fim.marcas.length) marcas.push('P' + id + ' (pág. ' + e.fim.marcas.map(function (x) { return x.pg; }).join(', ') + ')'); else ok++; } });
+      return { ok: ok, tot: ids.length, velhos: velhos, marcas: marcas, semConf: semConf, ids: ids };
     }
     function planilha(m) {
       // (Sol, F5 1ª rodada) o Excel montado só vale se saiu da medição fechada, na mesma versão e com o mesmo valor;
@@ -216,7 +216,7 @@
     }
     function certs(n) {
       return X.CERTS.map(function (x) {
-        var s = X.certSit(x[0], n), c = X.s93(), at = c ? X.hist(c, 'cert_' + x[0]).slice(-1)[0] : null;
+        var s = X.certSit(x[0], n), at = X.certAt(x[0], n).at;   // (Neon, fase A) a mesma certidão que a situação julgou (a da entrega, se entregue)
         var d = drv('cert-' + x[0], n, true), o = { k: x[0], nome: x[1], emp: x[2], sit: s, val: at ? at.v : '', d: d };
         // (Sol, F5 1ª rodada) a validade cadastrada é de uma certidão nova: o PDF enviado antes desse cadastro é da antiga
         var reg = at ? String(at.em || at.desde || '') : '', env = d.arqs ? d.arqs.reduce(function (a2, f) { var c2 = String(f.criado || ''); return a2 === null || c2 < a2 ? c2 : a2; }, null) || '' : '';   // (Sol, 22ª) o mais antigo do lote: cada PDF tem de ser posterior ao cadastro   // (Sol, 19ª) sem cortar a hora
@@ -246,7 +246,7 @@
       E.of = { ok: fech && m.total != null };
       E.ck = { ok: !!m.ref };
       E.tudo = E.rel.ok && E.med.ok && E.dip.ok && E.cert.ok && E.of.ok && E.ck.ok;
-      E.algum = rp.ok > 0 || !!pl.xlsx || !!pl.pdf || E.dip.ok || cs.some(function (c) { return c.d.arqs && !c.velho && c.sit[1] !== 'lar'; }) || !!art.arqs || E.of.ok;
+      E.algum = rp.ok > 0 || !!(pl.xlsx && pl.xlsxEsc && pl.audOk) || !!pl.pdf || E.dip.ok || cs.some(function (c) { return c.d.arqs && !c.velho && c.sit[1] !== 'lar'; }) || !!art.arqs || E.of.ok;
       return E;
     }
 
@@ -291,7 +291,7 @@
       // o que vai no pacote
       var l = '';
       var rp = E.rel.rp;
-      l += linha(E.rel.ok ? 'ok' : 'falta', 'PDF final dos ' + rp.tot + ' relatórios', 'do passo 3 (Relatórios e anexos): miolo do Word + anexos. O PDF fica só na aba em que foi montado.' + (rp.velhos ? ' ' + rp.velhos + ' ficaram velhos (anexo ou dado mudou depois): refaça.' : '') + (rp.marcas.length ? ' Com marca "a preencher" no PDF (não vão para o SEI): ' + esc(rp.marcas.join('; ')) + '.' : '') + ' O P06 ainda não sai pelo site.',
+      l += linha(E.rel.ok ? 'ok' : 'falta', 'PDF final dos ' + rp.tot + ' relatórios', 'do passo 3 (Relatórios e anexos): miolo do Word + anexos. O PDF fica só na aba em que foi montado.' + (rp.velhos ? ' ' + rp.velhos + ' ficaram velhos (anexo ou dado mudou depois): refaça.' : '') + (rp.marcas.length ? ' Com marca "a preencher" no PDF (não vão para o SEI): ' + esc(rp.marcas.join('; ')) + '.' : '') + (rp.semConf.length ? ' Sem procurar as marcas "a preencher" (o leitor de PDF não carregou; use "Procurar as marcas" em Relatórios e anexos): ' + esc(rp.semConf.join(', ')) + '.' : '') + ' O P06 ainda não sai pelo site.',
         [rp.ok + ' de ' + rp.tot + ' prontos', E.rel.ok ? 'ok' : 'lar'], bt('Relatórios e anexos ›', 'pg', ' data-v="anx"'));
       var pl = E.med.pl, nmX = pl.xlsx ? (pl.xlsx.name || pl.xlsx.nome) : '', nmP = pl.pdf ? pl.pdf.name : '';
       l += linha(E.med.ok ? 'ok' : 'falta', 'Planilha da ' + ordinal(m.n) + ' (Excel e PDF)', 'do passo 2 (Nossa medição). ' + (nmX ? 'Excel: ' + esc(nmX) + (pl.xlsxEsc ? '' : ' (montado nesta aba)') + '. ' : 'Excel: monte em Nossa medição ou escolha aqui. ') + (nmP ? 'PDF: ' + esc(nmP) + '.' : 'PDF: o que o Excel salvou (escolha aqui).') + (pl.velho ? ' A medição mudou (reaberta, outra versão ou outro valor) depois do arquivo: monte ou escolha de novo.' : '') + (pl.audTxt ? ' <b class="' + (pl.audOk ? '' : 'sup-falta') + '">' + esc(pl.audTxt) + '.</b>' : ''),
@@ -563,7 +563,9 @@
         if (m.total != null) fila = fila.then(function () { return cartaBytes(m); }).then(function (b) { out.push({ nome: R + '01 Ofício e check list/' + cartaNome(m), blob: new Blob([b]) }); out.push({ nome: R + '01 Ofício e check list/Ofício (texto para o SEI).txt', blob: new Blob(['﻿' + oficioTxt(m).replace(/\n/g, '\r\n')], { type: 'text/plain' }) }); });
         fila = fila.then(function () { return checkBytes(m, ent); }).then(function (b) { out.push({ nome: R + '01 Ofício e check list/Check list - ' + m.n + 'ª medição.docx', blob: new Blob([b]) }); });
         var pl = E.med.pl;
-        if (pl.xlsx) out.push({ nome: R + '02 Medição (Excel e PDF)/' + (pl.xlsx.name || pl.xlsx.nome), blob: pl.xlsx instanceof Blob ? pl.xlsx : new Blob([pl.xlsx.bytes]) });
+        // (Neon, fase A) no pacote parcial também só vai o Excel salvo pelo Excel e aprovado nas 10 regras
+        if (pl.xlsx && pl.xlsxEsc && pl.audOk) out.push({ nome: R + '02 Medição (Excel e PDF)/' + (pl.xlsx.name || pl.xlsx.nome), blob: pl.xlsx instanceof Blob ? pl.xlsx : new Blob([pl.xlsx.bytes]) });
+        else if (pl.xlsx) falta.push('o Excel da planilha (' + (!pl.xlsxEsc ? 'montado nesta aba: abra no Excel, salve e escolha esse arquivo' : pl.audTxt || 'ainda não conferido pelas 10 regras') + ')');
         if (pl.pdf) out.push({ nome: R + '02 Medição (Excel e PDF)/' + pl.pdf.name, blob: pl.pdf });
         var baixa = function (d, pasta, pre) {
           (d.arqs || []).forEach(function (f) {
@@ -677,7 +679,7 @@
       var n = rf.n, fl = t.files && t.files[0];
       if (t.hasAttribute('data-pac-xlsx')) { t.value = ''; if (fl) { if (!/\.xlsx$/i.test(fl.name)) { api.toast('Escolha o Excel (.xlsx) da medição.', 5000); return; } if (confereArq(fl, n)) {
         var ex = st.xlsx[n] = { fl: fl, versao: med(n).versao, estado: med(n).estado, audVai: true }; X.desenha();
-        X.auditaXlsx(fl, n).then(function (r) { ex.aud = r; }, function (e) { ex.audErr = (e && e.message) || 'erro'; }).then(function () { ex.audVai = false; X.desenha(); });
+        X.auditaXlsx(fl, n).then(function (r) { ex.aud = r; }, function (e) { ex.audErr = (e && e.message) || 'erro'; }).then(function () { ex.audVai = false; if (X.podeRedesenhar()) X.desenha(); });   // (Neon, fase A) não apaga o que está sendo digitado em outra página
       } } return; }
       if (t.hasAttribute('data-pac-mpdf')) { t.value = ''; if (fl) { if (!/\.pdf$/i.test(fl.name) && fl.type !== 'application/pdf') { api.toast('Escolha o PDF da planilha.', 5000); return; } if (confereArq(fl, n)) { st.pdf[n] = { fl: fl, versao: med(n).versao, estado: med(n).estado }; X.desenha(); } } return; }
       if (t.hasAttribute('data-pac-cert')) { var k = t.getAttribute('data-pac-cert'), c = X.CERTS.filter(function (x) { return x[0] === k; })[0], fs = t.files; if (c && fs && fs.length) X.anxEnviar('cert-' + k, 'Certidão ' + c[1] + ' · ' + c[2], fs, { soPacote: true }); t.value = ''; return; }
