@@ -275,9 +275,11 @@
       var isoM = String(m.ref || '').slice(0, 7) + '-01', lidoM = X.mesLido(), exl = X.EXTS.map(function (x) { var ap = X.extAplica(x[0], isoM); return { id: x[0], nome: x[1], ap: ap, d: ap ? drv('ext-' + x[0], n, false) : {}, de: X.extDe(x[0], isoM) }; });
       // eventos do mês com PDF (anexo de cada contrato)
       // (Neon, 5ª) também o PDF enviado sem o texto do evento
-      var evl = X.lista().map(function (c) { return { c: c, l: X.evtDe(c.id, isoM), d: drv('evt-' + c.id, n, false) }; }).filter(function (x) { return x.l.length || x.d.arqs; });
+      var evl = X.lista().map(function (c) { return { c: c, l: X.evtDe(c.id, isoM), d: drv('evt-' + c.id, n, false) }; }).filter(function (x) { return x.l.length || x.d.arqs || x.d.erro; });
+      var erroM = X.mesErro(), d06 = drv('ext-06', n, false), evErr = evl.filter(function (x) { return x.d.erro; });   // (Neon, 7ª)
       // (Neon, 5ª) sem o mês do 393 lido, não dá para saber o que se aplica: "lendo", nunca pronto
-      E.ext = { ok: lidoM && exl.every(function (x) { return x.ap === false || (x.ap === true && x.d.arqs); }), l: exl, ev: evl, lido: lidoM, erro: X.mesErro(), lendo: !lidoM || exl.some(function (x) { return x.d.lendo; }) || evl.some(function (x) { return x.d.lendo; }) || drv('ext-06', n, false).lendo };
+      E.ext = { ok: lidoM && !evErr.length && !d06.erro && exl.every(function (x) { return x.ap === false || (x.ap === true && x.d.arqs); }), l: exl, ev: evl, evErr: evErr, lido: lidoM, erro: erroM,
+        lendo: (!lidoM && !erroM) || exl.some(function (x) { return x.d.lendo; }) || evl.some(function (x) { return x.d.lendo; }) || d06.lendo };
       E.ck = { ok: !!m.ref };
       E.tudo = E.rel.ok && E.ext.ok && E.med.ok && E.dip.ok && E.cert.ok && E.of.ok && E.ck.ok;
       E.algum = rp.ok > 0 || !!(pl.xlsx && pl.xlsxEsc && pl.audOk) || !!pl.pdf || E.dip.ok || cs.some(function (c) { return c.d.arqs && !c.velho && c.sit[1] !== 'lar'; }) || !!art.arqs || E.of.ok || exl.some(function (x) { return x.ap && x.d.arqs; });
@@ -305,7 +307,8 @@
       var en0 = escolheN(), dica = en0 && en0 !== m.n ? '<span class="sup-cinza">a que está fechando é a ' + ordinal(en0) + ' (troque no alto da coluna)</span>' : '';
       var faltaZip = [];
       if (!E.rel.ok) faltaZip.push('PDF final de ' + (E.rel.rp.tot - E.rel.rp.ok) + ' relatórios');
-      if (!E.ext.ok && !E.ext.lido) faltaZip.push('produtos de fora (lendo o mês do 393)');
+      if (!E.ext.ok && !E.ext.lido) faltaZip.push(E.ext.erro ? 'produtos de fora (não deu para ler o mês do 393)' : 'produtos de fora (lendo o mês do 393)');
+      else if (E.ext.evErr.length) faltaZip.push('PDF de evento do mês: ' + E.ext.evErr.map(function (x) { return (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'; }).join('; '));
       else if (!E.ext.ok) faltaZip.push(E.ext.l.filter(function (x) { return !(x.ap === false || (x.ap === true && x.d.arqs)); }).map(function (x) { return 'P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : ' (PDF)'); }).join(', '));
       if (!E.med.ok) faltaZip.push(!E.med.fech ? 'fechar a ' + ordinal(m.n) : 'Excel e PDF da planilha');
       if (!E.dip.ok) faltaZip.push('PDF das DIPs');
@@ -331,7 +334,7 @@
         [rp.ok + ' de ' + rp.tot + ' prontos', E.rel.ok ? 'ok' : 'lar'], bt('Relatórios e anexos ›', 'pg', ' data-v="anx"'));
       // v376 (melhoria 15): os produtos feitos fora do site
       var EX = E.ext, exN = EX.l.filter(function (x) { return x.ap !== false; }).length, exOk = EX.l.filter(function (x) { return x.ap === true && x.d.arqs; }).length;
-      l += linha(EX.ok ? 'ok' : EX.lendo ? 'lendo' : 'falta', 'Produtos feitos fora do site (P06, P09, P14A)', 'PDF pronto de cada um, no Drive da medição do 393; o que não se aplica no mês fica de fora do pacote.' + (EX.ev.filter(function (x) { return x.d.arqs; }).length ? ' Eventos do mês com PDF: ' + EX.ev.filter(function (x) { return x.d.arqs; }).map(function (x) { return X.relRot ? X.relRot(x.c) : x.c.id; }).join(', ') + '.' : ''),
+      l += linha(EX.ok ? 'ok' : EX.lendo ? 'lendo' : 'falta', 'Produtos feitos fora do site (P06, P09, P14A)', 'PDF pronto de cada um, no Drive da medição do 393; o que não se aplica no mês fica de fora do pacote.' + (EX.evErr.length ? ' Envio de PDF de evento com problema: ' + EX.evErr.map(function (x) { return (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'; }).join('; ') + '.' : '') + (EX.ev.filter(function (x) { return x.d.arqs; }).length ? ' Eventos do mês com PDF: ' + EX.ev.filter(function (x) { return x.d.arqs; }).map(function (x) { return X.relRot ? X.relRot(x.c) : x.c.id; }).join(', ') + '.' : ''),
         !EX.lido ? [EX.erro ? 'não leu o mês' : 'lendo', EX.erro ? 'lar' : 'cin'] : [exOk + ' de ' + exN + (exN === 1 ? ' que se aplica' : ' que se aplicam'), EX.ok ? 'ok' : 'lar'], EX.erro ? bt('Tentar de novo', 'pac-mes-rele') : '',
         !EX.lido ? '' : '<ul class="pac-sub">' + EX.l.map(function (x) {
           var envia = x.d.envia && api.pode() && !X.anxEnv() && !ocupa, sel = x.ap === false ? ['não se aplica', 'cz'] : x.ap == null ? ['decidir', 'az'] : x.d.arqs ? ['PDF enviado', 'ok'] : x.d.lendo ? ['procurando', 'cz'] : ['falta o PDF', 'lar'];
