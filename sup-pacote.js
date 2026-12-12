@@ -141,8 +141,10 @@
       var c = X.s93(), h = c ? X.hist(c, 'entrega_' + n) : [];
       // (Sol, 20ª) a última entrada que não foi recusada (uma recusa da tentativa nova não apaga o protocolo já confirmado)
       for (var i = h.length - 1; i >= 0; i--) {
-        var at = h[i], sx = at && at.v && at.em && api.supEntrega ? api.supEntrega('entrega_' + n, at.em) : '';
-        if (!at || !at.v || sx === 'recusada') continue;
+        var at = h[i], sx = at && at.em && api.supEntrega ? api.supEntrega('entrega_' + n, at.em) : '';
+        if (!at || sx === 'recusada') continue;
+        if (at.desfeita) return null;   // v376 (Neon, 4ª): o Administrador desfez a entrega
+        if (!at.v) continue;
         return { processo: at.v, data: at.desde || '', por: at.por || '', em: at.em || '', n: i + 1, gravando: sx === 'pendente' };
       }
       return null;
@@ -154,9 +156,15 @@
         .then(function () { X.msRele(); });
     }
     function desfazEntrega(n) {
-      var mot = window.prompt('Desfazer a entrega da ' + n + 'ª destrava o mês no banco. Motivo (fica no histórico):', '');
+      var mot = window.prompt('Desfazer a entrega da ' + n + 'ª destrava o mês no banco e permite reabrir a medição. Motivo (fica no histórico):', '');
       if (mot == null) return; if (!mot.trim()) { api.toast('Escreva o motivo.', 4000); return; }
-      api.medSupEntrega(n, null, null, true, mot.trim()).then(function () { api.toast('Entrega da ' + n + 'ª desfeita: o mês voltou a aceitar mudanças.', 6000); }, function (e) { api.toast('Não deu para desfazer (' + ((e && e.message) || 'erro') + ').', 8000); })
+      api.medSupEntrega(n, null, null, true, mot.trim()).then(function () {
+        // (Neon, 4ª) a ficha do 393 também registra que a entrega foi desfeita (o site deixa de tratar a medição como entregue)
+        var c = X.s93(), fi = JSON.parse(JSON.stringify(c && c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), k = 'entrega_' + n, h = Array.isArray(fi[k]) ? fi[k] : [];
+        h.push({ v: '', desfeita: true, desde: '', fonte: 'entrega desfeita: ' + mot.trim().slice(0, 200), por: api.nome(), em: new Date().toISOString() }); fi[k] = h;
+        var ok = !!(api.gravarSup && api.gravarSup('ficha', fi));
+        api.toast(ok ? 'Entrega da ' + n + 'ª desfeita: o mês voltou a aceitar mudanças.' : 'O banco destravou, mas a ficha não registrou o desfazer agora: tente de novo.', ok ? 6000 : 9000);
+      }, function (e) { api.toast('Não deu para desfazer (' + (/sem_permissao/.test((e && e.message) || '') ? 'só o Administrador desfaz' : (e && e.message) || 'erro') + ').', 8000); })
         .then(function () { X.msRele(); });
     }
     function entregaGravar(n, processo, data) {
@@ -256,9 +264,14 @@
       var cv = cs.filter(function (c) { return c.sit[1] === 'lar'; }).length, cp = cs.filter(function (c) { return !c.d.arqs || c.velho; }).length;
       E.cert = { ok: !cv && !cp && !!art.arqs, cs: cs, venc: cv, semPdf: cp, art: art, lendo: cs.some(function (c) { return c.d.lendo; }) || art.lendo };
       E.of = { ok: fech && m.total != null };
+      // v376 (melhoria 15): P06, P09 e P14A (feitos fora do site): se se aplicam no mês, o PDF pronto no Drive da medição
+      var isoM = String(m.ref || '').slice(0, 7) + '-01', exl = X.EXTS.map(function (x) { var ap = X.extAplica(x[0], isoM); return { id: x[0], nome: x[1], ap: ap, d: ap ? drv('ext-' + x[0], n, false) : {}, de: X.extDe(x[0], isoM) }; });
+      // eventos do mês com PDF (anexo de cada contrato)
+      var evl = X.lista().map(function (c) { return { c: c, l: X.evtDe(c.id, isoM) }; }).filter(function (x) { return x.l.length; }).map(function (x) { x.d = drv('evt-' + x.c.id, n, false); return x; });
+      E.ext = { ok: exl.every(function (x) { return x.ap === false || (x.ap === true && x.d.arqs); }), l: exl, ev: evl, lendo: exl.some(function (x) { return x.d.lendo; }) };
       E.ck = { ok: !!m.ref };
-      E.tudo = E.rel.ok && E.med.ok && E.dip.ok && E.cert.ok && E.of.ok && E.ck.ok;
-      E.algum = rp.ok > 0 || !!(pl.xlsx && pl.xlsxEsc && pl.audOk) || !!pl.pdf || E.dip.ok || cs.some(function (c) { return c.d.arqs && !c.velho && c.sit[1] !== 'lar'; }) || !!art.arqs || E.of.ok;
+      E.tudo = E.rel.ok && E.ext.ok && E.med.ok && E.dip.ok && E.cert.ok && E.of.ok && E.ck.ok;
+      E.algum = rp.ok > 0 || !!(pl.xlsx && pl.xlsxEsc && pl.audOk) || !!pl.pdf || E.dip.ok || cs.some(function (c) { return c.d.arqs && !c.velho && c.sit[1] !== 'lar'; }) || !!art.arqs || E.of.ok || exl.some(function (x) { return x.ap && x.d.arqs; });
       return E;
     }
 
@@ -283,6 +296,7 @@
       var en0 = escolheN(), dica = en0 && en0 !== m.n ? '<span class="sup-cinza">a que está fechando é a ' + ordinal(en0) + ' (troque no alto da coluna)</span>' : '';
       var faltaZip = [];
       if (!E.rel.ok) faltaZip.push('PDF final de ' + (E.rel.rp.tot - E.rel.rp.ok) + ' relatórios');
+      if (!E.ext.ok) faltaZip.push(E.ext.l.filter(function (x) { return !(x.ap === false || (x.ap === true && x.d.arqs)); }).map(function (x) { return 'P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : ' (PDF)'); }).join(', '));
       if (!E.med.ok) faltaZip.push(!E.med.fech ? 'fechar a ' + ordinal(m.n) : 'Excel e PDF da planilha');
       if (!E.dip.ok) faltaZip.push('PDF das DIPs');
       if (!E.cert.ok) faltaZip.push('certidões' + (E.cert.venc ? ' (' + E.cert.venc + ' vencidas ou sem validade)' : '') + (E.cert.art.arqs ? '' : ' e ART'));
@@ -305,6 +319,17 @@
       var rp = E.rel.rp;
       l += linha(E.rel.ok ? 'ok' : 'falta', 'PDF final dos ' + rp.tot + ' relatórios', 'do passo 3 (Relatórios e anexos): miolo do Word + anexos. O PDF fica só na aba em que foi montado.' + (rp.velhos ? ' ' + rp.velhos + ' ficaram velhos (anexo ou dado mudou depois): refaça.' : '') + (rp.marcas.length ? ' Com marca "a preencher" no PDF (não vão para o SEI): ' + esc(rp.marcas.join('; ')) + '.' : '') + (rp.semConf.length ? ' Sem procurar as marcas "a preencher" (o leitor de PDF não carregou; use "Procurar as marcas" em Relatórios e anexos): ' + esc(rp.semConf.join(', ')) + '.' : '') + ' O P06 ainda não sai pelo site.',
         [rp.ok + ' de ' + rp.tot + ' prontos', E.rel.ok ? 'ok' : 'lar'], bt('Relatórios e anexos ›', 'pg', ' data-v="anx"'));
+      // v376 (melhoria 15): os produtos feitos fora do site
+      var EX = E.ext, exN = EX.l.filter(function (x) { return x.ap !== false; }).length, exOk = EX.l.filter(function (x) { return x.ap === true && x.d.arqs; }).length;
+      l += linha(EX.ok ? 'ok' : EX.lendo ? 'lendo' : 'falta', 'Produtos feitos fora do site (P06, P09, P14A)', 'PDF pronto de cada um, no Drive da medição do 393; o que não se aplica no mês fica de fora do pacote.' + (EX.ev.length ? ' Eventos do mês com PDF: ' + EX.ev.map(function (x) { return X.relRot ? X.relRot(x.c) : x.c.id; }).join(', ') + '.' : ''),
+        [exOk + ' de ' + exN + (exN === 1 ? ' que se aplica' : ' que se aplicam'), EX.ok ? 'ok' : 'lar'], '',
+        '<ul class="pac-sub">' + EX.l.map(function (x) {
+          var envia = x.d.envia && api.pode() && !X.anxEnv() && !ocupa, sel = x.ap === false ? ['não se aplica', 'cz'] : x.ap == null ? ['decidir', 'az'] : x.d.arqs ? ['PDF enviado', 'ok'] : x.d.lendo ? ['procurando', 'cz'] : ['falta o PDF', 'lar'];
+          var quem = x.de && x.de.por ? ' · ' + (x.de.aplica ? 'se aplica' : 'não se aplica') + ' por ' + x.de.por : '';
+          return '<li><span>P' + esc(x.id) + ' · ' + esc(x.nome) + '<small>' + esc((x.ap ? drvTxt(x.d, m.n) : x.ap === false ? 'fica fora do pacote deste mês' : 'diga se entra neste mês') + quem) + '</small></span><span class="sup-sel ' + sel[1] + '">' + esc(sel[0]) + '</span>' +
+            (api.pode() ? (x.ap !== true ? bt('Se aplica', 'pac-ext-ap', ' data-p="' + esc(x.id) + '" data-v="1"' + (X.extVai() ? ' disabled' : '')) : '') + (x.ap !== false ? bt('Não se aplica', 'pac-ext-ap', ' data-p="' + esc(x.id) + '" data-v="0"' + (X.extVai() ? ' disabled' : '')) : '') : '') +
+            (x.ap && x.d.envia && api.pode() ? up(x.d.arqs ? 'Trocar o PDF' : 'Enviar o PDF', 'data-pac-ext="' + esc(x.id) + '"', 'application/pdf,.pdf', !envia) : '') + '</li>';
+        }).join('') + '</ul>');
       var pl = E.med.pl, nmX = pl.xlsx ? (pl.xlsx.name || pl.xlsx.nome) : '', nmP = pl.pdf ? pl.pdf.name : '';
       l += linha(E.med.ok ? 'ok' : 'falta', 'Planilha da ' + ordinal(m.n) + ' (Excel e PDF)', 'do passo 2 (Nossa medição). ' + (nmX ? 'Excel: ' + esc(nmX) + (pl.xlsxEsc ? '' : ' (montado nesta aba)') + '. ' : 'Excel: monte em Nossa medição ou escolha aqui. ') + (nmP ? 'PDF: ' + esc(nmP) + '.' : 'PDF: o que o Excel salvou (escolha aqui).') + (pl.velho ? ' A medição mudou (reaberta, outra versão ou outro valor) depois do arquivo: monte ou escolha de novo.' : '') + (pl.audTxt ? ' <b class="' + (pl.audOk ? '' : 'sup-falta') + '">' + esc(pl.audTxt) + '.</b>' : ''),
         E.med.ok ? ['pronta', 'ok'] : !E.med.fech ? [m.estado === 'rascunho' ? 'rascunho · falta fechar' : 'não começou', 'lar'] : ['fechada · faltam arquivos', 'az'],
@@ -363,6 +388,8 @@
           (ent.gravando ? '' : X.medEntregue(m.n) ? '<p class="sup-nota">Mês travado no banco (dados do mês, ICM e reabrir).' + (ehAdm() ? ' ' + bt('Desfazer a entrega', 'pac-desfaz') : '') + '</p>'
             : '<p class="sup-nota sup-falta">O mês ainda não está travado no banco.' + (pode ? ' ' + bt('Travar o mês', 'pac-trava') : '') + '</p>');
       }
+      var tb = X.medEntregue(m.n);   // (Neon, 4ª) travada no banco sem a entrega na ficha: o Administrador pode desfazer
+      if (tb && !f) return '<p class="sup-nota sup-falta">O banco tem a ' + ordinal(m.n) + ' como entregue (processo ' + esc(tb.entregue_processo || '') + '), mas a ficha do 393 não.' + (ehAdm() ? ' ' + bt('Desfazer a entrega', 'pac-desfaz') : ' Fale com o Administrador.') + '</p>';
       if (m.estado !== 'fechada') return '<p class="sup-nota">Depois de fechar a ' + ordinal(m.n) + ' em Nossa medição e protocolar no SEI, anote aqui o processo e a data.</p>';
       var v = f || { proc: '', data: '' };
       return '<div class="pac-ent-f"><label>Processo SEI<input type="text" data-pac-ent="proc" value="' + esc(v.proc) + '" placeholder="50602.00____/2026-__" inputmode="numeric" maxlength="20"></label>' +
@@ -593,6 +620,9 @@
         // (Sol, F5 2ª rodada) o .zip (inteiro ou parcial) leva só o que a tela aceita: certidão anterior à validade fica de fora
         E.cert.cs.forEach(function (c) { if (c.d.arqs && !c.velho && c.sit[1] !== 'lar') { inc[c.k] = certIds(c); baixa(c.d, '05 Certidões e ART/', c.nome.replace(/ \(.*\)/, '') + ' ' + c.emp); } else falta.push(c.nome + ' ' + c.emp + (c.velho ? ' (' + c.velho + ')' : c.sit[1] === 'lar' ? ' (' + c.sit[0] + ')' : ' (sem PDF)')); });
         if (E.cert.art.arqs) baixa(E.cert.art, '05 Certidões e ART/', 'ART 393'); else falta.push('ART 393');
+        // v376 (melhoria 15): os produtos de fora e os PDFs dos eventos do mês
+        E.ext.l.forEach(function (x) { if (x.ap && x.d.arqs) baixa(x.d, '03 Relatórios/' + X.extPasta(x.id) + '/', ''); else if (x.ap !== false) falta.push('P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : '')); });
+        E.ext.ev.forEach(function (x) { if (x.d.arqs) baixa(x.d, '07 Eventos do mês/', X.relRot ? X.relRot(x.c) : x.c.id); });
         return fila.then(function () {
           confere();
           // (Sol, 19ª) a lista do que ficou de fora vai dentro do .zip (o aviso de download apaga a mensagem da tela)
@@ -655,6 +685,7 @@
         X.anxEnviar('decl-393-01', 'Declaração de participação', [new File([d2.blob], d2.nome, { type: 'application/pdf' })], { n: m.n });
         });
       } else if (a === 'pac-ent') entMarcar(m);
+      else if (a === 'pac-ext-ap') X.extGrava(b.getAttribute('data-p'), b.getAttribute('data-v') === '1');
       else if (a === 'pac-trava') { var et = entLer(m.n); if (et) travaBanco(m.n, et.processo, et.data); }
       else if (a === 'pac-desfaz') desfazEntrega(m.n);
       else if (a === 'pac-ent-corrige') { var en = entLer(m.n); st.ent[m.n] = { proc: en ? en.processo : '', data: en ? en.data : '' }; X.desenha(); }
@@ -701,6 +732,7 @@
       } } return; }
       if (t.hasAttribute('data-pac-mpdf')) { t.value = ''; if (fl) { if (!/\.pdf$/i.test(fl.name) && fl.type !== 'application/pdf') { api.toast('Escolha o PDF da planilha.', 5000); return; } if (confereArq(fl, n)) { st.pdf[n] = { fl: fl, versao: med(n).versao, estado: med(n).estado }; X.desenha(); } } return; }
       if (t.hasAttribute('data-pac-cert')) { var k = t.getAttribute('data-pac-cert'), c = X.CERTS.filter(function (x) { return x[0] === k; })[0], fs = t.files; if (c && fs && fs.length) X.anxEnviar('cert-' + k, 'Certidão ' + c[1] + ' · ' + c[2], fs, { soPacote: true }); t.value = ''; return; }
+      if (t.hasAttribute('data-pac-ext')) { var ie = t.getAttribute('data-pac-ext'), fe = t.files; if (fe && fe.length) X.anxEnviar('ext-' + ie, 'Produto ' + ie, fe); t.value = ''; return; }
       if (t.hasAttribute('data-pac-art')) { var fa = t.files; if (fa && fa.length) X.anxEnviar('art-393', 'ART de obra da supervisão', fa); t.value = ''; return; }
       if (t.hasAttribute('data-pac-num')) { st.num[n] = String(t.value || '').replace(/\D/g, '').slice(0, 4).padStart(t.value ? 3 : 0, '0'); X.desenha(); return; }
       if (t.hasAttribute('data-pac-ent')) { var f0 = st.ent[n] || { proc: '', data: '' }; f0[t.getAttribute('data-pac-ent') === 'proc' ? 'proc' : 'data'] = t.value; st.ent[n] = f0; }
