@@ -6736,6 +6736,11 @@
             .map(function (f) { return { id: f.id, nome: f.nome_arquivo || '', em: f.tirada_em || f.enviada_em || '', km: f.km != null && isFinite(Number(f.km)) ? Number(f.km) : null, autor: f.autor_nome || '', del: f.situacao === 'deletada' || !!f.deletada_em }; });
         });
       },
+      // v379: a foto inteira (o relatório da OAE), pela mesma busca da Galeria
+      oaeFotoArquivo: function (id) {
+        var f = (fotosEq.arr || []).filter(function (z) { return z && z.id === id; })[0];
+        return f ? galeriaInst().arquivoDe(f) : Promise.reject(new Error('a foto não está na Galeria'));
+      },
       oaeVerFoto: function (ids, id, nome) { if (galeriaOn()) abrirGaleriaJa({ aba: 'todas', ids: ids, idsNome: nome, foto: id }); },
       supHistLer: function (alvo, chave, limite) { return window.Banco.supHistLer ? window.Banco.supHistLer(banco.login.codigo, alvo, chave, limite) : Promise.resolve([]); },
       medSupDescartar: function (n, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupDescartar(banco.login.codigo, n, versao); }

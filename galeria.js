@@ -4188,7 +4188,9 @@
     }
     // v213 (item 58): o relatório fotográfico de um ponto só, com as fotos que o app acabou de ler do banco
     function relPonto(cid, pid, fotos) { if (o.relatorioPdf) o.relatorioPdf({ itens: fotos.map(deBanco), arquivo: arquivo, cid: cid, pid: pid }); }
-    return { open: open, close: close, changed: changed, voltar: voltar, relPonto: relPonto, isOpen: function () { return !!root; }, baixando: function () { return bx ? bx.ls.length - bx.fim : 0; } };
+    // v379: a foto inteira de uma foto do banco (o relatório da OAE): do aparelho, da memória das baixadas ou do Drive; erro com o motivo em palavras
+    function arquivoDe(f) { return arquivo(deBanco(f)).catch(function (e) { throw new Error(e && e.code ? erroArquivo(e) : (e && e.message) || 'a foto não veio'); }); }
+    return { open: open, close: close, changed: changed, voltar: voltar, relPonto: relPonto, arquivoDe: arquivoDe, isOpen: function () { return !!root; }, baixando: function () { return bx ? bx.ls.length - bx.fim : 0; } };
   };
   window.Galeria.listarTodas = listarFotos;   // a NC lista as fotos do ponto do mesmo jeito (app.js)
   // as contas sem tela, para o teste em ferramentas/teste-galeria.js (node, sem banco)
