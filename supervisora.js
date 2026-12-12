@@ -661,13 +661,14 @@
     }
     // v376 (melhoria 11): a grade contrato × produto no Painel, cada casa com a mesma regra de pendências (relPend), e o que mudou desde a anterior
     function gradePainel(rf) {
-      var ps = RELS.map(function (x) { return x[3] || x[0]; }).filter(function (id) { return relZero(id) && REL_CTS[id]; }), pe = {}, lendo = false;
+      var ps = RELS.map(function (x) { return x[3] || x[0]; }).filter(function (id) { return relZero(id) && REL_CTS[id]; }), pe = {}, lendo = false, rc = {};
+      ps.forEach(function (p) { rc[p] = relCts(p, rf.iso); });
       ps.forEach(function (p) { pe[p] = relPend(p, rf); if (pe[p].lendo) lendo = true; });
-      var cids = ['ct-393']; ps.forEach(function (p) { REL_CTS[p].forEach(function (cid) { if (cids.indexOf(cid) < 0) cids.push(cid); }); });
+      var cids = ['ct-393']; ps.forEach(function (p) { rc[p].forEach(function (cid) { if (cids.indexOf(cid) < 0) cids.push(cid); }); });
       var lin = cids.map(function (cid) {
         var c = ctX(cid), k3 = c ? n3(c) : cid.replace('ct-', '');
         return '<tr><th scope="row">' + esc(k3) + '</th>' + ps.map(function (p) {
-          var tem = REL_CTS[p].indexOf(cid) >= 0 || (cid === 'ct-393' && p === '01');   // nos P14 o 393 entra pela seção 1.2 do contrato da obra
+          var tem = rc[p].indexOf(cid) >= 0;   // nos P14 o 393 entra pela seção 1.2 do contrato da obra
           if (!tem) return '<td class="cz">—</td>';
           var x = pe[p], noCt = function (l) { return l.filter(function (i) { return i.bl && i.bl.split(':')[0] === k3; }).length; };
           var fa = noCt(x.falta), co = noCt(x.conferir), cl = x.lendo ? 'cz' : fa ? 'lar' : co ? 'az' : 'ok', tx = x.lendo ? '…' : fa ? fa + ' falta' + (fa > 1 ? 'm' : '') : co ? co + ' conferir' : 'pronto';
@@ -745,6 +746,27 @@
     function retratoDe(iso) { var m = ((msD && msD.meds) || []).filter(function (x) { return x.estado === 'fechada' && String(x.ref || '').slice(0, 7) === String(iso || '').slice(0, 7); })[0]; return m && m.dados && m.dados.retrato || null; }
     function retratoUsar(iso) { var a = artRef(), rt = retratoDe(iso); return rt && relCorte.modo === 'epoca' && a && String(iso).slice(0, 7) < String(a.ref || '').slice(0, 7) ? rt : null; }
     function relCorteData() { if (!REL_CORTE[relProdCur] || !relPassado() || relCorte.modo !== 'epoca') return ''; var rf = relRef(), rt = retratoDe(rf.iso); return relCorte.data || (rt && rt.corte) || fimMes(mesSoma(rf.iso, 1)); }
+    // v376 (melhoria 14): quem entra em cada relatório vem da ficha do contrato ("Produtos e vigência", com vale desde e último mês);
+    // contrato sem essa parte preenchida segue a lista fixa da 46ª (REL_CTS). Os P14 (um contrato cada) seguem fixos.
+    var PRODS_FI = ['01', '02', '05A', '05B', '07', '08A', '08B'];
+    function valEm(c, k, iso) { var h = hist(c, k); if (!h.length) return null; if (!iso) return h[h.length - 1].v; var lim = fimMes(iso); var ok = h.filter(function (x) { return !x.desde || x.desde <= lim; }); return ok.length ? ok[ok.length - 1].v : null; }
+    function ctSaiu(c, iso) { var fim = valEm(c, 'supFim', null); return !!(fim && iso && /^\d{4}-\d{2}$/.test(fim) && iso.slice(0, 7) > fim); }
+    function prodsFi(c, iso) {   // os produtos do contrato no mês (lista) e se vieram da ficha
+      var p = c ? valEm(c, 'supProds', iso) : null;
+      if (p != null) return { l: String(p).split(',').filter(Boolean), ficha: true };
+      return { l: PRODS_FI.filter(function (x) { return (REL_CTS[x] || []).indexOf(c && c.id) >= 0; }), ficha: false };
+    }
+    function relCts(prod, iso) {
+      var base = REL_CTS[prod] || [];
+      if (P14[prod] || PRODS_FI.indexOf(prod) < 0) return base;
+      var cands = base.slice(); lista().forEach(function (c) { if (c.id !== 'ct-393' && cands.indexOf(c.id) < 0 && hist(c, 'supProds').length) cands.push(c.id); });
+      return cands.filter(function (cid) {
+        if (cid === 'ct-393') return prod === '01';
+        var c = ctX(cid); if (!c) return base.indexOf(cid) >= 0;   // fora do cadastro: continua aparecendo como falta
+        if (ctSaiu(c, iso)) return false;
+        return prodsFi(c, iso).l.indexOf(prod) >= 0;
+      });
+    }
     function fimMes(iso) { var d = new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0); return iso.slice(0, 7) + '-' + String(d.getDate()).padStart(2, '0'); }
     function relLs(r, p, iso) {
       var ct = relCorteData(), ls = pvLinhas(r, p).filter(function (x) { return x.ref && x.ref <= iso.slice(0, 7) && (!ct || !/^\d{4}-\d{2}-\d{2}$/.test(x.proc) || x.proc <= ct); });
@@ -1626,10 +1648,10 @@
       if (P14[prod]) return rel14(prod, iso);   // v350
       var out = [];
       // v353 (Sol): o contrato esperado que não está no cadastro do site aparece como falta (antes sumia do relatório sem aviso)
-      if (relZero(prod)) REL_CTS[prod].filter(function (id) { return !ctX(id); }).forEach(function (id) {   // v354: só nos escritos do zero (os do modelo seguem como antes)
+      if (relZero(prod)) relCts(prod, iso).filter(function (id) { return !ctX(id); }).forEach(function (id) {   // v354: só nos escritos do zero (os do modelo seguem como antes)
         out.push({ c: { id: id, numero: id.replace('ct-', '') }, k3: id.replace('ct-', ''), falta: true, cd: { blocos: {} }, bl: [{ k: 'cad', nome: 'Contrato no site', st: 'falta', det: 'o contrato ' + id.replace('ct-', '') + ' não está no cadastro do site: o capítulo dele fica para preencher' }] });
       });
-      REL_CTS[prod].map(ctX).filter(Boolean).forEach(function (c) {
+      relCts(prod, iso).map(ctX).filter(Boolean).forEach(function (c) {
         var bl = [], cd = { blocos: {} }, k3 = n3(c);
         bl.push({ k: 'mapa', nome: 'Mapa de localização', st: 'auto', det: 'desenhado pelo site, no padrão dos mapas de situação (SNV 202607A)' });
         if (prod === '02') {
@@ -1807,7 +1829,7 @@
         else if (relZero(prod) && (lu.some(icmLinhaRuim) || icmDuplicadas(lu).length)) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'falta', det: icmAvisoRuim(lu) };   // v359
         else {
           // v360 (Sol): km que entram só no unifilar (o meio cai fora das faixas dos contratos) e os trechos sem levantamento, para o texto dizer
-          var dentro = []; REL_CTS['08A'].forEach(function (id) { var cc = ctX(id); if (cc) dentro = dentro.concat(icmDoCt(lu, cc)); });
+          var dentro = []; relCts('08A', iso).forEach(function (id) { var cc = ctX(id); if (cc) dentro = dentro.concat(icmDoCt(lu, cc)); });
           var fora = lu.filter(function (x) { return dentro.indexOf(x) < 0 && typeof x[4] === 'number'; });
           cu.fora = { km: fora.reduce(function (a, x) { var k = Math.round(icmLo(x)); if (a.indexOf(k) < 0) a.push(k); return a; }, []).sort(function (a, b) { return a - b; }), ext: fora.reduce(function (a, x) { return a + (Number(x[3]) || 0); }, 0) };
           cu.revFora = icmRevTxt(icmRevisitas(ru.dados.linhas).rev.filter(function (r) { return fora.indexOf(r.x) >= 0; }));   // v362 (Neon)
@@ -3926,11 +3948,28 @@
           }).join('') + '</details>' : '') + '</div>';
       }).join('');
       var prev = api.conserva(c) ? '<div class="sup-prev"><b>Como o km sai no relatório</b><p>' + esc(kmTexto(c)) + '</p></div>' : '';
+      prev += c.id === 'ct-393' ? '' : fiProdsHtml(c, ed);
       return tit(api.ctNome(c) + ' · ficha', esc(api.ctNumero(c) + ' · ' + tipoTxt(c)), '<button type="button" class="btn" data-s="pg" data-v="fichas">‹ Fichas</button>') +
         '<h4 class="sup-sub">Do SIAC, já no site</h4>' + siacHtml(c) +
         '<h4 class="sup-sub">Do cadastro</h4>' + (ed ? '<p class="sup-nota">Mudou de verdade (novo fiscal, aditivo, ART nova)? Troque o valor e a data em "vale desde": o anterior fica no histórico. Só corrigindo um erro de digitação? Troque o valor e deixe a data como está.</p>' : '') +
         '<div class="sup-grid">' + campos + '</div>' + prev +
         (ed ? '<div class="sup-pe"><span class="sup-st" role="status"></span><button type="button" class="btn" data-s="pg" data-v="fichas">Cancelar</button><button type="button" class="btn primary" data-s="gravar" data-cid="' + esc(c.id) + '">Salvar a ficha</button></div>' : '');
+    }
+    // v376 (melhoria 14): a seção "Produtos e vigência na supervisão" da ficha
+    function fiProdsHtml(c, ed) {
+      var a = artRef(), iso = a ? a.ref + '-01' : mesPadrao(), pd = prodsFi(c, iso), hP = hist(c, 'supProds'), at = hP.length ? hP[hP.length - 1] : null, fim = valEm(c, 'supFim', null) || '';
+      var nota = pd.ficha ? 'Da ficha' + (at ? ' · desde ' + esc(at.desde ? dBr(at.desde) : 'sempre') + (at.por ? ' · ' + esc(at.por) : '') : '') + '.'
+        : 'Ainda sem esta parte na ficha: o site usa a lista fixa da 46ª. Marque e salve para a ficha passar a mandar.';
+      var hs = hP.slice(0, -1).reverse();
+      return '<h4 class="sup-sub">Produtos e vigência na supervisão</h4><p class="sup-nota">Em quais relatórios do 393 este contrato entra a partir de ' + esc(mesNome(iso)) + '. ' + nota + '</p>' +
+        '<div class="sup-fprods">' + PRODS_FI.map(function (p) {
+          var on = pd.l.indexOf(p) >= 0;
+          return ed ? '<label><input type="checkbox" data-sp="' + p + '"' + (on ? ' checked' : '') + '> P' + esc(p) + ' <small class="sup-cinza">' + esc(REL_TIT[p] || '') + '</small></label>'
+            : '<span class="sup-sel ' + (on ? 'ok' : 'cz') + '">P' + esc(p) + (on ? '' : ' · não entra') + '</span>';
+        }).join('') + '</div>' +
+        (ed ? '<div class="sup-fprods-d"><label>vale desde <input type="month" data-sp="desde" value="' + esc(iso.slice(0, 7)) + '"></label><label>último mês na supervisão <input type="month" data-sp="fim" value="' + esc(fim) + '"></label><small class="sup-cinza">vazio = contrato segue na supervisão</small></div>'
+          : fim ? '<p class="sup-nota">Último mês na supervisão: ' + esc(mesNome(fim + '-01')) + '.</p>' : '') +
+        (hs.length ? '<details class="sup-hist"><summary>Histórico (' + hs.length + ')</summary>' + hs.map(function (y) { return '<div>' + esc(String(y.v || '(nenhum)').split(',').map(function (p) { return 'P' + p; }).join(', ')) + ' <small>' + esc((y.desde ? 'desde ' + dBr(y.desde) : 'sem data') + (y.por ? ' · ' + y.por : '')) + '</small></div>'; }).join('') + '</details>' : '');
     }
     // o km no texto do relatório: o do contrato e, se a série dos relatórios for outra, ela entre parênteses ("os dois", 08/12)
     function kmTexto(c, ki, kf) {
@@ -5351,7 +5390,7 @@
       var dados = { k: e.dados.k, kr: e.dados.kr || {}, cop: e.dados.cop, sel: e.dados.sel, mao: e.dados.mao, itens: c.itens, citadas: c.citadas, total: c.total, acum: c.acum, extenso: c.extenso };
       if (fechar) {
         // v376 (melhoria 13): o retrato da época, guardado no fechamento: a data de corte e os empenhos do SIAC de cada contrato do P01 naquele dia
-        var c13 = REL_CTS['01'].filter(function (cid) { return ct(cid); }), f13 = c13.filter(function (cid) { return !pvDados[cid] && !pvErr[cid]; });
+        var c13 = relCts('01', e.ref.slice(0, 7) + '-01').filter(function (cid) { return ct(cid); }), f13 = c13.filter(function (cid) { return !pvDados[cid] && !pvErr[cid]; });
         if (f13.length) { f13.forEach(pvCarrega); api.toast('Lendo os empenhos do SIAC para guardar o retrato da ' + ordinal(e.n) + '… toque em Fechar de novo em instantes.', 6000); return; }
         var emp13 = {}; c13.forEach(function (cid) { var x = pvDados[cid] && pvDados[cid].base && pvDados[cid].base.siac && pvDados[cid].base.siac.empenho; if (x) emp13[cid] = x; });
         dados.retrato = { corte: hoje(), em: new Date().toISOString(), por: api.nome(), emp: emp13 };
@@ -5918,6 +5957,20 @@
         else h.push({ v: v, desde: desde || hoje(), fonte: 'cadastro', por: por, em: em });
         fi[x[0]] = h; mud++;
       });
+      // v376 (melhoria 14): produtos e último mês na supervisão
+      if (f.querySelector('[data-sp]') && c.id !== 'ct-393') {
+        var a14 = artRef(), iso14 = a14 ? a14.ref + '-01' : mesPadrao(), ds = f.querySelector('[data-sp="desde"]'), fm = f.querySelector('[data-sp="fim"]');
+        var vP = PRODS_FI.filter(function (p) { var i = f.querySelector('[data-sp="' + p + '"]'); return i && i.checked; }).join(','), dP = ds && /^\d{4}-\d{2}$/.test(ds.value) ? ds.value + '-01' : iso14;
+        var pd0 = prodsFi(c, dP), hP = Array.isArray(fi.supProds) ? fi.supProds : [];
+        if (!pd0.ficha || pd0.l.join(',') !== vP) {
+          var iP = -1; hP.forEach(function (x, i) { if (x.desde === dP) iP = i; });
+          if (iP >= 0) hP[iP] = { v: vP, desde: dP, fonte: 'cadastro', por: por, em: em }; else hP.push({ v: vP, desde: dP, fonte: 'cadastro', por: por, em: em });
+          hP.sort(function (x, y) { return (x.desde || '') < (y.desde || '') ? -1 : (x.desde || '') > (y.desde || '') ? 1 : 0; });
+          fi.supProds = hP; mud++;
+        }
+        var vF = fm && /^\d{4}-\d{2}$/.test(fm.value) ? fm.value : '', hF = Array.isArray(fi.supFim) ? fi.supFim : [], atF = hF.length ? hF[hF.length - 1] : null;
+        if ((atF ? atF.v : '') !== vF) { hF.push({ v: vF, desde: hoje(), fonte: 'cadastro', por: por, em: em }); fi.supFim = hF; mud++; }
+      }
       var st = f.querySelector('.sup-st');
       if (err) { if (st) st.textContent = err; return; }
       if (!mud) { if (st) st.textContent = 'Nada mudou.'; return; }
@@ -6038,7 +6091,7 @@
         if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3cola') || e.target.hasAttribute('data-s3p')) { sujo = true; var sa = f.querySelector(e.target.hasAttribute('data-af') ? '.sup-st-af' : '.sup-st'); if (sa) sa.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv')) { sujo = true; var sc = f.querySelector('.sup-st'); if (sc) sc.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-pv')) { sujo = true; var sp = f.querySelector('.sup-st'); if (sp) sp.textContent = 'Mudanças não salvas'; return; }   // (Sol, 18ª) conta como edição
-        if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd')) {
+        if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd') || e.target.hasAttribute('data-sp')) {
           sujo = true;
           var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';
           if (/^kmRel/.test(e.target.getAttribute('data-sf') || '')) {
