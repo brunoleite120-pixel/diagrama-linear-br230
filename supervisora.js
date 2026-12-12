@@ -203,7 +203,7 @@
     function navIc(k) { return NAV_IC[k] ? '<svg class="sup-nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + NAV_IC[k] + '</svg>' : ''; }
     function navG() {
       var rf = relRef(), tt = rf ? 'Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso, true) : 'O mês';
-      return [[tt, [['painel', 'Painel do mês'], ['dmes', '1 · Dados do mês'], ['medsup', '2 · Nossa medição'], ['anx', '3 · Relatórios e anexos'], ['pacote', '4 · Pacote para o SEI']]],
+      return [[tt, [['painel', 'Painel do mês'], ['dmes', '1 · Dados do mês'], ['s393', 'Supervisão no mês', true], ['medsup', '2 · Nossa medição'], ['anx', '3 · Relatórios e anexos'], ['pacote', '4 · Pacote para o SEI']]],
         ['Cadastros (valem todo mês)', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe e DIPs'], ['art', 'ART e certidões'], ['textos', 'Textos-modelo']]],
         ['Consultas', [['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação'], ['icm', 'ICM (histórico)'], ['audit', 'Conferir uma planilha']]]];
       // F3: as páginas Equipes das construtoras, Avaliações e check lists e Chuva abrem pela grade de Dados do mês (casa → contrato e item)
@@ -261,6 +261,7 @@
     function corpo() { var x = corpo0(); return dmVolta && pg !== 'dmes' ? dmBarra() + x : x; }   // F3: "‹ Dados do mês" nas páginas abertas pela grade
     function corpo0() {
       if (pg === 'dmes') return dmPg();
+      if (pg === 's393') return s3Pg();
       if (pg === 'fichas') return fichas();
       if (pg.indexOf('ficha:') === 0) return ficha(ctX(pg.slice(6)));
       if (pg === 'art') return artPg();
@@ -338,10 +339,41 @@
       return tit('ART e certidões', 'A ART de cada contrato com o término previsto' + (ref ? ', comparado com a ' + ref.n + 'ª medição (' + esc(mesNome(ref.ref)) + ')' : '') + ' e com o fim da execução. Toque num contrato para mudar a ART na ficha (a anterior fica no histórico).' +
         (vencidas ? ' <b>' + vencidas + (vencidas === 1 ? ' contrato pede' : ' contratos pedem') + ' atenção.</b>' : '')) +
         '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th>ART</th><th>Responsável</th><th>Término na ART</th><th>Fim da execução</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        artSupHtml(s, ed) +
         '<h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4><p class="sup-nota">Anexo do Produto 01. Escreva a emissão e a validade de cada certidão; o PDF vai para a aba Arquivos da medição do 393. Cada troca fica no histórico.</p>' +
         '<div class="sup-tab"><table class="sup-cert"><thead><tr><th>Certidão</th><th>Emissão</th><th>Validade</th><th>Situação</th></tr></thead><tbody>' + cert + '</tbody></table></div>' +
         '<div class="sup-pe"><span class="sup-st" role="status"></span>' + (api.medicoes() ? '<button type="button" class="btn" data-s="med">Arquivos do 393 ›</button>' : '') +
         (ed ? '<button type="button" class="btn primary" data-s="cert-salvar">Salvar as certidões</button>' : '') + '</div>';
+    }
+    // v376 (melhoria 5): os dados da ART da supervisão (11.1 dos quatro P14), preenchidos uma vez na ficha do 393; sem eles a ART antiga usa a tabela da 46ª
+    function artSupHtml(s, ed) {
+      if (!s) return '';
+      var art = val(s, 'art') || 'PA20220872407', velho = P14_ART[art] || [], vel = {};
+      velho.forEach(function (x) { vel[x[0]] = x[1]; });
+      var cheio = ART_CAMPOS.filter(function (x) { return String(val(s, x[0]) || '').trim(); }).length;
+      return '<h4 class="sup-sub">ART da supervisão · dados do quadro técnico dos P14</h4><p class="sup-nota">ART ' + esc(art) + ' (a da ficha do 393). ' +
+        (cheio === ART_CAMPOS.length ? 'Completa: os quatro P14 usam estes dados.' : P14_ART[art] ? 'Sem preencher aqui, os P14 usam os dados da 46ª desta ART.' : cheio + ' de ' + ART_CAMPOS.length + ' preenchidos: com tudo preenchido os P14 saem sem marca amarela.') + '</p>' +
+        '<div class="sup-tab"><table><tbody>' + ART_CAMPOS.map(function (x) {
+          var v = val(s, x[0]) || '';
+          return '<tr><td>' + esc(/^(CREA|RNP)/.test(x[1]) ? x[1].replace('Nº', 'nº') : x[1].charAt(0) + x[1].slice(1).toLowerCase()) + '</td><td>' + (ed ? '<input type="text" data-af="' + x[0] + '" value="' + esc(v) + '" placeholder="' + esc(vel[x[1]] || '') + '" aria-label="' + esc(x[1]) + '">' : esc(v || '—')) + '</td></tr>';
+        }).join('') + '</tbody></table></div>' +
+        (ed ? '<div class="sup-pe"><span class="sup-st sup-st-af" role="status"></span>' + (P14_ART[art] && cheio < ART_CAMPOS.length ? '<button type="button" class="btn" data-s="af-46">Copiar os dados da 46ª</button>' : '') + '<button type="button" class="btn primary" data-s="af-salvar">Salvar a ART da supervisão</button></div>' : '');
+    }
+    function artSupSalvar(da46) {
+      var c = api.sup393 ? api.sup393() : null, st = f.querySelector('.sup-st-af');
+      if (!c || !api.pode()) return;
+      var art = val(c, 'art') || 'PA20220872407', vel = {}; (P14_ART[art] || []).forEach(function (x) { vel[x[0]] = x[1]; });
+      var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), mud = 0, em = new Date().toISOString(), por = api.nome();
+      ART_CAMPOS.forEach(function (x) {
+        var inp = f.querySelector('[data-af="' + x[0] + '"]'), v = String(inp ? inp.value : '').replace(/\s+/g, ' ').trim();
+        if (da46 && !v) v = vel[x[1]] || '';
+        var h = Array.isArray(fi[x[0]]) ? fi[x[0]] : [], at = h.length ? h[h.length - 1] : null;
+        if ((at ? String(at.v || '') : '') === v) return;
+        h.push({ v: v, desde: hoje(), fonte: da46 ? 'cópia da 46ª' : 'cadastro', por: por, em: em }); fi[x[0]] = h; mud++;
+      });
+      if (!mud) { if (st) st.textContent = 'Nada mudou.'; return; }
+      if (!api.gravarSup || !api.gravarSup('ficha', fi)) { if (st) st.textContent = 'Não foi possível salvar agora.'; return; }
+      sujo = false; api.toast('ART da supervisão salva (' + mud + (mud === 1 ? ' campo' : ' campos') + ').'); desenha('manter');
     }
     function certSalvar() {
       var c = api.sup393 ? api.sup393() : null, st = f.querySelector('.sup-st');
@@ -1257,6 +1289,14 @@
     // texto fixo da 46ª (1.1, igual nos quatro relatórios)
     var P14_APRES = ['O trecho da rodovia BR-230 entre Novo Repartimento e Rurópolis, no sudoeste do Pará, é fundamental para o escoamento da produção agropecuária regional. A área é grande produtora de cacau, grãos e pecuária bovina, com intenso fluxo de caminhões escoando esses produtos. Os municípios diretamente atendidos incluem Novo Repartimento, Pacajá, Anapu, Altamira, Brasil Novo, Medicilândia, Uruará, Placas e Rurópolis, segundo o IBGE somando mais de 400 mil habitantes, que correspondem por 86% do cacau paraense. Indiretamente, comunidades rurais e cidades vizinhas também se beneficiarão com a melhoria da mobilidade, fortalecendo a economia local e o intercâmbio de serviços.',
       'Em síntese, os serviços de manutenção da rodovia trarão mais segurança e fluidez ao tráfego. Isso aumentará a competitividade dos produtos regionais e melhorará o acesso da população a serviços públicos essenciais, promovendo o desenvolvimento socioeconômico e a qualidade de vida na região.'];
+    // v376 (melhoria 5): os dados da ART da supervisão na ficha do 393 (preenchidos uma vez em ART e certidões); P14_ART fica para a ART antiga
+    var ART_CAMPOS = [['artForma', 'FORMA DE REGISTRO'], ['artData', 'DATA REGISTRO'], ['artPart', 'PARTICIPAÇÃO TÉCNICA'], ['artProf', 'PROFISSIONAL'], ['artFormacao', 'FORMAÇÃO'], ['artEsp', 'SERVIÇO/ESPECIALIDADE'], ['artCrea', 'CREA Nº'], ['artRnp', 'RNP']];
+    function artLinhas(s393, art) {
+      if (!s393) return null;
+      var ls = ART_CAMPOS.map(function (x) { return [x[1], String(val(s393, x[0]) || '').trim()]; });
+      if (ls.some(function (x) { return !x[1]; })) return null;
+      return [['ART', art]].concat(ls);
+    }
     // 11.1 Dados da ART da supervisão, como na 46ª (a ficha do 393 guarda só o número)
     var P14_ART = { 'PA20220872407': [['ART', 'PA20220872407'], ['FORMA DE REGISTRO', 'Aditivo de Prazo'], ['DATA REGISTRO', '26/12/2022'], ['PARTICIPAÇÃO TÉCNICA', 'ART de corresponsabilidade'],
       ['PROFISSIONAL', 'Bruno Cavalcante Marques'], ['FORMAÇÃO', 'Engenheiro Civil'], ['SERVIÇO/ESPECIALIDADE', 'Supervisão de Construção e Elaboração de Projetos'], ['CREA Nº', '1517352533PA'], ['RNP', '1517352533']] };
@@ -1301,7 +1341,7 @@
     function rel14(prod, iso) {
       var cf = P14[prod], c = ctX(cf.ct), s393 = ctX('ct-393');
       if (!c) return [];
-      var bl = [], corpo = [], cd = { blocos: {} }, k3 = n3(c), e = eqAtual(), mN = mesNome(iso, true);
+      var bl = [], corpo = [], cd = { blocos: {} }, k3 = n3(c), e = eqDoMes(iso), mN = mesNome(iso, true);   // v376: o retrato da equipe do mês, quando guardado
       pvCarrega(c.id); pvCarrega('ct-393');
       var r = pvDados[c.id], r393 = pvDados['ct-393'], lendo = !r && !pvErr[c.id] || !r393 && !pvErr['ct-393'];
       var B = function (k, nome, st, det, x) { var o = { k: k, nome: nome, st: st, det: det }; if (x) for (var q in x) o[q] = x[q]; bl.push(o); return o; };
@@ -1336,7 +1376,7 @@
       H2('EQUIPE MOBILIZADA DA SUPERVISORA');
       var eq = e.pessoas.filter(function (p) { return prodsDe(e, p.id).indexOf(cf.cod) >= 0; });
       if (eq.length) { var me = relModLista(['N', 'NOME', 'FUNÇÃO'], [40, 360, 260], eq.map(function (p) { return [String(p.nome || '').toUpperCase(), String(p.funcao || '').toUpperCase()]; })); TAB('Equipe mobilizada da supervisora', me, 1); B('eqs', 'Equipe da supervisora', 'auto', eq.length + ' pessoas com DIP no Produto ' + cf.cod + ' (Equipe da supervisora)', { m: me }); }
-      else { MAO('equipe da supervisora no Produto ' + cf.cod); B('eqs', 'Equipe da supervisora', 'mao', 'ninguém com DIP no Produto ' + cf.cod + ' na Equipe da supervisora: fica para preencher no Word'); }
+      else { MAO('equipe da supervisora no Produto ' + cf.cod); B('eqs', 'Equipe da supervisora', 'mao', 'ninguém com DIP no Produto ' + cf.cod + ' na Equipe da supervisora: marque o ' + cf.cod + ' nas pessoas em Equipe e DIPs (coordenação e escritório também podem) e guarde o retrato em Supervisão no mês'); }
       H2('EQUIPAMENTOS MOBILIZADOS DA SUPERVISORA');
       if (e.equip.length) { var mq = relModLista(['Nº', 'DESCRIÇÃO DO EQUIPAMENTO', 'QTD'], [40, 520, 100], e.equip.map(function (x) { return [String(x.nome || '').toUpperCase(), x.qtd != null ? String(x.qtd) : '']; })); TAB('Equipamentos mobilizados da supervisora', mq, 1); B('eqq', 'Equipamentos da supervisora', 'auto', e.equip.length + ' itens da Equipe da supervisora (confira se todos servem a este produto)', { m: mq }); }
       else { MAO('equipamentos da supervisora'); B('eqq', 'Equipamentos da supervisora', 'mao', 'sem equipamentos na Equipe da supervisora'); }
@@ -1444,8 +1484,25 @@
       // 9. Controle pluviométrico
       H1('CONTROLE PLUVIOMÉTRICO');
       // v352 (Sol): nos 14 da 46ª é o indicador pluviométrico da supervisão (mm por dia, um valor para todos os contratos), não o tempo do SIAC da construtora; o site não tem esse dado
-      MAO('indicador pluviométrico da supervisão de ' + mesNome(iso) + ' (precipitação total em mm, dia a dia, como na 46ª)');
-      B('chuva', 'Controle pluviométrico', 'mao', 'é o indicador da supervisão em mm por dia (o site só tem o tempo do SIAC das construtoras): fica para preencher no Word');
+      // v376 (melhoria 5): a chuva da supervisão lançada uma vez em Supervisão no mês vale para os quatro P14
+      var chS = s3Dados(iso).chuvaSup, mmS = chS && Array.isArray(chS.mm) ? chS.mm : [], ndS = s3Dias(iso), lanS = mmS.filter(function (v) { return typeof v === 'number'; }).length;
+      if (lanS === ndS) {
+        var totS = 0, dcS = 0; mmS.forEach(function (v) { totS += v; if (v > 0) dcS++; });
+        var mmF = function (v) { return typeof v === 'number' ? String(v).replace('.', ',') : ''; }, wC = [70], LC = [], ii;
+        for (ii = 0; ii < 16; ii++) wC.push(36);
+        LC.push({ h: 20, cels: [{ c: 0, cs: 17, t: 'INDICADOR PLUVIOMÉTRICO DA SUPERVISÃO – ' + MES_UP(iso), b: 1, fill: '#D9D9D9' }] });
+        [[0, 16], [16, ndS]].forEach(function (fx) {
+          var dl = [{ c: 0, t: 'Dia', b: 1, fill: '#F2F2F2' }], vl = [{ c: 0, t: 'mm', b: 1, fill: '#F2F2F2' }];
+          for (ii = fx[0]; ii < fx[0] + 16; ii++) { dl.push({ c: ii - fx[0] + 1, t: ii < fx[1] ? String(ii + 1) : '', b: 1, fill: '#F2F2F2' }); vl.push({ c: ii - fx[0] + 1, t: ii < fx[1] ? mmF(mmS[ii]) : '' }); }
+          LC.push({ cels: dl }); LC.push({ cels: vl });
+        });
+        LC.push({ cels: [{ c: 0, cs: 17, t: 'Precipitação total no mês: ' + String(Math.round(totS * 10) / 10).replace('.', ',') + ' mm · ' + dcS + (dcS === 1 ? ' dia com chuva' : ' dias com chuva'), b: 1, al: 'l' }] });
+        var mC = montaMod(wC, LC, 'Times New Roman'); TAB('Indicador pluviométrico da supervisão – ' + mesNome(iso), mC, 1);
+        B('chuva', 'Controle pluviométrico', 'auto', 'chuva da supervisão de ' + mesNome(iso, true) + ' (Supervisão no mês) · ' + String(Math.round(totS * 10) / 10).replace('.', ',') + ' mm', { m: mC });
+      } else {
+        MAO('indicador pluviométrico da supervisão de ' + mesNome(iso) + ' (precipitação total em mm, dia a dia, como na 46ª)');
+        B('chuva', 'Controle pluviométrico', 'mao', (lanS ? lanS + ' de ' + ndS + ' dias lançados' : 'a chuva da supervisão de ' + mesNome(iso, true) + ' ainda não foi lançada') + ' em Supervisão no mês (vale para os quatro P14)');
+      }
       // 10. Avanço físico (etapa 13): o relatório de controle físico do SIAC, a partir dos serviços de cada medição
       H1('AVANÇO FÍSICO'); H2('Relatório de Avanço Físico');
       if (rs) {
@@ -1466,9 +1523,9 @@
       } else { ANX('Relatório de avanço físico do SIAC', k3); }
       // 11. Quadro técnico
       H1('QUADRO TÉCNICO'); H2('DADOS DA ART');
-      var art = val(s393, 'art') || 'PA20220872407', la = P14_ART[art];
+      var art = val(s393, 'art') || 'PA20220872407', la = artLinhas(s393, art) || P14_ART[art];
       if (la) { var m11 = relModKv([['Responsáveis Técnicos', (val(s393, 'artResp') || 'Bruno Cavalcante Marques').toUpperCase()]].concat(la), ['Item', 'Informação']); TAB('Dados da ART da supervisão', m11, 1); B('art', 'Dados da ART', 'auto', 'ART ' + art + ' (dados da 46ª)', { m: m11 }); }
-      else { MAO('dados da ART ' + art); B('art', 'Dados da ART', 'mao', 'a ART da ficha (' + art + ') não é a da 46ª: os dados ficam para preencher no Word'); }
+      else { MAO('dados da ART ' + art); B('art', 'Dados da ART', 'mao', 'faltam os dados da ART ' + art + ' (forma de registro, participação, profissional, CREA…): preencha uma vez em ART e certidões, no quadro da ART da supervisão'); }
       H2('ART'); ANX('ART da supervisão', '393');
       B('termo', 'Termo de encerramento', 'auto', 'escrito pelo site; o número de páginas é contado pelo Word');
       cd.corpo = corpo; cd.p14 = { cod: cf.cod, titulo: cf.tit, ctNum: numCt(c), ctEmp: String(c.executora || '').split(' (')[0].toUpperCase() };
@@ -1551,7 +1608,7 @@
             else bl.push({ k: 'emp', nome: 'Situação do empenho', st: relZero(prod) ? 'mao' : 'igual', det: relZero(prod) ? 'o site só tem as notas com saldo, não a lista inteira do SIAC: fica para preencher no Word' : 'o site só tem as notas com saldo, não a lista inteira do SIAC: fica a tabela do mês anterior' });
           }
           if (sup1) {
-            var e1 = eqAtual(), pc1 = e1.pessoas.filter(function (p) { return p.campo; });
+            var e1 = eqDoMes(iso), pc1 = e1.pessoas.filter(function (p) { return p.campo; });   // v376: o retrato do mês, quando guardado
             if (pc1.length) { cd.blocos.eqp = { m: relModEqSup(e1), nome: 'quadro da equipe supervisora' }; bl.push({ k: 'eqp', nome: 'Quadro da equipe', st: 'auto', det: pc1.length + ' pessoas de campo da Equipe da supervisora', m: cd.blocos.eqp.m }); }
             else bl.push({ k: 'eqp', nome: 'Quadro da equipe', st: relZero(prod) ? 'mao' : 'igual', det: 'ninguém marcado como de campo na Equipe da supervisora' });
             if (e1.equip.length) { cd.blocos.eqq = { m: relModEqqSup(e1), nome: 'quadro dos equipamentos da supervisora' }; bl.push({ k: 'eqq', nome: 'Quadro dos equipamentos', st: 'auto', det: e1.equip.length + ' itens da Equipe da supervisora', m: cd.blocos.eqq.m }); }
@@ -2185,7 +2242,7 @@
       });
       var m = zTab([170, 58, 30, 62, 40, 46, 62, 72], L); m.pt = 8; return m;
     }
-    function zTab01Plano() {
+    function zTab01Plano(real) {   // v376: real = semanas realizadas de cada atividade (Supervisão no mês); sem ele, as do modelo
       var cz = '#BFBFBF', H = function (t, c, o) { var y = { c: c, t: t, b: 1, fill: cz }; for (var q in o || {}) y[q] = o[q]; return y; }, L = [], sem2 = [];
       for (var s0 = 1; s0 <= 5; s0++) sem2.push(H('PREV.', 2 * s0 - 1), H('REAL.', 2 * s0));
       L.push({ h: 18, cels: [H('PLANO DE TRABALHO', 0, { cs: 11 })] });
@@ -2193,7 +2250,8 @@
       L.push({ h: 14, cels: sem2 });
       for (var b = 0; b < 7; b++) Z01_ATIV.forEach(function (t, i) {
         var sem = b < 5 ? Z01_SEM[i] : Z01_SEM2[i], cels = [{ c: 0, t: t, al: 'l' }];
-        for (var s = 1; s <= 5; s++) { var on = sem.indexOf(s) >= 0; cels.push({ c: 2 * s - 1, t: on ? 'X' : '', b: 1 }, { c: 2 * s, t: on ? 'X' : '', b: 1, cor: '#C00000' }); }
+        var rl = real && b < 5 ? real[i] : sem;
+        for (var s = 1; s <= 5; s++) { var on = sem.indexOf(s) >= 0, rOn = rl.indexOf(s) >= 0; cels.push({ c: 2 * s - 1, t: on ? 'X' : '', b: 1 }, { c: 2 * s, t: rOn ? 'X' : '', b: 1, cor: '#C00000' }); }
         L.push({ h: i === 1 ? 22 : 12, cels: cels });
       });
       var m = zTab([200, 31, 31, 31, 31, 31, 31, 31, 31, 31, 31], L); m.pt = 7; return m;
@@ -2289,8 +2347,9 @@
       P('Os profissionais desempenham a atividade de apoio técnico ao Setor de Manutenção da Superintendência Regional do DNIT no Estado do Pará.');
       C.push({ t: 'h2', x: 'PLANO DE TRABALHO' });
       P('A seguir é apresentado o Plano de Trabalho, contendo, resumidamente, as atividades previstas e executadas pela supervisora.');
-      C.push({ t: 'leg', x: 'PLANO DE TRABALHO DA SUPERVISORA' }, { t: 'tab', m: zTab01Plano(), cab: 3 });
-      C.push({ t: 'mao', x: 'conferir: as colunas REAL. do plano de trabalho são as do modelo (iguais em todos os meses enviados); confirme o realizado de ' + mesNome(rf.iso) });
+      var pl3 = s3Dados(rf.iso).plano;
+      C.push({ t: 'leg', x: 'PLANO DE TRABALHO DA SUPERVISORA' }, { t: 'tab', m: zTab01Plano(pl3 && pl3.conf ? s3Plano(s3Dados(rf.iso)) : null), cab: 3 });
+      if (!(pl3 && pl3.conf)) C.push({ t: 'mao', x: 'conferir: as colunas REAL. do plano de trabalho são as do modelo; confirme o realizado de ' + mesNome(rf.iso) + ' em Supervisão no mês' });
       // um capítulo por construtora
       bs.forEach(function (x) {
         if (x.k3 === '393') return;
@@ -2316,7 +2375,7 @@
       P('Em ' + mesNome(rf.iso) + ', a Coordenação Geral acompanhou os ' + nCt + ' contratos supervisionados do Lote Único, com os dados administrativos, a situação financeira, a situação do empenho e os quadros de equipe e equipamentos de cada contrato apresentados nos capítulos deste relatório, conforme as informações disponíveis no SIAC e as informadas pelas construtoras.');
       if (falhas.length) C.push({ t: 'mao', x: 'conferir as considerações: faltaram dados no site para o' + (falhas.length > 1 ? 's contratos ' : ' contrato ') + falhas.join(', ') + ' (marcas amarelas nos capítulos)' });
       P('A supervisão manteve mobilizados a equipe, os equipamentos e a infraestrutura relacionados nos capítulos 2 e 3.');
-      if (rf.iso.slice(0, 7) < mesPadrao().slice(0, 7)) C.push({ t: 'mao', x: 'conferir: os Quadros 1 e 2 (equipe e equipamentos da supervisão) são os da Equipe da supervisora de hoje, não de ' + mesNome(rf.iso) });
+      if (rf.iso.slice(0, 7) < mesPadrao().slice(0, 7) && !eqDoMes(rf.iso).retrato) C.push({ t: 'mao', x: 'conferir: os Quadros 1 e 2 (equipe e equipamentos da supervisão) são os da Equipe da supervisora de hoje, não de ' + mesNome(rf.iso) });
       C.push({ t: 'h1', x: 'ANEXOS' }, { t: 'h2', x: 'CORRESPONDÊNCIA ENVIADA' }, { t: 'anexo', nome: 'Correspondência enviada', ct: '393', det: 'As cartas enviadas no mês entram aqui no PDF final.' });
       C.push({ t: 'h2', x: 'CORRESPONDÊNCIA RECEBIDA' }, { t: 'anexo', nome: 'Correspondência recebida', ct: '393', det: 'As correspondências recebidas no mês entram aqui no PDF final.' });
       C.push({ t: 'h1', x: 'DECLARAÇÃO DE PARTICIPAÇÃO' }, { t: 'anexo', nome: 'Declaração de participação', ct: '393', det: 'As declarações de participação da equipe entram aqui no PDF final.' });
@@ -2909,13 +2968,16 @@
       var o = { falta: [], conferir: [], lendo: false };
       try { relFaltas(rf.iso, rf).forEach(function (g) { g[1].forEach(function (i) { if (i.prods.indexOf(prod) < 0) return; (i.nv === 'erro' ? o.falta : o.conferir).push({ txt: i.txt, ir: i.ir, de: g[0] }); }); }); } catch (e) { }
       try {
-        relBlocos(prod, rf.iso).forEach(function (x) {
+        var bs = relBlocos(prod, rf.iso);
+        bs.forEach(function (x) {
           x.bl.forEach(function (b) {
             if (b.lendo) o.lendo = true;
             var it = { txt: numCt(x.c) + ' · ' + b.nome + (b.det ? ': ' + b.det : ''), bl: x.k3 + ':' + b.k };
             if (b.st === 'falta' || (b.st === 'mao' && relZero(prod))) o.falta.push(it); else if (b.st === 'copia') o.conferir.push(it);
           });
         });
+        // v376: as marcas "conferir: …" do corpo (plano de trabalho, quadros de outro mês) não são blocos: entram na conta como "para conferir"
+        if (relZero(prod) && !o.lendo) (relCorpo(prod, bs, rf) || []).forEach(function (it) { if (it && it.t === 'mao' && /^conferir/.test(it.x)) o.conferir.push({ txt: it.x.replace(/^conferir:?\s*/, '').replace(/^./, function (c) { return c.toUpperCase(); }), word: 1, ir: /plano de trabalho|Quadros 1 e 2/.test(it.x) ? 's393' : null }); });
       } catch (e) { o.lendo = true; }
       return o;
     }
@@ -5323,6 +5385,76 @@
       });
       return dmP;
     }
+    // ---------------- v376 (Neon e Sol, melhoria 5): "Supervisão no mês", a linha do 393 nos dados do mês. Três coisas que só a supervisão tem e que
+    // saíam em amarelo no Word: a chuva da supervisão (mm por dia, a mesma nos quatro P14), o retrato da equipe do mês (P01 e P14) e o realizado do
+    // plano de trabalho (P01). Ficam em sup_mes do ct-393 (dados.chuvaSup, dados.equipeMes, dados.plano), sem tabela nova; cada gravação guarda quem e quando.
+    var s3R = null, s3Grav = false, s3Msg = '';
+    function s3Dados(iso) { var r = mesRow('ct-393', iso); return (r && r.dados) || {}; }
+    function s3Dias(iso) { return new Date(+iso.slice(0, 4), +iso.slice(5, 7), 0).getDate(); }
+    function s3Num(t) { var x = String(t == null ? '' : t).trim().replace(/\s/g, '').replace(',', '.'); if (!x) return null; var v = Number(x); return isFinite(v) && v >= 0 ? Math.round(v * 10) / 10 : NaN; }
+    function s3Plano(d) { var p = d && d.plano; return Z01_ATIV.map(function (t, i) { return p && Array.isArray(p.real) && Array.isArray(p.real[i]) ? p.real[i] : Z01_SEM[i]; }); }
+    function eqDoMes(iso) {   // a equipe do mês: o retrato guardado; sem retrato, a de hoje
+      var e = eqAtual(), q = iso ? s3Dados(iso).equipeMes : null;
+      if (!q || !Array.isArray(q.pessoas)) return e;
+      var o = {}; for (var k in e) o[k] = e[k];
+      o.pessoas = q.pessoas; o.equip = Array.isArray(q.equip) ? q.equip : e.equip; o.dips = Array.isArray(q.dips) ? q.dips : e.dips; o.retrato = q; return o;
+    }
+    function s3Pg() {
+      mesCarrega();
+      var iso = mesSel || mesPadrao(), ed = api.pode(), nd = s3Dias(iso);
+      if (!mesRows) return tit('Supervisão no mês', 'Lendo os meses…');
+      var d = s3R || s3Dados(iso), ch = d.chuvaSup || {}, mm = Array.isArray(ch.mm) ? ch.mm : [], i;
+      var tot = 0, dc = 0; mm.forEach(function (v) { if (typeof v === 'number') { tot += v; if (v > 0) dc++; } });
+      var cel = '';
+      for (i = 0; i < nd; i++) cel += '<label class="sup-s3d"><span>' + (i + 1) + '</span><input type="text" inputmode="decimal" data-s3c="' + i + '" value="' + esc(mm[i] == null ? '' : String(mm[i]).replace('.', ',')) + '"' + (ed ? '' : ' disabled') + ' aria-label="Chuva do dia ' + (i + 1) + ' em mm"></label>';
+      var lanc = mm.filter(function (v) { return typeof v === 'number'; }).length;
+      var q = d.equipeMes, e0 = eqAtual(), pl = s3Plano(d), pc = d.plano && d.plano.conf;
+      var plH = '<div class="sup-tab"><table><thead><tr><th>Atividade</th>' + [1, 2, 3, 4, 5].map(function (sx) { return '<th class="n">' + sx + 'ª sem.</th>'; }).join('') + '</tr></thead><tbody>' +
+        Z01_ATIV.map(function (t, a) {
+          return '<tr><td>' + esc(t) + '</td>' + [1, 2, 3, 4, 5].map(function (sx) {
+            var pv = Z01_SEM[a].indexOf(sx) >= 0, on = pl[a].indexOf(sx) >= 0;
+            return '<td class="n"><label class="sup-s3p" title="' + (pv ? 'previsto' : 'não previsto') + '"><input type="checkbox" data-s3p="' + a + ':' + sx + '"' + (on ? ' checked' : '') + (ed ? '' : ' disabled') + ' aria-label="' + esc(t) + ', ' + sx + 'ª semana: realizado"> ' + (pv ? '<small>prev.</small>' : '') + '</label></td>';
+          }).join('') + '</tr>';
+        }).join('') + '</tbody></table></div>';
+      return tit('Supervisão no mês · ' + mesNome(iso), 'O que é da supervisão no mês e entra nos relatórios sem passar pelo Word: a chuva da supervisão (os quatro P14), o retrato da equipe (P01 e P14) e o realizado do plano de trabalho (P01). Vale para ' + esc(mesNome(iso)) + ' (' + mesMed(iso) + 'ª medição); troque o mês no alto da coluna.') +
+        (s3Msg ? '<p class="sup-nota sup-falta">' + esc(s3Msg) + '</p>' : '') +
+        '<h4 class="sup-sub">Chuva da supervisão (mm por dia)</h4><p class="sup-nota">' + (lanc ? lanc + ' de ' + nd + ' dias lançados · total ' + String(Math.round(tot * 10) / 10).replace('.', ',') + ' mm · ' + dc + (dc === 1 ? ' dia com chuva' : ' dias com chuva') : 'Nada lançado ainda.') + ' Dia sem chuva: 0. "Colar do Excel" aceita a linha ou a coluna dos dias.' + (ch.por ? ' Última gravação: ' + esc(ch.por) + ', ' + esc(dBr(String(ch.em || '').slice(0, 10))) + '.' : '') + '</p>' +
+        '<div class="sup-s3g">' + cel + '</div>' +
+        (ed ? '<div class="sup-pe"><label class="sup-s3cola">Colar do Excel <textarea data-s3cola rows="1" placeholder="cole aqui os ' + nd + ' valores"></textarea></label><button type="button" class="btn primary" data-s="s3-chuva">Salvar a chuva</button></div>' : '') +
+        '<h4 class="sup-sub">Equipe do mês</h4><p class="sup-nota">' + (q && Array.isArray(q.pessoas) ? 'Retrato guardado: ' + q.pessoas.length + ' pessoas e ' + ((q.equip || []).length) + ' equipamentos, por ' + esc(q.por || '') + ' em ' + esc(dBr(String(q.em || '').slice(0, 10))) + '. Os Quadros 1 e 2 do P01 e a equipe dos P14 deste mês saem dele.' :
+          'Sem retrato: os relatórios deste mês usam a Equipe da supervisora de hoje (' + e0.pessoas.length + ' pessoas). Guarde o retrato quando a equipe do mês estiver certa; depois disso, mudar a equipe de hoje não muda este mês.') + '</p>' +
+        (ed ? '<div class="sup-pe"><button type="button" class="btn' + (q ? '' : ' primary') + '" data-s="s3-equipe">' + (q ? 'Guardar de novo com a equipe de hoje' : 'Guardar o retrato da equipe de hoje') + '</button><button type="button" class="btn" data-s="pg" data-v="equipe">Equipe e DIPs ›</button></div>' : '') +
+        '<h4 class="sup-sub">Plano de trabalho · realizado</h4><p class="sup-nota">Marque as semanas em que cada atividade foi feita (vem marcado como o previsto do modelo). ' + (pc ? 'Conferido por ' + esc(d.plano.por || '') + '.' : 'Ainda não conferido: o P01 sai com o aviso "confirme o realizado".') + '</p>' + plH +
+        (ed ? '<div class="sup-pe"><span class="sup-st" role="status"></span><button type="button" class="btn primary" data-s="s3-plano">Salvar e marcar o plano como conferido</button></div>' : '');
+    }
+    function s3Grava(muda, ok) {
+      var iso = mesSel || mesPadrao(), r = mesRow('ct-393', iso), d = JSON.parse(JSON.stringify((r && r.dados) || {}));
+      if (s3Grav || !api.pode()) return;
+      muda(d); s3Grav = true; s3Msg = '';
+      var v0 = r ? r.versao : 0;
+      api.mesGravar('ct-393', iso, d, v0).then(function (x) {
+        mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: d, versao: (x && x.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() };
+        s3Grav = false; s3R = null; sujo = false; api.toast(ok, 4000); desenha('manter');
+      }, function (e) { s3Grav = false; s3Msg = 'Não foi possível salvar (' + erroTxt(e) + ').'; mesCarrega(true); desenha('manter'); });
+    }
+    function s3Acao(a) {
+      var iso = mesSel || mesPadrao(), nd = s3Dias(iso), por = api.nome(), em = new Date().toISOString();
+      if (a === 's3-chuva') {
+        var cola = f.querySelector('[data-s3cola]'), vs = [], ruim = [], k;
+        if (cola && cola.value.trim()) vs = cola.value.trim().split(/[\t\n;]+|\s{2,}/).map(function (t) { return t.trim(); });
+        else for (k = 0; k < nd; k++) { var inp = f.querySelector('[data-s3c="' + k + '"]'); vs.push(inp ? inp.value : ''); }
+        if (vs.length > nd) { s3Msg = 'Vieram ' + vs.length + ' valores e ' + mesNome(iso) + ' tem ' + nd + ' dias.'; desenha('manter'); return; }
+        var mm = vs.map(function (t, j) { var v = s3Num(t); if (v !== null && !isFinite(v)) ruim.push(j + 1); return v; });
+        if (ruim.length) { s3Msg = 'Valor que não é número de mm nos dias ' + ruim.join(', ') + '.'; desenha('manter'); return; }
+        s3Grava(function (d) { d.chuvaSup = { mm: mm, por: por, em: em }; }, 'Chuva da supervisão de ' + mesNome(iso) + ' salva.');
+      } else if (a === 's3-equipe') {
+        var e = eqAtual();
+        s3Grava(function (d) { d.equipeMes = { pessoas: JSON.parse(JSON.stringify(e.pessoas)), equip: JSON.parse(JSON.stringify(e.equip)), dips: JSON.parse(JSON.stringify(e.dips)), por: por, em: em }; }, 'Retrato da equipe de ' + mesNome(iso) + ' guardado.');
+      } else if (a === 's3-plano') {
+        var real = Z01_ATIV.map(function (t, i2) { var o = []; [1, 2, 3, 4, 5].forEach(function (sx) { var c = f.querySelector('[data-s3p="' + i2 + ':' + sx + '"]'); if (c && c.checked) o.push(sx); }); return o; });
+        s3Grava(function (d) { d.plano = { real: real, conf: true, por: por, em: em }; }, 'Plano de trabalho de ' + mesNome(iso) + ' conferido.');
+      }
+    }
     function dmPg() {
       if (window.SupDadosMes) return window.SupDadosMes.pagina(dmCtx());
       comDadosMes().then(function () { dmErr = ''; }, function (e) { dmErr = e && e.message ? e.message : 'erro'; }).then(function () { if (pg === 'dmes') desenha('manter'); });
@@ -5415,6 +5547,8 @@
         if (a === 'pg') { if (b.closest('.sup-nav, .sup-abas')) dmVolta = false; if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) return; if (!relOcupado()) selMed(b.dataset.mes); } ir(b.dataset.v); }
         else if (a === 'gravar') gravar(b.dataset.cid);
         else if (a === 'cert-salvar') certSalvar();
+        else if (/^s3-/.test(a)) s3Acao(a);
+        else if (a === 'af-salvar' || a === 'af-46') artSupSalvar(a === 'af-46');
         else if (a === 'copiar') copiar();
         else if (a === 'med') { var md = api.medicoes(); if (md && podeSair()) api.closeModal(md); }
         else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
@@ -5496,6 +5630,7 @@
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
         if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mbd') || e.target.hasAttribute('data-mt') || e.target.hasAttribute('data-mtc') || e.target.hasAttribute('data-mtp')) { mesCampo(e.target); return; }
         if (e.target.hasAttribute('data-msk')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
+        if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3cola') || e.target.hasAttribute('data-s3p')) { sujo = true; var sa = f.querySelector(e.target.hasAttribute('data-af') ? '.sup-st-af' : '.sup-st'); if (sa) sa.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv')) { sujo = true; var sc = f.querySelector('.sup-st'); if (sc) sc.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-pv')) { sujo = true; var sp = f.querySelector('.sup-st'); if (sp) sp.textContent = 'Mudanças não salvas'; return; }   // (Sol, 18ª) conta como edição
         if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd')) {
@@ -5509,7 +5644,8 @@
       });
     }
     function podeSair() {
-      if (sujo && pg === 'art' && !window.confirm('As certidões têm mudanças não salvas. Sair sem salvar?')) return false;
+      if (sujo && pg === 'art' && !window.confirm('As certidões ou a ART da supervisão têm mudanças não salvas. Sair sem salvar?')) return false;
+      if (sujo && pg === 's393' && !window.confirm('A Supervisão no mês tem mudanças não salvas. Sair sem salvar?')) return false;
       if (sujo && pg.indexOf('ficha:') === 0 && !window.confirm('A ficha tem mudanças não salvas. Sair sem salvar?')) return false;
       if (eqR && eqSujo && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return false;
       if (!mesSai()) return false;
