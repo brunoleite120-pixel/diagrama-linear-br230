@@ -564,8 +564,8 @@
           var r = mesRow(cid, iso), t = r && r.dados && r.dados.textos, c = ct(cid);
           if (!t) return;
           vistos++;
-          if (!(t.servicos || []).length) { tx.push([cid, 'sem a lista de serviços']); return; }
-          var s = [].concat(t.servicos || [], [t.ambiental || '', t.oaeTeve === 'sim' ? t.oae || '' : '']).join(' \n '), pr = [];
+          var cX = ctX(cid), tem05 = cX ? prodsFi(cX, iso).l.some(function (p) { return p === '05A' || p === '05B'; }) : true;   // (Neon, 9ª) a lista de serviços só para quem está no 05
+          var s = [].concat(t.servicos || [], [t.ambiental || '', t.oaeTeve === 'sim' ? t.oae || '' : '']).join(' \n '), pr = tem05 && !(t.servicos || []).length ? ['sem a lista de serviços'] : [];
           MESES.forEach(function (m) { if (m.toLowerCase() !== mt && new RegExp('(^|[^A-Za-zÀ-ú])' + m + '(?![A-Za-zÀ-ú])', 'i').test(s)) pr.push('cita ' + m.toLowerCase()); });
           (s.replace(/\d{3}\/20\d\d/g, ' ').match(/\b20\d\d\b/g) || []).forEach(function (y) { if (y !== ano && pr.indexOf('cita ' + y) < 0) pr.push('cita ' + y); });
           var meu = (String((c && c.numero) || '').match(/(\d{3})\/\d{4}/) || [])[1];

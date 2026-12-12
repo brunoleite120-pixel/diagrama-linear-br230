@@ -640,7 +640,8 @@
         if (E.cert.art.arqs) baixa(E.cert.art, '05 Certidões e ART/', 'ART 393'); else falta.push('ART 393');
         // v376 (melhoria 15): os produtos de fora e os PDFs dos eventos do mês
         inc.__ext = extChave(E);
-        E.ext.ev.forEach(function (x) { if (x.d.erro) falta.push('PDF de evento do ' + (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'); });
+        if (E.ext.drvErr) falta.push('Drive da medição (' + E.ext.drvErr + ')');   // (Neon, 9ª)
+        E.ext.evErr.forEach(function (x) { falta.push('PDF de evento do ' + (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'); });
         E.ext.l.forEach(function (x) { if (x.ap && x.d.arqs) baixa(x.d, '03 Relatórios/' + X.extPasta(x.id) + '/', ''); else if (x.ap !== false) falta.push('P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : '')); });
         E.ext.ev.forEach(function (x) { if (x.d.arqs) baixa(x.d, '07 Eventos do mês/', X.relRot ? X.relRot(x.c) : x.c.id); });
         return fila.then(function () {
