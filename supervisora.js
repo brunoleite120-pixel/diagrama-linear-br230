@@ -4274,6 +4274,58 @@
         }).join('') + '<div class="sup-mesbts"><button type="button" class="btn" data-s="mes-add" data-l="tec">+ Ponto</button>' +
         (r0 && r0.dados && r0.dados.tec ? '<button type="button" class="btn small" data-s="mes-parte" data-k="tec">Voltar ao texto de ' + esc(mesNome(ant)) + '</button>' : '') + '</div>';
     }
+    // v376 (melhoria 7): sugestões tiradas da medição do SIAC do mês (os serviços com quantidade e se houve serviço de OAE); a pessoa escolhe e usa
+    var RX_OAE = /\bOAE\b|OBRAS? DE ARTE|\bPONTES?\b|VIADUTO/i;
+    function servFrase(t) { var x = descServ(t).replace(/\s+/g, ' ').trim(); if (x && x === x.toUpperCase()) x = x.toLowerCase(); return x.charAt(0).toUpperCase() + x.slice(1); }
+    function mpSug(cid, iso) {
+      pvCarrega(cid);
+      var r = pvDados[cid]; if (!r) return pvErr[cid] ? { erro: pvErr[cid] } : { lendo: 1 };
+      var sv = r.base && r.base.siac && r.base.siac.servicos, n = sv && sv.itens && sv.med ? med14(sv, iso) : null;
+      if (!n) return { sem: 1 };
+      var md = sv.med[n], vis = {}, itens = [];
+      serv14(sv, n).filter(function (o) { return Math.abs(o.ql || 0) > 0.0005; }).forEach(function (o) {
+        var fr = servFrase(o.it[2]), k = fr.toLowerCase(); if (!fr || vis[k]) return; vis[k] = 1;
+        itens.push({ d: fr, oae: RX_OAE.test(String(o.it[2] || '') + ' ' + String(sv.grupos[o.it[1]] || '')) });
+      });
+      var doMes = String(md.ini || '').slice(0, 7) === iso.slice(0, 7) || String(md.fim || '').slice(0, 7) === iso.slice(0, 7);
+      return { n: n, md: md, doMes: doMes, itens: itens, oae: itens.filter(function (x) { return x.oae; }) };
+    }
+    var sugT = {};
+    function sugHtml(cid, t) {
+      var g = mpSug(cid, mesSel); sugT[cid] = t;
+      if (g.lendo) return '<p class="sup-nota sup-cinza sup-sug-lendo" data-cid="' + esc(cid) + '">Lendo a medição do SIAC para sugerir os serviços…</p>';
+      if (g.erro) return '<p class="sup-nota sup-falta">Não deu para ler a medição do SIAC agora: sem sugestões.</p>';
+      if (g.sem) return '<p class="sup-nota">Sem medição do SIAC até ' + esc(mesNome(mesSel)) + ' para sugerir os serviços.</p>';
+      var ja = (t.servicos || []).map(function (x) { return String(x).toLowerCase().trim(); });
+      var per = g.md.ini ? dBr(g.md.ini) + ' a ' + dBr(g.md.fim) : '';
+      var h = '<div class="sup-sug"><b>Sugestão da ' + g.n + 'ª medição do SIAC' + (per ? ' (' + per + ')' : '') + '</b>' + (g.doMes ? '' : '<small class="sup-falta">É a última medição até ' + esc(mesNome(mesSel)) + ', não a do mês: confira antes de usar.</small>') +
+        (g.itens.length ? '<small class="sup-cinza">' + g.itens.length + ' serviços com quantidade nesta medição. Marque e ajuste a redação depois, no campo de baixo.</small><ul class="sup-sug-l">' + g.itens.map(function (x, i) {
+          return '<li><label><input type="checkbox" data-sug="' + i + '" checked> ' + esc(x.d) + (ja.indexOf(x.d.toLowerCase()) >= 0 ? ' <small class="sup-cinza">(já está)</small>' : '') + '</label></li>';
+        }).join('') + '</ul><div class="sup-mesbts"><button type="button" class="btn small primary" data-s="sug-usar" data-cid="' + esc(cid) + '">Usar os marcados</button><button type="button" class="btn small" data-s="sug-junta" data-cid="' + esc(cid) + '">Juntar aos de hoje</button></div>'
+          : '<small>Nenhum serviço com quantidade nesta medição.</small>');
+      if (TEM_OAE[cid]) {
+        var su = g.oae.length ? 'sim' : 'nao';
+        h += '<div class="sup-sug-oae"><span>Houve serviço de OAE? Sugestão: <b>' + (su === 'sim' ? 'sim' : 'não houve') + '</b> ' + (su === 'sim' ? '(' + esc(g.oae.map(function (x) { return x.d; }).join('; ')) + ')' : '(nenhum serviço de OAE na ' + g.n + 'ª medição)') + '</span>' +
+          (t.oaeTeve === su ? '<small class="sup-cinza">já está assim</small>' : '<button type="button" class="btn small" data-s="sug-oae" data-v="' + su + '" data-cid="' + esc(cid) + '">Usar a sugestão</button>') + '</div>';
+      }
+      return h + '</div>';
+    }
+    function sugAcao(a, b) {
+      var cid = b.getAttribute('data-cid'), g = mpSug(cid, mesSel); if (!g.itens) return;
+      if (a === 'sug-oae') {
+        var se = f.querySelector('select[data-mt="oaeTeve"]'); if (!se) return;
+        se.value = b.getAttribute('data-v'); se.dispatchEvent(new Event('change', { bubbles: true }));
+        if (se.value === 'sim') setTimeout(function () { var ta = f.querySelector('textarea[data-mt="oae"]'); if (ta && !ta.value.trim()) { ta.value = g.oae.map(function (x) { return x.d; }).join('; ') + '.'; ta.dispatchEvent(new Event('input', { bubbles: true })); } }, 60);
+        return;
+      }
+      var ta = f.querySelector('textarea[data-mt="servicos"]'); if (!ta) return;
+      var esc1 = g.itens.filter(function (x, i) { var c = f.querySelector('[data-sug="' + i + '"]'); return c && c.checked; }).map(function (x) { return x.d; });
+      if (!esc1.length) { api.toast('Marque ao menos um serviço.', 3000); return; }
+      var hoje1 = ta.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
+      var nova = a === 'sug-junta' ? hoje1.concat(esc1.filter(function (x) { return hoje1.map(function (y) { return y.toLowerCase(); }).indexOf(x.toLowerCase()) < 0; })) : esc1;
+      ta.value = nova.join('\n'); ta.dispatchEvent(new Event('input', { bubbles: true }));
+      api.toast(a === 'sug-junta' ? 'Serviços juntados à lista (salve o mês para guardar).' : 'Lista trocada pelos serviços marcados (salve o mês para guardar).', 4000);
+    }
     function mesTextos(cid, d) {
       var t = d && d.textos, ed = !!mesR, ant = mesSoma(mesSel, -1), r0 = mesRow(cid, ant), c = ct(cid);
       if (!t) return ed ? '<button type="button" class="btn" data-s="mes-parte" data-k="textos">+ Começar os textos deste mês</button>' : '<p class="sup-nota">Sem textos neste mês.</p>';
@@ -4287,7 +4339,7 @@
           (TEM_OAE[cid] ? '<div class="sup-txt"><b>Produto 07 · Serviços executados (OAE)</b><p>' + (t.oaeTeve === 'nao' ? esc(oaeNao(cid, mesSel)) : t.oae && t.oaeTeve === 'sim' ? esc(t.oae) : t.oaeTeve === 'sim' ? '<em class="sup-falta">em branco</em>' : '<em class="sup-falta">a definir</em>') + '</p><p>' + (t.oaeTeve === 'sim' ? 'Houve serviço de OAE no mês' : t.oaeTeve === 'nao' ? 'Não houve serviço de OAE no mês' : '<em class="sup-falta">Houve serviço de OAE? a definir</em>') + '</p></div>' : '') +
           '<div class="sup-txt"><b>Controle tecnológico no mês</b><p>' + (t.ctrl === 'sim' ? 'Houve ensaios (entram como anexo)' : t.ctrl === 'nao' ? 'Não houve serviço que precise de controle tecnológico' : '<em class="sup-falta">a definir</em>') + '</p></div>';
       }
-      return prev + '<label class="sup-txt-ed"><b>Serviços executados no mês</b><span class="sup-cinza">um por linha; o site põe o ponto e vírgula e o ponto final</span>' +
+      return prev + sugHtml(cid, t) + '<label class="sup-txt-ed"><b>Serviços executados no mês</b><span class="sup-cinza">um por linha; o site põe o ponto e vírgula e o ponto final</span>' +
         '<textarea data-mt="servicos" rows="' + Math.max(4, (t.servicos || []).length + 1) + '">' + esc((t.servicos || []).join('\n')) + '</textarea></label>' +
         '<label class="sup-txt-ed"><b>Produto 02 · Componente ambiental</b><textarea data-mt="ambiental" rows="3">' + esc(t.ambiental || '') + '</textarea></label>' +
         (TEM_OAE[cid] ? '<label class="sup-txt-ed"><b>Produto 07 · Houve serviço de OAE no mês?</b><span class="sup-cinza">decide o texto, o registro fotográfico e as considerações</span><select data-mt="oaeTeve"><option value=""' + (!t.oaeTeve ? ' selected' : '') + '>A definir</option>' +
@@ -5227,7 +5279,8 @@
       if (pvDados[cid] || pvVai[cid] || pvErr[cid] || !api.medLer) return;   // v370: com erro, só lê de novo pelo "Tentar de novo" (sem laço de redesenho)
       pvVai[cid] = true; pvErr[cid] = '';
       api.medLer(cid).then(function (r) { pvDados[cid] = r || { mps: [] }; }, function (e) { pvErr[cid] = String((e && e.message) || e || 'erro'); })
-        .then(function () { pvVai[cid] = false; if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || pg.indexOf('rel:') === 0 || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); });
+        .then(function () { pvVai[cid] = false;
+          var sl = f && f.isConnected && f.querySelector('.sup-sug-lendo[data-cid="' + cid + '"]'); if (sl && sugT[cid]) sl.outerHTML = sugHtml(cid, sugT[cid]); /* v376: só a caixa de sugestões, sem redesenhar o que está sendo digitado */ if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || pg.indexOf('rel:') === 0 || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); });
     }
     function pvMeses(ini, fim) { var d = Number(dias(ini, fim)); return d > 0 ? Math.max(1, Math.round(d / 30.4375)) : 0; }   // 558: 1.095 dias = 36 meses
     function pvNum(t) { var s = String(t == null ? '' : t).trim().replace(/R\$|\s/g, '').replace(/\./g, '').replace(',', '.'); if (!s) return null; var n = Number(s); return isFinite(n) ? n : NaN; }
@@ -5614,6 +5667,7 @@
         else if (a === 'gravar') gravar(b.dataset.cid);
         else if (a === 'cert-salvar') certSalvar();
         else if (/^s3-/.test(a)) s3Acao(a);
+        else if (/^sug-/.test(a)) sugAcao(a, b);
         else if (a === 'mpn-ok') { var vm = b.getAttribute('data-v'); SUP_MP_NOVAS = SUP_MP_NOVAS.filter(function (x) { return x.cid !== vm; }); desenha('manter'); }
         else if (a === 'af-salvar' || a === 'af-46') artSupSalvar(a === 'af-46');
         else if (a === 'copiar') copiar();
