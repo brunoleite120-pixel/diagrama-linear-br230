@@ -209,6 +209,10 @@
     // v376 (36): a entrega trava o mês no banco; histórico das gravações
     medSupEntrega: function (cred, n, processo, data, desfazer, motivo) { return rpc('med_sup_entrega', { p_cred: cred, p_n: n, p_processo: processo || null, p_data: data || null, p_desfazer: !!desfazer, p_motivo: motivo || null }); },
     supHistLer: function (cred, alvo, chave, limite) { return rpc('sup_hist_ler', { p_cred: cred, p_alvo: alvo, p_chave: chave, p_limite: limite || 20 }); },
+    // v376 (migração 37): OAEs · P09 e P14A (cadastro e inspeções de cada OAE, tabela sup_oae)
+    supOaeLer: function (cred, oae) { return rpc('sup_oae_ler', { p_cred: cred, p_oae: oae || null }).then(function (r) { return r || []; }); },
+    supOaeGravar: function (cred, oae, id, dados, versao, resumo) { return rpc('sup_oae_gravar', { p_cred: cred, p_oae: oae, p_id: id, p_dados: dados, p_versao: versao || 0, p_resumo: resumo || null }); },
+    supOaeApagar: function (cred, oae, id, versao) { return rpc('sup_oae_apagar', { p_cred: cred, p_oae: oae, p_id: id, p_versao: versao || 0 }); },
     medSupDescartar: function (cred, n, versao) { return rpc('med_sup_descartar', { p_cred: cred, p_n: n, p_versao: versao }); }
   };
 })();

@@ -6688,6 +6688,11 @@
       medSupFechar: function (n, versao, dados, uso) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupFechar(banco.login.codigo, n, versao, dados, uso); },
       medSupReabrir: function (n, motivo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupReabrir(banco.login.codigo, n, motivo); },
       medSupEntrega: function (n, processo, data, desfazer, motivo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupEntrega ? window.Banco.medSupEntrega(banco.login.codigo, n, processo, data, desfazer, motivo) : Promise.reject(new Error('atualize o app')); },
+      // v376 (migração 37): OAEs · P09 e P14A; os pontos das OAEs vêm de state.contracts (ct-424 e ct-oaesp)
+      oaeLer: function (oae) { return window.Banco.supOaeLer(banco.login.codigo, oae); },
+      oaeGravar: function (oae, id, dados, versao, resumo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supOaeGravar(banco.login.codigo, oae, id, dados, versao, resumo); },
+      oaeApagar: function (oae, id, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supOaeApagar(banco.login.codigo, oae, id, versao); },
+      oaeApaga: function () { return nivel() >= 3 && !readOnly(); },
       supHistLer: function (alvo, chave, limite) { return window.Banco.supHistLer ? window.Banco.supHistLer(banco.login.codigo, alvo, chave, limite) : Promise.resolve([]); },
       medSupDescartar: function (n, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupDescartar(banco.login.codigo, n, versao); }
     });

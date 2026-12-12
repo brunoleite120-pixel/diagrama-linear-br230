@@ -206,12 +206,12 @@
     // com mais de uma página mostram as páginas embaixo, até virarem uma página só: Relatórios e anexos no F4);
     // Cadastros que valem todo mês; Consultas. Itens: [página, rótulo, recuado]; ['', rótulo] é só o nome do passo
     // v374: os símbolos do menu, os da prancha Sup 27
-    var NAV_IC = {"painel": "<circle cx=\"5\" cy=\"12\" r=\"2.5\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\"/><circle cx=\"19\" cy=\"12\" r=\"2.5\"/><path d=\"M7.5 12h2M14.5 12h2\"/>", "dmes": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M3 9h18M3 15h18M9 3v18M15 3v18\"/>", "medsup": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2\"/><path d=\"M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h6\"/>", "anx": "<path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 13h6M9 17h6\"/>", "pacote": "<path d=\"M3 7l9-4 9 4v10l-9 4-9-4z\"/><path d=\"M3 7l9 4 9-4M12 11v10\"/>", "fichas": "<path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 13h6M9 17h6\"/>", "equipe": "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c1-4 4-6 8-6s7 2 8 6\"/>", "art": "<path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/>", "textos": "<path d=\"M4 6h16M4 10h16M4 14h10M4 18h12\"/>", "prev": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/>", "mapas": "<path d=\"M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14\"/>", "icm": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/>", "audit": "<path d=\"M9 6h11M9 12h11M9 18h11\"/><path d=\"M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2\"/>"};
+    var NAV_IC = {"painel": "<circle cx=\"5\" cy=\"12\" r=\"2.5\"/><circle cx=\"12\" cy=\"12\" r=\"2.5\"/><circle cx=\"19\" cy=\"12\" r=\"2.5\"/><path d=\"M7.5 12h2M14.5 12h2\"/>", "dmes": "<rect x=\"3\" y=\"3\" width=\"18\" height=\"18\" rx=\"2\"/><path d=\"M3 9h18M3 15h18M9 3v18M15 3v18\"/>", "medsup": "<rect x=\"5\" y=\"3\" width=\"14\" height=\"18\" rx=\"2\"/><path d=\"M8 7h8M8 11h2M12 11h2M16 11h0M8 15h2M12 15h2M8 18h6\"/>", "anx": "<path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 13h6M9 17h6\"/>", "pacote": "<path d=\"M3 7l9-4 9 4v10l-9 4-9-4z\"/><path d=\"M3 7l9 4 9-4M12 11v10\"/>", "fichas": "<path d=\"M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z\"/><path d=\"M14 3v5h5M9 13h6M9 17h6\"/>", "equipe": "<circle cx=\"12\" cy=\"8\" r=\"4\"/><path d=\"M4 21c1-4 4-6 8-6s7 2 8 6\"/>", "art": "<path d=\"M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z\"/><path d=\"M9 12l2 2 4-4\"/>", "textos": "<path d=\"M4 6h16M4 10h16M4 14h10M4 18h12\"/>", "prev": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/>", "mapas": "<path d=\"M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z M9 4v14 M15 6v14\"/>", "icm": "<circle cx=\"12\" cy=\"12\" r=\"8.5\"/><path d=\"M12 7.5V12l3 2\"/>", "audit": "<path d=\"M9 6h11M9 12h11M9 18h11\"/><path d=\"M4 6l1 1 2-2M4 12l1 1 2-2M4 18l1 1 2-2\"/>", "oaes": "<path d=\"M2 16h20M4 16v4M20 16v4M2 12h20\"/><path d=\"M4 12c2-5 14-5 16 0M8 12v4M12 12v4M16 12v4\"/>"};
     function navIc(k) { return NAV_IC[k] ? '<svg class="sup-nic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + NAV_IC[k] + '</svg>' : ''; }
     function navG() {
       var rf = relRef(), tt = rf ? 'Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso, true) : 'O mês';
       return [[tt, [['painel', 'Painel do mês'], ['dmes', '1 · Dados do mês'], ['s393', 'Supervisão no mês', true], ['medsup', '2 · Nossa medição'], ['anx', '3 · Relatórios e anexos'], ['pacote', '4 · Pacote para o SEI']]],
-        ['Cadastros (valem todo mês)', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe e DIPs'], ['art', 'ART e certidões'], ['textos', 'Textos-modelo']]],
+        ['Cadastros (valem todo mês)', [['fichas', 'Fichas dos contratos'], ['equipe', 'Equipe e DIPs'], ['art', 'ART e certidões'], ['textos', 'Textos-modelo'], ['oaes', 'OAEs · P09 e P14A']]],   // v376: Sup 41
         ['Consultas', [['prev', 'Previsto e realizado'], ['mapas', 'Mapas de situação'], ['icm', 'ICM (histórico)'], ['audit', 'Conferir uma planilha']]]];
       // F3: as páginas Equipes das construtoras, Avaliações e check lists e Chuva abrem pela grade de Dados do mês (casa → contrato e item)
     }
@@ -222,7 +222,7 @@
         try {
           if (k === 'painel') return painelEst(rf).feitos + ' de 5';
           if (k === 'dmes') {
-            if (!window.SupDadosMes) { comDadosMes().then(function () { if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo) desenha('manter'); }, function () { }); return ''; }   // a grade é pequena: carrega para dar o número
+            if (!window.SupDadosMes) { comDadosMes().then(function () { if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo && !oaEd()) desenha('manter'); }, function () { }); return ''; }   // a grade é pequena: carrega para dar o número
             var c = window.SupDadosMes.conta ? window.SupDadosMes.conta(dmCtx()) : null; return c && c.tot ? c.ok + ' de ' + c.tot : '';
           }
           var E = painelEst(rf); return E.prontos + ' de ' + E.rels.length;
@@ -230,6 +230,7 @@
       }
       if (k === 'fichas') return String(lista().length);
       if (k === 'equipe') return String(eqAtual().pessoas.length);
+      if (k === 'oaes') return String(api.contratos().filter(function (c) { return c.tipo === 'oae'; }).reduce(function (a, c) { return a + (c.pontos || []).length; }, 0) || '');   // v376
       if (k === 'constr') return String(supConstr(mesSel || (relRef() || {}).iso).length);
       if (k === 'icm') return '';   // v374: ICM (histórico), sem o mês no menu
       return '';
@@ -246,7 +247,7 @@
       return '<label class="sup-selmed"><span>Medição</span><select data-sel-med="1" aria-label="Medição em que todas as páginas trabalham">' + o + '</select></label>';
     }
     function html() {
-      var on = pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 || pg === 'constr' || pg === 'aval' || pg === 'siac' ? 'dmes' : pg.indexOf('prev:') === 0 ? 'prev' : pg.indexOf('rel:') === 0 || pg === 'rel' ? 'anx' : pg, ge = on === 'geral';
+      var on = pg.indexOf('oae') === 0 ? 'oaes' : pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 || pg === 'constr' || pg === 'aval' || pg === 'siac' ? 'dmes' : pg.indexOf('prev:') === 0 ? 'prev' : pg.indexOf('rel:') === 0 || pg === 'rel' ? 'anx' : pg, ge = on === 'geral';
       var r = msRasc(), u = msUlt(), nm = r ? r.n : u ? u.n + 1 : null, md = api.medicoes();
       var aba = function (rot, attr, cur) { return '<button type="button" ' + attr + (cur ? ' aria-current="page"' : '') + '>' + rot + '</button>'; };
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022</small></div>' +
@@ -273,7 +274,7 @@
       delete pvDados[d.cid]; delete pvErr[d.cid]; delete pvVai[d.cid]; anxDfpMemo = {};
       mpProds(d.cid).forEach(function (p) { if (relRes[p] && !relRes[p].erro) relRes[p] = null; });
       msCarrega(true);   // a coluna da construtora em Dados do mês e as Disponíveis de Nossa medição
-      if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo) desenha('manter');
+      if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo && !oaEd()) desenha('manter');
     }
     SUP_MP_OUVE = mpNova;
     SUP_MP_NOVAS.forEach(function (d) { delete pvDados[d.cid]; });
@@ -298,6 +299,7 @@
     }   // F3: "‹ Dados do mês" nas páginas abertas pela grade
     function corpo0() {
       if (pg === 'dmes') return dmPg();
+      if (pg.indexOf('oae') === 0) return oaPg();   // v376: OAEs · P09 e P14A (sup-oaes.js)
       if (pg === 's393') return s3Pg();
       if (pg === 'fichas') return fichas();
       if (pg.indexOf('ficha:') === 0) return ficha(ctX(pg.slice(6)));
@@ -961,6 +963,7 @@
       if (eqR && eqSujo && !window.confirm('A equipe tem mudanças não salvas. Trocar a medição e perdê-las?')) return false;
       if (!mesSai()) return false;
       if (pg === 'medsup' && !msSai()) return false;
+      if (pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return false; window.SupOaes.sai(); }   // v376
       sujo = false; eqR = null; eqSujo = false; dipVer = null; s3R = null; s3Msg = ''; ajR = {}; if (pg === 'medsup') { msR = null; msSujo = false; }
       return true;
     }
@@ -3818,7 +3821,7 @@
       });
     }
     function pacCtx() {
-      return { api: api, esc: esc, auditaXlsx: auditaXlsx, tit: tit, extenso: extenso, desenha: function () { desenha('manter'); }, podeRedesenhar: function () { return !!(f && f.isConnected) && (pg === 'pacote' || pg === 'painel' || (!sujo && !eqR && !mesR && !msSujo)); }, ir: ir,
+      return { api: api, esc: esc, auditaXlsx: auditaXlsx, tit: tit, extenso: extenso, desenha: function () { desenha('manter'); }, podeRedesenhar: function () { return !!(f && f.isConnected) && (pg === 'pacote' || pg === 'painel' || (!sujo && !eqR && !mesR && !msSujo && !oaEd())); }, ir: ir,
         meds: function () { return msD ? msD.meds || [] : null; }, msCarrega: msCarrega, msErr: function () { return msErr; }, msUlt: msUlt, msRasc: msRasc, msConta: msConta, msXl: function () { return msXl; },
         relRef: relRef, artRef: artRef, relN: function (n) { var a = artRef(); if (n !== undefined && n !== null && a) { mesSel = mesSoma(a.ref + '-01', n - a.n); mesAuto = n === a.n; relRes = {}; } return mesAuto ? null : (relRef() || {}).n; }, RELS: RELS, relZero: relZero, relNomeBase: relNomeBase, ANX_ZIP: ANX_ZIP,
         anxPdf: function () { return anxPdf; }, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
@@ -4927,7 +4930,7 @@
       histCk(); var k = alvo + '|' + chave, se = anxSess(), p0 = pg; if (pg === 's393') s3Captura();
       histC[k] = { lendo: 1 }; desenha('manter');
       api.supHistLer(alvo, chave, 30).then(function (l) { if (anxSess() === se) histC[k] = { l: Array.isArray(l) ? l : [] }; }, function (e) { if (anxSess() === se) delete histC[k]; api.toast('Não deu para ler o histórico (' + erroTxt(e) + ').', 6000); })
-        .then(function () { if (anxSess() !== se || !f || !f.isConnected || pg !== p0 || mesR) return; if (pg === 's393') s3Captura(); if (pg === 's393' || !sujo) desenha('manter'); });
+        .then(function () { if (anxSess() !== se || !f || !f.isConnected || pg !== p0 || mesR || oaEd()) return; if (pg === 's393') s3Captura(); if (pg === 's393' || !sujo) desenha('manter'); });
     }
     function mesComeca(lista) {
       var ant = mesSoma(mesSel, -1), mes0 = mesSel, l = lista.filter(function (cid) { return !comecouEm(cid, mesSel) && comecouEm(cid, ant); }), ok = 0, er = [];
@@ -5992,6 +5995,32 @@
       comDadosMes().then(function () { dmErr = ''; }, function (e) { dmErr = e && e.message ? e.message : 'erro'; }).then(function () { if (pg === 'dmes') desenha('manter'); });
       return tit('Dados do mês', dmErr ? '<span class="sup-falta">Não deu para abrir a grade (' + esc(dmErr) + ').</span>' : 'Carregando…');
     }
+    // v376 (Sup 39–49): OAEs · P09 e P14A em sup-oaes.js (window.SupOaes, carregado na hora, como a grade de Dados do mês)
+    var oaP = null, oaErr = '';
+    function oaEd() { return !!(window.SupOaes && window.SupOaes.editando()); }   // cadastro de OAE em edição ou carga gravando: nada redesenha por cima
+    function comOaes() {
+      if (window.SupOaes) return Promise.resolve(window.SupOaes);
+      if (oaP) return oaP;
+      oaP = new Promise(function (ok, no) {
+        var sc = document.createElement('script'); sc.src = 'sup-oaes.js';
+        sc.onload = function () { if (window.SupOaes) ok(window.SupOaes); else { oaP = null; sc.remove(); no(new Error('página incompleta')); } };
+        sc.onerror = function () { oaP = null; sc.remove(); no(new Error('sem sinal para carregar a página')); };
+        document.head.appendChild(sc);
+      });
+      return oaP;
+    }
+    function oaPg() {
+      if (window.SupOaes) return window.SupOaes.pagina(oaCtx());
+      if (oaErr) return tit('OAEs · P09 e P14A', '<span class="sup-falta">Não deu para abrir a página (' + esc(oaErr) + ').</span>', '<button type="button" class="btn" data-s="oa-carrega">Tentar de novo</button>');   // não tenta sozinha
+      comOaes().then(function () { oaErr = ''; }, function (e) { oaErr = e && e.message ? e.message : 'erro'; }).then(function () { if (pg.indexOf('oae') === 0) desenha('manter'); });
+      return tit('OAEs · P09 e P14A', 'Carregando…');
+    }
+    function oaCtx() {
+      return { api: api, esc: esc, tit: tit, erroTxt: erroTxt, histHtml: histHtml, pg: function () { return pg; },
+        histLimpa: function (a, k) { histCk(); delete histC[a + '|' + k]; },
+        erroOae: function (e) { var m = e && e.message ? String(e.message) : ''; return /conflito/.test(m) ? 'outra pessoa salvou esta OAE antes' : erroTxt(e); },
+        redesenha: function () { if (f && f.isConnected && pg.indexOf('oae') === 0) desenha('manter'); } };
+    }
     function dmBarra() { return '<div class="sup-dm-volta"><button type="button" class="btn small" data-s="dm-volta">‹ Dados do mês</button></div>'; }
     function dmCtx() {
       return {
@@ -6038,6 +6067,7 @@
       if (v !== pg && !mesSai()) return;
       if (v !== pg && pg === 'medsup' && !msSai()) return;
       if (v !== pg) { eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; if (pg === 'medsup') { msR = null; msSujo = false; } }
+      if (v !== pg && pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return; window.SupOaes.sai(); }   // v376
       sujo = false; pg = v; desenha();
       var h = f && f.querySelector('.sup-pg h3'); if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
     }
@@ -6087,8 +6117,8 @@
     function abrir(v) {
       pg = v || 'geral'; sujo = false; dmVolta = false; ajR = {}; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
-      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true;
-      f = api.modal(html(), null, 'sup-box', function () { f = null; });
+      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
+      f = api.modal(html(), null, 'sup-box', function () { f = null; if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { return podeSair(); };   // v336: ×, Esc e Voltar perguntam antes de perder o que não foi salvo
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
@@ -6113,7 +6143,9 @@
         else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
         else if (/^mes-/.test(a)) mesAcao(a, b);
         else if (a === 'dm-volta') { dmVolta = false; ir('dmes'); }
-        else if (/^dm-/.test(a)) { if (window.SupDadosMes) window.SupDadosMes.acao(dmCtx(), a, b); }   // F3: a grade Dados do mês
+        else if (/^dm-/.test(a)) { if (window.SupDadosMes) window.SupDadosMes.acao(dmCtx(), a, b); }
+        else if (a === 'oa-carrega') { oaErr = ''; desenha('manter'); }   // v376: sup-oaes.js não carregou; de novo
+        else if (/^oa-/.test(a)) { if (window.SupOaes) window.SupOaes.acao(oaCtx(), a, b); }   // v376: OAEs   // F3: a grade Dados do mês
         // v372: os botões da página Anexos (o "Tentar de novo" da v370 ficava dentro do mesAcao e nunca era chamado)
         else if (a === 'anx-tenta') anxTenta();
         else if (a === 'anx-usar') anxUsar(b.dataset.cid, b.dataset.tipo, b.dataset.id, b.dataset.nome);
@@ -6158,6 +6190,7 @@
           else if (fP && fP.length) anxEnviar('evt-' + cP, 'evento do mês (' + (cc ? relRot(cc) : cP) + ')', fP, { soPacote: true });   // (Neon, 5ª) não está em relatório: não derruba os PDFs finais
           t.value = ''; return;
         }
+        if (t.hasAttribute && (t.hasAttribute('data-oa') || t.hasAttribute('data-oa-arq') || t.hasAttribute('data-oa-ck'))) { if (window.SupOaes) window.SupOaes.muda(oaCtx(), t); return; }   // v376
         if (t.hasAttribute && t.hasAttribute('data-chuva-up')) { var fs = t.files; chuvaImporta(t.getAttribute('data-chuva-up'), fs); t.value = ''; return; }
         if (t.hasAttribute && t.hasAttribute('data-pva')) { pvAte[t.getAttribute('data-pva')] = Number(t.value); desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-mss')) { msCampo(t); return; }
@@ -6191,9 +6224,11 @@
       });
       f.addEventListener('keydown', function (e) {
         var r = e.target.closest && e.target.closest('tr[data-s]');
+        if (r && (e.key === 'Enter' || e.key === ' ') && /^oa-/.test(r.dataset.s)) { e.preventDefault(); if (window.SupOaes) window.SupOaes.acao(oaCtx(), r.dataset.s, r); return; }   // v376
         if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (r.dataset.s === 'icm-ct') { icmCt = r.dataset.cid; desenha('manter'); } else ir(r.dataset.v); }
       });
       f.addEventListener('input', function (e) {
+        if (e.target.hasAttribute('data-oa')) { if (window.SupOaes) window.SupOaes.campo(oaCtx(), e.target); return; }   // v376
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
         if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mbd') || e.target.hasAttribute('data-mt') || e.target.hasAttribute('data-mtc') || e.target.hasAttribute('data-mtp')) { mesCampo(e.target); return; }
         if (e.target.hasAttribute('data-msk')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
@@ -6221,9 +6256,10 @@
       if (eqR && eqSujo && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return false;
       if (!mesSai()) return false;
       if (pg === 'medsup' && !msSai()) return false;
+      if (pg.indexOf('oae') === 0 && window.SupOaes && !window.SupOaes.podeSair()) return false;   // v376
       return true;
     }
-    return { abrir: abrir, podeSair: podeSair, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo) desenha('manter'); },
+    return { abrir: abrir, podeSair: podeSair, aberto: function () { return !!(f && f.isConnected); }, atualiza: function () { if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo && !oaEd()) desenha('manter'); },
       _t: { chuvaDaPlanilha: chuvaDaPlanilha, chuvaConta: chuvaConta, kmTexto: kmTexto, introTxt: introTxt, trocaMes: trocaMes, limpaServ: limpaServ, prazo: prazo, mestraLinhas: mestraLinhas, dipHtml: dipHtml, cfgPadrao: cfgPadrao, eqAtual: eqAtual, mediaNota: mediaNota, mesMed: mesMed, copiaDe: copiaDe, extenso: extenso, msConta: msConta, valorItem: valorItem, pvParam: pvParam, pvLinhas: pvLinhas, pvMeses: pvMeses } };
   };
 })();
