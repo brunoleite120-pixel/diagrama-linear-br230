@@ -277,7 +277,7 @@
       // (Neon, 5ª) também o PDF enviado sem o texto do evento
       var evl = X.lista().map(function (c) { return { c: c, l: X.evtDe(c.id, isoM), d: drv('evt-' + c.id, n, false) }; }).filter(function (x) { return x.l.length || x.d.arqs; });
       // (Neon, 5ª) sem o mês do 393 lido, não dá para saber o que se aplica: "lendo", nunca pronto
-      E.ext = { ok: lidoM && exl.every(function (x) { return x.ap === false || (x.ap === true && x.d.arqs); }), l: exl, ev: evl, lendo: !lidoM || exl.some(function (x) { return x.d.lendo; }) };
+      E.ext = { ok: lidoM && exl.every(function (x) { return x.ap === false || (x.ap === true && x.d.arqs); }), l: exl, ev: evl, lido: lidoM, erro: X.mesErro(), lendo: !lidoM || exl.some(function (x) { return x.d.lendo; }) || evl.some(function (x) { return x.d.lendo; }) || drv('ext-06', n, false).lendo };
       E.ck = { ok: !!m.ref };
       E.tudo = E.rel.ok && E.ext.ok && E.med.ok && E.dip.ok && E.cert.ok && E.of.ok && E.ck.ok;
       E.algum = rp.ok > 0 || !!(pl.xlsx && pl.xlsxEsc && pl.audOk) || !!pl.pdf || E.dip.ok || cs.some(function (c) { return c.d.arqs && !c.velho && c.sit[1] !== 'lar'; }) || !!art.arqs || E.of.ok || exl.some(function (x) { return x.ap && x.d.arqs; });
@@ -305,7 +305,8 @@
       var en0 = escolheN(), dica = en0 && en0 !== m.n ? '<span class="sup-cinza">a que está fechando é a ' + ordinal(en0) + ' (troque no alto da coluna)</span>' : '';
       var faltaZip = [];
       if (!E.rel.ok) faltaZip.push('PDF final de ' + (E.rel.rp.tot - E.rel.rp.ok) + ' relatórios');
-      if (!E.ext.ok) faltaZip.push(E.ext.l.filter(function (x) { return !(x.ap === false || (x.ap === true && x.d.arqs)); }).map(function (x) { return 'P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : ' (PDF)'); }).join(', '));
+      if (!E.ext.ok && !E.ext.lido) faltaZip.push('produtos de fora (lendo o mês do 393)');
+      else if (!E.ext.ok) faltaZip.push(E.ext.l.filter(function (x) { return !(x.ap === false || (x.ap === true && x.d.arqs)); }).map(function (x) { return 'P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : ' (PDF)'); }).join(', '));
       if (!E.med.ok) faltaZip.push(!E.med.fech ? 'fechar a ' + ordinal(m.n) : 'Excel e PDF da planilha');
       if (!E.dip.ok) faltaZip.push('PDF das DIPs');
       if (!E.cert.ok) faltaZip.push('certidões' + (E.cert.venc ? ' (' + E.cert.venc + ' vencidas ou sem validade)' : '') + (E.cert.art.arqs ? '' : ' e ART'));
@@ -331,8 +332,8 @@
       // v376 (melhoria 15): os produtos feitos fora do site
       var EX = E.ext, exN = EX.l.filter(function (x) { return x.ap !== false; }).length, exOk = EX.l.filter(function (x) { return x.ap === true && x.d.arqs; }).length;
       l += linha(EX.ok ? 'ok' : EX.lendo ? 'lendo' : 'falta', 'Produtos feitos fora do site (P06, P09, P14A)', 'PDF pronto de cada um, no Drive da medição do 393; o que não se aplica no mês fica de fora do pacote.' + (EX.ev.filter(function (x) { return x.d.arqs; }).length ? ' Eventos do mês com PDF: ' + EX.ev.filter(function (x) { return x.d.arqs; }).map(function (x) { return X.relRot ? X.relRot(x.c) : x.c.id; }).join(', ') + '.' : ''),
-        [exOk + ' de ' + exN + (exN === 1 ? ' que se aplica' : ' que se aplicam'), EX.ok ? 'ok' : 'lar'], '',
-        '<ul class="pac-sub">' + EX.l.map(function (x) {
+        !EX.lido ? [EX.erro ? 'não leu o mês' : 'lendo', EX.erro ? 'lar' : 'cin'] : [exOk + ' de ' + exN + (exN === 1 ? ' que se aplica' : ' que se aplicam'), EX.ok ? 'ok' : 'lar'], EX.erro ? bt('Tentar de novo', 'pac-mes-rele') : '',
+        !EX.lido ? '' : '<ul class="pac-sub">' + EX.l.map(function (x) {
           var envia = x.d.envia && api.pode() && !X.anxEnv() && !ocupa, sel = x.ap === false ? ['não se aplica', 'cz'] : x.ap == null ? ['decidir', 'az'] : x.d.arqs ? ['PDF enviado', 'ok'] : x.d.lendo ? ['procurando', 'cz'] : ['falta o PDF', 'lar'];
           var quem = x.de && x.de.por ? ' · ' + (x.de.aplica ? 'se aplica' : 'não se aplica') + ' por ' + x.de.por : '';
           return '<li><span>P' + esc(x.id) + ' · ' + esc(x.nome) + '<small>' + esc((x.ap ? drvTxt(x.d, m.n) : x.ap === false ? 'fica fora do pacote deste mês' : 'diga se entra neste mês') + quem) + '</small></span><span class="sup-sel ' + sel[1] + '">' + esc(sel[0]) + '</span>' +
@@ -591,6 +592,7 @@
     function medChave(m) { return JSON.stringify([m.n, m.estado, m.versao || 0, m.ini, m.fim, m.total]); }
     // (Sol, 22ª) as certidões que entraram no .zip (os arquivos de cada uma): conferidas de novo logo antes de salvar
     function certIds(c) { return (c.d.arqs || []).map(function (f) { return f.id + ':' + (f.criado || ''); }).join(',') + '|' + c.val; }
+    function extChave(E) { return E.ext.l.map(function (x) { return x.id + ':' + x.ap + ':' + (x.d.arqs || []).map(function (f) { return f.id + '@' + (f.criado || ''); }).join(','); }).concat(E.ext.ev.map(function (x) { return x.c.id + ':' + (x.d.arqs || []).map(function (f) { return f.id + '@' + (f.criado || ''); }).join(','); })).join('|'); }
     function certConfere(m, inc) {
       var dI = inc.__dip;
       if (dI) {
@@ -598,7 +600,8 @@
         var okD = dI.mem ? E2.dip.mem === dI.mem && dI.mem.chave === dipChave(med(m.n)) : !!(E2.dip.d.arqs && !E2.dip.velho && E2.dip.d.arqs.map(function (f) { return f.id + ':' + (f.criado || ''); }).join(',') === dI.drv);
         if (!okD) throw new Error('as DIPs mudaram enquanto o .zip era montado (equipe, assinatura, período ou versão): monte as DIPs de novo');
       }
-      var cs = certs(m.n), ruins = Object.keys(inc).filter(function (k) { if (k === '__dip') return false; var c = cs.filter(function (x) { return x.k === k; })[0]; return !c || !c.d.arqs || c.velho || c.sit[1] === 'lar' || certIds(c) !== inc[k]; });
+      if (inc.__ext != null && extChave(estado(med(m.n))) !== inc.__ext) throw new Error('P06, P09, P14A ou um PDF de evento mudou enquanto o .zip era montado: confira no Pacote e monte de novo');   // (Neon, 6ª)
+      var cs = certs(m.n), ruins = Object.keys(inc).filter(function (k) { if (k === '__dip' || k === '__ext') return false; var c = cs.filter(function (x) { return x.k === k; })[0]; return !c || !c.d.arqs || c.velho || c.sit[1] === 'lar' || certIds(c) !== inc[k]; });
       if (ruins.length) throw new Error('certidão mudou enquanto o .zip era montado (' + ruins.join(', ') + '): confira em ART e certidões e monte de novo');
     }
     function extras(m, parcial, ch0, inc) {
@@ -630,6 +633,8 @@
         E.cert.cs.forEach(function (c) { if (c.d.arqs && !c.velho && c.sit[1] !== 'lar') { inc[c.k] = certIds(c); baixa(c.d, '05 Certidões e ART/', c.nome.replace(/ \(.*\)/, '') + ' ' + c.emp); } else falta.push(c.nome + ' ' + c.emp + (c.velho ? ' (' + c.velho + ')' : c.sit[1] === 'lar' ? ' (' + c.sit[0] + ')' : ' (sem PDF)')); });
         if (E.cert.art.arqs) baixa(E.cert.art, '05 Certidões e ART/', 'ART 393'); else falta.push('ART 393');
         // v376 (melhoria 15): os produtos de fora e os PDFs dos eventos do mês
+        inc.__ext = extChave(E);
+        E.ext.ev.forEach(function (x) { if (x.d.erro) falta.push('PDF de evento do ' + (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'); });
         E.ext.l.forEach(function (x) { if (x.ap && x.d.arqs) baixa(x.d, '03 Relatórios/' + X.extPasta(x.id) + '/', ''); else if (x.ap !== false) falta.push('P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : '')); });
         E.ext.ev.forEach(function (x) { if (x.d.arqs) baixa(x.d, '07 Eventos do mês/', X.relRot ? X.relRot(x.c) : x.c.id); });
         return fila.then(function () {
@@ -647,7 +652,7 @@
         (function vai() {
           if (X.anxSess() !== se) { no(new Error('a pessoa entrando mudou')); return; }
           var E = estado(m);
-          if (!E.dip.d.lendo && !E.cert.lendo) { ok(); return; }
+          if (!E.dip.d.lendo && !E.cert.lendo && !E.ext.lendo) { ok(); return; }   // (Neon, 6ª) também os produtos de fora e os eventos
           if (Date.now() - t0 > 90000) { no(new Error('o Drive demorou para responder: tente de novo')); return; }
           setTimeout(vai, 400);
         })();
@@ -694,6 +699,7 @@
         X.anxEnviar('decl-393-01', 'Declaração de participação', [new File([d2.blob], d2.nome, { type: 'application/pdf' })], { n: m.n });
         });
       } else if (a === 'pac-ent') entMarcar(m);
+      else if (a === 'pac-mes-rele') X.mesRele();
       else if (a === 'pac-ext-ap') X.extGrava(b.getAttribute('data-p'), b.getAttribute('data-v') === '1');
       else if (a === 'pac-trava') { var et = entLer(m.n); if (et) travaBanco(m.n, et.processo, et.data); }
       else if (a === 'pac-desfaz') desfazEntrega(m.n);
