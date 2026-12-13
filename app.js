@@ -3919,6 +3919,7 @@
   }
   // ---------------- v211: lista de não conformidades (itens 48 a 50). Todas as NC salvas, abertas e em correção, dos contratos
   // de serviço contínuo que a pessoa acompanha, na ordem do km. Só leitura: o que se muda continua no cartão do item
+  function ncNovoId() { return 'nc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }   // v382: uma por abertura da NC
   function hojeDia() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
   var lnc = { f: '', cid: '' };
   var LNC_F = [['', 'Todas'], ['ab', 'Abertas'], ['co', 'Em correção'], ['pri', 'Com prioridade'], ['ci', 'Correção informada']];
@@ -4395,7 +4396,7 @@
               return '<button type="button" class="marca ' + m + pm + '" data-act="set-marca" data-id="' + id + '" data-svc="' + s.key + '" data-m="' + m + '" aria-pressed="' + !!sv[m] + '" title="' + esc(OAE_MARCAS[m].title + (pm ? ' (aguardando aprovação)' : '')) + '">' +
                 '<i aria-hidden="true">' + (m === 'pri' ? '!' : '✓') + '</i>' + esc(OAE_MARCAS[m].name) + '</button>';
             }).join('') + mx + '</div>' +
-          (nova ? '' : '<div class="nc-acts">' + (cur === 'EX' ? bt('DN', '', 'Voltar para aberta') : bt('EX', '', 'Em correção')) + bt('OK', 'pri', 'Corrigida ✓') + '</div>') + rb + pend +
+          (nova ? '' : '<div class="nc-acts">' + (cur === 'EX' ? bt('DN', '', 'Voltar para aberta') : bt('EX', '', 'Em correção')) + (rascTrocada(rc) ? '' : bt('OK', 'pri', 'Corrigida ✓')) + '</div>') + rb + pend +   // v382: sem Corrigida no rascunho de outra NC
           '</div></div>';
         return;
       }
@@ -6820,7 +6821,7 @@
         if (readOnly() || !rascDono() || isFiscal()) return Promise.reject(new Error('só consulta nesta aba'));
         var ja = comQtd(oaeSt(svSalvo(p, key, c))) || comQtd(oaeSt(p.serv[key]));
         if (!ja) {
-          var sv = { st: 'DN', desde: hojeDia() };
+          var sv = { st: 'DN', desde: hojeDia(), nid: ncNovoId() };   // v382: a identidade desta ocorrência da NC (a evolução na inspeção seguinte)
           pre = pre || {};
           var its = (pre.itens || []).filter(function (k) { return !!itemDe(key, k); });
           if (its.length) sv.itens = its;
@@ -6844,8 +6845,21 @@
         if (!c || !p || !isOae(c)) return [];
         return servicesOf(c).map(function (s) {
           var sv = svSalvo(p, s.key, c) || {}, k = oaeSt(sv);
-          return comQtd(k) ? { key: s.key, nome: s.short, st: k === 'EX' ? 'Em correção' : 'Aberta', elem: Array.isArray(sv.elem) ? sv.elem.slice() : [], desde: sv.desde || '', oque: listaNcOque({ s: s, sv: sv }), orig: sv.orig || null } : null;
+          return comQtd(k) ? { key: s.key, nome: s.short, st: k === 'EX' ? 'Em correção' : 'Aberta', elem: Array.isArray(sv.elem) ? sv.elem.slice() : [], desde: sv.desde || '', oque: listaNcOque({ s: s, sv: sv }), orig: sv.orig || null,
+            fotos: Array.isArray(sv.fotos) ? sv.fotos.slice() : [], nid: sv.nid || '' } : null;   // v382: as fotos da NC (as de antes, na evolução)
         }).filter(Boolean);
+      },
+      // v382 (Sup 48): leva à NC da OAE no contrato (a evolução "corrigida": quem fecha é a pessoa, com o Corrigida ✓ de sempre)
+      // id: a ocorrência avaliada (nid, ou grupo|desde nas NCs antigas). Devolve 'ok', 'rasc' (há rascunho desta NC no aparelho: leva até ela,
+      // mas a pessoa confere antes de fechar), 'outra' (a NC do grupo não é mais a avaliada) ou false
+      ncIr: function (cid, pid, key, id) {
+        var c = contractById(cid), p = c && (c.pontos || []).find(function (q) { return q.id === pid; }), s = c && servicesOf(c).find(function (x) { return x.key === key; });
+        if (!c || !p || !s || !isOae(c) || (banco.sup || []).indexOf(c) >= 0) return false;
+        var sv = svSalvo(p, key, c) || {};
+        if (id && (!comQtd(oaeSt(sv)) || (sv.nid ? sv.nid !== id : key + '|' + (sv.desde || '') !== id))) return 'outra';
+        var ch = rascChave(c.id, p.id, key), r = rascLer()[ch] ? 'rasc' : 'ok';
+        closeModal(function () { rascAbre({ c: c, p: p, ch: ch }); });
+        return r;
       },
       oaeVerFoto: function (ids, id, nome) { if (galeriaOn()) abrirGaleriaJa({ aba: 'todas', ids: ids, idsNome: nome, foto: id }); },
       supHistLer: function (alvo, chave, limite) { return window.Banco.supHistLer ? window.Banco.supHistLer(banco.login.codigo, alvo, chave, limite) : Promise.resolve([]); },
@@ -7485,6 +7499,8 @@
           if (oaeSt(sv) === st) st = 'NV';   // "Desfazer N/A": o botão do estado marcado desmarca (volta para sem vistoria)
           var corr = st === 'OK' && comQtd(oaeSt(sv));
           if (corr) flushSave();   // o que acabou de ser digitado entra no rascunho antes
+          var rdT = corr ? rascLer()[rascChave(c.id, p.id, b.dataset.svc)] : null;
+          if (rdT && ncTrocou(rdT.v, rdT.a)) { toast('Este rascunho é de uma NC que outra pessoa já fechou (a aberta agora é outra). Salve ou descarte o rascunho antes de marcar Corrigida.', 8000); return; }   // v382
           // serviço contínuo: a estimativa, o "onde" e as marcas só valem com dano observado ou em execução
           delete sv.pct;
           if (!comQtd(st)) {
@@ -7508,8 +7524,8 @@
                 afterEdit('set-st', c2);
               }, { fica: corr });
             }
-            delete sv.q; delete sv.n; delete sv.pri; delete sv.ci; delete sv.itens; delete sv.fotos; delete sv.desde; delete sv.elem; delete sv.orig;
-          } else if (!comQtd(oaeSt(sv))) sv.desde = hojeDia();   // v211 (item 50): nasceu agora; de aberta para em correção, a data continua a da abertura
+            delete sv.q; delete sv.n; delete sv.pri; delete sv.ci; delete sv.itens; delete sv.fotos; delete sv.desde; delete sv.elem; delete sv.orig; delete sv.nid;
+          } else if (!comQtd(oaeSt(sv))) { sv.desde = hojeDia(); sv.nid = ncNovoId(); }   // v211 (item 50): nasceu agora; de aberta para em correção, a data continua a da abertura
         } else if (st === 'OK' || st === 'NA') {
           // ponto crítico: o % digitado sumia ao passar por OK ou N/A (de volta, Ativo vira 50% e Parado 0%): Desfazer devolve
           if ((sv.st === 'A' || sv.st === 'P') && Number(sv.pct) > 0 && Number(sv.pct) !== (sv.st === 'A' ? 50 : 0)) {
@@ -7587,7 +7603,8 @@
           return;
         }
         // NC nova: precisa dizer o que é (os itens marcados ou o texto)
-        if (rcur && comQtd(oaeSt(rcur)) && !(rd.a && comQtd(oaeSt(rd.a))) && !ncDescrita(rcur)) {
+        var rdO = 'a0' in rd ? rd.a0 : rd.a;   // v382: a NC nasceu neste rascunho pelo valor de quando ele começou (o conflito troca o rd.a)
+        if (rcur && comQtd(oaeSt(rcur)) && !(rdO && comQtd(oaeSt(rdO))) && !ncDescrita(rcur)) {
           var temIt = isOae(c) && !!OAE_ITENS[rsv];
           toast('Diga o que é a não conformidade antes de ' + (isFiscal() ? 'enviar' : 'salvar') + ': ' + (temIt ? 'marque os itens ou escreva em "Outro item ou local".' : 'escreva em "O que é e onde".'), 6000);
           var rn = document.querySelector('.pt[data-id="' + CSS.escape(p.id) + '"] input[data-nota][data-svcpct="' + rsv + '"]');
@@ -9502,7 +9519,12 @@
   }
   function ncDet(sv) { return JSON.stringify([sv.q == null ? null : sv.q, sv.n || '', sv.itens || [], !!sv.pri, !!sv.ci, sv.fotos || [], sv.elem || []]); }
   // a mesma NC, seja qual for a ordem das chaves (o banco devolve em outra ordem)
-  function ncIgual(a, b) { a = a || { st: 'NV' }; b = b || { st: 'NV' }; return oaeSt(a) === oaeSt(b) && ncDet(a) === ncDet(b); }
+  function ncIgual(a, b) { a = a || { st: 'NV' }; b = b || { st: 'NV' }; return oaeSt(a) === oaeSt(b) && !ncTrocou(a, b) && ncDet(a) === ncDet(b); }
+  // v382: a ocorrência da NC (nid; nas NCs antigas, a data de abertura). Duas NCs abertas com ocorrências diferentes não são a mesma,
+  // mesmo com os mesmos detalhes: outra pessoa fechou uma e abriu outra (o rascunho vira conflito; a aprovação avisa)
+  function rascTrocada(ch) { var r = rascLer()[ch]; return !!(r && ncTrocou(r.v, r.a)); }   // v382: o rascunho é de uma NC já fechada por outra pessoa
+  function ncOcorr(sv) { return sv && comQtd(oaeSt(sv)) ? (sv.nid || '|' + (sv.desde || '')) : ''; }
+  function ncTrocou(a, b) { var x = ncOcorr(a), y = ncOcorr(b); return !!(x && y && x !== y); }
   function ncDescrita(sv) { return !!((sv.n && String(sv.n).trim()) || (Array.isArray(sv.itens) && sv.itens.length)); }
   // a mudança deste grupo abre rascunho? NC nova, ou NC que continua NC com outra descrição
   function abreRasc(c, svc, f) {
@@ -10690,7 +10712,10 @@
       // o atual vem do ponto na tela (salvo, sem rascunho): o "a" da proposta é o da primeira alteração do fiscal e pode estar velho
       var a = !p ? x.campos[k].a : k.indexOf('serv.') === 0 ? svSalvo(p, k.slice(5), it.c) : p[k];
       var v = x.campos[k].v, fts = k.indexOf('serv.') === 0 && v && Array.isArray(v.fotos) ? v.fotos : [];
+      var troca = p && k.indexOf('serv.') === 0 && propOcorrTrocou(x.campos[k], a);   // v382: o fiscal mexeu numa NC que já foi fechada (a de agora é outra)
       return '<li><b>' + esc(fieldName(k, x.contrato_id)) + ':</b> ' + (p || a !== undefined ? esc(fmtValue(k, a)) + ' → ' : '') + '<b>' + esc(fmtValue(k, v)) + '</b>' +
+        (troca ? '<small class="prop-troca">' + (ncOcorr(x.campos[k].a) ? 'O fiscal mexeu na NC aberta' + (x.campos[k].a.desde ? ' em ' + esc(fmtDate(x.campos[k].a.desde)) : '') + ', que já foi fechada; a de agora é outra' : 'O fiscal abriu uma NC, mas outra já foi aberta neste grupo') +
+          (a && a.desde ? ' (aberta em ' + esc(fmtDate(a.desde)) + ')' : '') + '. Confira antes de aprovar.</small>' : '') +
         (fts.length ? '<div class="nc-fotos" data-nome="' + esc('NC · ' + fieldName(k, x.contrato_id)) + '">' + fts.map(function (fid) { return ncFtHtml(fid, null); }).join('') + '</div>' : '') + '</li>';
     }).join('');
   }
@@ -10788,8 +10813,25 @@
       decidirPropostas(ids, b.dataset.ap === 'ok');
     });
   }
+  // v382: as propostas sobre uma NC que outra pessoa fechou (e abriu outra no mesmo grupo) depois da mudança do fiscal
+  function propTrocou(x) {
+    var it = propItem(x); if (!it.p) return false;
+    return Object.keys(x.campos || {}).some(function (k) { return k.indexOf('serv.') === 0 && propOcorrTrocou(x.campos[k], svSalvo(it.p, k.slice(5), it.c)); });
+  }
+  // a NC da proposta não é a salva agora: o anterior era outra NC; ou o fiscal abriu uma NC e outra já foi aberta no mesmo grupo
+  function propOcorrTrocou(cp, atual) {
+    if (!cp) return false;
+    if (ncTrocou(cp.a, atual)) return true;
+    return !ncOcorr(cp.a) && ncTrocou(cp.v, atual);
+  }
   function decidirPropostas(ids, aprovar) {
     if (!isEng()) { toast('Só engenheiro, auxiliar de engenharia ou Administrador aprova.'); return; }
+    var trocadas = aprovar ? (banco.propostas || []).filter(function (x) { return ids.indexOf(x.id) >= 0 && propTrocou(x); }).length : 0;
+    if (trocadas && !decidirPropostas.ok) {
+      confirmar({ titulo: 'Aprovar mesmo assim?', texto: (trocadas > 1 ? trocadas + ' mudanças são' : 'A mudança é') + ' sobre uma NC que já foi fechada: a NC aberta agora no mesmo grupo é outra. Aprovar põe a mudança do fiscal por cima da NC de agora.', botao: 'Aprovar' })
+        .then(function (r) { if (!r) return; decidirPropostas.ok = true; try { decidirPropostas(ids, aprovar); } finally { decidirPropostas.ok = false; } });
+      return;
+    }
     var go = function (motivo) {
       window.Banco.decidir(banco.login.codigo, ids, aprovar, motivo).then(function (r) {
         var n = (r && r.n) || 0;
