@@ -221,10 +221,12 @@
 
     // ---------------------------------------------------------------- o estado de cada peça
     function relProntos(n) {
-      var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0, marcas = [], semConf = [];
+      var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0, marcas = [], semConf = [], okIds = {};
       // v375 (melhoria 2): o PDF com marca "a preencher" que sobrou do Word não conta como pronto
-      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { if (X.anxVelho(id, X.relRef(), e)) velhos++; else if (e.fim.marcas == null) semConf.push('P' + id); else if (e.fim.marcas.length) marcas.push('P' + id + ' (pág. ' + e.fim.marcas.map(function (x) { return x.pg; }).join(', ') + ')'); else ok++; } });
-      return { ok: ok, tot: ids.length, velhos: velhos, marcas: marcas, semConf: semConf, ids: ids };
+      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { if (X.anxVelho(id, X.relRef(), e)) velhos++; else if (e.fim.marcas == null) semConf.push('P' + id); else if (e.fim.marcas.length) marcas.push('P' + id + ' (pág. ' + e.fim.marcas.map(function (x) { return x.pg; }).join(', ') + ')'); else { ok++; okIds[id] = 1; } } });
+      // v391 (N21): os relatórios sem PDF final pronto, pelo nome (o LEIA do .zip parcial e o Painel dizem quais)
+      var fora = ids.filter(function (id) { return !okIds[id]; }).map(function (id) { var e = pdf[id + '|' + n]; return 'P' + id + (!e || !e.fim ? ' (sem PDF final)' : X.anxVelho(id, X.relRef(), e) ? ' (PDF final desatualizado)' : e.fim.marcas == null ? ' (PDF final sem conferência das marcas)' : ' (PDF final com marca "a preencher")'); });
+      return { ok: ok, tot: ids.length, velhos: velhos, marcas: marcas, semConf: semConf, ids: ids, fora: fora };
     }
     function planilha(m) {
       // (Sol, F5 1ª rodada) o Excel montado só vale se saiu da medição fechada, na mesma versão e com o mesmo valor;
@@ -288,6 +290,19 @@
       return E;
     }
 
+    // v391 (N17): a lista do que falta para o .zip completo, a mesma na página do Pacote e no Painel
+    function faltaDe(m, E) {
+      var faltaZip = [];
+      if (!E.rel.ok) faltaZip.push('PDF final de ' + (E.rel.rp.tot - E.rel.rp.ok) + ' relatórios');
+      if (!E.ext.ok && !E.ext.lido) faltaZip.push(E.ext.erro ? 'produtos de fora (não deu para ler o mês do 393)' : 'produtos de fora (lendo o mês do 393)');
+      else if (E.ext.drvErr) faltaZip.push('produtos de fora (o Drive da medição não respondeu: ' + E.ext.drvErr + ')');
+      else if (E.ext.evErr.length) faltaZip.push('PDF de evento do mês: ' + E.ext.evErr.map(function (x) { return (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'; }).join('; '));
+      else if (!E.ext.ok) faltaZip.push(E.ext.l.filter(function (x) { return !(x.ap === false || (x.ap === true && x.d.arqs)); }).map(function (x) { return 'P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : ' (PDF)'); }).join(', '));
+      if (!E.med.ok) faltaZip.push(!E.med.fech ? 'fechar a ' + ordinal(m.n) : 'Excel e PDF da planilha');
+      if (!E.dip.ok) faltaZip.push('PDF das DIPs');
+      if (!E.cert.ok) faltaZip.push('certidões' + (E.cert.venc ? ' (' + E.cert.venc + ' vencidas ou sem validade)' : '') + (E.cert.art.arqs ? '' : ' e ART'));
+      return faltaZip;
+    }
     // ---------------------------------------------------------------- a página
     function linha(ic, nome, det, sel, acoes, extra) {
       return '<li class="pac-li"><span class="sup-anx-ic ' + (ic === 'ok' ? 'ok' : ic === 'falta' ? 'falta' : '') + '" aria-hidden="true">' + (ic === 'ok' ? '✓' : ic === 'lendo' ? '…' : '') + '</span>' +
@@ -307,15 +322,7 @@
       if (!rf) return X.tit('Pacote para o SEI', 'Falta a carga da 46ª em Nossa medição.');
       var m = med(rf.n), E = estado(m), ent = entLer(m.n), cel = X.anxCel(), ocupa = X.anxOcupa() || st.dipVai;
       var en0 = escolheN(), dica = en0 && en0 !== m.n ? '<span class="sup-cinza">a que está fechando é a ' + ordinal(en0) + ' (troque no alto da coluna)</span>' : '';
-      var faltaZip = [];
-      if (!E.rel.ok) faltaZip.push('PDF final de ' + (E.rel.rp.tot - E.rel.rp.ok) + ' relatórios');
-      if (!E.ext.ok && !E.ext.lido) faltaZip.push(E.ext.erro ? 'produtos de fora (não deu para ler o mês do 393)' : 'produtos de fora (lendo o mês do 393)');
-      else if (E.ext.drvErr) faltaZip.push('produtos de fora (o Drive da medição não respondeu: ' + E.ext.drvErr + ')');
-      else if (E.ext.evErr.length) faltaZip.push('PDF de evento do mês: ' + E.ext.evErr.map(function (x) { return (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'; }).join('; '));
-      else if (!E.ext.ok) faltaZip.push(E.ext.l.filter(function (x) { return !(x.ap === false || (x.ap === true && x.d.arqs)); }).map(function (x) { return 'P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : ' (PDF)'); }).join(', '));
-      if (!E.med.ok) faltaZip.push(!E.med.fech ? 'fechar a ' + ordinal(m.n) : 'Excel e PDF da planilha');
-      if (!E.dip.ok) faltaZip.push('PDF das DIPs');
-      if (!E.cert.ok) faltaZip.push('certidões' + (E.cert.venc ? ' (' + E.cert.venc + ' vencidas ou sem validade)' : '') + (E.cert.art.arqs ? '' : ' e ART'));
+      var faltaZip = faltaDe(m, E);
       var bts = '<div class="pac-topo">' + dica +
         (cel ? '' : '<button type="button" class="btn primary" data-s="pac-zip"' + (E.tudo && !ocupa ? '' : ' disabled') + (E.tudo ? '' : ' title="Falta: ' + esc(faltaZip.join('; ')) + '"') + '>Baixar o pacote (.zip)</button>') + '</div>';
       var h = X.tit('4 · Pacote para o SEI · ' + ordinal(m.n), desc + (m.ref ? ' ' + esc(cap(mesNome(m.ref))) + (m.total != null ? ' · ' + esc(dinheiro(m.total)) : '') + '.' : ''), bts);
@@ -625,6 +632,10 @@
         // (Neon, fase A) no pacote parcial também só vai o Excel salvo pelo Excel e aprovado nas 10 regras
         if (pl.xlsx && pl.xlsxEsc && pl.audOk) out.push({ nome: R + '02 Medição (Excel e PDF)/' + (pl.xlsx.name || pl.xlsx.nome), blob: pl.xlsx instanceof Blob ? pl.xlsx : new Blob([pl.xlsx.bytes]) });
         else if (pl.xlsx) falta.push('o Excel da planilha (' + (!pl.xlsxEsc ? 'montado nesta aba: abra no Excel, salve e escolha esse arquivo' : pl.audTxt || 'ainda não conferido pelas 10 regras') + ')');
+        else falta.push('o Excel da planilha (não escolhido)');   // v391 (N21)
+        if (!pl.pdf) falta.push('o PDF da planilha (não escolhido)');
+        E.rel.rp.fora.forEach(function (x) { falta.push('relatório ' + x); });
+        if (!E.med.fech) falta.push('a ' + ordinal(m.n) + ' ainda não está fechada');
         if (pl.pdf) out.push({ nome: R + '02 Medição (Excel e PDF)/' + pl.pdf.name, blob: pl.pdf });
         var baixa = function (d, pasta, pre) {
           (d.arqs || []).forEach(function (f) {
@@ -759,6 +770,7 @@
       if (t.hasAttribute('data-pac-num')) { st.num[n] = String(t.value || '').replace(/\D/g, '').slice(0, 4).padStart(t.value ? 3 : 0, '0'); X.desenha(); return; }
       if (t.hasAttribute('data-pac-ent')) { var f0 = st.ent[n] || { proc: '', data: '' }; f0[t.getAttribute('data-pac-ent') === 'proc' ? 'proc' : 'data'] = t.value; st.ent[n] = f0; }
     }
-    return { pagina: pagina, acao: acao, muda: muda, entregue: entLer, ocupado: function () { return !!st.dipVai; }, _t: { oficioTxt: oficioTxt, cartaDoc: cartaDoc, checkBytes: checkBytes, cartaBytes: cartaBytes, dipPdf: dipPdf, med: med, estado: estado, extras: extras } };
+    function resumo(n) { sessao(); if (!X.meds()) return null; var m = med(n), E = estado(m); return { tudo: E.tudo, falta: faltaDe(m, E), lendo: !!(E.cert.lendo || E.ext.lendo || (E.dip.d && E.dip.d.lendo)) }; }   // (Neon, v391) a pessoa de agora; lendo = conferindo   // v391 (N17): o Painel usa a mesma conta
+    return { pagina: pagina, acao: acao, muda: muda, entregue: entLer, resumo: resumo, ocupado: function () { return !!st.dipVai; }, _t: { oficioTxt: oficioTxt, cartaDoc: cartaDoc, checkBytes: checkBytes, cartaBytes: cartaBytes, dipPdf: dipPdf, med: med, estado: estado, extras: extras } };
   };
 })(window);

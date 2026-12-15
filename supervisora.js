@@ -379,19 +379,21 @@
           '<td>' + (val(c, 'art') ? esc(val(c, 'art')) : '—') + '</td><td>' + esc(val(c, 'artResp') || val(c, 'resp') || '—') + '</td><td>' + esc(val(c, 'artTerm') || '—') + '</td>' +
           '<td>' + esc(dBr(prazo(c, 'exec')) || '—') + '</td><td><span class="sup-sel ' + sit[1] + '">' + esc(sit[0]) + '</span></td></tr>';
       }).join('');
+      var dEnt = ref && ref.n ? entData(ref.n) : '';   // v391 (N22): a medição escolhida já foi entregue: vale a validade na data do protocolo
       var s = s393, cert = CERTS.map(function (x) {
-        var at = s ? hist(s, 'cert_' + x[0]).slice(-1)[0] : null, sit = certSit(x[0]);
+        var at = s ? hist(s, 'cert_' + x[0]).slice(-1)[0] : null, sit = certSit(x[0]), sitE = dEnt ? certSit(x[0], ref.n) : null;   // v391 (N22): hoje e na entrega
         return '<tr><td>' + esc(x[1]) + '<small>' + esc(x[2]) + '</small></td>' +
           (ed ? '<td><input type="date" data-ce="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '" aria-label="Emissão: ' + esc(x[1] + ' ' + x[2]) + '"></td><td><input type="date" data-cv="' + x[0] + '" value="' + esc(at ? isoDe(at.v) : '') + '" aria-label="Validade: ' + esc(x[1] + ' ' + x[2]) + '"></td>'
             : '<td>' + esc(at && at.desde ? dBr(at.desde) : '—') + '</td><td>' + esc(at ? at.v : '—') + '</td>') +
-          '<td><span class="sup-sel ' + sit[1] + '">' + esc(sit[0]) + '</span></td></tr>';
+          '<td><span class="sup-sel ' + sit[1] + '">' + esc(sit[0]) + '</span></td>' + (dEnt ? '<td><span class="sup-sel ' + sitE[1] + '">' + esc(sitE[0]) + '</span></td>' : '') + '</tr>';
       }).join('');
       return tit('ART e certidões', 'A ART de cada contrato com o término previsto' + (ref ? ', comparado com a ' + ref.n + 'ª medição (' + esc(mesNome(ref.ref)) + ')' : '') + ' e com o fim da execução. Toque num contrato para mudar a ART na ficha (a anterior fica no histórico).' +
         (vencidas ? ' <b>' + vencidas + (vencidas === 1 ? ' contrato pede' : ' contratos pedem') + ' atenção.</b>' : '')) +
         '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th>ART</th><th>Responsável</th><th>Término na ART</th><th>Fim da execução</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         artSupHtml(s, ed) +
         '<h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4><p class="sup-nota">Anexo do Produto 01. Escreva a emissão e a validade de cada certidão; o PDF vai para a aba Arquivos da medição do 393. Cada troca fica no histórico.</p>' +
-        '<div class="sup-tab"><table class="sup-cert"><thead><tr><th>Certidão</th><th>Emissão</th><th>Validade</th><th>Situação</th></tr></thead><tbody>' + cert + '</tbody></table></div>' +
+        (dEnt ? '<p class="sup-nota">A ' + ref.n + 'ª foi entregue em ' + esc(dBr(dEnt)) + ': para ela vale a validade nessa data (a mesma do Pacote); "Hoje" é para a próxima medição.</p>' : '') +
+        '<div class="sup-tab"><table class="sup-cert"><thead><tr><th>Certidão</th><th>Emissão</th><th>Validade</th><th>' + (dEnt ? 'Hoje' : 'Situação') + '</th>' + (dEnt ? '<th>Na ' + ref.n + 'ª</th>' : '') + '</tr></thead><tbody>' + cert + '</tbody></table></div>' +
         '<div class="sup-pe"><span class="sup-st" role="status"></span>' + (api.medicoes() ? '<button type="button" class="btn" data-s="med">Arquivos do 393 ›</button>' : '') +
         (ed ? '<button type="button" class="btn primary" data-s="cert-salvar">Salvar as certidões</button>' : '') + '</div>';
     }
@@ -682,8 +684,10 @@
       var e2 = !m ? ['não começou', 'lar'] : m.estado === 'fechada' ? ['fechada', 'ok'] : ['rascunho', 'az'];
       var e3 = prontos === rels.length ? ['pronto', 'ok'] : [prontos + ' de ' + rels.length, prontos ? 'az' : 'lar'];
       var f2 = !(m && m.estado === 'fechada'), f3 = prontos !== rels.length, ent = pacEntregue(rf.n);
-      var e4 = !f2 && !f3 ? ['pode montar', 'az'] : ['espera ' + (f2 && f3 ? 'o 2 e o 3' : f2 ? 'o 2' : 'o 3'), ''];
-      return { p1: p1, p2: p2, cad: cad, m: m, rels: rels, prontos: prontos, okIds: rels.filter(okPdf), e1: e1, e2: e2, e3: e3, e4: e4, ent: ent,
+      // v391 (N17): com o 2 e o 3 prontos, o passo 4 diz o que a página do Pacote diz (Excel, DIPs, certidões, ART, produtos de fora)
+      var ent0 = pacEntregue(rf.n), pz = !f2 && !f3 && !ent0 && pg === 'painel' ? pacResumo(rf.n) : null;   // (Neon, v391) entregue: não confere mais   // só na página do Painel (o número do menu não lê o Drive)
+      var e4 = ent0 ? (ent0.gravando ? ['gravando…', 'az'] : ['entregue', 'ok']) : f2 || f3 ? ['espera ' + (f2 && f3 ? 'o 2 e o 3' : f2 ? 'o 2' : 'o 3'), ''] : !pz || pz.lendo ? (pacErr ? ['o Pacote não abriu', 'lar'] : ['conferindo…', '']) : pz.tudo ? ['pode montar', 'az'] : ['falta' + (pz.falta.length === 1 ? ' 1 peça' : 'm ' + pz.falta.length + ' peças'), 'lar'];
+      return { p1: p1, p2: p2, cad: cad, m: m, rels: rels, prontos: prontos, okIds: rels.filter(okPdf), e1: e1, e2: e2, e3: e3, e4: e4, pz: pz, ent: ent,
         feitos: [e1, e2, e3].filter(function (e) { return e[1] === 'ok'; }).length + (ent && !ent.gravando ? 2 : 0) };
     }
     // v376 (melhoria 11): a grade contrato × produto no Painel, cada casa com a mesma regra de pendências (relPend), e o que mudou desde a anterior
@@ -745,6 +749,7 @@
       var c3 = '<ul class="sup-plist"><li>PDF final pronto: <b>' + prontos + ' de ' + rels.length + '</b>' + (prontos ? ' (' + E.okIds.map(function (id) { return 'P' + id; }).join(', ') + ')' : '') + '</li>' +
         '<li>Cada relatório numa linha: dados, anexos, Word, PDF do Word e PDF final.</li></ul>';
       var c4 = '<ul class="sup-plist"><li>Relatórios, planilha, DIPs, carta, check list dos 21 itens, certidões e ART, com os nomes e as pastas do SEI.</li>' +
+        (E.pz && !E.pz.tudo && !E.pz.lendo && !ent ? '<li><b>Falta:</b> ' + esc(E.pz.falta.join('; ')) + '.</li>' : '') +   // v391 (N17)
         (ent ? '<li><b>' + (ent.gravando ? 'Gravando a entrega' : 'Entregue') + '</b> · processo ' + esc(ent.processo) + (ent.data ? ' em ' + esc(dBr(ent.data)) : '') + '</li>' : '<li>Depois de protocolar, anote o processo SEI em "Entregue".</li>') + '</ul>';
       var c2 = (m ? '<p class="sup-nota">A ' + rf.n + 'ª está ' + (m.estado === 'fechada' ? 'fechada' : 'em rascunho') + (m.por ? ' · ' + esc(m.por) : '') + '.</p>' : '') + lst(p2, 4);
       return tit('Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso), 'Tudo o que falta para entregar a medição e os relatórios, na ordem do trabalho. Cada linha leva ao lugar certo. A medição se troca no alto da coluna.') +
@@ -3867,15 +3872,28 @@
       }
       return null;
     }
-    function pacPg() {
-      mesCarrega(); icmCarregaLista();
-      if (pacObj()) return pacX.pagina();
+    // v391 (N17): o resumo do Pacote para o Painel (carrega o sup-pacote.js uma vez; null enquanto carrega ou se não abriu)
+    var pacEspera = false, pacErr = '', pacPgEsp = false;
+    function pacResumo(n) {
+      if (pacObj()) { try { return pacX.resumo ? pacX.resumo(n) : null; } catch (er) { return null; } }
+      var rd = function () { if (f && f.isConnected && pg === 'painel' && !sujo && !mesR && !msSujo && !eqR && !oaEd()) desenha('manter'); };
+      if (!pacEspera && !pacErr) { pacEspera = true; pacCarrega().then(function () { pacEspera = false; pacErr = ''; rd(); }, function (e) { pacEspera = false; pacErr = (e && e.message) || 'erro'; rd(); }); }   // (Neon, v391) redesenha também no erro
+      return null;
+    }
+    function pacCarrega() {
+      if (window.SupPacote) return Promise.resolve();
       if (!pacP) pacP = new Promise(function (ok, no) {
         var sc = document.createElement('script'); sc.src = 'sup-pacote.js';
         sc.onload = function () { if (window.SupPacote) ok(); else no(new Error('incompleto')); };
         sc.onerror = function () { sc.remove(); no(new Error('sem sinal')); };
         document.head.appendChild(sc);
-      }).then(function () { if (pg === 'pacote') desenha('manter'); }, function (e) { pacP = null; api.toast('Não deu para abrir o Pacote para o SEI (' + e.message + ').', 6000); });
+      }).then(null, function (e) { pacP = null; throw e; });
+      return pacP;
+    }
+    function pacPg() {
+      mesCarrega(); icmCarregaLista();
+      if (pacObj()) return pacX.pagina();
+      if (!pacPgEsp) { pacPgEsp = true; pacCarrega().then(function () { pacPgEsp = false; pacErr = ''; if (pg === 'pacote') desenha('manter'); }, function (e) { pacPgEsp = false; api.toast('Não deu para abrir o Pacote para o SEI (' + e.message + ').', 6000); }); }   // v391: a mesma carga do Painel
       return tit('Pacote para o SEI', 'Carregando…');
     }
     // v375 (F4): a parte da linha do relatório com o Word, o PDF e o final (a mesma regra de antes, agora usada na página única)
@@ -6395,7 +6413,7 @@
       pg = v || 'geral'; sujo = false; dmVolta = false; ajR = {}; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
-      icmMesErr = {}; dmErr = '';   // (Neon, v390) reabrir a janela tenta de novo
+      icmMesErr = {}; dmErr = ''; pacErr = '';   // (Neon, v390/v391) reabrir a janela tenta de novo
       mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
       f = api.modal(html(), null, 'sup-box', function () { f = null; if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { return podeSair(); };   // v336: ×, Esc e Voltar perguntam antes de perder o que não foi salvo
