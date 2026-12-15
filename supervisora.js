@@ -237,17 +237,47 @@
     }
     // v373 (F1, prancha Sup 27): um seletor de medição só, no alto da coluna; Relatórios, Anexos, os cadastros do mês e o ICM seguem
     // a medição escolhida (o mês dela). A em montagem é a padrão; as anteriores servem para consultar e refazer
-    function selMedHtml() {
-      var a = artRef(); if (!a) return '<label class="sup-selmed"><span>Medição</span><select disabled><option>lendo…</option></select></label>';
+    function selMedOpc() {
+      var a = artRef(); if (!a) return null;
       var cur = relRef(), o = '';
       for (var k = 0; k < 12; k++) {
         var n = a.n - k, iso = mesSoma(a.ref + '-01', -k); if (n < 1) break;
         o += '<option value="' + iso + '"' + (cur && cur.n === n ? ' selected' : '') + '>' + n + 'ª · ' + esc(mesNome(iso, true)) + (k === 0 ? ' (atual)' : '') + '</option>';
       }
+      return o;
+    }
+    function selMedHtml() {
+      var o = selMedOpc(); if (o == null) return '<label class="sup-selmed"><span>Medição</span><select disabled><option>lendo…</option></select></label>';
       return '<label class="sup-selmed"><span>Medição</span><select data-sel-med="1" aria-label="Medição em que todas as páginas trabalham">' + o + '</select></label>';
     }
+    // v401 (M2, prancha final T00): no celular, a fileira de páginas (7,5 telas de largura) dá lugar a dois seletores no padrão da barra de filtro:
+    // Medição (a mesma lista do computador) e Página (abre a folha "Escolher página", com os três grupos e a contagem de cada página)
+    function pgNome(on) { var r = ''; navG().forEach(function (g) { g[1].forEach(function (x) { if (x[0] === on) r = x[1]; }); }); return r || 'Escolher'; }
+    function mbarHtml(on) {
+      var o = selMedOpc(), cur = relRef();
+      var med = '<div class="bf-p fl"><span class="bf-t fl"><span class="bf-r">Medição</span><span class="bf-v">' + (cur ? cur.n + 'ª · ' + esc(mesNome(cur.iso, true)) : 'lendo…') + '</span></span><i class="bf-s"></i>' +
+        (o == null ? '' : '<select class="bf-sel" data-sel-med="2" aria-label="Medição em que todas as páginas trabalham">' + o + '</select>') + '</div>';
+      var pag = '<div class="bf-p fl sup-mbar-pg"><span class="bf-t fl"><span class="bf-r">Página</span><span class="bf-v">' + esc(pgNome(on)) + '</span></span><i class="bf-s"></i>' +
+        '<button type="button" class="bf-sel" data-s="pg-folha" aria-haspopup="dialog" aria-label="Página: ' + esc(pgNome(on)) + '. Escolher outra página"></button></div>';
+      return '<div class="sup-mbar"><div class="bf cheia">' + med + pag + '</div></div>';
+    }
+    function folhaHtml(on) {
+      var lin = function (x) {
+        var rfF = relRef(), mF = x[0] === 'medsup' && rfF && msD && (msD.meds || []).filter(function (m) { return m.n === rfF.n; })[0];
+        var c = x[0] === 'audit' ? 'no computador' : x[0] === 'medsup' ? (mF ? (mF.estado === 'rascunho' ? 'rascunho' : 'fechada') : '') : navNum(x[0]);   // a mesma situação que a coluna do computador mostra
+        return '<button type="button" class="sup-fo-li' + (x[2] ? ' sub' : '') + '" data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '><span>' + esc(x[1]) + '</span>' + (c ? '<small>' + esc(c) + '</small>' : '') + '</button>';
+      };
+      return '<div class="sup-folha" role="dialog" aria-modal="true" aria-label="Escolher página"><div class="sup-fo-fundo" data-s="pg-folha-x"></div><div class="sup-fo-c">' +
+        '<div class="sup-fo-h"><b>Escolher página</b><button type="button" class="sup-fo-x" data-s="pg-folha-x" aria-label="Fechar">×</button></div><div class="sup-fo-l">' +
+        navG().map(function (g) { return '<div class="sup-fo-g">' + esc(g[0]) + '</div>' + g[1].filter(function (x) { return x[0]; }).map(lin).join(''); }).join('') + '</div></div></div>';
+    }
+    var pgFolha = false;   // v401: a folha "Escolher página" aberta (celular)
+    // a página do menu a que a página aberta pertence (subpáginas acendem a página de cima; v401, Astra: a conciliação fica em Dados do mês)
+    function pgOn() { return pg.indexOf('oae') === 0 ? 'oaes' : pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 || pg.indexOf('conc:') === 0 || pg === 'constr' || pg === 'aval' || pg === 'siac' ? 'dmes' : pg.indexOf('prev:') === 0 ? 'prev' : pg.indexOf('rel:') === 0 || pg === 'rel' ? 'anx' : pg; }
+    // (Astra, v401) abrir e fechar a folha não refaz a página: o que está digitado fica como está
+    function fechaFolha() { pgFolha = false; var fo = f && f.querySelector('.sup-folha'); if (fo) fo.remove(); var pb = f && f.querySelector('[data-s="pg-folha"]'); if (pb) pb.focus({ preventScroll: true }); }
     function html() {
-      var on = pg.indexOf('oae') === 0 ? 'oaes' : pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 || pg === 'constr' || pg === 'aval' || pg === 'siac' ? 'dmes' : pg.indexOf('prev:') === 0 ? 'prev' : pg.indexOf('rel:') === 0 || pg === 'rel' ? 'anx' : pg, ge = on === 'geral';
+      var on = pgOn(), ge = on === 'geral';
       var nm = trabN(), md = api.medicoes();   // v389 (N16): o título segue a medição de trabalho
       var aba = function (rot, attr, cur) { return '<button type="button" ' + attr + (cur ? ' aria-current="page"' : '') + '>' + rot + '</button>'; };
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022</small></div>' +
@@ -264,7 +294,7 @@
             return '<button type="button"' + (x[2] ? ' class="sup-nsub"' : '') + ' data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + navIc(x[0]) + '<span class="sup-nrot">' + rot + '</span></button>';
           }).join('');
         }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
-        '<div class="sup-pg">' + corpo() + '</div></div>';
+        (ge ? '' : mbarHtml(on)) + '<div class="sup-pg">' + corpo() + '</div></div>' + (pgFolha && !ge ? folhaHtml(on) : '');
     }
     function corpo() { var x = corpo0(); x = /^(painel|dmes|anx|rel)$/.test(pg) ? mpCartao() + x : x; if (/^(painel|dmes|anx|s393|medsup|pacote|mes|constr|aval|siac|textos|icm)$|^(rel|mes|conc):/.test(pg)) x = faixaEntregue() + x; return dmVolta && pg !== 'dmes' ? dmBarra() + x : x; }
     // v376 (melhoria 6): a MP gravada relê o contrato aqui (previsto, controle físico, serviços), invalida o Word já montado dos produtos dela
@@ -288,7 +318,7 @@
         var hh = new Date(d.em), hora = String(hh.getHours()).padStart(2, '0') + ':' + String(hh.getMinutes()).padStart(2, '0');
         var ps = mpProds(d.cid).filter(function (p) { return REL_TIT[p]; });
         var lin = ps.map(function (p) {
-          var pe = rf ? relPend(p, rf) : null, tx = !pe ? 'abra a medição no alto da coluna' : pe.erro ? 'não deu para montar' : pe.lendo ? 'lendo…' : pe.falta.length ? pe.falta.length + (pe.falta.length === 1 ? ' falta' : ' faltam') : pe.conferir.length ? pe.conferir.length + ' para conferir' : 'pronto';
+          var pe = rf ? relPend(p, rf) : null, tx = !pe ? 'escolha a medição no seletor Medição' : pe.erro ? 'não deu para montar' : pe.lendo ? 'lendo…' : pe.falta.length ? pe.falta.length + (pe.falta.length === 1 ? ' falta' : ' faltam') : pe.conferir.length ? pe.conferir.length + ' para conferir' : 'pronto';
           var cl = !pe ? 'cz' : pe.erro ? 'lar' : pe.lendo ? 'cz' : pe.falta.length ? 'lar' : pe.conferir.length ? 'az' : 'ok';
           return '<li class="' + cl + '"><span>P' + esc(p) + ' · ' + esc(REL_TIT[p]) + (relRes[p] === null ? ' <small>(o Word montado antes saiu: monte de novo)</small>' : '') + '</span><b>' + esc(tx) + '</b><button type="button" class="btn small" data-s="pg" data-v="rel:' + esc(p) + '">Prévia ›</button></li>';
         }).join('');
@@ -753,7 +783,7 @@
         (E.pz && !E.pz.tudo && !E.pz.lendo && !ent ? '<li><b>Falta:</b> ' + esc(E.pz.falta.join('; ')) + '.</li>' : '') +   // v391 (N17)
         (ent ? '<li><b>' + (ent.gravando ? 'Gravando a entrega' : 'Entregue') + '</b> · processo ' + esc(ent.processo) + (ent.data ? ' em ' + esc(dBr(ent.data)) : '') + '</li>' : '<li>Depois de protocolar, anote o processo SEI em "Entregue".</li>') + '</ul>';
       var c2 = (m ? '<p class="sup-nota">A ' + rf.n + 'ª está ' + (m.estado === 'fechada' ? 'fechada' : 'em rascunho') + (m.por ? ' · ' + esc(m.por) : '') + '.</p>' : '') + lst(p2, 4);
-      return tit('Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso), 'Tudo o que falta para entregar a medição e os relatórios, na ordem do trabalho. Cada linha leva ao lugar certo. A medição se troca no alto da coluna.') +
+      return tit('Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso), 'Tudo o que falta para entregar a medição e os relatórios, na ordem do trabalho. Cada linha leva ao lugar certo. A medição se troca no seletor Medição.') +
         avErr + trilha + gradePainel(rf) + '<div class="sup-pcards">' +
         cart(passos[0], lst(p1, 6), '<button type="button" class="btn primary" data-s="pg" data-v="dmes">Abrir a grade do mês</button>') +
         cart(passos[1], c2, '<button type="button" class="btn" data-s="pg" data-v="medsup">Abrir a medição</button>') +
@@ -3978,7 +4008,7 @@
         '<option value="epoca"' + (relCorte.modo === 'epoca' ? ' selected' : '') + '>Retrato da época</option><option value="hoje"' + (relCorte.modo === 'hoje' ? ' selected' : '') + '>SIAC de hoje</option></select></label>' +
         (relCorte.modo === 'epoca' ? '<label class="sup-rb-mes">medições processadas até <input type="date" data-rel-corte="data" value="' + esc(cte) + '"></label>' : '') +
         '<span class="sup-cinza">' + (relCorte.modo === 'epoca' ? 'como a equipe viu no fechamento: medições processadas no SIAC depois dessa data ficam de fora' : 'tudo desta competência que o SIAC tem hoje, inclusive o processado depois') + '.' + (function () { var rt = relRef() && retratoDe(relRef().iso); return rt ? ' Retrato guardado no fechamento em ' + dBr(rt.corte) + ' por ' + esc(rt.por || '') + (prod === '01' ? ': no retrato da época o empenho é o daquele dia.' : '.') : prod === '01' ? ' Esta medição foi fechada antes do retrato guardado (v376): o empenho é o da última consulta.' : ''; })() + '</span></div>';
-      var topo = corte + '<div class="sup-rb-topo"><span class="sup-rb-mes">Relatório da <b>' + rf.n + 'ª · ' + esc(mesNome(rf.iso, true)) + '</b> <small class="sup-cinza">(troque no alto da coluna)</small></span>' +
+      var topo = corte + '<div class="sup-rb-topo"><span class="sup-rb-mes">Relatório da <b>' + rf.n + 'ª · ' + esc(mesNome(rf.iso, true)) + '</b> <small class="sup-cinza">(troque no seletor Medição)</small></span>' +
         (zero ? '' : '<label class="btn sup-up">' + (mod ? 'Trocar o Word modelo' : 'Escolher o Word da ' + (rf.n - 1) + 'ª (modelo)') + '<input type="file" accept=".docx,application/vnd.openxmlformats-officedocument.wordprocessingml.document" data-rel-mod="' + prod + '"></label>') +
         (zero ? '' : '<button type="button" class="btn" data-s="rel-word" data-p="' + prod + '" data-v="img"' + (pode ? '' : ' disabled') + '>' + (relGera === 'img' ? 'Montando…' : 'Baixar Word · tabelas em imagem') + '</button>') +
         '<button type="button" class="btn primary" data-s="rel-word" data-p="' + prod + '" data-v="tab"' + (pode ? '' : ' disabled') + '>' + (relGera === 'tab' ? 'Montando…' : zero ? 'Baixar Word' : 'Baixar Word · tabelas do Word') + '</button></div>' +
@@ -4521,7 +4551,7 @@
     // v394: enquanto os meses não foram lidos: "Lendo…", ou o erro com "Tentar de novo" (sem laço: só relê com o toque)
     function mesEspera(txt) { return mesErr && !mesVai && !mesLeu ? '<span class="sup-falta">' + esc(mesErr) + '</span> <button type="button" class="btn small" data-s="mes-rele">Tentar de novo</button>' : txt; }
     function mesNav() {   // v373 (F1): o mês é o da medição escolhida no alto da coluna
-      return '<div class="sup-mesnav"><b>' + esc(mesNome(mesSel).replace(/^./, function (x) { return x.toUpperCase(); })) + '</b><span class="sup-cinza">' + mesMed(mesSel) + 'ª medição · troque no alto da coluna</span></div>';
+      return '<div class="sup-mesnav"><b>' + esc(mesNome(mesSel).replace(/^./, function (x) { return x.toUpperCase(); })) + '</b><span class="sup-cinza">' + mesMed(mesSel) + 'ª medição · troque no seletor Medição</span></div>';
     }
     // v328: o mês "começou" quando tem alguma parte (equipe, avaliação, check lists, textos); só a chuva do SIAC não conta
     function comecou(cid, d) { return !!d && partesDe(cid).some(function (k) { return !!d[k]; }); }
@@ -5554,9 +5584,9 @@
       // (Sol, 16ª rodada) uma fechada escolhida no seletor (que não é a de trabalho) abre só para consulta, com o Excel dela
       var rfS = relRef(), mSel = rfS && (msD.meds || []).filter(function (m) { return m.n === rfS.n && m.estado === 'fechada'; })[0], emCurso = r || msR;
       if (mSel && (emCurso || mSel.n !== u.n)) {
-        return cab + '<p class="sup-nota">Mostrando a <b>' + ordinal(mSel.n) + '</b> (' + esc(refNome(mSel.ref)) + '), escolhida no alto da coluna: fechada' +
+        return cab + '<p class="sup-nota">Mostrando a <b>' + ordinal(mSel.n) + '</b> (' + esc(refNome(mSel.ref)) + '), escolhida no seletor Medição: fechada' +
           (mSel.fechada_por ? ' por ' + esc(mSel.fechada_por) + (mSel.fechada_em ? ' em ' + esc(dBr(String(mSel.fechada_em))) : '') : '') + ' · ' + dinheiro(mSel.dados.total) + ' no mês · acumulado ' + dinheiro(mSel.dados.acum) + '.' +
-          (emCurso ? ' A ' + ordinal(emCurso.n) + ', em montagem, abre escolhendo a ' + ordinal(emCurso.n) + ' no alto da coluna.' : '') + '</p>' +
+          (emCurso ? ' A ' + ordinal(emCurso.n) + ', em montagem, abre escolhendo a ' + ordinal(emCurso.n) + ' no seletor Medição.' : '') + '</p>' +
           msExcelSec(mSel.n, true) + msResumoItens(mSel.dados.itens, mSel.n);
       }
       var hist = '<p class="sup-nota">Última fechada: <b>' + ordinal(u.n) + '</b> (' + esc(refNome(u.ref)) + ') · ' + dinheiro(u.dados.total) + ' no mês · acumulado ' + dinheiro(u.dados.acum) +
@@ -6217,7 +6247,7 @@
             return '<td class="n"><label class="sup-s3p" title="' + (pv ? 'previsto' : 'não previsto') + '"><input type="checkbox" data-s3p="' + a + ':' + sx + '"' + (dr && dr.plano ? ' data-mexeu="1"' : '') + (on ? ' checked' : '') + (ed ? '' : ' disabled') + ' aria-label="' + esc(t) + ', ' + sx + 'ª semana: realizado"> ' + (pv ? '<small>prev.</small>' : '') + '</label></td>';
           }).join('') + '</tr>';
         }).join('') + '</tbody></table></div>';
-      return tit('Supervisão no mês · ' + mesNome(iso), 'O que é da supervisão no mês e entra nos relatórios sem passar pelo Word: a chuva da supervisão (os quatro P14), o retrato da equipe (P01 e P14) e o realizado do plano de trabalho (P01). Vale para ' + esc(mesNome(iso)) + ' (' + mesMed(iso) + 'ª medição); troque o mês no alto da coluna.') +
+      return tit('Supervisão no mês · ' + mesNome(iso), 'O que é da supervisão no mês e entra nos relatórios sem passar pelo Word: a chuva da supervisão (os quatro P14), o retrato da equipe (P01 e P14) e o realizado do plano de trabalho (P01). Vale para ' + esc(mesNome(iso)) + ' (' + mesMed(iso) + 'ª medição); troque o mês no seletor Medição.') +
         (s3Msg ? '<p class="sup-nota sup-falta">' + esc(s3Msg) + '</p>' : '') + avMes +
         '<h4 class="sup-sub">Chuva da supervisão (mm por dia)</h4><p class="sup-nota">' + (lanc ? lanc + ' de ' + nd + ' dias lançados · total ' + String(Math.round(tot * 10) / 10).replace('.', ',') + ' mm · ' + dc + (dc === 1 ? ' dia com chuva' : ' dias com chuva') : 'Nada lançado ainda.') + ' Dia sem chuva: 0. "Colar do Excel" aceita a linha ou a coluna dos dias.' + (ch.por ? ' Última gravação: ' + esc(ch.por) + ', ' + esc(dBr(String(ch.em || '').slice(0, 10))) + '.' : '') + '</p>' +
         '<div class="sup-s3g">' + cel + '</div>' +
@@ -6377,7 +6407,10 @@
       var fk = ae && f.contains(ae) && ae.getAttribute && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) ? focoChave(ae, f) : null;   // v400 (C11): qualquer campo, não só o Processo SEI
       if (fk) { foco0 = { sel: fk }; if (ae.type !== 'date' && ae.type !== 'checkbox' && ae.type !== 'radio' && ae.type !== 'file' && ae.tagName !== 'SELECT') { foco0.v = ae.value; try { foco0.a = ae.selectionStart; foco0.b = ae.selectionEnd; } catch (er) { foco0.a = null; } } }   // o texto ainda sem "change" também volta
       else if (ae && f.contains(ae) && ae.getAttribute && ae.getAttribute('data-pac-ent')) { foco0 = { k: ae.getAttribute('data-pac-ent') }; if (ae.type !== 'date') { try { foco0.a = ae.selectionStart; foco0.b = ae.selectionEnd; } catch (er) { /* sem seleção */ } } }
+      var foY = (f.querySelector('.sup-fo-l') || {}).scrollTop || 0, foF = ae && ae.closest && f.contains(ae) && ae.closest('.sup-folha') ? (ae.getAttribute('data-v') || 'x') : null;   // v401: a folha "Escolher página" fica onde estava
       f.innerHTML = html();
+      var fo2 = f.querySelector('.sup-fo-l'); if (fo2 && foY) fo2.scrollTop = foY;
+      if (foF) { var fe = foF === 'x' ? f.querySelector('.sup-fo-x') : f.querySelector('.sup-fo-li[data-v="' + foF + '"]'); if (fe) fe.focus({ preventScroll: true }); }
       // avaliação e check list: no celular a tabela abre já no fim (o mês escolhido fica à direita)
       Array.prototype.forEach.call(f.querySelectorAll(LADO), function (g) {
         var l = lados[sigL(g)], v = l && l.length ? l.shift() : null;
@@ -6461,12 +6494,15 @@
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
       icmMesErr = {}; dmErr = ''; pacErr = '';   // (Neon, v390/v391) reabrir a janela tenta de novo
       mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
-      f = api.modal(html(), null, 'sup-box', function () { f = null; if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
-      if (f.parentNode) f.parentNode.podeFechar = function () { return podeSair(); };   // v336: ×, Esc e Voltar perguntam antes de perder o que não foi salvo
+      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; pgFolha = false; if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
+      if (f.parentNode) f.parentNode.podeFechar = function () { var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
         if (!b) return;
         var a = b.dataset.s;
+        if (a === 'pg-folha') { pgFolha = true; if (!f.querySelector('.sup-folha')) f.insertAdjacentHTML('beforeend', folhaHtml(pgOn())); var fl0 = f.querySelector('.sup-fo-li[aria-current]') || f.querySelector('.sup-fo-li'); if (fl0) { fl0.focus({ preventScroll: true }); fl0.scrollIntoView({ block: 'nearest' }); } return; }
+        if (a === 'pg-folha-x') { fechaFolha(); return; }
+        if (a === 'pg' && b.closest('.sup-folha')) { if (b.dataset.v === pg) { fechaFolha(); return; } var dv = dmVolta, pg0 = pg; pgFolha = false; dmVolta = false; ir(b.dataset.v); if (pg === pg0) { dmVolta = dv; fechaFolha(); } return; }   /* a página aberta: só fecha (N14); a de cima de uma subpágina volta a ela, como na coluna do computador; troca recusada: a folha fecha e nada mais muda */
         if (a === 'pg') { if (b.closest('.sup-nav, .sup-abas')) dmVolta = false; if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) return; if (!relOcupado()) selMed(b.dataset.mes); } ir(b.dataset.v); }
         else if (a === 'gravar') gravar(b.dataset.cid);
         else if (a === 'cert-salvar') certSalvar();
@@ -6569,6 +6605,8 @@
         if (t.hasAttribute && t.hasAttribute('data-dc')) { dipCfg = dipCfg || cfgPadrao(); dipAuto = false; dipCfg[t.getAttribute('data-dc')] = t.value; if (dipVer) desenha('manter'); }
       });
       f.addEventListener('keydown', function (e) {
+        var foV = pgFolha && f.querySelector('.sup-folha'); if (foV && !foV.getClientRects().length) foV = null;   /* aberta e à vista (no computador ela não aparece) */
+        if (e.key === 'Tab' && foV) { var fb = foV.querySelectorAll('button'), i0 = Array.prototype.indexOf.call(fb, document.activeElement); if (fb.length && (e.shiftKey ? i0 <= 0 : i0 === fb.length - 1 || i0 < 0)) { e.preventDefault(); fb[e.shiftKey ? fb.length - 1 : 0].focus(); } return; }   /* o Tab não sai da folha */
         var r = e.target.closest && e.target.closest('tr[data-s]');
         if (r && (e.key === 'Enter' || e.key === ' ') && /^oa-/.test(r.dataset.s)) { e.preventDefault(); if (window.SupOaes) window.SupOaes.acao(oaCtx(), r.dataset.s, r); return; }   // v376
         if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (r.dataset.s === 'icm-ct') { icmCt = r.dataset.cid; desenha('manter'); } else ir(r.dataset.v); }

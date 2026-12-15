@@ -171,7 +171,7 @@
     var mk = lido ? cts.map(function (cid) { var r = x.mesRow(cid, iso); return r && r.dados && r.dados.comeco; }).filter(Boolean).sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); })[0] : null;
     var sub = (mk ? 'Começou copiando ' + esc(na) + ' em ' + esc(x.dBr(String(mk.em).slice(0, 10)).slice(0, 5)) + ' por ' + esc(String(mk.por || '').split(' ')[0]) + '. '
       : iniciados.length ? cap(nm) + ' já começou em ' + iniciados.length + ' de ' + cts.length + ' contratos. ' : '') +
-      'Medição ' + M.n + 'ª. Toque numa casa para abrir aquele item daquele contrato; quem salvou e quando aparece ao parar o mouse na casa.';
+      'Medição ' + M.n + 'ª. Toque numa casa para abrir aquele item daquele contrato.';
     var bts = '<div class="sup-hb"><button type="button" class="btn" data-s="dm-ler" title="Lê de novo o que a rotina do SIAC, o ICM e as páginas do mês já gravaram">Ler de novo</button>' +
       '<button type="button" class="btn" data-s="dm-ir" data-k="icm">' + (pode ? 'Importar ICM' : 'Ver ICM') + '</button>' +   // v392 (N30)
       (pode && iniciados.length ? '<button type="button" class="btn" data-s="dm-marcar"' + (S.painel === 'marcar' ? ' aria-expanded="true"' : '') + '>Marcar a coluna como conferida</button>' : '') + '</div>';

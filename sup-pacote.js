@@ -321,7 +321,7 @@
       var rf = X.relRef();
       if (!rf) return X.tit('Pacote para o SEI', 'Falta a carga da 46ª em Nossa medição.');
       var m = med(rf.n), E = estado(m), ent = entLer(m.n), cel = X.anxCel(), ocupa = X.anxOcupa() || st.dipVai;
-      var en0 = escolheN(), dica = en0 && en0 !== m.n ? '<span class="sup-cinza">a que está fechando é a ' + ordinal(en0) + ' (troque no alto da coluna)</span>' : '';
+      var en0 = escolheN(), dica = en0 && en0 !== m.n ? '<span class="sup-cinza">a que está fechando é a ' + ordinal(en0) + ' (troque no seletor Medição)</span>' : '';
       var faltaZip = faltaDe(m, E);
       var bts = '<div class="pac-topo">' + dica +
         (cel ? '' : '<button type="button" class="btn primary" data-s="pac-zip"' + (E.tudo && !ocupa ? '' : ' disabled') + (E.tudo ? '' : ' title="Falta: ' + esc(faltaZip.join('; ')) + '"') + '>Baixar o pacote (.zip)</button>') + '</div>';
