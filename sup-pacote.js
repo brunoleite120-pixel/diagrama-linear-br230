@@ -223,9 +223,9 @@
     function relProntos(n) {
       var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0, marcas = [], semConf = [], okIds = {};
       // v375 (melhoria 2): o PDF com marca "a preencher" que sobrou do Word não conta como pronto
-      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { if (X.anxVelho(id, X.relRef(), e)) velhos++; else if (e.fim.marcas == null) semConf.push('P' + id); else if (e.fim.marcas.length) marcas.push('P' + id + ' (pág. ' + e.fim.marcas.map(function (x) { return x.pg; }).join(', ') + ')'); else { ok++; okIds[id] = 1; } } });
+      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { var vx = X.anxVelho(id, X.relRef(), e); if (vx) { if (vx === 'velho') velhos++; } else if (e.fim.marcas == null) semConf.push('P' + id); else if (e.fim.marcas.length) marcas.push('P' + id + ' (pág. ' + e.fim.marcas.map(function (x) { return x.pg; }).join(', ') + ')'); else { ok++; okIds[id] = 1; } } });
       // v391 (N21): os relatórios sem PDF final pronto, pelo nome (o LEIA do .zip parcial e o Painel dizem quais)
-      var fora = ids.filter(function (id) { return !okIds[id]; }).map(function (id) { var e = pdf[id + '|' + n]; return 'P' + id + (!e || !e.fim ? ' (sem PDF final)' : X.anxVelho(id, X.relRef(), e) ? ' (PDF final desatualizado)' : e.fim.marcas == null ? ' (PDF final sem conferência das marcas)' : ' (PDF final com marca "a preencher")'); });
+      var fora = ids.filter(function (id) { return !okIds[id]; }).map(function (id) { var e = pdf[id + '|' + n]; return 'P' + id + (!e || !e.fim ? ' (sem PDF final)' : (function (vx) { return vx === 'velho' ? ' (PDF final desatualizado)' : vx === 'lendo' ? ' (conferindo os anexos no Drive)' : vx ? ' (os anexos ainda não conferem: falta, envio pela metade ou o Drive sem resposta; veja Relatórios e anexos)' : ''; })(X.anxVelho(id, X.relRef(), e)) || (e.fim.marcas == null ? ' (PDF final sem conferência das marcas)' : ' (PDF final com marca "a preencher")')); });
       return { ok: ok, tot: ids.length, velhos: velhos, marcas: marcas, semConf: semConf, ids: ids, fora: fora };
     }
     function planilha(m) {

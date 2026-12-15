@@ -613,7 +613,7 @@
         var ab = x[2] === 3, irP = ab ? ' data-s="pg" data-v="rel:' + (x[3] || x[0]) + '"' : ' disabled title="Ainda não sai pelo site"';
         // v373 (F1): a coluna Anexos mostra quantos já estão prontos (X de Y), pela mesma lista da página Anexos
         var anx = '—';
-        if (ab && anxOk) { var dA = anxDoRel(id, ref); anx = dA.erro ? '<span class="sup-cinza">…</span>' : !dA.sits.length ? '<span class="sup-cinza">sem anexo</span>' : dA.sits.some(function (st) { return st.lendo; }) ? '<span class="sup-cinza">lendo…</span>' : (function () { var k = dA.sits.filter(function (st) { return st.ok; }).length; return '<b class="' + (k === dA.sits.length ? 'sup-ok' : 'sup-falta') + '">' + k + ' de ' + dA.sits.length + '</b>'; })(); }
+        if (ab && anxOk) { var dA = anxDoRel(id, ref); anx = dA.erro ? '<span class="sup-cinza">…</span>' : !dA.sits.length ? '<span class="sup-cinza">sem anexo</span>' : dA.sits.some(function (st) { return st.lendo; }) ? '<span class="sup-cinza">lendo…</span>' : (function () { var semR = dA.sits.filter(function (st) { return st.erro || st.incerto; }).length, k = dA.sits.filter(function (st) { return st.ok && !st.incerto; }).length; return semR ? '<b class="sup-falta">' + semR + ' sem resposta do Drive</b>' : '<b class="' + (k === dA.sits.length ? 'sup-ok' : 'sup-falta') + '">' + k + ' de ' + dA.sits.length + '</b>'; })(); }   // (Astra, v396)
         return '<tr' + (ab ? ' class="sup-rel-ab"' : '') + '><td><b>P' + esc(x[0]) + '</b></td><td>' + esc(x[1]) + '</td><td class="sup-rel-pc sup-cinza" style="white-space:nowrap">' + (ab ? '<b class="sup-ok">pelo site</b>' : 'ainda não') + '</td>' +
           '<td class="n sup-rel-pc">' + (ne ? '<b class="sup-falta">' + ne + '</b>' : '—') + (na ? ' <small class="sup-cinza">+' + na + ' a conferir</small>' : '') + '</td><td class="n sup-rel-pc">' + anx + '</td>' +
           '<td><span class="sup-sel ' + sit[1] + '">' + sit[0] + '</span></td>' +
@@ -3085,11 +3085,12 @@
         if (n0 && f && f.isConnected && (anxNaTela() || pg === 'pacote' || pg === 'painel')) desenha('manter');
       }).catch(function () { });
     }
+    var ANX_PRAZO = 30000;   // v396 (C3): a lista de uma pasta do Drive espera até 30 s (antes, 2 min sem botão)
     function anxLer(c, n) {
       var se = anxSess(), k = c.id + '|' + n, x = anxDocs[k];
       if (x) return x;
       var obj = anxDocs[k] = { estado: 'lendo' };
-      api.docs.post({ acao: 'docs_listar', contrato: c.id, pasta: api.docs.pasta(c), n: Number(n) }).then(function (r) {
+      api.docs.post({ acao: 'docs_listar', contrato: c.id, pasta: api.docs.pasta(c), n: Number(n) }, ANX_PRAZO).then(function (r) {   // v396 (C3): prazo de 30 s
         if (anxSess() !== se || anxDocs[k] !== obj) return;   // (Sol, 3ª rodada) consulta antiga (a lista foi pedida de novo): fora
         anxDocs[k] = r && r.ok ? { estado: 'ok', l: r.arquivos || [], envia: !!r.envia } : { estado: 'erro', erro: (r && r.erro) || 'erro' };
       }, function (e) { if (anxSess() === se && anxDocs[k] === obj) anxDocs[k] = { estado: 'erro', erro: (e && e.message) || 'rede' }; }).then(anxRedes);
@@ -3100,7 +3101,7 @@
       var se = anxSess(), k = c.id + '|*', x = anxDocs[k];
       if (x) return x;
       var obj = anxDocs[k] = { estado: 'lendo' };
-      api.docs.post({ acao: 'docs_listar', contrato: c.id, pasta: api.docs.pasta(c) }).then(function (r) {
+      api.docs.post({ acao: 'docs_listar', contrato: c.id, pasta: api.docs.pasta(c) }, ANX_PRAZO).then(function (r) {
         if (anxSess() !== se || anxDocs[k] !== obj) return;   // (Sol, 3ª rodada) consulta antiga (a lista foi pedida de novo): fora
         var ns = {}; ((r && r.medicoes) || []).forEach(function (m) { ns[m.n] = 1; });
         anxDocs[k] = r && r.ok ? { estado: 'ok', ns: ns } : { estado: 'erro', erro: (r && r.erro) || 'erro' };
@@ -3256,23 +3257,23 @@
         try { var bs = relBlocos(id, rf.iso), le = bs.some(function (y) { return y.bl.some(function (b) { return b.lendo; }); }); if (le) err = 'lendo os dados do relatório…'; else { var cp = relCorpo(id, bs, rf); sls = (cp || []).filter(function (it) { return it && it.t === 'anexo'; }); } }
         catch (e) { err = 'não deu para montar a lista (' + ((e && e.message) || 'erro') + ')'; }
         var lin = '';
-        if (err) { lin = '<p class="sup-nota">' + esc(err) + '</p>'; pr.err = err; }
+        if (err) { lin = '<p class="sup-nota">' + esc(err) + '</p>'; pr.err = err; lendo++; }   // (Astra, v396) a lista ainda não montada não é "nenhum falta"
         else if (!sls.length) { var pa = /\(([^)]+)\)\s*$/.exec(x[1]); semAnx.push('P' + x[0] + (pa ? ' (' + pa[1] + ')' : '')); return; }
         else sls.forEach(function (sl) {
-          var st = anxSit(sl, rf, id); tot++; pr.n++; if (st.lendo) { lendo++; pr.lendo++; } else if (!st.ok) { falt++; pr.falt++; } if (st.erro || st.incerto) erros++; if (st.incerto) pr.err = 'o Drive do 393 não respondeu: tente de novo';
-          var ic = st.lendo ? '<span class="sup-anx-ic">…</span>' : st.ok ? '<span class="sup-anx-ic ok" aria-label="tem">✓</span>' : '<span class="sup-anx-ic falta" aria-label="falta"></span>';
+          var st = anxSit(sl, rf, id); tot++; pr.n++; if (st.lendo) { lendo++; pr.lendo++; } else if (st.erro || st.incerto) { pr.erros = (pr.erros || 0) + 1; } else if (!st.ok) { falt++; pr.falt++; } if (st.erro || st.incerto) erros++; if (st.incerto) pr.err = 'o Drive do 393 não respondeu: tente de novo';   // v396 (C3): sem resposta do Drive não é "falta"
+          var ic = st.lendo ? '<span class="sup-anx-ic">…</span>' : st.incerto ? '<span class="sup-anx-ic" aria-label="o 393 não respondeu">?</span>' : st.ok ? '<span class="sup-anx-ic ok" aria-label="tem">✓</span>' : st.erro ? '<span class="sup-anx-ic" aria-label="sem resposta do Drive">?</span>' : '<span class="sup-anx-ic falta" aria-label="falta"></span>';
           var arqs = (st.arqs || []).map(function (a) { return esc(anxNomeVer(a.nome)) + ' · ' + anxTam(a.tamanho || 0); }).join('<br>');
           var up = st.envia && api.pode() ? '<label class="btn small sup-anx-up">' + (st.ok && !st.ant ? 'Trocar' : 'Enviar') + '<input type="file" accept="application/pdf,.pdf" multiple data-anx-up="' + esc(st.key) + '" data-anx-nome="' + esc(sl.nome) + '"></label>' : '';
           lin += '<li class="sup-anx-li">' + ic + '<span class="sup-anx-t"><b>' + esc(sl.nome) + '</b> <small class="sup-cinza">CT ' + esc(sl.ct) + '</small>' +
             (arqs ? '<small class="sup-anx-arq">' + arqs + '</small>' : '') + (!st.ok && st.txt ? '<small class="sup-anx-arq ' + (st.lendo ? 'sup-cinza' : 'sup-falta') + '">' + esc(st.txt) + '</small>' : '') + (!st.ok && !st.lendo && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + (st.ok && st.incerto ? '<small class="sup-anx-arq sup-falta">' + esc(st.incerto) + '</small>' : '') + (st.ok && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + '</span>' +
             (!st.ok && !st.lendo && st.outros && st.outros.length && api.pode() ? '<small class="sup-anx-arq">No Drive do contrato, sem nome reconhecido: ' + st.outros.map(function (o) { return esc(anxNomeVer(o.nome)) + ' <button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc(st.cid) + '" data-tipo="' + esc(st.tipo) + '" data-id="' + esc(o.id) + '" data-nome="' + esc(sl.nome) + '">Usar como ' + esc(sl.nome.toLowerCase()) + '</button>'; }).join(' · ') + '</small>' : '') +
-            (st.ok ? '<span class="sup-sel ' + (st.cls === 'cin' ? 'sup-anx-cin' : st.cls) + '">' + esc(st.fonte) + '</span>' + (st.usado && api.pode() ? ' <button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc(st.usado.cid) + '" data-tipo="' + esc(st.usado.tipo) + '" data-id="" data-nome="' + esc(sl.nome) + '">Desfazer</button>' : '') : st.lendo ? '' : '<span class="sup-sel lar">falta · ' + esc(st.orig) + '</span>') + up + '</li>';
+            (st.ok ? '<span class="sup-sel ' + (st.cls === 'cin' ? 'sup-anx-cin' : st.cls) + '">' + esc(st.fonte) + '</span>' + (st.usado && api.pode() ? ' <button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc(st.usado.cid) + '" data-tipo="' + esc(st.usado.tipo) + '" data-id="" data-nome="' + esc(sl.nome) + '">Desfazer</button>' : '') : st.lendo ? '' : st.erro ? '<span class="sup-sel lar">não deu para conferir</span>' : '<span class="sup-sel lar">falta · ' + esc(st.orig) + '</span>') + up + '</li>';   // (Astra, v396)
         });
         pr.lin = lin;   // v375 (F4): a lista vai para dentro da linha do relatório
         h += '<section class="sup-anx-g"><h4 class="sup-sub">P' + esc(x[0]) + ' · ' + esc(x[1]) + (sls ? ' <small class="sup-cinza">' + sls.length + (sls.length === 1 ? ' anexo' : ' anexos') + '</small>' : '') + '</h4>' + (lin.indexOf('<li') >= 0 ? '<ul class="sup-anx">' + lin + '</ul>' : lin) + '</section>';
       });
-      var res = '<p class="sup-nota">' + (lendo ? 'Procurando no Drive… ' : '') + tot + ' anexos nos relatórios' + (falt ? ' · <b class="sup-falta">' + falt + ' faltam</b>' : lendo ? '' : ' · nenhum falta') +
-        (erros ? ' · ' + erros + ' sem resposta do Drive <button type="button" class="btn small" data-s="anx-tenta">Tentar de novo</button>' : lendo ? '' : ' <button type="button" class="btn small" data-s="anx-tenta">Ler o Drive de novo</button>') +
+      var res = '<p class="sup-nota">' + (lendo ? 'Procurando no Drive… ' : '') + tot + ' anexos nos relatórios' + (falt ? ' · <b class="sup-falta">' + falt + ' faltam</b>' : lendo || erros ? '' : ' · nenhum falta') +
+        (erros ? ' · ' + erros + ' não deu para conferir (Drive ou banco sem resposta) <button type="button" class="btn small" data-s="anx-tenta">Tentar de novo</button>' : lendo ? ' <button type="button" class="btn small" data-s="anx-tenta">Ler de novo</button>' : ' <button type="button" class="btn small" data-s="anx-tenta">Ler o Drive de novo</button>') +
         '. P06, P09 e P14A são feitos fora do site: entram no pacote como PDF pronto (envie no Pacote).</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
       if (semAnx.length) h += '<p class="sup-nota">Sem anexo: ' + esc(semAnx.join(', ')) + '.</p>';
       return topo + relAudHtml() + res + relAnxHtml(rf, prods);
@@ -3382,7 +3383,7 @@
         var dados = pd.erro ? '<span class="sup-sel lar" title="' + esc(pd.erro) + '">não deu para montar</span>' : pd.lendo && !ne ? '<span class="sup-cinza">lendo…</span>' : ne ? '<span class="sup-sel lar">' + ne + (ne === 1 ? ' falta' : ' faltam') + '</span>' : na ? '<span class="sup-sel az">' + na + ' conferir</span>' : '<span class="sup-sel ok">pronto</span>';
         var eF = anxPdf[p.id + '|' + rf.n], mk = eF && eF.fim && eF.fim.marcas;
         if (mk && mk.length) dados += ' · <span class="sup-sel lar">PDF com ' + mk.length + (mk.length === 1 ? ' marca' : ' marcas') + ' (pág. ' + esc(mk.map(function (x) { return x.pg; }).join(', ')) + ')</span>';
-        var anx = !p.n ? '<span class="sup-cinza">sem anexo</span>' : p.lendo ? '<span class="sup-cinza">lendo…</span>' : '<span class="sup-sel ' + (p.falt ? 'lar' : 'ok') + '">' + (p.n - p.falt) + ' de ' + p.n + '</span>';
+        var anx = !p.n ? (p.err ? '<span class="sup-cinza">' + esc(/^lendo/.test(p.err) ? 'lendo…' : 'não deu para montar a lista') + '</span>' : '<span class="sup-cinza">nenhum</span>') : p.lendo ? '<span class="sup-cinza">lendo…</span>' : p.erros ? '<span class="sup-sel lar">' + p.erros + ' não deu para conferir</span>' + (p.falt ? ' <span class="sup-sel lar">' + p.falt + (p.falt === 1 ? ' falta' : ' faltam') + '</span>' : '') : '<span class="sup-sel ' + (p.falt ? 'lar' : 'ok') + '">' + (p.n - p.falt) + ' de ' + p.n + '</span>';   // v396 (C3, C19)
         var st = L.st, det = L.det, acoes = L.acoes;
         var ab = !!anxAberto[p.id], tem = p.lin && p.lin.indexOf('<li') >= 0;
         h += '<li class="sup-anx-li sup-ra-li' + (ab ? ' on' : '') + '">' + st + '<span class="sup-anx-t"><b>P' + esc(p.x[0]) + ' · ' + esc(p.x[1]) + '</b>' +
@@ -3588,7 +3589,10 @@
       var d = anxDoRel(id, rf);
       if (d.erro) throw new Error(d.erro);
       var fal = d.sits.filter(function (st) { return !st.ok; }), inc = d.sits.filter(function (st) { return st.ok && st.incerto; });
-      if (fal.length) throw new Error(fal.some(function (st) { return st.lendo; }) ? 'ainda procurando os anexos no Drive' : 'faltam ' + fal.length + (fal.length === 1 ? ' anexo' : ' anexos') + ' (veja a lista acima)');
+      if (fal.some(function (st) { return st.lendo; })) throw new Error('ainda procurando os anexos no Drive');
+      var semR = fal.filter(function (st) { return st.erro; }); fal = fal.filter(function (st) { return !st.erro; });   // (Astra, v396) sem resposta do Drive não é falta
+      if (fal.length) throw new Error('faltam ' + fal.length + (fal.length === 1 ? ' anexo' : ' anexos') + ' (veja a lista acima)');
+      if (semR.length) throw new Error('o Drive não respondeu para ' + semR.length + (semR.length === 1 ? ' anexo' : ' anexos') + ': toque em Tentar de novo');
       if (inc.length) throw new Error(inc[0].incerto);
       var avs = d.sits.filter(function (st) { return st.ok && st.aviso; });
       if (avs.length) throw new Error(avs[0].aviso);
@@ -3905,7 +3909,7 @@
     // v375 (F4): a parte da linha do relatório com o Word, o PDF e o final (a mesma regra de antes, agora usada na página única)
     function anxLinhaPdf(rf, p, cel) {
       var pronto = false;
-        var e = anxPdf[p.id + '|' + rf.n] || {}, vst = anxVelho(p.id, rf, e), velho = vst === 'velho', trava = p.falt ? 'faltam ' + p.falt + (p.falt === 1 ? ' anexo' : ' anexos') : p.lendo ? 'procurando os anexos…' : p.err ? p.err : '';
+        var e = anxPdf[p.id + '|' + rf.n] || {}, vst = anxVelho(p.id, rf, e), velho = vst === 'velho', trava = p.falt ? 'faltam ' + p.falt + (p.falt === 1 ? ' anexo' : ' anexos') : p.lendo ? 'procurando os anexos…' : p.erros ? 'não deu para conferir ' + p.erros + (p.erros === 1 ? ' anexo' : ' anexos') + ' (Drive ou banco sem resposta): tente de novo' : p.err ? p.err : '';   // (Astra, v396)
         var mq = fimMarca(e);
         if (e.fim && !vst && !mq) pronto = true;   // (Neon, fase A) e sem marca a preencher   // (Sol, 5ª rodada) só conta como pronto com a lista conferida
         var acoes = cel ? '' : '<button type="button" class="btn small" data-s="anx-word" data-p="' + esc(p.id) + '"' + (trava || anxOcupa ? ' disabled' : '') + '>1 · Baixar o Word</button>' +
