@@ -6347,7 +6347,7 @@
   var ncMini = {}, ncMiniPedindo = {}, ncMiniT = null;
   function ncMinis() {
     ncMiniT = null;
-    var falta = [], depois = [];   // depois: as que passam de 40 vão no pedido seguinte (a galeria do ponto pede muitas)
+    var falta = [], depois = [], falhou = false, pedidas = null;   // pedidas: as que foram no pedido que falhou (v398, Astra)   // depois: as que passam de 40 vão no pedido seguinte (a galeria do ponto pede muitas)
     document.querySelectorAll('.nc-ft:not(.sem) img:not([src])').forEach(function (im) {
       var id = im.closest('.nc-ft').dataset.foto;
       if (ncMini[id]) im.src = ncMini[id]; else if (falta.indexOf(id) < 0 && !ncMiniPedindo[id]) falta.push(id);
@@ -6358,19 +6358,26 @@
       (l || []).forEach(function (r) { if (r.mini && falta.indexOf(r.id) >= 0 && !ncMini[r.id]) ncMini[r.id] = URL.createObjectURL(r.mini); });
       var resto = falta.filter(function (id) { return !ncMini[id]; });
       if (!resto.length || !banco.login || !window.Banco || !window.Banco.fotosMini) return;
-      depois = resto.slice(40); resto = resto.slice(0, 40);
+      depois = resto.slice(40); resto = resto.slice(0, 40); pedidas = resto;
       return window.Banco.fotosMini(banco.login.codigo, resto).then(function (arr) {
         (arr || []).forEach(function (m) { if (m && m.id && m.jpeg) ncMini[m.id] = 'data:image/jpeg;base64,' + m.jpeg; });
       });
-    }).catch(function () { depois = [];   /* sem rede: fica o quadrado cinza */ }).then(function () {
+    }).catch(function () { falhou = true;   /* sem rede: o quadro diz "não carregou · toque" (v398, O4); as de depois seguem no próximo pedido */ }).then(function () {
       falta.forEach(function (id) { delete ncMiniPedindo[id]; });
       document.querySelectorAll('.nc-ft img:not([src])').forEach(function (im) {
-        var id = im.closest('.nc-ft').dataset.foto, u = ncMini[id];
-        if (u) im.src = u; else if (depois.indexOf(id) < 0) im.closest('.nc-ft').classList.add('sem');
+        var q = im.closest('.nc-ft'), id = q.dataset.foto, u = ncMini[id];
+        if (u) { im.src = u; if (q.classList.contains('falhou')) { q.classList.remove('sem', 'falhou'); q.removeAttribute('title'); } } else if (falta.indexOf(id) >= 0 && depois.indexOf(id) < 0) { q.classList.add('sem');   /* (Astra, v398) só as deste pedido */ if (falhou && (pedidas || falta).indexOf(id) >= 0) { q.classList.add('falhou'); q.title = 'A miniatura não carregou: toque para tentar de novo'; } }
       });
-      if (depois.length && !ncMiniT) ncMiniT = setTimeout(ncMinis, 60);
+      if (!ncMiniT && (depois.length || document.querySelector('.nc-ft:not(.sem) img:not([src])'))) ncMiniT = setTimeout(ncMinis, 60);   // as que chegaram (ou foram tocadas) durante o pedido
     });
   }
+  // v398 (O4): tocar na miniatura que não carregou tenta de novo só ela (e não abre a foto)
+  document.addEventListener('click', function (e) {
+    if (!e.target || !e.target.closest || e.target.closest('.nc-ft-x')) return;   // o × de tirar a foto continua valendo
+    var q = e.target.closest('.nc-ft.falhou'); if (!q) return;
+    e.preventDefault(); e.stopPropagation(); q.classList.remove('sem', 'falhou'); q.removeAttribute('title');
+    if (!ncMiniT) ncMiniT = setTimeout(ncMinis, 60);
+  }, true);
   if (window.MutationObserver) new MutationObserver(function () {
     if (!ncMiniT && document.querySelector('.nc-ft:not(.sem) img:not([src])')) ncMiniT = setTimeout(ncMinis, 60);
   }).observe(document.documentElement, { childList: true, subtree: true });
@@ -6862,7 +6869,7 @@
         closeModal(function () { rascAbre({ c: c, p: p, ch: ch }); });
         return r;
       },
-      oaeVerFoto: function (ids, id, nome) { if (galeriaOn()) abrirGaleriaJa({ aba: 'todas', ids: ids, idsNome: nome, foto: id }); },
+      oaeVerFoto: function (ids, id, nome) { if (galeriaOn()) abrirGaleriaJa({ aba: 'todas', ids: ids, idsNome: nome, foto: id }); else toast('A Galeria não está disponível neste acesso.', 5000); },   // v398 (O17)
       supHistLer: function (alvo, chave, limite) { return window.Banco.supHistLer ? window.Banco.supHistLer(banco.login.codigo, alvo, chave, limite) : Promise.resolve([]); },
       medSupDescartar: function (n, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupDescartar(banco.login.codigo, n, versao); }
     });

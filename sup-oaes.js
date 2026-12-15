@@ -488,8 +488,8 @@
     return '<div class="sup-oa-cq2"><div>' + esq + '</div><div>' + dir + '<details class="sup-pcard sup-oa-numd"' + (!r ? ' open' : '') + '><summary>Os números que desenham</summary>' + parNumeros(x, k, d, false, cr) + '</details></div></div>';
   }
   function legPartes(leg) {
-    var m = /^Fig\.?\s*(\d+)\s*[-–]\s*([^-–]+?)\s*[-–]\s*(.*)$/i.exec(String(leg || ''));
-    return m ? { cat: m[2], tx: m[3] } : { cat: '', tx: String(leg || '').replace(/^Fig\.?\s*\d+\s*[-–]?\s*/i, '') };
+    var m = /^(?:Fig\.?|Foto)\s*(\d+)\s*[-–]\s*([^-–]+?)\s*[-–]\s*(.*)$/i.exec(String(leg || ''));   // v398 (O2): a ficha antiga escreve "Foto 01 -"
+    return m ? { cat: m[2], tx: m[3] } : { cat: '', tx: String(leg || '').replace(/^(?:Fig\.?|Foto)\s*\d+\s*[-–]?\s*/i, '') };
   }
   function painelFoto(x, o, k, d, s, fotos, pins, op, arr) {
     var C = S.cq, pode = op.marca, c = d.croqui || {}, h = '', f = fotos.filter(function (z) { return z.n === C.sel; })[0];
@@ -591,10 +591,22 @@
     return '<div class="sup-oa-fin n' + nf + '"><b>' + nf + '</b><span><strong>Nota ' + (antiga ? '' : 'final') + ': ' + nf + ' – ' + x.esc(NOTA[nf] || '') + '</strong><small>' +
       (antiga ? x.esc([f.estabilidade ? 'estabilidade: ' + f.estabilidade : '', f.conservacao ? 'conservação: ' + f.conservacao : ''].filter(Boolean).join(' · ')) : 'a menor nota entre as famílias com função estrutural (Anexo C da Norma 010/2024)' + (ed ? ', no máximo 4 como nas inspeções da equipe; o site calcula, não se digita' : '')) + '</small></span></div>';
   }
+  // v398 (O5): sem acesso à Galeria, as figuras em lista (legenda, lugar e o croqui), sem quadros riscados
+  function fotosVerLista(x, r, l) {
+    return '<ol class="sup-oa-flist">' + l.map(function (f) { var lp = legPartes(f.legenda); return '<li><b>Fig. ' + f.n + (lp.cat ? ' · ' + x.esc(lp.cat) : '') + '</b> ' + x.esc(lp.tx) + ' <small class="sup-cinza">' + (f.lugar ? 'Local: ' + x.esc(lugarTxt(f.lugar)) : 'sem lugar no croqui') + '</small> <button type="button" class="btn small" data-s="oa-cq-ir" data-v="' + x.esc(r.id) + '" data-n="' + f.n + '">' + (f.lugar ? 'Ver no croqui' : 'Abrir o croqui') + '</button></li>'; }).join('') + '</ol>';
+  }
   function fotosVer(x, k, r, s, antiga) {
     carregaFotos(x, k);
     var arr = fotosDe(k), l = s.fotos || [], st = S.fp[k] || {};
     if (!l.length) return '<p class="sup-nota"><em class="sup-falta">Nenhuma foto nesta inspeção.</em></p>';
+    if (antiga) {   // v398 (O1, O2): a ficha antiga não tem as imagens no site: lista sem quadros, com o aviso no alto
+      return '<p class="sup-nota sup-cinza">As fotos das fichas antigas estão só nas pastas da equipe (não foram tiradas pelo site).</p><ol class="sup-oa-flist">' + l.map(function (f) {
+        var lp = legPartes(f.legenda), arq = String(f.arquivo || ''), semExt = arq.replace(/\.[a-z0-9]{2,4}$/i, '');
+        var igual = semExt && String(f.legenda || '').trim().toLowerCase() === semExt.trim().toLowerCase();
+        return '<li><b>Fig. ' + f.n + (lp.cat ? ' · ' + x.esc(lp.cat) : '') + '</b> ' + x.esc(lp.tx) + (arq && !igual ? ' <small class="sup-cinza">' + x.esc(arq) + '</small>' : '') + (f.km ? ' <small class="sup-cinza">km ' + x.esc(f.km) + '</small>' : '') + '</li>';
+      }).join('') + '</ol>';
+    }
+    if (st.sem) return '<p class="sup-nota sup-cinza">Este acesso não vê as fotos da Galeria: as figuras aparecem para quem vê as fotos da equipe.</p>' + fotosVerLista(x, r, l);   // v398 (O5)
     return '<div class="sup-oa-fg">' + l.map(function (f) {
       var id = antiga ? null : fidDe(f, arr), lp = legPartes(f.legenda);
       return '<figure class="sup-oa-fc">' + (id ? '<button type="button" class="sup-oa-fbig" data-s="oa-fver" data-v="' + x.esc(id) + '" aria-label="Ver a Fig. ' + f.n + ' na Galeria"><span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span></button>' : '<span class="nc-ft sem sup-oa-fbig"></span>') +
