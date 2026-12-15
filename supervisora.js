@@ -271,6 +271,9 @@
         '<div class="sup-fo-h"><b>Escolher página</b><button type="button" class="sup-fo-x" data-s="pg-folha-x" aria-label="Fechar">×</button></div><div class="sup-fo-l">' +
         navG().map(function (g) { return '<div class="sup-fo-g">' + esc(g[0]) + '</div>' + g[1].filter(function (x) { return x[0]; }).map(lin).join(''); }).join('') + '</div></div></div>';
     }
+    var CORTE_CEL = '(max-width: 700px)';   /* v402 (C15): uma largura só decide celular ou computador em toda a página (a mesma das regras @media do index.html e do sup-dados-mes.js) */
+    var mqC = null, mqF = null;   // v402 (C15): quem escuta a mudança de largura (um só, solto ao fechar ou reabrir a janela)
+    function mqSolta() { if (mqC && mqF) { try { if (mqC.removeEventListener) mqC.removeEventListener('change', mqF); else mqC.removeListener(mqF); } catch (e) { /* navegador antigo */ } } mqC = null; mqF = null; }
     var pgFolha = false;   // v401: a folha "Escolher página" aberta (celular)
     // a página do menu a que a página aberta pertence (subpáginas acendem a página de cima; v401, Astra: a conciliação fica em Dados do mês)
     function pgOn() { return pg.indexOf('oae') === 0 ? 'oaes' : pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 || pg.indexOf('conc:') === 0 || pg === 'constr' || pg === 'aval' || pg === 'siac' ? 'dmes' : pg.indexOf('prev:') === 0 ? 'prev' : pg.indexOf('rel:') === 0 || pg === 'rel' ? 'anx' : pg; }
@@ -3518,7 +3521,7 @@
       '08A': '06 - PRODUTO 08A - Levantamento do Índice de Condição da Manutenção - ICM', '08B': '06 - PRODUTO 08B - Levantamento do Índice de Condição da Manutenção - ICMNP',
       '14C': '10 - PRODUTO 14C - Supervisão e Apoio à Fiscalização de Obras de Contenções', '14D': '10 - PRODUTO 14D - Supervisão e Apoio à Fiscalização de Obras Geotécnicas',
       '14E': '10 - PRODUTO 14E - Supervisão e Apoio à Fiscalização de Obras de Pontos Críticos eou Pontos Localizados' };
-    function anxCel() { try { return window.matchMedia('(max-width: 899px)').matches; } catch (e) { return false; } }
+    function anxCel() { try { return window.matchMedia(CORTE_CEL).matches; } catch (e) { return false; } }   // v402 (C15): o mesmo corte do CSS (antes 899 px aqui, 700 e 720 no CSS)
     function comPdf() {
       if (window.SupPdf && window.PDFLib) return Promise.resolve(window.SupPdf);
       if (pdfP) return pdfP;
@@ -6385,6 +6388,19 @@
 
     // ---------------- ações
     // v400 (C11): um seletor que acha o mesmo campo depois de refazer a página (id, name ou o primeiro data-* que seja único)
+    // (Astra, v402, 2ª) o que foi preenchido e ainda não chegou ao estado da página (ex.: Juntar à mão, contrato e número) volta ao campo quando a página se refaz por virar o aparelho
+    function camposMexidos() {
+      var r = []; if (!f) return r;
+      Array.prototype.forEach.call(f.querySelectorAll('.sup-pg input, .sup-pg select, .sup-pg textarea'), function (el) {
+        if (el.type === 'file' || el.disabled) return;
+        var k = focoChave(el, f); if (!k) return;
+        if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== el.defaultChecked) r.push([k, 'c', el.checked]); return; }
+        if (el.tagName === 'SELECT') { var d = Array.prototype.filter.call(el.options, function (o) { return o.defaultSelected; })[0]; if (d ? el.value !== d.value : el.selectedIndex > 0) r.push([k, 'v', el.value]); return; }
+        if (el.value !== el.defaultValue) r.push([k, 'v', el.value]);
+      });
+      return r;
+    }
+    function camposDevolve(r) { r.forEach(function (m) { var l = f && f.querySelectorAll(m[0]); if (!l || l.length !== 1) return; if (m[1] === 'c') l[0].checked = m[2]; else if (l[0].tagName !== 'SELECT' || Array.prototype.some.call(l[0].options, function (o) { return o.value === m[2]; })) l[0].value = m[2]; }); }
     function focoChave(el, raiz) {   // só serve um seletor que ache um campo só
       var q = function (v) { return String(v).replace(/["\\]/g, '\\$&'); }, t = el.tagName.toLowerCase(), c = [];
       if (el.id) c.push('#' + (window.CSS && CSS.escape ? CSS.escape(el.id) : el.id));
@@ -6494,7 +6510,10 @@
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
       icmMesErr = {}; dmErr = ''; pacErr = '';   // (Neon, v390/v391) reabrir a janela tenta de novo
       mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
-      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; pgFolha = false; if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
+      // v402 (C15): virou o aparelho ou mudou a largura da janela: a página se refaz no jeito certo (celular ou computador), sem perder rolagem nem o que se digita
+      mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
+      try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
+      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');

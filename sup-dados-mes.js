@@ -150,7 +150,7 @@
     '.sup-dm-bts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.sup-dm-rot{margin:10px 0 4px;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}' +
     '.sup-dm-tg{display:flex;flex-wrap:wrap;gap:6px}.sup-dm-tg button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--line,#D5DAE0);border-radius:8px;background:#fff;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink-2,#333);cursor:pointer}' +
     '.sup-dm-tg button[aria-pressed=true]{background:var(--dnit,#223264);border-color:var(--dnit,#223264);color:#fff}.sup-dm-tg button:disabled{opacity:.45;cursor:default}.sup-dm-tg i{width:9px;height:9px;border-radius:3px}' +
-    '@media (max-width:720px){.sup-dm-tab td:first-child>small{display:none}.sup-dm-tab td:first-child{white-space:nowrap}}';
+    '@media (max-width:700px){.sup-dm-tab td:first-child>small{display:none}.sup-dm-tab td:first-child{white-space:nowrap}}';
   function comCss() {
     if (document.getElementById('sup-dm-css')) return;
     var st = document.createElement('style'); st.id = 'sup-dm-css'; st.textContent = CSS; document.head.appendChild(st);
