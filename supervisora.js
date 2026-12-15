@@ -4818,7 +4818,7 @@
         var st = tipo === 'siac' ? (d && d.chuva ? 'ok' : '') : !d || !ks.length ? '' : ks.some(function (k) { return d[k] && !d[k].conf; }) ? 'az' : ks.every(function (k) { return d[k]; }) ? 'ok' : '';
         var tt = st === 'ok' ? (tipo === 'siac' ? 'com a chuva do mês' : 'conferido') : st === 'az' ? 'falta conferir' : 'sem dados no mês';
         return '<button type="button" role="tab" data-s="mes-ct" data-cid="' + esc(cid) + '" class="' + st + '" aria-selected="' + (cid === mesCid) + '" title="' + esc(ctRot(cid) + ' · ' + tt) + '">' +
-          '<i style="background:' + ctCorDe(cid) + '"></i>' + esc(cid.replace(/^ct-/, '')) + '</button>';
+          '<i style="background:' + ctCorDe(cid) + '"></i>' + esc(cid.replace(/^ct-/, '')) + '<span class="sr-only"> · ' + esc(tt) + '</span></button>';   // v407 (K1): a situação também em texto, não só no ✓ e na cor
       }).join('') + '</div>';
     }
     function partePg(tipo) {
