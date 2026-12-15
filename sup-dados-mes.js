@@ -176,8 +176,9 @@
       '<button type="button" class="btn" data-s="dm-ir" data-k="icm">' + (pode ? 'Importar ICM' : 'Ver ICM') + '</button>' +   // v392 (N30)
       (pode && iniciados.length ? '<button type="button" class="btn" data-s="dm-marcar"' + (S.painel === 'marcar' ? ' aria-expanded="true"' : '') + '>Marcar a coluna como conferida</button>' : '') + '</div>';
     var h = x.tit('Dados do mês · ' + nm, sub, bts);
-    if (x.mesErr()) h += '<p class="sup-nota sup-falta">' + esc(x.mesErr()) + '</p>';
-    if (!lido) return h + '<p class="sup-nota">Lendo os meses das construtoras…</p>';
+    // v394 (C4): sem uma leitura válida, a grade não abre (nada de "falta" nem de cópia sobre dados vazios); com a releitura falhando, mostra a última leitura com o aviso
+    if (x.mesErr()) h += '<p class="sup-nota sup-falta">' + esc(x.mesErr()) + (lido ? ' A grade mostra a última leitura.' : '') + ' Toque em "Ler de novo".</p>';
+    if (!lido) return h + (x.mesErr() ? '' : '<p class="sup-nota">Lendo os meses das construtoras…</p>');
 
     // antes de começar / o que ainda dá para copiar
     if (!iniciados.length) {
@@ -356,7 +357,8 @@
 
   // v374: o "X de Y prontos" da grade, para o menu (as mesmas casas e a mesma conta da página)
   function conta(x) {   // v390 (C7): a conta do passo 1 para o menu, o Painel e o Pacote (as mesmas casas da grade)
-    var M = mesDaGrade(x); if (!M || !x.mesLido()) return null;
+    var M = mesDaGrade(x); if (!M) return null;
+    if (!x.mesLido()) return x.mesErr && x.mesErr() ? { erroMes: x.mesErr() } : null;   // v394: os meses não foram lidos (erro, não "lendo")
     var r = { ok: 0, tot: 0, conf: 0, falta: 0, naolida: 0, ler: 0 };
     x.cts().forEach(function (cid) { COLS.forEach(function (c) {
       var o = casa(x, cid, c[0], M.iso);
