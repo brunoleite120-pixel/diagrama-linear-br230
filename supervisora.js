@@ -248,7 +248,7 @@
     }
     function html() {
       var on = pg.indexOf('oae') === 0 ? 'oaes' : pg.indexOf('ficha:') === 0 || pg === 'km' || pg === 'mestra' ? 'fichas' : pg.indexOf('mes') === 0 || pg === 'constr' || pg === 'aval' || pg === 'siac' ? 'dmes' : pg.indexOf('prev:') === 0 ? 'prev' : pg.indexOf('rel:') === 0 || pg === 'rel' ? 'anx' : pg, ge = on === 'geral';
-      var r = msRasc(), u = msUlt(), nm = r ? r.n : u ? u.n + 1 : null, md = api.medicoes();
+      var nm = trabN(), md = api.medicoes();   // v389 (N16): o título segue a medição de trabalho
       var aba = function (rot, attr, cur) { return '<button type="button" ' + attr + (cur ? ' aria-current="page"' : '') + '>' + rot + '</button>'; };
       return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022</small></div>' +
         '<nav class="sup-abas" aria-label="Partes do contrato 393">' + aba('Visão geral', 'data-s="pg" data-v="geral"', ge) +
@@ -333,8 +333,11 @@
       ['estMagna', 'Estadual (Pará)', 'Magna'], ['estEnecon', 'Estadual (Pará)', 'Enecon'], ['munMagna', 'Municipal', 'Magna'], ['munEnecon', 'Municipal', 'Enecon']];
     function isoDe(br) { var m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(String(br || '').trim()); return m ? m[3] + '-' + m[2].padStart(2, '0') + '-' + m[1].padStart(2, '0') : ''; }
     function artRef() {   // a medição da supervisora em montagem (rascunho) ou a seguinte à última fechada
-      var r = msRasc(); if (r && r.ref) { var y = Number(r.ref.slice(0, 4)), m = Number(r.ref.slice(5, 7)); return { n: r.n, ref: r.ref.slice(0, 7), fim: r.fim ? String(r.fim).slice(0, 10) : r.ref.slice(0, 7) + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0') }; }
-      var u = msUlt(); return u && u.ref ? msProx(u) : null;
+      var r = msRasc() || (msR && msR.novo ? msR : null); if (r && r.ref) { var y = Number(r.ref.slice(0, 4)), m = Number(r.ref.slice(5, 7)); return { n: r.n, ref: r.ref.slice(0, 7), fim: r.fim ? String(r.fim).slice(0, 10) : r.ref.slice(0, 7) + '-' + String(new Date(y, m, 0).getDate()).padStart(2, '0') }; }
+      var u = msUlt(); if (!u || !u.ref) return null;
+      // v389 (N16): fechada e ainda não entregue, ela continua sendo a de trabalho (os relatórios e o pacote são dela); a seguinte só depois da entrega ou do "Começar". A carga inicial (a única fechada) já foi entregue fora do site
+      if (!msEntregue(u) && msFechadas() > 1) { var y2 = Number(u.ref.slice(0, 4)), m2 = Number(u.ref.slice(5, 7)); return { n: u.n, ref: u.ref.slice(0, 7), fim: u.fim ? String(u.fim).slice(0, 10) : u.ref.slice(0, 7) + '-' + String(new Date(y2, m2, 0).getDate()).padStart(2, '0') }; }
+      return msProx(u);
     }
     function artSit(c, ref) {
       var n = String(val(c, 'art') || '').trim(), t = isoDe(val(c, 'artTerm')), fim = prazo(c, 'exec'), h = hoje();
@@ -965,7 +968,7 @@
       if (!mesSai()) return false;
       if (pg === 'medsup' && !msSai()) return false;
       if (pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return false; window.SupOaes.sai(); }   // v376
-      sujo = false; eqR = null; eqSujo = false; dipVer = null; s3R = null; s3Msg = ''; ajR = {}; if (pg === 'medsup') { msR = null; msSujo = false; }
+      sujo = false; eqR = null; eqSujo = false; dipVer = null; s3R = null; s3Msg = ''; ajR = {}; if (pg === 'medsup') msLarga();
       return true;
     }
     function numCt(c) { return String(c.numero || api.ctNumero(c) || '').replace(/^CT\s*/i, '').trim(); }
@@ -3824,7 +3827,7 @@
     function pacCtx() {
       return { api: api, esc: esc, auditaXlsx: auditaXlsx, tit: tit, extenso: extenso, desenha: function () { desenha('manter'); }, podeRedesenhar: function () { return !!(f && f.isConnected) && (pg === 'pacote' || pg === 'painel' || (!sujo && !eqR && !mesR && !msSujo && !oaEd())); }, ir: ir,
         meds: function () { return msD ? msD.meds || [] : null; }, msCarrega: msCarrega, msErr: function () { return msErr; }, msUlt: msUlt, msRasc: msRasc, msConta: msConta, msXl: function () { return msXl; },
-        relRef: relRef, artRef: artRef, relN: function (n) { var a = artRef(); if (n !== undefined && n !== null && a) { mesSel = mesSoma(a.ref + '-01', n - a.n); mesAuto = n === a.n; relRes = {}; } return mesAuto ? null : (relRef() || {}).n; }, RELS: RELS, relZero: relZero, relNomeBase: relNomeBase, ANX_ZIP: ANX_ZIP,
+        relRef: relRef, artRef: artRef, trabN: trabN, relN: function (n) { var a = artRef(); if (n !== undefined && n !== null && a) { mesSel = mesSoma(a.ref + '-01', n - a.n); mesAuto = n === a.n; relRes = {}; } return mesAuto ? null : (relRef() || {}).n; }, RELS: RELS, relZero: relZero, relNomeBase: relNomeBase, ANX_ZIP: ANX_ZIP,
         anxPdf: function () { return anxPdf; }, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel,
         frescos: function () { var rf = relRef(); return dadosFrescos(rf ? rf.iso : null); },   // (Sol, 20ª) relê assinaturas, meses e a medição antes de baixar ou enviar
@@ -4112,7 +4115,7 @@
     function ultEnv() { msCarrega(); var m = msUlt(); return m ? { n: m.n, ini: String(m.ref || m.ini || '').slice(0, 7) + '-01' } : eqAtual().ultima || {}; }
     function cfgPadrao() {
       // v343: com a medição em andamento em Nossa medição, a DIP usa o número e o período dela (o período pode ter sido mudado lá)
-      var rr = msRasc();
+      var aw = artRef(), rr = msRasc() || (msR && msR.novo ? msR : null) || (aw && ((msD && msD.meds) || []).filter(function (m) { return m.n === aw.n; })[0]);   // v389 (Neon): a medição de trabalho, também a fechada ainda não entregue
       if (rr && rr.ini && rr.fim) {
         var ri = String(rr.ini).slice(0, 10), rf = String(rr.fim).slice(0, 10), fy = Number(rf.slice(0, 4)), fm = Number(rf.slice(5, 7)) + 1; if (fm > 12) { fm = 1; fy++; }
         return { n: String(rr.n), ini: ri, fim: rf, data: fy + '-' + String(fm).padStart(2, '0') + '-01' };
@@ -4249,7 +4252,7 @@
       '.dip-rod{position:absolute;left:24mm;right:12mm;bottom:10mm;border-top:1px solid #999;padding-top:2mm;text-align:center;font-family:"Times New Roman",serif;font-size:8pt;color:#444}';
     function dipImprimir() {
       // (Sol, 18ª rodada) a equipe guardada é a de hoje: imprimir para uma medição anterior sairia com a equipe errada
-      var rT = msRasc(), uT = msUlt(), nT = rT ? rT.n : uT ? (pacEntregue(uT.n) ? uT.n + 1 : uT.n) : null, nD = Number((dipCfg || {}).n || (msD ? (cfgPadrao() || {}).n : 0));
+      var nT = trabN(), nD = Number((dipCfg || {}).n || (msD ? (cfgPadrao() || {}).n : 0));
       if (nT && nD && nD < nT) { api.toast('A equipe guardada é a de hoje: para a ' + nD + 'ª vale o PDF das DIPs enviado naquele mês. Aqui imprime só a partir da ' + nT + 'ª.', 8000); return; }
       if (!msD) { msCarrega(); api.toast('Lendo a medição em andamento… toque em Imprimir de novo em instantes.', 5000); return; }
       var cfgClique = JSON.parse(JSON.stringify(dipCfg || cfgPadrao())), cfg0 = dipCfg; dipCfg = cfgClique;   // v345 (Sol): o que foi clicado é o que sai
@@ -5426,8 +5429,11 @@
         });
     }
     // o mês de trabalho: o da medição em andamento, ou o seguinte à última fechada
-    function mesPadrao() { var rr = msRasc(); return rr && rr.ref ? String(rr.ref).slice(0, 7) + '-01' : cfgPadrao().ini.slice(0, 7) + '-01'; }
+    function mesPadrao() { var a = artRef(); return a && a.ref ? String(a.ref).slice(0, 7) + '-01' : cfgPadrao().ini.slice(0, 7) + '-01'; }   // v389 (Neon): o mês da medição de trabalho
     function msUlt() { var l = ((msD && msD.meds) || []).filter(function (m) { return m.estado === 'fechada'; }); return l.length ? l[l.length - 1] : null; }
+    // v389 (Neon): entregue = marcada no banco ou com o protocolo registrado (e já confirmado) no Pacote; uma regra só para todas as páginas
+    function msEntregue(u) { if (!u) return false; if (u.entregue_em) return true; var p = pacEntregue(u.n); return !!(p && !p.gravando); }
+    function trabN() { var a = artRef(); return a ? a.n : null; }   // o número da medição de trabalho (Pacote, DIPs)
     function msFechadas() { return ((msD && msD.meds) || []).filter(function (m) { return m.estado === 'fechada'; }).length; }
     function podeReabrir() { return api.reabre ? api.reabre() : api.admin(); }   // v342: a mesma regra do banco (nível 3: Administrador e engenheiro)
     function msRasc() { return ((msD && msD.meds) || []).filter(function (m) { return m.estado === 'rascunho'; })[0] || null; }
@@ -5462,7 +5468,8 @@
         if (!rg && k) it.mao = 1;
         if (rg && kr != null) { var krg = rg[1](sel, rd); if (Math.abs(kr - krg) > 1e-9) { it.kr = 1; it.kRegra = krg; } }
         if (!rg && (rd.cop || {})[b.l]) it.cop = 1;
-        if (b.qc > 0 && it.m > b.qc + 1e-9) av.push(b.d.slice(0, 60) + ': o acumulado (' + qtd(it.m) + ') passa da quantidade do contrato (' + qtd(b.qc) + ')');
+        if (b.qc > 0 && it.m > b.qc + 1e-9) { var pc9 = (/PRODUTO\s*\d+(?:[-_.]?[A-Z])?(?![A-ZÀ-Ú])/i.exec(String(b.d || '')) || [''])[0].trim();   // v389 (K2): qual produto e quanto passa
+          av.push((b.it ? 'Item ' + b.it + ' · ' : '') + (pc9 || String(b.d || '').slice(0, 60)) + (b.un ? ' (' + b.un + ')' : '') + ': o acumulado (' + qtd(it.m) + ') passa da quantidade do contrato (' + qtd(b.qc) + ') em ' + qtd(p15(it.m - b.qc))); }
         return it;
       });
       var total = r2(itens.reduce(function (a, x) { return a + x.lv; }, 0)), acum = r2(itens.reduce(function (a, x) { return a + x.n; }, 0));
@@ -5474,11 +5481,12 @@
       Object.keys(disp).forEach(function (c) { var l = disp[c].filter(function (x) { return !x.depois; }).map(function (x) { return x.n; }); if (l.length) d.sel[c] = l; });
       return { n: p.n, ref: p.ref, ini: p.ini, fim: p.fim, versao: 0, dados: d, novo: true };
     }
+    function msUneMao(d) { d.mao = (d.mao || []).filter(function (x, i, l) { return ((d.sel || {})[x.c] || []).indexOf(x.n) < 0 && l.findIndex(function (y) { return y.c === x.c && y.n === x.n; }) === i; }); return d; }   // v389 (N12)
     function msEdita() {
       if (msR) return msR;
       var r = msRasc();
       if (r) msR = { n: r.n, ref: r.ref, ini: String(r.ini || '').slice(0, 10), fim: String(r.fim || '').slice(0, 10), versao: r.versao,
-        dados: JSON.parse(JSON.stringify({ k: r.dados.k || {}, kr: r.dados.kr || {}, cop: r.dados.cop || {}, sel: r.dados.sel || {}, mao: r.dados.mao || [] })), motivo: r.motivo };
+        dados: msUneMao(JSON.parse(JSON.stringify({ k: r.dados.k || {}, kr: r.dados.kr || {}, cop: r.dados.cop || {}, sel: r.dados.sel || {}, mao: r.dados.mao || [] }))), motivo: r.motivo };
       return msR;
     }
     function ctCurto(cid) { var c = ct(cid); return c ? (api.ctNumero(c) || api.ctNome(c)) : cid.replace(/^ct-/, 'CT '); }
@@ -5640,6 +5648,7 @@
     function msGrava(fechar) {
       var e = msEdita(), u = msUlt();
       if (!e || !u || msGrav || !api.pode()) return;
+      msUneMao(e.dados);   // v389 (N12): uma vez só, antes da conta
       var c = msConta(u, e.dados);
       if (fechar) {
         // v343 (Neon): a lista do que falta só vale com os meses das construtoras e o ICM já lidos
@@ -5714,11 +5723,11 @@
         var rc = msRecLista().filter(function (x) { return x.id === b.dataset.id; })[0], er0 = msEdita();
         if (!rc || !er0 || er0.n !== rc.n || er0.novo) { api.toast('A ' + (rc ? ordinal(rc.n) : 'medição') + ' não está mais em rascunho.', 5000); desenha('manter'); return; }
         if (msSujo && !window.confirm('Você já mudou a tela depois do aviso. Usar a edição guardada troca essas mudanças. Continuar?')) return;
-        er0.dados = JSON.parse(JSON.stringify(rc.dados)); if (rc.ini) er0.ini = rc.ini; if (rc.fim) er0.fim = rc.fim;
+        er0.dados = msUneMao(JSON.parse(JSON.stringify(rc.dados))); if (rc.ini) er0.ini = rc.ini; if (rc.fim) er0.fim = rc.fim;
         msRecTira(rc.id); msSujo = true; api.toast('A sua edição voltou para a tela. Confira e toque em Salvar rascunho.', 6000); desenha('manter'); return;
       }
       if (a === 'ms-rec-desc') { if (!window.confirm('Descartar a sua edição guardada? Ela não volta mais.')) return; msRecTira(b.dataset.id); desenha('manter'); return; }
-      if (a === 'ms-novo' && u) { msR = msNovoRasc(u); msSujo = true; desenha('manter'); }
+      if (a === 'ms-novo' && u) { msR = msNovoRasc(u); msSujo = true; if (!selMed(msR.ref + '-01')) { mesSel = msR.ref + '-01'; mesAuto = true; } desenha('manter'); }   // v389 (Neon): o seletor vai junto para a seguinte
       else if (a === 'ms-salvar') msGrava(false);
       else if (a === 'ms-fechar') msGrava(true);
       else if (a === 'ms-descartar') {
@@ -5745,6 +5754,9 @@
       if (!e || !api.pode() || msGrav) return;   // v384 (N13)
       if (t.hasAttribute('data-mss')) {
         var p = t.getAttribute('data-mss').split('|'), l = e.dados.sel[p[0]] = (e.dados.sel[p[0]] || []).filter(function (x) { return x !== Number(p[1]); });
+        if (t.checked && (e.dados.mao || []).some(function (x) { return x.c === p[0] && x.n === Number(p[1]); })) {   // v389 (N12): a mesma medição já estava à mão: fica só a do banco
+          e.dados.mao = e.dados.mao.filter(function (x) { return !(x.c === p[0] && x.n === Number(p[1])); }); api.toast('A ' + Number(p[1]) + 'ª de ' + ctCurto(p[0]) + ' estava juntada à mão: agora entra a do banco (uma vez só).', 5000);
+        }
         if (t.checked) l.push(Number(p[1]));
         l.sort(function (a, b) { return a - b; });
         msSujo = true; desenha('manter'); return;
@@ -5771,6 +5783,8 @@
         delete e.dados.cop[ln]; msSujo = true;
       }
     }
+    // v389 (Neon, 2ª): sair da Nossa medição larga a edição; se era a seguinte começada só na tela, o mês automático volta para a de trabalho
+    function msLarga() { var novo = !!(msR && msR.novo); msR = null; msSujo = false; if (novo && mesAuto) mesSel = mesPadrao(); }
     function msSai() { return !msSujo || window.confirm('A medição tem mudanças não salvas. Sair sem salvar?'); }
 
     // ---------------- previsto e realizado (v314): a tabela "valores previstos e realizados" e a Curva S de cada contrato do Produto 02.
@@ -6301,7 +6315,7 @@
       if (eqR && eqSujo && v !== pg && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return;
       if (v !== pg && !mesSai()) return;
       if (v !== pg && pg === 'medsup' && !msSai()) return;
-      if (v !== pg) { eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; if (pg === 'medsup') { msR = null; msSujo = false; } }
+      if (v !== pg) { eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; if (pg === 'medsup') msLarga(); }
       if (v !== pg && pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return; window.SupOaes.sai(); }   // v376
       sujo = false; pg = v; desenha();
       var h = f && f.querySelector('.sup-pg h3'); if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
@@ -6352,6 +6366,7 @@
     function abrir(v) {
       pg = v || 'geral'; sujo = false; dmVolta = false; ajR = {}; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
+      if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
       mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
       f = api.modal(html(), null, 'sup-box', function () { f = null; if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { return podeSair(); };   // v336: ×, Esc e Voltar perguntam antes de perder o que não foi salvo

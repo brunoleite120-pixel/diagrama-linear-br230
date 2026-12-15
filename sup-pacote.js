@@ -103,9 +103,9 @@
     // ---------------------------------------------------------------- a medição do pacote
     // a que está em montagem; sem rascunho, a última fechada que ainda não foi entregue; senão a seguinte (a da página Anexos)
     function escolheN() {
-      var r = X.msRasc(), u = X.msUlt();
+      var r = X.msRasc(), u = X.msUlt(), w = X.trabN ? X.trabN() : null;
       if (r) return r.n;
-      if (u && !entLer(u.n)) return u.n;
+      if (u && w === u.n) return u.n;   // v389 (Neon): a mesma regra da medição de trabalho (fechada e não entregue; a carga inicial conta como entregue)
       return null;
     }
     function med(n) {
@@ -521,7 +521,7 @@
     }
     function dipPodeMontar(m) {
       // (Sol, F5 2ª rodada) a medição de trabalho: a em montagem; sem ela, a última fechada ainda não entregue; senão a seguinte
-      var r = X.msRasc(), u = X.msUlt(), w = r ? r.n : u ? (entLer(u.n) ? u.n + 1 : u.n) : null;
+      var w = X.trabN ? X.trabN() : null;   // v389 (Neon): a medição de trabalho, a mesma regra das outras páginas
       return w != null && m.n >= w;
     }
     function dipPdf(m) {
