@@ -4388,6 +4388,8 @@
     function pvTodos() { var i = mesSel || (relRef() || {}).iso, l = supCts(i); return ['ct-393'].concat(l, relCts('02', i).filter(function (id) { return id !== 'ct-393' && l.indexOf(id) < 0; })); }
     var TXT_AMB = 'Não foi disponibilizado a tabela com a situação das licenças pela construtora até o término da confecção deste relatório.';
     var mesAuto = true, mesSel = null, mesRows = null, mesVai = false, mesErr = '', mesR = null, mesSujo = false, mesGrav = false, mesMsg = '';
+    var mesR0 = null;   // v384 (N02): como o mês estava quando a edição começou (para gravar só as partes mudadas)
+    var mesDepois = null, eqLendo = false, mesFila = false;   // mesFila: pedir outra leitura quando a de agora acabar (a de agora é de antes do conflito)   // v384: o que fazer quando a releitura do mês chegar; planilha da equipe sendo lida
 
     function mesIso(y, m) { return y + '-' + String(m).padStart(2, '0') + '-01'; }
     function mesSoma(iso, n) { var y = Number(iso.slice(0, 4)), m = Number(iso.slice(5, 7)) - 1 + n; y += Math.floor(m / 12); m = ((m % 12) + 12) % 12; return mesIso(y, m + 1); }
@@ -4460,7 +4462,7 @@
       api.mesLer().then(function (r) {
         var m = {}; (r || []).forEach(function (x) { m[x.contrato + '|' + String(x.mes).slice(0, 10)] = x; }); mesRows = m; mesErr = '';
       }, function (e) { mesRows = mesRows || {}; mesErr = 'Não deu para ler os meses agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { mesVai = false; if ((/^(mes|constr|aval|siac|textos|anx|dmes|pacote|painel)/.test(pg) || pg === 'rel' || (pg.indexOf('rel:') === 0 && !sujo)) || pg === 'geral' || (!sujo && !eqR && !mesR && !msSujo)) desenha('manter'); });
+        .then(function () { mesVai = false; if (mesFila) { mesFila = false; mesCarrega(true); return; } if (mesDepois) { var md0 = mesDepois; mesDepois = null; md0(!mesErr); } if ((/^(mes|constr|aval|siac|textos|anx|dmes|pacote|painel)/.test(pg) || pg === 'rel' || (pg.indexOf('rel:') === 0 && !sujo)) || pg === 'geral' || (!sujo && !eqR && !mesR && !msSujo)) desenha('manter'); });
     }
     function mesNav() {   // v373 (F1): o mês é o da medição escolhida no alto da coluna
       return '<div class="sup-mesnav"><b>' + esc(mesNome(mesSel).replace(/^./, function (x) { return x.toUpperCase(); })) + '</b><span class="sup-cinza">' + mesMed(mesSel) + 'ª medição · troque no alto da coluna</span></div>';
@@ -4520,9 +4522,12 @@
     }
     function eqImporta(file) {
       if (!file || !mesR) return;
-      var alvo = mesR, cid0 = cidAt();
+      if (mesGrav) { api.toast('Gravando: espere terminar para importar.', 4000); return; }   // (Astra, v384)
+      if (eqLendo) { api.toast('Já há uma planilha sendo lida: espere.', 4000); return; }
+      var alvo = mesR, cid0 = cidAt(), eu = {}; eqLendo = eu;   // (Astra, v384, 2ª) só esta leitura solta a trava
       comLeitor().then(function (L) { return L.ler(file); }).then(function (w) {
-        if (mesR !== alvo || cidAt() !== cid0) { api.toast('A tela mudou enquanto a planilha era lida: importe de novo.', 6000); return; }
+        if (eqLendo !== eu) return; eqLendo = false;
+        if (mesR !== alvo || cidAt() !== cid0 || mesGrav) { api.toast('A tela mudou enquanto a planilha era lida: importe de novo.', 6000); return; }
         var r = eqDaPlanilha(w.abas || []);
         if (!r.pessoas.length && !r.equip.length) { api.toast('Não achei as colunas Nome e Função, nem Equipamento e Quantidade, nessa planilha.', 7000); return; }
         var e0 = mesR.equipe, n0 = e0 ? (e0.pessoas || []).length + (e0.equip || []).length : 0;
@@ -4532,7 +4537,7 @@
         if (r.inst) mesR.equipe.inst = r.inst; else if (e0 && e0.inst) mesR.equipe.inst = e0.inst;
         mesSujo = true; desenha('manter');
         api.toast(r.pessoas.length + ' pessoas e ' + r.equip.length + ' equipamentos lidos' + (r.ruim ? '; ' + r.ruim + ' quantidade(s) inválida(s) ficaram em branco' : '') + '. Confira e salve.', 6000);
-      }, function (er) { api.toast('Não deu para ler a planilha: ' + (er && er.message || er) + '.', 7000); });
+      }, function (er) { if (eqLendo !== eu) return; eqLendo = false; api.toast('Não deu para ler a planilha: ' + (er && er.message || er) + '.', 7000); });
     }
     function mesEquipe(d, solto) {
       var e = d && d.equipe, ed = !!mesR;
@@ -4663,6 +4668,7 @@
       return h + '</div>';
     }
     function sugAcao(a, b) {
+      if (mesGrav) { api.toast('Gravando: espere terminar.', 3000); return; }   // (Astra, v384)
       var cid = b.getAttribute('data-cid'), g = mpSug(cid, mesSel); if (!g.itens) return;
       if (a === 'sug-oae') {
         var se = f.querySelector('select[data-mt="oaeTeve"]'); if (!se) return;
@@ -4902,8 +4908,9 @@
       return d;
     }
     function mesGuarda(cid, d, versao) {
-      var ms = mesSel;   // v345 (Sol): o mês da gravação fica preso, mesmo que a tela troque de mês enquanto grava
+      var ms = mesSel, ab0 = msAbre;   // v345 (Sol): o mês da gravação fica preso, mesmo que a tela troque de mês enquanto grava
       return mesGravarH(cid, ms, d, versao).then(function (x) {
+        if (ab0 !== msAbre || !mesRows) return;   // (Astra, v384) resposta de outra abertura da janela não mexe na memória desta
         mesRows[cid + '|' + ms] = { contrato: cid, mes: ms, dados: d, versao: (x && x.versao) || versao + 1, por: api.nome(), em: new Date().toISOString() };
       });
     }
@@ -4937,15 +4944,18 @@
       var ant = mesSoma(mesSel, -1), mes0 = mesSel, l = lista.filter(function (cid) { return !comecouEm(cid, mesSel) && comecouEm(cid, ant); }), ok = 0, er = [];
       if (!l.length || mesGrav || !api.pode()) return;
       mesGrav = true; desenha('manter');
+      var ab0 = msAbre;   // (Astra, v384) fechar e abrir a janela no meio interrompe a cópia
       l.reduce(function (p, cid) {
         return p.then(function () {
-          if (mesSel !== mes0) return null;
+          if (mesSel !== mes0 || ab0 !== msAbre || !mesRows) return null;
           // a linha do mês pode já existir só com a chuva: junta, sem perder a chuva
-          var r0 = mesRow(cid, mesSel), d1 = copiaDe(cid, mesRow(cid, ant).dados, ant);
+          var ra = mesRow(cid, ant); if (!ra || !ra.dados) { er.push(ctRot(cid) + ': o mês anterior não foi lido'); return null; }
+          var r0 = mesRow(cid, mesSel), d1 = copiaDe(cid, ra.dados, ant);
           if (r0 && r0.dados) Object.keys(r0.dados).forEach(function (k) { if (!(k in d1)) d1[k] = r0.dados[k]; });
           return mesGuarda(cid, d1, r0 ? r0.versao : 0).then(function () { ok++; }, function (e) { er.push(ctRot(cid) + ': ' + erroTxt(e)); });
         });
-      }, Promise.resolve()).then(function () {
+      }, Promise.resolve()).catch(function (e) { er.push(erroTxt(e) || 'erro'); }).then(function () {
+        if (ab0 !== msAbre) return;
         mesGrav = false;
         api.toast(ok ? mesNome(mes0) + ' começou em ' + ok + (ok > 1 ? ' contratos' : ' contrato') + ', copiado de ' + mesNome(ant) + '. Confira cada parte.' : 'Nada foi copiado.', 5000);
         if (er.length) api.toast('Não deu em ' + er.join('; ') + '.', 7000);
@@ -4963,26 +4973,65 @@
       ['check', 'dren', 'amb'].forEach(function (p) { if (d[p] && d[p].itens) Object.keys(d[p].itens).forEach(function (k) { if (!d[p].itens[k]) delete d[p].itens[k]; }); });
       return d;
     }
+    // v384 (N02): as partes que a pessoa mudou (equipe, avaliação, check lists, textos…), comparando com o mês de quando a edição começou
+    function mesPartesMudadas() {
+      var d = mesR || {}, b0 = mesLimpa(JSON.parse(JSON.stringify(mesR0 || {})));
+      return Object.keys(d).concat(Object.keys(b0)).filter(function (k, i, l) { return l.indexOf(k) === i && JSON.stringify(d[k]) !== JSON.stringify(b0[k]); });
+    }
+    // grava por cima da versão mais nova do banco só o que mudou: o que outra pessoa salvou nas outras partes fica
+    function mesJunta(r) {
+      var a = JSON.parse(JSON.stringify((r && r.dados) || {}));
+      mesPartesMudadas().forEach(function (k) { if (mesR[k] === undefined) delete a[k]; else a[k] = JSON.parse(JSON.stringify(mesR[k])); });
+      return a;
+    }
+    function parteNome(k) { return PARTE_NOME[k] || (k === 'chuva' ? 'chuva' : k); }
     function mesGrava(cid) {
-      var r = mesRow(cid, mesSel), d = mesR, st = f.querySelector('.sup-st'); if (!d || mesGrav) return;
-      mesLimpa(d); mesGrav = true; mesMsg = ''; if (st) st.textContent = 'Salvando…';
+      var r = mesRow(cid, mesSel), st = f.querySelector('.sup-st'); if (!mesR || mesGrav) return;
+      if (eqLendo) { api.toast('Espere a planilha da equipe terminar de ser lida.', 4000); return; }   // (Astra, v384) a leitura chegaria depois do envio
+      mesLimpa(mesR); var d = mesJunta(r), muda = mesPartesMudadas();
+      var e0 = mesR, ms0 = mesSel, ab0 = msAbre, dono = function () { return ab0 === msAbre; }, mesma = function () { return dono() && mesR === e0; };   // (Astra, v384) a resposta é desta edição?
+      mesGrav = true; mesMsg = ''; if (st) st.textContent = 'Salvando…';
       [].forEach.call(f.querySelectorAll('[data-mt],[data-mtc],[data-mtp],[data-me],[data-mn],[data-mk],[data-mbd],[data-mc]'), function (x) { x.disabled = true; });   // v367 (Sol): o que se digitasse durante a gravação se perdia
       mesGuarda(cid, d, r ? r.versao : 0).then(function () {
-        mesGrav = false; mesR = null; mesSujo = false; api.toast(ctRot(cid) + ' · ' + mesNome(mesSel) + ' salvo.'); desenha('manter');
+        if (!dono()) return;
+        mesGrav = false; api.toast(ctRot(cid) + ' · ' + mesNome(ms0) + ' salvo.');
+        if (mesma()) { mesR = null; mesR0 = null; mesSujo = false; }
+        desenha('manter');
       }, function (e) {
-        mesGrav = false; var t = erroTxt(e);
-        if (/outra pessoa/.test(t)) { t = 'Outra pessoa salvou este mês enquanto você editava. Cancelar mostra o que ela salvou; Salvar de novo grava o seu por cima.'; mesCarrega(true); }
-        else t = 'Não foi possível salvar (' + t + ').';
-        mesMsg = t; desenha('manter');
+        if (!dono()) return;
+        var t = erroTxt(e);
+        if (!mesma()) { mesGrav = false; api.toast(ctRot(cid) + ' · ' + mesNome(ms0) + ': ' + t + '.', 6000); desenha('manter'); return; }
+        if (!/outra pessoa/.test(t)) mesGrav = false;
+        if (/outra pessoa/.test(t)) {   // (Astra, v384, 2ª) mesGrav continua ligado até a releitura refazer a edição: nada se digita no meio
+          // (Astra, v384) relê e refaz a edição sobre a versão nova: o que a pessoa mudou fica; o resto passa a ser o que a outra salvou
+          var b0 = mesLimpa(JSON.parse(JSON.stringify(mesR0 || {})));
+          mesMsg = 'Outra pessoa salvou este mês enquanto você editava. Lendo o que ela salvou…';
+          mesDepois = function (ok) {
+            if (!dono()) return;
+            mesGrav = false;
+            if (!mesma() || mesSel !== ms0) { desenha('manter'); return; }
+            if (!ok) { mesMsg = 'Outra pessoa salvou este mês enquanto você editava, e não deu para ler o que ela salvou. A sua edição continua na tela: tente Salvar de novo (grava só o que você mudou).'; desenha('manter'); return; }
+            var rn = mesRow(cid, ms0), at = JSON.parse(JSON.stringify((rn && rn.dados) || {})), novo = JSON.parse(JSON.stringify(at));
+            var atL = mesLimpa(JSON.parse(JSON.stringify(at))), dela = Object.keys(atL).concat(Object.keys(b0)).filter(function (k, i, l) { return l.indexOf(k) === i && JSON.stringify(atL[k]) !== JSON.stringify(b0[k]); });
+            muda.forEach(function (k) { if (mesR[k] === undefined) delete novo[k]; else novo[k] = JSON.parse(JSON.stringify(mesR[k])); });
+            var ambas = muda.filter(function (k) { return dela.indexOf(k) >= 0; });
+            mesR = novo; mesR0 = at; e0 = mesR;
+            mesMsg = 'Outra pessoa salvou este mês enquanto você editava' + (dela.length ? ' (mudou: ' + dela.map(parteNome).join(', ') + ')' : '') + '. A tela já tem o que ela salvou, com o que você mudou' + (muda.length ? ' (' + muda.map(parteNome).join(', ') + ')' : '') + ' por cima.' +
+              (ambas.length ? ' As duas mudaram ' + ambas.map(parteNome).join(', ') + ': ao salvar, vale a sua.' : '') + ' Salvar grava; Cancelar fica com o que ela salvou.';
+          };
+          if (mesVai) mesFila = true; else mesCarrega(true);   // (Astra, v384, 3ª) a leitura em curso é de antes do conflito: lê de novo depois dela
+          desenha('manter'); return;
+        }
+        mesMsg = 'Não foi possível salvar (' + t + ').'; desenha('manter');
       });
     }
     function mesConfere(cid, k) {
       var r = mesRow(cid, mesSel); if (!r || mesGrav) return;
       var d = JSON.parse(JSON.stringify(r.dados || {})); if (!d[k]) return;
       if (k === 'tec' && !tecOk(d.tec)) { api.toast('O texto técnico está vazio ou tem ponto sem título ou sem texto: complete antes de marcar como conferido.', 6000); return; }
-      d[k].conf = true; mesGrav = true;
-      mesGuarda(cid, d, r.versao).then(function () { mesGrav = false; api.toast(PARTE_NOME[k].charAt(0).toUpperCase() + PARTE_NOME[k].slice(1) + ' de ' + ctRot(cid) + ': conferido.'); desenha('manter'); },
-        function (e) { mesGrav = false; api.toast('Não deu para marcar: ' + erroTxt(e) + '.', 6000); mesCarrega(true); });
+      d[k].conf = true; mesGrav = true; var ab0 = msAbre;   // (Astra, v384, 2ª)
+      mesGuarda(cid, d, r.versao).then(function () { if (ab0 !== msAbre) return; mesGrav = false; api.toast(PARTE_NOME[k].charAt(0).toUpperCase() + PARTE_NOME[k].slice(1) + ' de ' + ctRot(cid) + ': conferido.'); desenha('manter'); },
+        function (e) { if (ab0 !== msAbre) return; mesGrav = false; api.toast('Não deu para marcar: ' + erroTxt(e) + '.', 6000); mesCarrega(true); });
     }
     function mesCampo(t) {
       var d = mesR; if (!d || mesGrav) return;
@@ -5007,16 +5056,17 @@
       var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';
       if (t.hasAttribute('data-mn') || t.hasAttribute('data-mc')) desenha('manter');   // a média e o contorno mudam na hora
     }
-    function mesSai() { if (mesR && mesSujo && !window.confirm('Este mês tem mudanças não salvas. Sair sem salvar?')) return false; mesR = null; mesSujo = false; mesMsg = ''; return true; }
+    function mesSai() { if (mesR && mesSujo && !window.confirm('Este mês tem mudanças não salvas. Sair sem salvar?')) return false; mesR = null; mesR0 = null; mesSujo = false; mesMsg = ''; return true; }
     function mesAcao(a, b) {
       var cid = b.dataset.cid || cidAt();
+      if (mesGrav) { api.toast('Gravando: espere terminar.', 3000); return; }   // (Astra, v384) o que mudasse agora se perderia na resposta
       if (a === 'mes-ct') { if (cid === mesCid || !mesSai()) return; mesCid = cid; desenha('manter'); return; }
       if (a === 'mes-ir') { if (relOcupado() || !mesSai()) return; if (!selMed(b.dataset.v)) api.toast(mesNome(b.dataset.v) + ' não está no seletor de medição.', 4000); desenha('manter'); return; }
       if (a === 'mes-comeca') { mesComeca(supConstr(mesSel)); return; }
       if (a === 'mes-comeca1') { mesComeca([cid]); return; }
       if (a === 'mes-conf') { mesConfere(cid, b.dataset.k); return; }
-      if (a === 'mes-ed') { var r = mesRow(cid, mesSel); mesR = JSON.parse(JSON.stringify((r && r.dados) || {})); mesSujo = false; mesMsg = ''; desenha('manter'); return; }
-      if (a === 'mes-novo') { var rn = mesRow(cid, mesSel); mesR = rn && rn.dados ? JSON.parse(JSON.stringify(rn.dados)) : {}; mesSujo = false; desenha('manter'); return; }
+      if (a === 'mes-ed') { var r = mesRow(cid, mesSel); mesR = JSON.parse(JSON.stringify((r && r.dados) || {})); mesR0 = JSON.parse(JSON.stringify(mesR)); mesSujo = false; mesMsg = ''; desenha('manter'); return; }
+      if (a === 'mes-novo') { var rn = mesRow(cid, mesSel); mesR = rn && rn.dados ? JSON.parse(JSON.stringify(rn.dados)) : {}; mesR0 = JSON.parse(JSON.stringify(mesR)); mesSujo = false; desenha('manter'); return; }
       if (a === 'mes-cancela') { if (mesSai()) desenha('manter'); return; }
       if (a === 'mes-grava') { mesGrava(cid); return; }
       var d = mesR; if (!d) return;
@@ -5594,7 +5644,7 @@
       var uso = [];
       Object.keys(e.dados.sel).forEach(function (cid) { (e.dados.sel[cid] || []).forEach(function (n) { uso.push({ c: cid, n: n, origem: 'banco' }); }); });
       (e.dados.mao || []).forEach(function (x) { uso.push({ c: x.c, n: x.n, origem: 'mao' }); });
-      msGrav = true; desenha('manter');
+      msGrav = true; desenha('manter');   // v384 (N13): o desenha trava os campos enquanto grava
       var chave0 = msRecChave(), abre0 = msAbre, ses0 = anxSess();   // (Astra, 2ª e 3ª) de quem é a edição e de qual abertura da janela
       // (Astra, 4ª) dono: a mesma janela e a mesma pessoa; mesma: e ainda a mesma edição na tela (sair e voltar cria outra)
       var dono = function () { return abre0 === msAbre && ses0 === anxSess(); }, mesma = function () { return dono() && msR === e; };
@@ -5628,7 +5678,7 @@
     }
     function msSolta() {   // (Astra, 5ª) a gravação acabou: solta os botões e os campos da tela, sem redesenhar
       if (!f || !f.isConnected || pg !== 'medsup') return;
-      [].forEach.call(f.querySelectorAll('[data-s="ms-salvar"],[data-s="ms-fechar"]'), function (x) { x.disabled = false; });
+      [].forEach.call(f.querySelectorAll('[data-s="ms-salvar"],[data-s="ms-fechar"],[data-trav-grav]'), function (x) { x.disabled = false; x.removeAttribute('data-trav-grav'); });   // v384: e os campos travados pela gravação
       var st = f.querySelector('.sup-pe .sup-st'); if (st && st.textContent === 'Gravando…') st.textContent = msSujo ? 'Mudanças não salvas' : '';
     }
     function msAcao(a, b) {
@@ -5636,6 +5686,7 @@
       if (a === 'ms-todos') { msTodos = !msTodos; desenha('manter'); return; }
       if (a === 'ms-reler') { if (msVai) return; msErr = ''; msD = null; msCarrega(true); desenha('manter'); return; }   // v383: quem só consulta também tenta de novo
       if (!api.pode()) return;
+      if (msGrav && a !== 'ms-salvar' && a !== 'ms-fechar') { api.toast('Gravando a medição: espere terminar.', 3000); return; }   // v384 (N13)
       if (a === 'ms-regra') { var er = msEdita(); if (er && er.dados.kr) { delete er.dados.kr[b.dataset.l]; msSujo = true; desenha('manter'); } return; }
       if (a === 'ms-rec-usar') {   // v383 (N01)
         if (msGrav || msVai || !msD) { api.toast('Espere terminar de gravar ou de ler a medição.', 4000); return; }
@@ -5670,7 +5721,7 @@
     }
     function msCampo(t) {
       var e = msEdita();
-      if (!e || !api.pode()) return;
+      if (!e || !api.pode() || msGrav) return;   // v384 (N13)
       if (t.hasAttribute('data-mss')) {
         var p = t.getAttribute('data-mss').split('|'), l = e.dados.sel[p[0]] = (e.dados.sel[p[0]] || []).filter(function (x) { return x !== Number(p[1]); });
         if (t.checked) l.push(Number(p[1]));
@@ -6186,6 +6237,8 @@
       var p2 = f.querySelector('.sup-pg');
       if (p2 && foco === 'manter') p2.scrollTop = y;
       else if (p2) p2.scrollTop = 0;
+      // v384 (N13): gravando, nada se digita (a resposta do banco marcava como salvo o que chegou depois do envio)
+      if ((msGrav && pg === 'medsup') || (mesGrav && mesR)) [].forEach.call(f.querySelectorAll('.sup-pg input, .sup-pg select, .sup-pg textarea'), function (x) { if (!x.disabled) { x.disabled = true; x.setAttribute('data-trav-grav', '1'); } });
     }
     // v383 (N14): a pergunta de sair sem salvar, a mesma para o menu, o ×, o Esc e o Voltar (antes faltavam páginas, como o Previsto)
     function sujoMsg() {
@@ -6254,7 +6307,7 @@
     function abrir(v) {
       pg = v || 'geral'; sujo = false; dmVolta = false; ajR = {}; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
-      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
+      mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
       f = api.modal(html(), null, 'sup-box', function () { f = null; if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { return podeSair(); };   // v336: ×, Esc e Voltar perguntam antes de perder o que não foi salvo
       f.addEventListener('click', function (e) {
