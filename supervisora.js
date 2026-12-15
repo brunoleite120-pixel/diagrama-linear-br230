@@ -531,7 +531,7 @@
         var np = icmMes[iso] && icmMes[iso].npav, li = np && np.dados && icmRevisitas(np.dados.linhas).linhas;
         if (li) icmCts('npav', iso).forEach(function (c) {
           var ls = icmDoCt(li, c), tot = 0, ruim = 0;
-          ls.forEach(function (l) { var e = Number(l[3]) || 0; tot += e; if (Number(l[4]) >= 50) ruim += e; });
+          ls.forEach(function (l) { if (typeof l[4] !== 'number' || !isFinite(l[4])) return; var e = Number(l[3]) || 0; tot += e; if (l[4] >= 50) ruim += e; });   // (Neon, v386) sem índice fica fora da conta
           if (tot && ruim / tot >= 0.5) add('Cadastros', 'aviso', relRot(c) + ': ' + Math.round(ruim / tot * 100) + '% dos km ruins ou péssimos no ICMNP de ' + mesNome(iso) + '. Registre no 05B e nas considerações.', ['05B', '08B'], 'icm');
         });
       }
@@ -791,7 +791,7 @@
       return 'Observação: Estas são as informações disponíveis no SIAC até o fechamento do presente relatório.';
     }
     var COR_NT = { '3': '#0070C0', '2': '#BF8F00', '1': '#C00000', '0': '#C00000' };
-    var COR_CL = { b: '#2E75B6', r: '#FFD966', u: '#BF8F00', p: '#FF0000' };
+    var COR_CL = { b: '#2E75B6', r: '#FFD966', u: '#BF8F00', p: '#FF0000', s: '#D9D9D9' };   // s: sem índice (v386)
     var EST_REL = { auto: ['automático', 'ok'], copia: ['copiado, a conferir', 'az'], falta: ['falta', 'lar'], igual: ['fica como no mês anterior', 'cin'], anexo: ['anexo do PDF final', 'az'], mao: ['a preencher no Word', 'lar'] };
     function comRelatorios() {
       if (window.SupRel) return Promise.resolve(window.SupRel);
@@ -1082,7 +1082,7 @@
     }
     function icmRes(l) {
       var t = { b: 0, r: 0, u: 0, p: 0 }, tot = 0;
-      l.forEach(function (x) { var e = Number(x[3]) || 0; if (typeof x[4] !== 'number') return; t[icmClasse(x[4])[1]] += e; tot += e; });
+      l.forEach(function (x) { var e = Number(x[3]) || 0; if (typeof x[4] !== 'number' || !isFinite(x[4])) return; t[icmClasse(x[4])[1]] += e; tot += e; });
       return { km: t, tot: tot, pc: { b: tot ? t.b / tot * 100 : 0, r: tot ? t.r / tot * 100 : 0, u: tot ? t.u / tot * 100 : 0, p: tot ? t.p / tot * 100 : 0 } };
     }
     // v337: Boletim de desempenho do Produto 02 (quadro da supervisora, um km por linha): a equipe lança 1 (atendido) em todos os km dos três itens do Grupo I;
@@ -2912,7 +2912,7 @@
       if (!l || !l.length) return '<aside class="sup-rel-icm"><h4>Ao lado: o ' + T.ind + ' do contrato</h4><p class="sup-nota">' + (icmLista ? 'Sem ' + T.ind + ' deste contrato nos últimos meses.' : 'Lendo o ICM…') + '</p></aside>';
       var md = icmMedia(l, 4), cl = icmClasse(md), rs = icmRes(l);
       return '<aside class="sup-rel-icm"><h4>Ao lado: o ' + T.ind + ' do contrato</h4><p class="sup-nota">para quem confere decidir se a nota da drenagem ainda combina com a pista</p>' +
-        '<div class="sup-rel-icm-n"><b style="color:' + COR_CL[cl[1]] + '">' + n1(md) + '</b><span>' + esc(T.ind) + ' médio · ' + esc(cl[2]) + ' · ' + esc(mesNome(m, true)) + (m !== iso ? ' (o último que o site tem)' : '') + '</span></div>' +
+        '<div class="sup-rel-icm-n"><b style="color:' + (cl[1] === 's' ? 'var(--ink-3)' : COR_CL[cl[1]]) + '">' + n1(md) + '</b><span>' + esc(T.ind) + ' médio · ' + esc(cl[2]) + ' · ' + esc(mesNome(m, true)) + (m !== iso ? ' (o último que o site tem)' : '') + '</span></div>' +
         icmFaixaSvg(l, tipo) +
         '<p class="sup-nota">Bom ' + pc2(rs.pc.b) + '% · Regular ' + pc2(rs.pc.r) + '% · Ruim ' + pc2(rs.pc.u) + '% · Péssimo ' + pc2(rs.pc.p) + '% de ' + km(rs.tot) + ' km.</p></aside>';
     }
@@ -5110,7 +5110,7 @@
     var ICM_TIPO = { pav: { nome: 'Pavimentado', prod: '08A', ind: 'ICM' }, npav: { nome: 'Não pavimentado', prod: '08B', ind: 'ICMNP' } };
     var ICM_CL = [[30, 'b', 'Bom'], [50, 'r', 'Regular'], [70, 'u', 'Ruim'], [Infinity, 'p', 'Péssimo']];
     var icmLista = null, icmMes = {}, icmVai = {}, icmErr = '', icmCt = '', icmGrav = false, leP = null;
-    function icmClasse(v) { for (var i = 0; i < ICM_CL.length; i++) if (v < ICM_CL[i][0]) return ICM_CL[i]; return ICM_CL[3]; }
+    function icmClasse(v) { if (typeof v !== 'number' || !isFinite(v)) return [null, 's', 'Sem índice']; for (var i = 0; i < ICM_CL.length; i++) if (v < ICM_CL[i][0]) return ICM_CL[i]; return ICM_CL[3]; }   // v386 (N06): sem índice nunca vira Bom
     function n1(v) { return typeof v === 'number' && isFinite(v) ? v.toFixed(1).replace('.', ',') : '—'; }
     function icmCarregaLista(forca) {
       if (!api.icmLer || (icmLista && !forca) || icmVai.lista) return;
@@ -5186,7 +5186,7 @@
         '<div class="sup-tab sup-icm-tab' + (tipo === 'pav' ? ' sup-icm-pav' : '') + '"><table><thead><tr><th>Contrato</th><th>Levantado</th>' + (tipo === 'pav' ? '<th class="n">IC</th><th class="n">IP</th>' : '') + '<th class="n">' + T.ind + '</th><th>Classe</th><th>Data</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         (fora.length ? '<p class="sup-nota">' + fora.length + ' km fora dos contratos (km ' + esc(String(Math.min.apply(null, fora.map(icmLo))).replace('.', ',')) + ' a ' + esc(String(Math.max.apply(null, fora.map(icmHi))).replace('.', ',')) + '): entram no relatório geral, não na média de um contrato.</p>' : '') +
         (sel && lsel.length ? '<h5 class="sup-mes-h5">' + esc(api.ctNumero(sel)) + ' · ' + T.ind + ' km a km</h5>' + icmFaixaSvg(lsel, tipo) : '') +
-        '<p class="sup-nota">Média dos km do contrato, nos dois sentidos. ' + (tipo === 'pav' ? 'ICM = 30% do IC + 70% do IP (como na planilha). ' : '') + 'Classes: <span class="sup-icm-cl b">Bom</span> abaixo de 30 · <span class="sup-icm-cl r">Regular</span> de 30 a 50 · <span class="sup-icm-cl u">Ruim</span> de 50 a 70 · <span class="sup-icm-cl p">Péssimo</span> 70 ou mais. Toque num contrato para ver os km.</p></section>';
+        '<p class="sup-nota">Média dos km do contrato, nos dois sentidos. ' + (tipo === 'pav' ? 'ICM = 30% do IC + 70% do IP (como na planilha). ' : '') + 'Classes: <span class="sup-icm-cl b">Bom</span> abaixo de 30 · <span class="sup-icm-cl r">Regular</span> de 30 a 50 · <span class="sup-icm-cl u">Ruim</span> de 50 a 70 · <span class="sup-icm-cl p">Péssimo</span> 70 ou mais · <span class="sup-icm-cl s">Sem índice</span> trecho sem IC/IP ou nota válida (não entra na média). Toque num contrato para ver os km.</p></section>';
     }
     function icmPg() {
       icmCarregaLista(); icmCarregaMes(mesSel);
@@ -5234,7 +5234,7 @@
         var r = L0[i] || [], ki = numPl(r[cI]), kf = numPl(r[cF]);
         if (r[cI] == null || r[cI] === '' || !isFinite(ki) || !isFinite(kf)) continue;
         var ic = cIC >= 0 ? numPl(r[cIC]) : null, ip = cIP >= 0 ? numPl(r[cIP]) : null;
-        var ind = tipo === 'npav' ? numPl(r[cNP]) : cICM >= 0 && r[cICM] !== '' && r[cICM] != null ? numPl(r[cICM]) : 0.3 * ic + 0.7 * ip;
+        var ind = tipo === 'npav' ? numPl(r[cNP]) : cICM >= 0 && r[cICM] !== '' && r[cICM] != null ? numPl(r[cICM]) : (isFinite(ic) && isFinite(ip) && ic !== null && ip !== null ? 0.3 * ic + 0.7 * ip : NaN);   // v386 (N06): sem IC ou IP, sem índice (não zero)
         if (!(ind >= 0 && ind <= 100)) ind = NaN;   // v356 (Sol): nota fora de 0 a 100 fica vazia antes do arredondamento (e a linha é barrada no relatório)
         var cond = gcols.map(function (g) { for (var k = 0; k < 4; k++) if (String(r[g + k] == null ? '' : r[g + k]).trim()) return 'bruP'[k].toLowerCase(); return '-'; }).join('');
         var dt = cD >= 0 ? L.data(r[cD]) : '';
@@ -5875,7 +5875,15 @@
           var sl = f && f.isConnected && f.querySelector('.sup-sug-lendo[data-cid="' + cid + '"]'); if (sl && sugT[cid]) sl.outerHTML = sugHtml(cid, sugT[cid]); /* v376: só a caixa de sugestões, sem redesenhar o que está sendo digitado */ if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || (pg.indexOf('rel:') === 0 && !sujo) || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); });
     }
     function pvMeses(ini, fim) { var d = Number(dias(ini, fim)); return d > 0 ? Math.max(1, Math.round(d / 30.4375)) : 0; }   // 558: 1.095 dias = 36 meses
-    function pvNum(t) { var s = String(t == null ? '' : t).trim().replace(/R\$|\s/g, '').replace(/\./g, '').replace(',', '.'); if (!s) return null; var n = Number(s); return isFinite(n) ? n : NaN; }
+    // v386 (N07): o ponto só é de milhar quando há vírgula ou mais de um ponto em grupos de 3; "1250.75" é decimal; "1.250" (sem vírgula) é ambíguo e é recusado
+    function pvNum(t) {
+      var s = String(t == null ? '' : t).trim().replace(/^R\$\s*/, ''); if (!s) return null;   // (Astra, v386) R$ só no começo; espaço no meio não vale
+      if (!/^-?[\d.,]+$/.test(s)) return NaN;
+      if (/,/.test(s)) { if ((s.match(/,/g) || []).length > 1 || /,\d{3,}$/.test(s) || (/\./.test(s) && !/^-?\d{1,3}(\.\d{3})+,\d{0,2}$/.test(s))) return NaN; s = s.replace(/\./g, '').replace(',', '.'); }   // (Neon, v386) centavos: 1 ou 2 casas
+      else if ((s.match(/\./g) || []).length > 1) { if (!/^-?\d{1,3}(\.\d{3})+$/.test(s)) return NaN; s = s.replace(/\./g, ''); }
+      else if (/\.\d{3,}$/.test(s)) return NaN;   // (Astra, v386) ponto decimal só com 1 ou 2 casas
+      var n = Number(s); return isFinite(n) ? n : NaN;
+    }
     function pvParam(c, r) {
       var fx = (r && r.base && r.base.siac && r.base.siac.ficha) || {}, mps = (r && r.mps) || [], s0 = (mps[0] && mps[0].dados && mps[0].dados.siac) || {};
       var ini = prazo(c, 'ini') || s0.inicio || '', fim = prazo(c, 'exec') || fx.termino_execucao || '';
@@ -6029,9 +6037,10 @@
       var it = f.querySelector('[data-pv="t"]'), vt = it ? it.value.replace(/\s+/g, ' ').trim() : '';
       var ia = f.querySelector('[data-pv="aj"]'), va = ia ? ia.value.replace(/\s+/g, ' ').trim() : '', pa = pvAjustes(va);
       if (pa.ruim.length) { if (st) st.textContent = 'Ajustes: escreva "nº da medição: valor", separados por ponto e vírgula (não entendi: ' + pa.ruim.join('; ') + ').'; return; }
-      var np = pvNum(vp), nm = pvNum(vm);
-      if (vp && !(np > 0)) { if (st) st.textContent = 'PI: escreva o valor em reais (ex.: 54.649.000,00).'; return; }
-      if (vm && !(nm >= 1 && Math.round(nm) === nm)) { if (st) st.textContent = 'Prazo: escreva o número de meses (ex.: 36).'; return; }
+      var np = pvNum(vp), nm = /^\d{1,3}$/.test(vm) ? Number(vm) : NaN;   // (Neon, v386) o prazo é só número inteiro de meses
+      if (vm && !(nm >= 1)) { if (st) st.textContent = 'Prazo: escreva só o número de meses (ex.: 36).'; return; }
+      if (vp && !(Math.round(np * 100) / 100 > 0)) { if (st) st.textContent = 'PI: escreva o valor em reais (ex.: 54.649.000,00).' + (/^\d+\.\d{3,}$/.test(vp.replace(/^R\$\s*/, '')) ? ' O ponto pode indicar milhar ou decimal: escreva o valor com vírgula nos centavos.' : ''); return; }
+      if (vp && vp.replace(/R\$|\s/g, '') !== dinheiro(np).replace(/R\$|\s/g, '') && !window.confirm('PI entendido como ' + dinheiro(np) + '. Salvar assim?')) return;   // v386 (N07): mostra como o valor foi lido
       var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), mud = 0, em = new Date().toISOString(), por = api.nome();
       [['prevPi', vp ? dinheiro(np).replace('R$ ', '') : ''], ['prevMeses', vm ? String(nm) : ''], ['tabTit', vt], ['prevAjustes', va]].forEach(function (x) {
         var h = Array.isArray(fi[x[0]]) ? fi[x[0]] : [], at = h.length ? h[h.length - 1] : null;
