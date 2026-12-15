@@ -558,7 +558,7 @@
       add('Planilha', 'ok', 'Número, período, extenso, acumulado anterior e Curva S: o site escreve sozinho na planilha que monta.', ['01'], 'medsup');
       var relAud = relAudCur();
       if (!relAud) add('Planilha', 'aviso', 'Confira a planilha antes do envio: "Conferir uma planilha" passa as 10 regras do Elaborador (#REF!, restos de outro contrato, saldo negativo, conta linha a linha, memória × Boletim).', ['01'], '');
-      else if (relAud.r) add('Planilha', relAud.r.erros ? 'erro' : relAud.r.avisos ? 'aviso' : 'ok', 'Planilha conferida (' + relAud.nome + '): ' + relAud.r.status + '.', ['01'], '');
+      else if (relAud.r) add('Planilha', relAud.r.erros || relAud.r.naoconf ? 'erro' : relAud.r.avisos ? 'aviso' : 'ok', 'Planilha conferida (' + relAud.nome + '): ' + relAud.r.status + '.', ['01'], '');
       // textos do mês (conferências 3, 4 e 11): outro mês, outro ano, outro contrato, lista vazia
       if (mesRows) {
         var mt = MESES[Number(iso.slice(5, 7)) - 1].toLowerCase(), ano = iso.slice(0, 4), tx = [], vistos = 0;
@@ -624,9 +624,9 @@
       if (relAudVai) aud = '<p class="sup-nota">Conferindo a planilha…</p>';
       else if (relAud && relAud.err) aud = '<p class="sup-nota sup-falta">Não deu para conferir ' + esc(relAud.nome) + ': ' + esc(relAud.err) + '.</p>';
       else if (relAud && relAud.r) {
-        var r = relAud.r, G2 = { erro: ['lar', 'corrigir'], aviso: ['az', 'conferir'], ok: ['ok', 'ok'] };
-        aud = '<section class="sup-rel-pc sup-rel-aud"><h4 class="sup-sub">Conferência da planilha · ' + esc(relAud.nome) + '</h4><p class="sup-nota"><span class="sup-sel ' + (r.erros ? 'lar' : r.avisos ? 'az' : 'ok') + '">' + esc(r.status) + '</span> ' +
-          r.erros + ' para corrigir · ' + r.avisos + ' para conferir · ' + (r.checks.length - r.erros - r.avisos) + ' ok' + (typeof r.total === 'number' ? ' · valor do mês ' + dinheiro(Math.round(r.total * 100) / 100) : '') + '</p>' +
+        var r = relAud.r, G2 = { erro: ['lar', 'corrigir'], aviso: ['az', 'conferir'], naoconf: ['lar', 'não deu para conferir'], ok: ['ok', 'ok'] };
+        aud = '<section class="sup-rel-pc sup-rel-aud"><h4 class="sup-sub">Conferência da planilha · ' + esc(relAud.nome) + '</h4><p class="sup-nota"><span class="sup-sel ' + (r.erros || r.naoconf ? 'lar' : r.avisos ? 'az' : 'ok') + '">' + esc(r.status) + '</span> ' +
+          r.erros + ' para corrigir · ' + r.avisos + ' para conferir · ' + (r.naoconf ? r.naoconf + (r.naoconf === 1 ? ' não deu para conferir · ' : ' não deram para conferir · ') : '') + (r.checks.length - r.erros - r.avisos - (r.naoconf || 0)) + ' ok' + (typeof r.total === 'number' ? ' · valor do mês ' + dinheiro(Math.round(r.total * 100) / 100) : '') + '</p>' +
           '<div class="sup-tab"><table><thead><tr><th>Regra</th><th>O que confere</th><th>Situação</th><th>O que achou</th></tr></thead><tbody>' + r.checks.map(function (c) {
             return '<tr><td><b>' + esc(c.cod) + '</b></td><td>' + esc(c.tit) + '</td><td><span class="sup-sel ' + G2[c.grau][0] + '">' + G2[c.grau][1] + '</span></td><td>' + esc(c.det) + '</td></tr>';
           }).join('') + '</tbody></table></div><p class="sup-nota">As mesmas 10 regras da auditoria do Elaborador da equipe. A planilha não é guardada: a conferência vale só nesta tela.</p></section>';
@@ -3258,9 +3258,9 @@
       if (relAudVai) return '<p class="sup-nota">Conferindo a planilha…</p>';
       if (relAud && relAud.err) return outra + '<p class="sup-nota sup-falta">Não deu para conferir ' + esc(relAud.nome) + ': ' + esc(relAud.err) + '.</p>';
       if (!relAud || !relAud.r) return outra;
-      var r = relAud.r, G2 = { erro: ['lar', 'corrigir'], aviso: ['az', 'conferir'], ok: ['ok', 'ok'] };
-      return outra + '<section class="sup-rel-pc sup-rel-aud"><h4 class="sup-sub">Conferência da planilha · ' + esc(relAud.nome) + '</h4><p class="sup-nota"><span class="sup-sel ' + (r.erros ? 'lar' : r.avisos ? 'az' : 'ok') + '">' + esc(r.status) + '</span> ' +
-        r.erros + ' para corrigir · ' + r.avisos + ' para conferir · ' + (r.checks.length - r.erros - r.avisos) + ' ok' + (typeof r.total === 'number' ? ' · valor do mês ' + dinheiro(Math.round(r.total * 100) / 100) : '') + '</p>' +
+      var r = relAud.r, G2 = { erro: ['lar', 'corrigir'], aviso: ['az', 'conferir'], naoconf: ['lar', 'não deu para conferir'], ok: ['ok', 'ok'] };
+      return outra + '<section class="sup-rel-pc sup-rel-aud"><h4 class="sup-sub">Conferência da planilha · ' + esc(relAud.nome) + '</h4><p class="sup-nota"><span class="sup-sel ' + (r.erros || r.naoconf ? 'lar' : r.avisos ? 'az' : 'ok') + '">' + esc(r.status) + '</span> ' +
+        r.erros + ' para corrigir · ' + r.avisos + ' para conferir · ' + (r.naoconf ? r.naoconf + (r.naoconf === 1 ? ' não deu para conferir · ' : ' não deram para conferir · ') : '') + (r.checks.length - r.erros - r.avisos - (r.naoconf || 0)) + ' ok' + (typeof r.total === 'number' ? ' · valor do mês ' + dinheiro(Math.round(r.total * 100) / 100) : '') + '</p>' +
         '<div class="sup-tab"><table><thead><tr><th>Regra</th><th>O que confere</th><th>Situação</th><th>O que achou</th></tr></thead><tbody>' + r.checks.map(function (c) {
           return '<tr><td><b>' + esc(c.cod) + '</b></td><td>' + esc(c.tit) + '</td><td><span class="sup-sel ' + G2[c.grau][0] + '">' + G2[c.grau][1] + '</span></td><td>' + esc(c.det) + '</td></tr>';
         }).join('') + '</tbody></table></div><p class="sup-nota">As mesmas 10 regras da auditoria do Elaborador da equipe. A planilha não é guardada: a conferência vale só nesta tela.</p></section>';

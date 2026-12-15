@@ -4,7 +4,9 @@
  *   AUD-01 nº da medição (nome do arquivo × CAPA, RESUMO, Boletim) · AUD-02 período do mês · AUD-03 #REF! e outros erros
  *   AUD-04 restos de outro contrato (MAIA MELO, 203/2019, 517/2018) · AUD-05 valor por extenso × total · AUD-06 soma das linhas
  *   AUD-07 executado anterior × acumulado da anterior · AUD-08 saldo negativo · AUD-09 anterior + mês = acumulado · AUD-10 memória × Boletim
- *   SupAuditoria.auditar(abas, { nome, n, acumAnt }) -> { checks: [{ cod, tit, grau: 'erro'|'aviso'|'ok', det }], status, total, ant, acum, n }
+ *   SupAuditoria.auditar(abas, { nome, n, acumAnt }) -> { checks: [{ cod, tit, grau: 'erro'|'aviso'|'naoconf'|'ok', det }], status, total, ant, acum, n, naoconf }
+ *   v387 (N04): 'naoconf' = não deu para conferir (faltou a aba, a linha ou o valor); não é "em ordem" e não deixa aprovar.
+ *   v387 (N05): o dinheiro também fecha: anterior + mês = acumulado, linha a linha e no TOTAL GERAL. AUD-10 confere toda aba "Produto …" visível (P09 e P14 incluídos).
  */
 (function (raiz) {
   'use strict';
@@ -57,9 +59,11 @@
     });
     if (N) {
       var mis = Object.keys(nums).filter(function (k) { return nums[k] !== N; }).map(function (k) { return k + ': ' + nums[k] + 'ª'; });
-      add('AUD-01', 'Número da medição (arquivo × abas)', mis.length ? 'erro' : 'ok', mis.length ? (ctx.n ? 'A medição conferida é a ' : 'O nome do arquivo diz ') + N + 'ª, mas dentro está ' + mis.join(', ') + '.' : 'CAPA, RESUMO e Boletim dizem ' + N + 'ª.');
+      if (!Object.keys(nums).length) add('AUD-01', 'Número da medição (arquivo × abas)', 'naoconf', 'Não achei o número da medição na CAPA, no RESUMO nem no Boletim (faltam as abas ou o título).');   // v387 (N04)
+      else add('AUD-01', 'Número da medição (arquivo × abas)', mis.length ? 'erro' : 'ok', mis.length ? (ctx.n ? 'A medição conferida é a ' : 'O nome do arquivo diz ') + N + 'ª, mas dentro está ' + mis.join(', ') + '.' : 'CAPA, RESUMO e Boletim dizem ' + N + 'ª.');
       var cp = competencia(N), mm = String(cp.m).padStart(2, '0'), pi = Object.keys(pers).filter(function (k) { return pers[k].indexOf('/' + mm + '/' + cp.y) < 0; }).map(function (k) { return k + ' ("' + pers[k] + '")'; });
-      add('AUD-02', 'Período do mês', pi.length ? 'erro' : 'ok', pi.length ? 'A ' + N + 'ª é de ' + cp.nome + ', mas o período está: ' + pi.join('; ') + '.' : 'Período de ' + cp.nome + ' nas abas principais.');
+      if (!Object.keys(pers).length) add('AUD-02', 'Período do mês', 'naoconf', 'Não achei a linha do período na CAPA, no RESUMO nem no Boletim.');
+      else add('AUD-02', 'Período do mês', pi.length ? 'erro' : 'ok', pi.length ? 'A ' + N + 'ª é de ' + cp.nome + ', mas o período está: ' + pi.join('; ') + '.' : 'Período de ' + cp.nome + ' nas abas principais.');
     } else add('AUD-01', 'Número da medição (arquivo × abas)', 'aviso', 'O nome do arquivo não começa com o número da medição (ex.: "47ª Medição_JUN_2026..."); dentro: ' + (JSON.stringify(nums) || '—') + '.');
     // 3 e 4
     var er = [], rs = [];
@@ -74,20 +78,23 @@
     add('AUD-03', 'Erros de fórmula nas abas visíveis', er.length ? 'erro' : 'ok', er.length ? er.length + ' erro(s): ' + er.slice(0, 10).join(', ') + '.' : 'Nenhum #REF!, #VALUE!, #DIV/0! ou #N/A.');
     add('AUD-04', 'Restos de outro contrato ou modelo antigo', rs.length ? 'aviso' : 'ok', rs.length ? rs.length + ' encontrado(s): ' + rs.slice(0, 8).join('; ') + '.' : 'Nenhuma menção a MAIA MELO, 203/2019 ou 517/2018.');
     // a planilha montada pelo site sai sem os valores das fórmulas (o Excel recalcula ao abrir): de 5 a 10 não dá para conferir aqui
-    if (ctx.gerada) return { checks: out, n: N, erros: out.filter(function (x) { return x.grau === 'erro'; }).length, avisos: out.filter(function (x) { return x.grau === 'aviso'; }).length };
+    if (ctx.gerada) return { checks: out, n: N, erros: out.filter(function (x) { return x.grau === 'erro'; }).length, avisos: out.filter(function (x) { return x.grau === 'aviso'; }).length, naoconf: out.filter(function (x) { return x.grau === 'naoconf'; }).length };
     // 5 a 10, no Boletim
     var bn = abas.map(function (a) { return a.nome; }).filter(function (s) { return /boletim/i.test(s); })[0], res = { total: null, ant: null, acum: null };
     if (bn) {
-      var L = A[bn].linhas, mes = null, ant = 0, acu = 0, ext = '', itens = {}, neg = [], mat = [], soma = 0;
+      var L = A[bn].linhas, mes = null, ant = 0, acu = 0, ext = '', itens = {}, neg = [], mat = [], soma = 0, din = [], nLin = 0, temTot = false, va0 = null, vc0 = null;
       for (var r = 12; r < L.length; r++) {
         var l = L[r] || [], ca = String(l[0] == null ? '' : l[0]).trim().toUpperCase(), cb = String(l[1] == null ? '' : l[1]).trim(), ub = cb.toUpperCase();
-        if (ca.indexOf('TOTAL GERAL') >= 0 || ub.indexOf('TOTAL GERAL') >= 0) { ant = nz(l[9]); mes = num(l[11]) != null ? l[11] : null; acu = nz(l[13]); }   // (Neon, fase A) sem valor: total null, não 0
+        if (ca.indexOf('TOTAL GERAL') >= 0 || ub.indexOf('TOTAL GERAL') >= 0) { temTot = true; ant = nz(l[9]); mes = num(l[11]) != null ? l[11] : null; acu = nz(l[13]); va0 = num(l[9]); vc0 = num(l[13]); }   // (Neon, fase A) sem valor: total null, não 0
         else if (ca.indexOf('VALOR DESTA MEDI') >= 0) { for (var c = 1; c < 14; c++) if (typeof l[c] === 'string' && l[c].indexOf('(') >= 0) { ext = l[c].trim(); break; } }
         else if (/^(PRODUTO|ESTORNO)/.test(ub)) {
-          var qa = l[8], qm = l[10], vm = l[11], qc = l[12], sq = l[14];
+          var qa = l[8], qm = l[10], vm = l[11], qc = l[12], sq = l[14]; nLin++;
+          // v387 (N05): o dinheiro da linha fecha (valor anterior + valor do mês = valor acumulado), com 2 centavos de folga do arredondamento
+          if (num(l[13]) != null ? Math.abs(nz(l[9]) + nz(vm) - l[13]) > 0.02 : Math.abs(nz(l[9]) + nz(vm)) > 0.02) din.push('linha ' + (r + 1) + ' (' + cb.slice(0, 25) + '): ' + brl(nz(l[9])) + ' + ' + brl(nz(vm)) + ' ≠ ' + (num(l[13]) != null ? brl(l[13]) : 'acumulado em branco'));
           if (num(vm) != null) {
             soma += vm;
-            if (Math.abs(vm) > 0.001) { var mc = /PRODUTO\s*([0-9]+[A-Z]?)/.exec(ub), cod = mc ? mc[1] : cb.slice(0, 15); itens[cod] = (itens[cod] || 0) + nz(qm); }
+            // (Neon, v387) estorno não tem memória própria; "PRODUTO 14-C" = 14C
+            if (Math.abs(vm) > 0.001 && ub.indexOf('ESTORNO') !== 0) { var mc = /PRODUTO\s*(\d+)\s*[-_.]?\s*([A-Z])?(?![A-ZÀ-Ú])/.exec(ub), cod = mc ? mc[1] + (mc[2] || '') : cb.slice(0, 15); itens[cod] = (itens[cod] || 0) + nz(qm); }
           }
           if (num(nz(qa)) != null && num(nz(qm)) != null && num(nz(qc)) != null && Math.abs(nz(qa) + nz(qm) - nz(qc)) > 0.05) mat.push('linha ' + (r + 1) + ' (' + cb.slice(0, 25) + '): ' + q(nz(qa)) + ' + ' + q(nz(qm)) + ' ≠ ' + q(nz(qc)));
           if (num(sq) != null && sq < -0.01 && ub.indexOf('ESTORNO') !== 0) neg.push('linha ' + (r + 1) + ' (' + cb.slice(0, 30) + '): saldo ' + q(sq));
@@ -105,20 +112,31 @@
       if (ctx.acumAnt != null) add('AUD-07', 'Executado anterior × acumulado da anterior', Math.abs(ant - ctx.acumAnt) > 0.5 ? 'erro' : 'ok', Math.abs(ant - ctx.acumAnt) > 0.5 ? 'O executado anterior é ' + brl(ant) + ' e o acumulado da ' + (N ? (N - 1) + 'ª' : 'anterior') + ' no site é ' + brl(ctx.acumAnt) + '.' : 'Executado anterior igual ao acumulado da anterior (' + brl(ant) + ').');
       else add('AUD-07', 'Executado anterior × acumulado da anterior', 'aviso', 'Sem a medição anterior no site para comparar (executado anterior: ' + brl(ant) + ').');
       add('AUD-08', 'Saldo negativo', neg.length ? 'erro' : 'ok', neg.length ? neg.slice(0, 6).join('; ') + '.' : 'Nenhum produto com saldo negativo.');
-      add('AUD-09', 'Anterior + mês = acumulado, linha a linha', mat.length ? 'aviso' : 'ok', mat.length ? mat.length + ' linha(s): ' + mat.slice(0, 5).join('; ') + '.' : 'Todas as linhas fecham.');
-      var MAPA = [['01', 'Produto 01'], ['02', 'Produto 02'], ['5A', 'Produto 5A'], ['5B', 'Produto 5B'], ['6', 'Produto 6'], ['7', 'Produto 7'], ['8A', 'Produto 8A'], ['8B', 'Produto 8B']], dif = [];
+      var totConf = temTot && mes != null;
+      if (totConf && (vc0 != null ? Math.abs(nz(va0) + mes - vc0) > 0.05 : Math.abs(nz(va0) + mes) > 0.05)) din.unshift('TOTAL GERAL: ' + brl(nz(va0)) + ' + ' + brl(mes) + ' ≠ ' + (vc0 != null ? brl(vc0) : 'acumulado em branco'));
+      if (!nLin) add('AUD-09', 'Anterior + mês = acumulado, linha a linha', 'naoconf', 'Não achei as linhas dos produtos no Boletim.');
+      else if (din.length) add('AUD-09', 'Anterior + mês = acumulado, linha a linha', 'erro', 'O dinheiro não fecha em ' + din.length + ' ponto(s): ' + din.slice(0, 5).join('; ') + '.' + (mat.length ? ' Quantidades: ' + mat.slice(0, 3).join('; ') + '.' : ''));
+      else add('AUD-09', 'Anterior + mês = acumulado, linha a linha', mat.length ? 'aviso' : 'ok', mat.length ? mat.length + ' linha(s): ' + mat.slice(0, 5).join('; ') + '.' : 'Todas as linhas fecham, em quantidade e em dinheiro' + (totConf ? ' (e o TOTAL GERAL).' : '.'));
+      // v387 (D7 de 14/12): toda aba "Produto …" visível (P09 e P14 também); produto com valor no mês sem memória visível = não deu para conferir
+      var cod = function (s) { return String(s).toUpperCase().replace(/^PRODUTO\s*/, '').replace(/[\s\-_.]/g, '').replace(/^0+(?=\d)/, ''); };
+      var MAPA = abas.filter(function (a) { return /^produto\s*\d/i.test(a.nome); }).map(function (a) { return [cod(a.nome), a.nome]; }), dif = [], semMem = [], vistos = {};
       MAPA.forEach(function (x) {
         var a = A[x[1]]; if (!a || a.oculta) return;
         var am = null;
         for (var r = 0; r < Math.min(a.linhas.length, 49); r++) (a.linhas[r] || []).slice(0, 13).forEach(function (v, c) { if (typeof v === 'string' && v.toUpperCase().indexOf('A MEDIR NESTA MEDI') >= 0 && num(a.linhas[r][c + 1]) != null) am = a.linhas[r][c + 1]; });
-        var k = itens[x[0]] != null ? x[0] : itens['0' + x[0]] != null ? '0' + x[0] : x[0].replace(/^0/, ''), bq = itens[k] || 0;
-        if (am != null && Math.abs(am - bq) > 0.05) dif.push(x[1] + ': memória ' + q(am) + ' × Boletim ' + q(bq));
+        var bq = 0; Object.keys(itens).forEach(function (k) { if (cod(k) === x[0]) bq += itens[k]; });
+        if (am == null) { if (bq) semMem.push(x[1] + ' (sem a linha "A medir nesta medição")'); return; }
+        vistos[x[0]] = 1;
+        if (Math.abs(am - bq) > 0.05) dif.push(x[1] + ': memória ' + q(am) + ' × Boletim ' + q(bq));
       });
-      add('AUD-10', 'Memórias de cálculo × Boletim', dif.length ? 'erro' : 'ok', dif.length ? dif.join('; ') + '.' : 'As memórias visíveis batem com o Boletim.');
+      Object.keys(itens).forEach(function (k) { if (Math.abs(itens[k]) > 0.001 && !vistos[cod(k)] && !semMem.some(function (s) { return cod(s.split(' (')[0]) === cod(k); })) semMem.push('Produto ' + k + ' (sem aba de memória visível)'); });
+      if (dif.length) add('AUD-10', 'Memórias de cálculo × Boletim', 'erro', dif.join('; ') + '.' + (semMem.length ? ' Não deu para conferir: ' + semMem.join('; ') + '.' : ''));
+      else if (semMem.length) add('AUD-10', 'Memórias de cálculo × Boletim', 'naoconf', 'Não deu para conferir: ' + semMem.join('; ') + '.');
+      else add('AUD-10', 'Memórias de cálculo × Boletim', 'ok', 'As memórias de todos os produtos medidos batem com o Boletim.');
     } else add('AUD-05', 'Boletim', 'erro', 'A planilha não tem a aba do Boletim.');
-    var ne = out.filter(function (x) { return x.grau === 'erro'; }).length, na = out.filter(function (x) { return x.grau === 'aviso'; }).length;
-    return { checks: out, n: N, total: res.total, ant: res.ant, acum: res.acum, erros: ne, avisos: na,
-      status: ne ? 'reprovada: corrigir antes do envio' : na ? 'aprovada com ressalvas' : 'aprovada para envio' };
+    var ne = out.filter(function (x) { return x.grau === 'erro'; }).length, na = out.filter(function (x) { return x.grau === 'aviso'; }).length, nn = out.filter(function (x) { return x.grau === 'naoconf'; }).length;
+    return { checks: out, n: N, total: res.total, ant: res.ant, acum: res.acum, erros: ne, avisos: na, naoconf: nn,
+      status: ne ? 'reprovada: corrigir antes do envio' : nn ? 'não aprovada: ' + nn + (nn === 1 ? ' regra não deu para conferir' : ' regras não deram para conferir') : na ? 'aprovada com ressalvas' : 'aprovada para envio' };
   }
   raiz.SupAuditoria = { auditar: auditar, extensoValor: extensoValor, competencia: competencia };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.SupAuditoria;

@@ -233,11 +233,11 @@
       var vale = function (e) { return e && e.versao === m.versao && e.estado === m.estado ? e.fl : null; };
       var ex = vale(st.xlsx[m.n]), pf = vale(st.pdf[m.n]), ea = ex ? st.xlsx[m.n] : null;
       // v375 (melhoria 4): só vale o Excel salvo pelo Excel (com os valores das fórmulas) e conferido pelas 10 regras, com o total da medição fechada
-      var aud = ea && ea.aud, audOk = !!(aud && !aud.erros && aud.total != null && Math.abs(aud.total - m.total) <= 0.05);
+      var aud = ea && ea.aud, audOk = !!(aud && !aud.erros && !aud.naoconf && aud.total != null && Math.abs(aud.total - m.total) <= 0.05);
       var audTxt = !ea ? (gerado ? 'a planilha montada nesta aba ainda não tem os valores das fórmulas: abra no Excel, salve e escolha aqui o .xlsx salvo (o site confere as 10 regras)' : '') :
         ea.audVai ? 'conferindo as 10 regras…' : ea.audErr ? 'não deu para conferir (' + ea.audErr + ')' : !aud ? '' :
         (aud.total == null ? 'sem o TOTAL GERAL no Boletim' : Math.abs(aud.total - m.total) > 0.05 ? 'o Boletim soma ' + dinheiro(aud.total) + ' e a medição fechada é ' + dinheiro(m.total) : '') +
-        (aud.erros ? (aud.total != null && Math.abs(aud.total - m.total) <= 0.05 ? '' : '; ') + aud.checks.filter(function (c) { return c.grau === 'erro'; }).map(function (c) { return c.cod + ': ' + c.det; }).join(' ') : '') +
+        (aud.erros || aud.naoconf ? (aud.total != null && Math.abs(aud.total - m.total) <= 0.05 ? '' : '; ') + aud.checks.filter(function (c) { return c.grau === 'erro' || c.grau === 'naoconf'; }).map(function (c) { return c.cod + ': ' + c.det; }).join(' ') : '') +
         (audOk ? '10 regras conferidas' + (aud.avisos ? ' (' + aud.avisos + ' aviso' + (aud.avisos > 1 ? 's' : '') + ')' : '') + ' · total ' + dinheiro(aud.total) + ' = medição fechada' : '');
       return { xlsx: ex || gerado, xlsxEsc: !!ex, pdf: pf, audOk: audOk, audTxt: audTxt, velho: (!!st.xlsx[m.n] && !ex) || (!!st.pdf[m.n] && !pf) || (!!(xl && xl.n === m.n && xl.res) && !gerado) };
     }
