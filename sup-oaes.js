@@ -224,7 +224,7 @@
     var ident = '<div class="sup-grid sup-oa-grid">' + site + IDENT.map(function (f) { return campo(x, d, f[0], f[1], f[2], edita, dica(f[0])); }).join('') + '</div>';
     var tab = function (nome, cols, l) {
       if (!edita && !l.length) return '<p class="sup-nota"><em class="sup-falta">Nada cadastrado.</em>' + (x.api.pode() ? ' Use "Editar o cadastro".' : '') + '</p>';
-      return '<div class="sup-tab"><table><thead><tr>' + cols.map(function (c) { return '<th>' + x.esc(c[1]) + '</th>'; }).join('') + (edita ? '<th></th>' : '') + '</tr></thead><tbody>' + l.map(function (r, j) {
+      return '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-fix1"><table><thead><tr>' + cols.map(function (c) { return '<th>' + x.esc(c[1]) + '</th>'; }).join('') + (edita ? '<th></th>' : '') + '</tr></thead><tbody>' + l.map(function (r, j) {   /* v409 (M3): tramos e afins: aviso e 1ª coluna presa no celular */
         return '<tr>' + cols.map(function (c) { return '<td>' + (edita ? '<input type="text" data-oa="' + nome + '.' + j + '.' + c[0] + '" data-oat="t"' + (S.grav ? ' disabled' : '') + ' value="' + x.esc(r[c[0]] == null ? '' : r[c[0]]) + '" aria-label="' + x.esc(c[1]) + ' ' + (j + 1) + '">' : x.esc(r[c[0]] == null ? '' : r[c[0]])) + '</td>'; }).join('') +
           (edita ? '<td><button type="button" class="btn small" data-s="oa-tira" data-v="' + nome + '" data-i="' + j + '"' + (S.grav ? ' disabled' : '') + ' aria-label="Tirar a linha ' + (j + 1) + '">Tirar</button></td>' : '') + '</tr>';
       }).join('') + '</tbody></table></div>' + (edita ? '<button type="button" class="btn small" data-s="oa-mais" data-v="' + nome + '"' + (S.grav ? ' disabled' : '') + '>+ Linha</button>' : '');
@@ -516,7 +516,7 @@
         '<div class="sup-f ro"><span>Onde</span><b>' + (ll ? x.esc(lugarTxt(ll) + entre) + '<small class="sup-orig">' + x.esc(vistaTxt(ll.vista)) + (sg ? ' · sugerido pela legenda' : '') + '</small>' : '<em class="sup-falta">sem lugar no croqui</em>') + '</b></div>' +
         (ll ? '<div class="sup-f ro"><span>Para onde olha</span><b>' + x.esc(olhaTxt(ll, c)) + '</b></div>' : '') + '</div></div>';
       if (pode) h += '<div class="sup-f"><label for="oa-cq-onde">' + (l ? 'Mudar o lugar' : 'Lugar') + ' na ' + x.esc(vistaTxt(C.vista).toLowerCase()) + '</label><select id="oa-cq-onde" data-oa="cq:onde"' + (S.grav ? ' disabled' : '') + '><option value="">' + (l && l.vista === C.vista ? '' : 'escolha a parte (ou toque no desenho)') + '</option>' + opts + '</select></div>' +
-        '<div class="sup-oa-fbt">' + (sg ? '<button type="button" class="btn small primary" data-s="oa-cq-conf"' + (S.grav ? ' disabled' : '') + '>Confirmar o lugar sugerido</button>' : '') +
+        '<div class="sup-oa-fbt">' + (sg ? '<button type="button" class="btn small" data-s="oa-cq-conf"' + (S.grav ? ' disabled' : '') + '>Confirmar o lugar sugerido</button>' : '') +
         (l ? '<button type="button" class="btn small" data-s="oa-cq-gira" data-v="-45"' + (S.grav ? ' disabled' : '') + ' aria-label="Girar a seta para a esquerda">↺</button><button type="button" class="btn small" data-s="oa-cq-gira" data-v="45"' + (S.grav ? ' disabled' : '') + '>' + (semDir(l) ? 'Pôr a seta' : 'Girar a seta ↻') + '</button><button type="button" class="btn small" data-s="oa-cq-tira"' + (S.grav ? ' disabled' : '') + '>Tirar do croqui</button>' : '') +
         (l && l.vista !== C.vista ? '<button type="button" class="btn small" data-s="oa-cq-vista" data-v="' + x.esc(l.vista) + '">Ir para a ' + x.esc(vistaTxt(l.vista).toLowerCase()) + '</button>' : '') +
         '<button type="button" class="btn small" data-s="oa-cq-fim">' + (C.recem === f.n ? 'Pronto, próxima foto' : 'Escolher outra foto') + '</button></div>' +
@@ -594,18 +594,21 @@
   function podeRedesenhar() { if (S.ed) return false; var a = document.activeElement; return !(S.ie && a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
   function ligaFids(k) { if (!S.ie || S.ieOae !== k) return; var arr = fotosTodas(k); if (!arr) return; (S.ie.fotos || []).forEach(function (f) { if (f.fid === undefined || f.fid === null) { var id = fidAuto(f, arr); if (id) f.fid = id; } }); }
   function abaInsp(x, o, k, ins) {
-    var nova = x.api.pode() && !S.ed && !S.ie ? '<div class="sup-oa-h"><button type="button" class="btn small primary" data-s="oa-inova">Nova inspeção</button></div>' : '';
+    var nova = '';   /* v409 (M6): "Nova inspeção" fica só no alto da OAE (era repetido aqui: dois azuis) */
     if (!ins.length) return nova + '<p class="sup-nota"><em class="sup-falta">Nenhuma inspeção desta OAE no site.</em></p>';
-    return nova + '<div class="sup-tab"><table><thead><tr><th>Data</th><th>Tipo</th><th>Nota</th><th class="n">Danos</th><th class="n">Fotos</th><th class="n">No croqui</th><th>De onde veio</th></tr></thead><tbody>' + ins.map(function (r) {
+    var TH = ['Data', 'Tipo', 'Nota', 'Danos', 'Fotos', 'No croqui', 'De onde veio'];
+    return nova + '<div class="sup-tab sup-oa-cartoes sup-oa-c2"><table role="table" aria-label="Inspeções"><thead role="rowgroup"><tr role="row">' + TH.map(function (c, j) { return '<th role="columnheader"' + (j >= 3 && j <= 5 ? ' class="n"' : '') + '>' + c + '</th>'; }).join('') + '</tr></thead><tbody role="rowgroup">' + ins.map(function (r) {
       var s = r.dados || {}, nd = s.tipo === 'antiga' ? ((s.ficha || {}).danos || []).length : (s.danos || []).length, nc = (s.fotos || []).filter(function (f) { return f.lugar; }).length;
-      return '<tr data-s="oa-insp" data-v="' + x.esc(r.id) + '" tabindex="0"><td><b>' + x.esc(dBr(s.data)) + '</b></td><td>' + (s.tipo === 'antiga' ? 'Ficha antiga<small>só consulta</small>' : 'Rotineira expedita<small>Norma DNIT 010/2024 · Anexo B</small>') + '</td>' +
-        '<td>' + notaHtml(x, notaInsp(s)) + '</td><td class="n">' + nd + '</td><td class="n">' + (s.fotos || []).length + '</td><td class="n">' + (s.tipo === 'antiga' ? '—' : nc) + '</td><td>' + x.esc(s.origem || r.por || '') + '<small>' + x.esc(r.por || '') + (r.em ? ' · ' + x.esc(new Date(r.em).toLocaleDateString('pt-BR')) : '') + '</small></td></tr>';
+      return '<tr role="row" data-s="oa-insp" data-v="' + x.esc(r.id) + '" tabindex="0"><td role="cell" class="sup-oa-ct" data-r="Data"><b>' + x.esc(dBr(s.data)) + '</b></td><td role="cell" data-r="Tipo">' + (s.tipo === 'antiga' ? 'Ficha antiga<small>só consulta</small>' : 'Rotineira expedita<small>Norma DNIT 010/2024 · Anexo B</small>') + '</td>' +
+        '<td role="cell" data-r="Nota">' + notaHtml(x, notaInsp(s)) + '</td><td role="cell" class="n" data-r="Danos">' + nd + '</td><td role="cell" class="n" data-r="Fotos">' + (s.fotos || []).length + '</td><td role="cell" class="n" data-r="No croqui">' + (s.tipo === 'antiga' ? '—' : nc) + '</td><td role="cell" data-r="De onde veio">' + x.esc(s.origem || r.por || '') + '<small>' + x.esc(r.por || '') + (r.em ? ' · ' + x.esc(new Date(r.em).toLocaleDateString('pt-BR')) : '') + '</small></td></tr>';
     }).join('') + '</tbody></table></div>' + evolHist(x, o, k);   // v382: a evolução das NCs da OAE
   }
-  function tabela(x, cols, l) {
+  function tabela(x, cols, l, cls) {
     if (!l || !l.length) return '<p class="sup-nota"><em class="sup-falta">Nada registrado.</em></p>';
-    return '<div class="sup-tab"><table><thead><tr>' + cols.map(function (c) { return '<th>' + x.esc(c[1]) + '</th>'; }).join('') + '</tr></thead><tbody>' + l.map(function (r) {
-      return '<tr>' + cols.map(function (c) { var v = r[c[0]]; return '<td>' + (c[2] ? c[2](v, r) : x.esc(v == null ? '' : v)) + '</td>'; }).join('') + '</tr>';
+    /* v409 (M3/F13): no celular cada linha vira um cartão (a 1ª coluna no alto, as outras com o rótulo), com os papéis da tabela */
+    /* campo vazio = "—" (também no alto do cartão); com só 2 colunas, o cartão tem uma coluna só */
+    return '<div class="sup-tab sup-oa-cartoes ' + (cols.length <= 2 ? 'sup-oa-c1' : 'sup-oa-c2') + (cls ? ' ' + cls : '') + '"><table role="table"><thead role="rowgroup"><tr role="row">' + cols.map(function (c) { return '<th role="columnheader">' + x.esc(c[1]) + '</th>'; }).join('') + '</tr></thead><tbody role="rowgroup">' + l.map(function (r) {
+      return '<tr role="row">' + cols.map(function (c, j) { var v = r[c[0]], h = c[2] ? c[2](v, r) : x.esc(v == null ? '' : v); return '<td role="cell" data-r="' + x.esc(c[1]) + '"' + (j ? '' : ' class="sup-oa-ct"') + '>' + (String(h).trim() ? h : '<span class="sup-cinza">—</span>') + '</td>'; }).join('') + '</tr>';
     }).join('') + '</tbody></table></div>';
   }
   function texto(x, t) { if (Array.isArray(t)) return t.length ? '<ul class="sup-oa-tx">' + t.map(function (p) { return '<li>' + x.esc(p) + '</li>'; }).join('') + '</ul>' : ''; return t ? '<p class="sup-oa-tx">' + x.esc(t) + '</p>' : ''; }
@@ -674,7 +677,7 @@
       if (antiga) return h + tabela(x, [['elemento', 'Elemento'], ['dano', 'Dano'], ['unid', 'Unid.'], ['quant', 'Quant.'], ['ext_relativa', 'Ext. relativa'], ['localizacao', 'Localização']], f.danos);
       var ncs = o && o.cid ? ncsDe(x, o) : [];   // v381 (Sup 48): o dano com estado 1 ou 2 sugere abrir a NC, já preenchida
       return h + evolVer(x, o, k, s) + tabela(x, [['regiao', 'Região'], ['familia', 'Família'], ['individuais', 'Elem.'], ['dano', 'Dano'], ['quant', 'Quant.'], ['localizacao', 'Localização'], ['fig', 'Fig.'], ['ec', 'Estado (Anexo D)', dE],
-        ['_i', 'Não conformidade', function (v, z) { return ncCel(x, o, k, s, z, v, ncs); }]], (s.danos || []).map(function (z, i) { return Object.assign({}, z, { _i: i }); })) +
+        ['_i', 'Não conformidade', function (v, z) { return ncCel(x, o, k, s, z, v, ncs); }]], (s.danos || []).map(function (z, i) { return Object.assign({}, z, { _i: i }); }), 'sup-oa-tdanos') +
         (ncs.length ? ncLista(x, ncs, k) : '');
     }
     if (S.iaba === 'insuf') {
@@ -1657,7 +1660,7 @@
     if (!ec || ec >= 4) return '<small class="sup-cinza">—</small>';   // estado 4 ou "A confirmar": nada, mesmo com NC no grupo
     if (nc) return '<span class="sup-oa-ncj">NC ' + x.esc(nc.st.toLowerCase()) + ' · ' + x.esc(NC_NOME[key]) + '</span>';
     if (!x.api.ncDoDano || !x.api.pode() || S.ed || S.ie) return ec <= 2 ? '<small>sugere NC · ' + x.esc(NC_NOME[key]) + '</small>' : '<small class="sup-cinza">—</small>';
-    return '<button type="button" class="btn small' + (ec <= 2 ? ' primary' : '') + '" data-s="oa-ncdano" data-v="' + i + '" title="Abre a NC na OAE, já preenchida com o dano, para conferir e salvar">Abrir NC · ' + x.esc(NC_NOME[key]) + '</button>';
+    return '<button type="button" class="btn small' + (ec <= 2 ? ' sup-oa-ncb' : '') + '" data-s="oa-ncdano" data-v="' + i + '" title="Abre a NC na OAE, já preenchida com o dano, para conferir e salvar">Abrir NC · ' + x.esc(NC_NOME[key]) + '</button>';
   }
   function ncsDe(x, o) { return x.api.ncDaOae && o ? x.api.ncDaOae(o.cid, o.pid) : []; }
   function elTxt(l) {
@@ -1761,7 +1764,7 @@
         ['id', 'No contrato', function (v, e) {
           var nc = ab[v]; if (!nc) return '<small class="sup-cinza">fechada</small>';
           var u = ult[v], fecha = e.ev === 'corrigida' && u && u.ev === 'corrigida' && x.api.pode();   // só a última avaliação da NC manda fechar
-          var bt = !livre ? '' : ' <button type="button" class="btn small' + (fecha ? ' primary' : '') + '" data-s="oa-ncir" data-v="' + x.esc(v) + '"' + (fecha ? ' data-i="fecha"' : '') + '>' + (fecha ? 'Fechar a NC' : 'Ver a NC') + '</button>';
+          var bt = !livre ? '' : ' <button type="button" class="btn small' + (fecha ? ' sup-oa-ncb' : '') + '" data-s="oa-ncir" data-v="' + x.esc(v) + '"' + (fecha ? ' data-i="fecha"' : '') + '>' + (fecha ? 'Fechar a NC' : 'Ver a NC') + '</button>';
           return '<small>' + x.esc(nc.st.toLowerCase()) + (e.ev === 'corrigida' && u && u.ev !== 'corrigida' ? ' · depois: ' + x.esc(evNome(u.ev).toLowerCase()) + ' em ' + x.esc(dBr(u.data)) : '') + '</small>' + bt;
         }]], l) + '</section>';
   }
