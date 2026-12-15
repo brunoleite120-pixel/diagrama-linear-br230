@@ -3732,9 +3732,13 @@
         anxDfpMemo = {};
         if (anxDfp(id, rf) !== dfpW) throw new Error('os dados do relatório mudaram enquanto o Word era montado: baixe o Word de novo');
         if (relChave(relRef(), id) !== ch) throw new Error('a medição ou o corte mudou enquanto o Word era montado: clique de novo');
-        anxUltW[k0] = { gid: gid, nome: nome, dfp: dfpW };
-        anxPdf[k0] = { fase: 'pdf', word: { blob: blob, nome: nome, gid: gid }, anexo: soma, fimAnt: ant0.fim ? ant0.fim.nome : (ant0.fimAnt || '') }; guardaApagaPdf(k0);
-        api.salvarArq(nome, blob, 'P' + id + ': ' + (soma ? 'Word com ' + soma + (soma === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word pronto (sem anexo)') + '. Abra no Word, confira e salve em PDF.');
+        // v397 (Neon, v392): o Word só vale (e o PDF anterior só sai) depois de salvo; cancelado ou com erro, fica como estava
+        return Promise.resolve(api.salvarArq(nome, blob, 'P' + id + ': ' + (soma ? 'Word com ' + soma + (soma === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word pronto (sem anexo)') + '. Abra no Word, confira e salve em PDF.')).then(function (stS) {
+          if (anxSess() !== se) return;
+          if (stS === 'cancelado' || stS === 'erro') { anxPdf[k0] = Object.assign({}, ant0, { fase: ant0.fase === 'word' ? '' : ant0.fase }); /* (Astra, v397) volta inteiro, com erro e guardado */ api.toast('P' + id + ': o Word não foi salvo' + (stS === 'cancelado' ? ' (cancelado)' : '') + '; nada mudou.', 6000); return; }
+          anxUltW[k0] = { gid: gid, nome: nome, dfp: dfpW };
+          anxPdf[k0] = { fase: 'pdf', word: { blob: blob, nome: nome, gid: gid }, anexo: soma, fimAnt: ant0.fim ? ant0.fim.nome : (ant0.fimAnt || '') }; guardaApagaPdf(k0);
+        });
       // (Sol, 13ª rodada) .catch: o erro do último passo (dados mudaram, sessão) também cai aqui e libera a tela
       }).catch(function (e) { if (anxSess() === se) anxPdf[k0] = { fase: 'erro', erro: (e && e.message) || 'erro', fim: ant0.fim, word: ant0.word }; }).then(function () { if (anxSess() === se) anxProg(''); if (anxNaTela()) desenha('manter'); });
     }
@@ -4006,7 +4010,7 @@
         md ? '<button type="button" class="btn" data-s="med">Medições do 393 ›</button>' : '') +
         '<div class="sup-cards">' +
         cartao('Nossa medição', msD && msUlt() ? 'Boletim do mês' : 'medição da supervisora', msResumo(), 'medsup') +
-        cartao('Relatórios', 'Produtos 01, 02, 05A, 05B, 07, 08A, 08B e os 14', 'o site monta o Word a partir do enviado no mês anterior (os 14, do zero); o 06 numa próxima versão', 'rel') +   // v336, v350
+        cartao('Relatórios', 'Produtos 01, 02, 05A, 05B, 07, 08A, 08B e os 14', 'o site monta o Word a partir do enviado no mês anterior (os 14, do zero); o 06 é feito fora do site e entra no Pacote como PDF', 'rel') +   // v336, v350
         cartao('Previsto e realizado', pvTodos().length + ' contratos', 'acompanhamento financeiro, BDP e Curva S · até a medição que escolher', 'prev') +
         cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', (semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal') + ' · km nos relatórios: ' + kmOk + ' de ' + cons.length + ' · lista mestra', 'fichas') +
         cartao('Equipe da supervisora', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') +
@@ -4016,7 +4020,7 @@
         cartao('Chuva (SIAC)', mesNome(mesSel), 'pluviometria de cada contrato', 'siac') +
         cartao('Textos-modelo', mesNome(mesSel), 'serviços executados, componente ambiental, OAE e o texto técnico dos 14, a partir do mês anterior', 'textos') +
         cartao('ART e certidões', 'da supervisora', 'ART do contrato e certidões com a validade de cada uma', 'art') + '</div>' +
-        '<div class="sup-prox"><b>Nas próximas versões</b><ul><li>O Produto 06 e o pacote para o SEI (DIPs em PDF, ofício, check list e certidões). O PDF final de cada relatório, com os anexos, já sai em Montagem › Anexos.</li></ul></div>';
+        '';   // v397 (C18): a caixa "Nas próximas versões" estava desatualizada (o Pacote e o PDF final já existem)
     }
     function mesResumo() {
       mesCarrega();
