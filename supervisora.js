@@ -6396,17 +6396,30 @@
       var pgEl = f.querySelector('.sup-pg'), y = pgEl ? pgEl.scrollTop : 0;
       // v400 (C11): a rolagem de lado das tabelas e da fileira das páginas volta como estava (antes ia para o começo a cada leitura)
       // (Astra, v400) cada tabela é reconhecida pelo que é (classe, 1ª linha e largura): outra tabela no mesmo lugar abre como abriria
-      var LADO = '.sup-nav, .sup-abas, .sup-tab, .sup-mes-g, .sup-pv-curva, .sup-rb-tab, .sup-mp-pn, .sup-dipv-pg', lados = {};
-      var sigL = function (g) { var r = g.querySelector('tr'); return g.className + '|' + (r ? r.textContent.replace(/\s+/g, ' ').slice(0, 200) : '') + '|' + g.scrollWidth; };
+      var LADO = '.sup-nav, .sup-abas, .sup-tab, .sup-mes-g, .sup-pv-curva, .sup-rb-tab, .sup-mp-pn, .sup-dipv-pg, .sup-oa-svgw, .sup-oa-tira', lados = {};   // v410: o croqui ampliado e a faixa das fotos também
+      var sigL = function (g) { var r = g.querySelector('tr'); return g.className + '|' + (g.getAttribute('data-k') || '') + '|' + (r ? r.textContent.replace(/\s+/g, ' ').slice(0, 200) : '') + '|' + g.scrollWidth; };
       if (foco === 'manter') Array.prototype.forEach.call(f.querySelectorAll(LADO), function (g) { var k = sigL(g); (lados[k] = lados[k] || []).push(g.scrollLeft); });
       var navX = (f.querySelector('.sup-nav') || {}).scrollLeft || 0;
       var ae = document.activeElement, foco0 = null;   // v392 (N15)
       var fk = ae && f.contains(ae) && ae.getAttribute && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) ? focoChave(ae, f) : null;   // v400 (C11): qualquer campo, não só o Processo SEI
       if (fk) { foco0 = { sel: fk }; if (ae.type !== 'date' && ae.type !== 'checkbox' && ae.type !== 'radio' && ae.type !== 'file' && ae.tagName !== 'SELECT') { foco0.v = ae.value; try { foco0.a = ae.selectionStart; foco0.b = ae.selectionEnd; } catch (er) { foco0.a = null; } } }   // o texto ainda sem "change" também volta
       else if (ae && f.contains(ae) && ae.getAttribute && ae.getAttribute('data-pac-ent')) { foco0 = { k: ae.getAttribute('data-pac-ent') }; if (ae.type !== 'date') { try { foco0.a = ae.selectionStart; foco0.b = ae.selectionEnd; } catch (er) { /* sem seleção */ } } }
+      var cqC0 = f.querySelector('.sup-oa-cheia'), cqY = cqC0 ? cqC0.scrollTop : 0, cqK = cqC0 ? cqC0.getAttribute('data-k') : '';   // v410: o croqui em tela cheia fica na mesma altura a cada toque (a mesma inspeção)
       var foY = (f.querySelector('.sup-fo-l') || {}).scrollTop || 0, foF = ae && ae.closest && f.contains(ae) && ae.closest('.sup-folha') ? (ae.getAttribute('data-v') || 'x') : null;   // v401: a folha "Escolher página" fica onde estava
       f.innerHTML = html();
       var fo2 = f.querySelector('.sup-fo-l'); if (fo2 && foY) fo2.scrollTop = foY;
+      var cq2 = f.querySelector('.sup-oa-cheia'); if (cq2 && cqY && cq2.getAttribute('data-k') === cqK) cq2.scrollTop = cqY;
+      // v410 (3ª revisão do Astra): na tela cheia do croqui o foco não se perde num redesenho (também os que chegam depois, quando
+      // as fotos terminam de carregar ou a gravação responde): volta ao mesmo botão; se ele sumiu, a um lugar seguro dentro dela,
+      // marcado com data-foco-auto para que o croqui ainda possa escolher outro destino
+      if (cq2 && cqC0 && ae && cqC0.contains(ae) && (!document.activeElement || document.activeElement === document.body || !cq2.contains(document.activeElement))) {
+        var cqA = ae.getAttribute('data-s') ? ae.tagName.toLowerCase() + '[data-s="' + ae.getAttribute('data-s') + '"]' : ae.getAttribute('data-oa') ? ae.tagName.toLowerCase() + '[data-oa="' + ae.getAttribute('data-oa') + '"]' : '';   // com a tag: o pino do desenho (<g>) tem o mesmo data-s
+        if (cqA && ae.hasAttribute('data-v')) cqA += '[data-v="' + String(ae.getAttribute('data-v')).replace(/["\\]/g, '\\$&') + '"]';
+        var cqZ = ae.closest('.sup-oa-tw') ? '.sup-oa-tw ' : '', cqL = [];
+        try { cqL = cqA ? [].filter.call(cq2.querySelectorAll(cqZ + cqA), function (z) { return z.getClientRects().length && !z.disabled; }) : []; } catch (er) { cqL = []; }
+        if (cqL[0]) cqL[0].focus({ preventScroll: true });
+        if (!cq2.contains(document.activeElement)) { var cqF = cq2.querySelector('.sup-oa-tb[aria-pressed="true"]') || cq2.querySelector('[data-esc-fecha]'); if (cqF) { cqF.setAttribute('data-foco-auto', '1'); cqF.focus({ preventScroll: true }); } }
+      }
       if (foF) { var fe = foF === 'x' ? f.querySelector('.sup-fo-x') : f.querySelector('.sup-fo-li[data-v="' + foF + '"]'); if (fe) fe.focus({ preventScroll: true }); }
       // avaliação e check list: no celular a tabela abre já no fim (o mês escolhido fica à direita)
       Array.prototype.forEach.call(f.querySelectorAll(LADO), function (g) {
@@ -6606,6 +6619,10 @@
         if (t.hasAttribute && t.hasAttribute('data-dc')) { dipCfg = dipCfg || cfgPadrao(); dipAuto = false; dipCfg[t.getAttribute('data-dc')] = t.value; if (dipVer) desenha('manter'); }
       });
       f.addEventListener('keydown', function (e) {
+        // v410: o croqui em tela cheia: Esc sai dela (não fecha a Supervisão) e o Tab não vai para trás dela
+        var cqC = f.querySelector('.sup-oa-cheia');
+        if (cqC && e.key === 'Escape') { var cqB = cqC.querySelector('[data-s="oa-cq-cheia"]'); e.preventDefault(); e.stopPropagation(); if (cqB && window.SupOaes) window.SupOaes.acao(oaCtx(), 'oa-cq-cheia', cqB); return; }
+        if (cqC && e.key === 'Tab') { var cqF = [].filter.call(cqC.querySelectorAll('button:not([disabled]), select:not([disabled]), a[href], input:not([disabled])'), function (z) { return z.getClientRects().length; }), cqI = cqF.indexOf(document.activeElement); if (cqF.length && (e.shiftKey ? cqI <= 0 : cqI === cqF.length - 1 || cqI < 0)) { e.preventDefault(); cqF[e.shiftKey ? cqF.length - 1 : 0].focus(); return; } }
         var foV = pgFolha && f.querySelector('.sup-folha'); if (foV && !foV.getClientRects().length) foV = null;   /* aberta e à vista (no computador ela não aparece) */
         if (e.key === 'Tab' && foV) { var fb = foV.querySelectorAll('button'), i0 = Array.prototype.indexOf.call(fb, document.activeElement); if (fb.length && (e.shiftKey ? i0 <= 0 : i0 === fb.length - 1 || i0 < 0)) { e.preventDefault(); fb[e.shiftKey ? fb.length - 1 : 0].focus(); } return; }   /* o Tab não sai da folha */
         var r = e.target.closest && e.target.closest('tr[data-s]');

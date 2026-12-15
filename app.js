@@ -10191,6 +10191,14 @@
   function modalTecla(e) {
     var m = $('modal');
     if (!m) return;
+    // v410: uma janela dentro da janela (o croqui em tela cheia) cuida do Esc e do Tab; com o foco fora dela (ex.: depois de um redesenho),
+    // o Esc fecha só ela e o Tab volta para dentro dela
+    var pr = m.querySelector('[data-esc-proprio]');
+    if (pr) {
+      if (e.target && e.target.closest && e.target.closest('[data-esc-proprio]')) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); var bx = pr.querySelector('[data-esc-fecha]'); if (bx) bx.click(); return; }
+      if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); var l0 = Array.prototype.filter.call(pr.querySelectorAll('button:not([disabled]), select:not([disabled]), a[href], input:not([disabled])'), function (z) { return z.getClientRects().length; }); if (l0.length) l0[e.shiftKey ? l0.length - 1 : 0].focus(); return; }
+    }
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (modalCancela) modalCancela(); return; }
     if (e.key !== 'Tab') return;
     var l = Array.prototype.filter.call(m.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])'), function (el) {

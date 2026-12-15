@@ -283,33 +283,99 @@
   function parte(P, el, vao, x0, y0, w0, h0) { P.push({ el: el, vao: vao || null, x: r1(x0 + w0 / 2), y: r1(y0 + h0 / 2), r: [r1(x0), r1(y0), r1(w0), r1(h0)] }); }
   function camadaToque(x, P, op) {
     if (!op || !op.marca) return '';
+    // v410 (Astra): a área de toque de cada parte tem pelo menos op.hit unidades (≈ 24 px no celular, conforme o zoom); as maiores
+    // vão embaixo, assim a junta e a longarina estreitas ficam por cima e continuam tocáveis
+    // v410 (2ª revisão do Astra): a área cresce no máximo um quarto do vão livre até a parte vizinha da mesma família (VL com VL,
+    // VT com VT, P com P...), assim pelo menos metade do vão continua da parte de baixo (a pista entre as longarinas, a laje)
+    // v410 (3ª revisão): cada lado tem o seu limite. Até a vizinha da mesma família, no máximo um quarto do vão livre (as duas juntas, metade); numa vizinha de outra
+    // família que fica por baixo (maior), no máximo 10% da medida dela (a pista sobre a laje, na seção, quase não entra na laje).
+    // O que um lado não pode crescer, o outro cresce (a junta encostada no encontro cresce para o lado da pista)
+    var mh = op.hit || 0, fam = function (e) { return String(e).replace(/[\s-]*[A-Z]?\d+$/, ''); };
+    var dentro = function (a, b) { return a.r[0] >= b.r[0] - 0.01 && a.r[1] >= b.r[1] - 0.01 && a.r[0] + a.r[2] <= b.r[0] + b.r[2] + 0.01 && a.r[1] + a.r[3] <= b.r[1] + b.r[3] + 0.01; };
     return '<g class="sup-oa-hit">' + P.map(function (p) {
-      var k = chave(p);
-      return '<rect x="' + p.r[0] + '" y="' + p.r[1] + '" width="' + p.r[2] + '" height="' + p.r[3] + '" data-s="oa-cq-p" data-v="' + x.esc(k) + '"' + (op.parte === k ? ' class="on"' : '') + '><title>' + x.esc(lugarTxt(p)) + '</title></rect>';
+      var nx = Math.max(0, mh - p.r[2]), ny = Math.max(0, mh - p.r[3]), L = nx, R = nx, T = ny, B = ny, ap = p.r[2] * p.r[3];
+      if (nx || ny) P.forEach(function (q) {
+        if (q === p || dentro(p, q) || dentro(q, p)) return;
+        var mesma = fam(q.el) === fam(p.el); if (!mesma && q.r[2] * q.r[3] < ap) return;   // a menor fica por cima dela: não perde nada
+        var sx = Math.min(p.r[0] + p.r[2], q.r[0] + q.r[2]) - Math.max(p.r[0], q.r[0]), sy = Math.min(p.r[1] + p.r[3], q.r[1] + q.r[3]) - Math.max(p.r[1], q.r[1]);
+        if (sy > 0 && sx <= 0) {   // ao lado
+          var lim = Math.max(0, mesma ? -sx / 4 : -sx + q.r[2] / 10);
+          if (q.r[0] >= p.r[0] + p.r[2] - 0.01) R = Math.min(R, lim); else L = Math.min(L, lim);
+        } else if (sx > 0 && sy <= 0) {   // em cima ou embaixo
+          var lm = Math.max(0, mesma ? -sy / 4 : -sy + q.r[3] / 10);
+          if (q.r[1] >= p.r[1] + p.r[3] - 0.01) B = Math.min(B, lm); else T = Math.min(T, lm);
+        } else if (sx > 0 && sy > 0) {
+          // v410 (4ª revisão): já se cruzam no desenho (a junta sobre o encontro, nas elevações). Se o que já cruza passa do que se
+          // permite, não cresce mais para aquele lado. O lado é o eixo em que se cruzam menos
+          var pcx = p.r[0] + p.r[2] / 2, qcx = q.r[0] + q.r[2] / 2, pcy = p.r[1] + p.r[3] / 2, qcy = q.r[1] + q.r[3] / 2;
+          if (sx / Math.max(p.r[2], 0.01) <= sy / Math.max(p.r[3], 0.01)) { var lx = Math.max(0, mesma ? 0 : q.r[2] / 10 - sx); if (qcx >= pcx) R = Math.min(R, lx); else L = Math.min(L, lx); }
+          else { var ly = Math.max(0, mesma ? 0 : q.r[3] / 10 - sy); if (qcy >= pcy) B = Math.min(B, ly); else T = Math.min(T, ly); }
+        }
+      });
+      var reparte = function (n, a, b) { var x1 = Math.min(a, n / 2), x2 = Math.min(b, n - x1); return [Math.min(a, n - x2), x2]; };
+      var hx = reparte(nx, L, R), hy = reparte(ny, T, B); L = hx[0]; R = hx[1]; T = hy[0]; B = hy[1];
+      return { p: p, r: [r1(p.r[0] - L), r1(p.r[1] - T), r1(p.r[2] + L + R), r1(p.r[3] + T + B)], a: ap };
+    }).sort(function (a, b) { return b.a - a.a; }).map(function (q) {
+      var p = q.p, k = chave(p);
+      return '<rect x="' + q.r[0] + '" y="' + q.r[1] + '" width="' + q.r[2] + '" height="' + q.r[3] + '" data-s="oa-cq-p" data-v="' + x.esc(k) + '"' + (op.parte === k ? ' class="on"' : '') + '><title>' + x.esc(lugarTxt(p)) + '</title></rect>';
     }).join('') + '</g>';
   }
-  var DESL = [[0, 0], [26, 0], [-26, 0], [0, 26], [0, -26], [26, 26], [-26, 26], [26, -26], [-26, -26]];
   function camadaFotos(x, P, op) {
     if (!op || !op.pins) return '';
-    var out = [], cham = [], postos = [], K = op.k || 1, R = 11 * K;   // cham: as linhas de chamada, desenhadas antes (embaixo) de todos os números
+    // v410 (4ª e 5ª revisões): as setas ficam embaixo de todos os números e seguram o toque (sem ação): o toque na seta não atravessa
+    // para a parte de baixo, que mudaria a foto de lugar
+    var out = [], cham = [], setas = [], postos = [], K = op.k || 1, R = 11 * K;   // cham: as linhas de chamada, desenhadas antes (embaixo) de todos os números
     op.pins.forEach(function (q) {
       var l = q.lugar || q.sug; if (!l || l.vista !== op.vista) return;
       var pt = P.filter(function (p) { return p.el === l.el && (p.vao || null) === (l.vao || null); })[0];
       var cx = pt ? pt.x : Number(l.x), cy = pt ? pt.y : Number(l.y); if (!isFinite(cx) || !isFinite(cy)) return;
       // v379: K aumenta o pino (relatório). O pino que encostaria noutro já posto vai para o lado (o primeiro lugar livre ao redor) e
       // ganha uma linha fina até o lugar de verdade
-      var ox = cx, oy = cy, livre = function (px, py) { return postos.every(function (z) { return Math.pow(z[0] - px, 2) + Math.pow(z[1] - py, 2) >= Math.pow(2 * R + 2 * K, 2); }); };
-      for (var i0 = 0; i0 < 45; i0++) { var dd = DESL[i0 % DESL.length], vz = 1 + Math.floor(i0 / DESL.length), px = r1(ox + dd[0] * vz * K), py = r1(oy + dd[1] * vz * K); if (livre(px, py)) { cx = px; cy = py; break; } }
-      postos.push([cx, cy]);
+      // v410 (3ª revisão): o número (e a ponta da seta) não sai do desenho; nas beiradas o lugar livre fica para dentro
+      var a0 = semDir(l) ? null : (Number(l.ang) || 0) * Math.PI / 180, bx = op.box || [Infinity, Infinity], mg = R + 2 * K + 2;
+      var cabe = function (px, py) { if (px < mg || py < mg || px > bx[0] - mg || py > bx[1] - mg) return false; if (a0 == null) return true; var tx = px + 30 * K * Math.cos(a0), ty = py + 30 * K * Math.sin(a0); return tx >= 2 && ty >= 2 && tx <= bx[0] - 2 && ty <= bx[1] - 2; };
+      // v410 (5ª revisão): a seta também não pode sumir embaixo de outro número (nem a de um número já posto embaixo deste)
+      var RR = R + 2 * K, pontos = function (px, py, an) { return an == null ? [] : [14, 22, 30].map(function (d) { return [px + d * K * Math.cos(an), py + d * K * Math.sin(an)]; }); };
+      var d2 = function (a, b) { return Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2); };
+      // v410 (6ª revisão): uma seta também não pode cruzar a de outro número (as duas pontas se confundiriam). O triângulo é o mesmo
+      // que se desenha embaixo; confere-se o eixo e os cantos de cada seta dentro do triângulo da outra
+      var tri = function (px, py, an) { return an == null ? null : [[px + 10 * K * Math.cos(an + 0.55), py + 10 * K * Math.sin(an + 0.55)], [px + 30 * K * Math.cos(an), py + 30 * K * Math.sin(an)], [px + 10 * K * Math.cos(an - 0.55), py + 10 * K * Math.sin(an - 0.55)]]; };
+      var amostra = function (px, py, an, t) { return an == null ? [] : [10, 14, 18, 22, 26, 30].map(function (d) { return [px + d * K * Math.cos(an), py + d * K * Math.sin(an)]; }).concat([t[0], t[2]]); };
+      var dentroTri = function (q, t) {
+        var s1 = (t[1][0] - t[0][0]) * (q[1] - t[0][1]) - (t[1][1] - t[0][1]) * (q[0] - t[0][0]), s2 = (t[2][0] - t[1][0]) * (q[1] - t[1][1]) - (t[2][1] - t[1][1]) * (q[0] - t[1][0]), s3 = (t[0][0] - t[2][0]) * (q[1] - t[2][1]) - (t[0][1] - t[2][1]) * (q[0] - t[2][0]);
+        return (s1 >= 0 && s2 >= 0 && s3 >= 0) || (s1 <= 0 && s2 <= 0 && s3 <= 0);
+      };
+      var cruza = function (pa, ta, pb, tb) { return !!(ta && tb) && (pa.some(function (q) { return dentroTri(q, tb); }) || pb.some(function (q) { return dentroTri(q, ta); })); };
+      var ox = cx, oy = cy, livre = function (px, py) {
+        if (!cabe(px, py)) return false;
+        var meus = pontos(px, py, a0), mt = tri(px, py, a0), ma = mt ? amostra(px, py, a0, mt) : [];
+        return postos.every(function (z) {
+          return d2(z, [px, py]) >= Math.pow(2 * R + 2 * K, 2) && meus.every(function (m) { return d2(m, z) > RR * RR; }) && z[2].every(function (m) { return d2(m, [px, py]) > RR * RR; }) &&
+            !cruza(ma, mt, z[4], z[3]);
+        });
+      };
+      // as voltas ao redor do lugar: círculos de 26 em 26 (× K), com 8, 16, 24... pontos (antes só as 8 direções de 45°)
+      var achou = false;
+      if (livre(ox, oy)) achou = true;
+      for (var vz = 1; vz <= 9 && !achou; vz++) for (var j0 = 0; j0 < 8 * vz && !achou; j0++) {
+        var an0 = j0 * 2 * Math.PI / (8 * vz), px = r1(ox + 26 * vz * K * Math.cos(an0)), py = r1(oy + 26 * vz * K * Math.sin(an0));
+        if (livre(px, py)) { cx = px; cy = py; achou = true; }
+      }
+      if (!achou && isFinite(bx[0])) {   // sem lugar livre perto: dentro do desenho, com a seta, mesmo encostando noutro número
+        var ax0 = mg, ax1 = bx[0] - mg, ay0 = mg, ay1 = bx[1] - mg;
+        if (a0 != null) { var dx = 30 * K * Math.cos(a0), dy = 30 * K * Math.sin(a0); ax0 = Math.max(ax0, 2 - dx); ax1 = Math.min(ax1, bx[0] - 2 - dx); ay0 = Math.max(ay0, 2 - dy); ay1 = Math.min(ay1, bx[1] - 2 - dy); }
+        cx = r1(Math.min(Math.max(cx, ax0), ax1)); cy = r1(Math.min(Math.max(cy, ay0), ay1));
+      }
+      var tf = tri(cx, cy, a0); postos.push([cx, cy, pontos(cx, cy, a0), tf, tf ? amostra(cx, cy, a0, tf) : []]);
       var sel = op.sel === q.n, sug = !q.lugar, cor = sel ? LARP : AZP, temDir = !semDir(l), a = (Number(l.ang) || 0) * Math.PI / 180;
       if (cx !== ox || cy !== oy) cham.push('<path d="M' + r1(ox) + ' ' + r1(oy) + 'L' + cx + ' ' + cy + '" stroke="' + cor + '" stroke-width="' + r1(1.2 * K) + '"/><circle cx="' + r1(ox) + '" cy="' + r1(oy) + '" r="' + r1(2.2 * K) + '" fill="' + cor + '"/>');
       var t = [cx + 30 * K * Math.cos(a), cy + 30 * K * Math.sin(a)], b1 = [cx + 10 * K * Math.cos(a + 0.55), cy + 10 * K * Math.sin(a + 0.55)], b2 = [cx + 10 * K * Math.cos(a - 0.55), cy + 10 * K * Math.sin(a - 0.55)];
+      if (temDir) setas.push('<path data-n="' + q.n + '" d="M' + r1(b1[0]) + ' ' + r1(b1[1]) + 'L' + r1(t[0]) + ' ' + r1(t[1]) + 'L' + r1(b2[0]) + ' ' + r1(b2[1]) + 'Z" fill="' + cor + '"' + (sug ? ' opacity=".55"' : '') + '/>');
       out.push('<g class="sup-oa-pin' + (sel ? ' sel' : '') + '"' + (op.toca || op.marca ? ' data-s="oa-cq-sel" data-v="' + q.n + '"' : '') + '><title>Fig. ' + q.n + (sug ? ' (sugerido)' : '') + ' · ' + x.esc(lugarTxt(l)) + '</title>' +
-        (temDir ? '<path d="M' + r1(b1[0]) + ' ' + r1(b1[1]) + 'L' + r1(t[0]) + ' ' + r1(t[1]) + 'L' + r1(b2[0]) + ' ' + r1(b2[1]) + 'Z" fill="' + cor + '"' + (sug ? ' opacity=".55"' : '') + '/>' : '') +
         '<circle cx="' + cx + '" cy="' + cy + '" r="' + r1(11 * K) + '" fill="' + (sug ? '#fff' : cor) + '" stroke="' + cor + '" stroke-width="' + r1(2 * K) + '"' + (sug ? ' stroke-dasharray="3 2"' : '') + '/>' +
         '<text x="' + cx + '" y="' + r1(cy + 3.8 * K) + '" text-anchor="middle" font-size="' + r1(10.5 * K) + '" font-weight="800" fill="' + (sug ? cor : '#fff') + '">' + q.n + '</text></g>');
     });
-    return (cham.length ? '<g class="sup-oa-cham">' + cham.join('') + '</g>' : '') + out.join('');
+    return (cham.length ? '<g class="sup-oa-cham">' + cham.join('') + '</g>' : '') + (setas.length ? '<g class="sup-oa-setas">' + setas.join('') + '</g>' : '') + out.join('');
   }
   function moldura(x, o, d, titulo, w, h) {
     var i = d.ident || {}, e = x.esc;
@@ -364,7 +430,7 @@
       XA.forEach(function (xa, n) { parte(P, 'VT-' + dois(n + 1), null, xa - mv, Y0 + 4, 2 * mv, Y1 - Y0 - 8); });
       PIL.forEach(function (p) { parte(P, 'P' + p[0], null, p[1] - mp, p[2] - 9, 2 * mp, 18); });
       parte(P, 'Junta E1', null, X0 + 1, Y0, 8, Y1 - Y0); parte(P, 'Junta E2', null, X1 - 9, Y0, 8, Y1 - Y0);
-      s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op)); op.partes = P;
+      op.box = [w, h]; s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op)); op.partes = P;
     }
     s.push('</svg>');
     return s.join('');
@@ -405,7 +471,7 @@
       if (pl) parte(P, 'P' + (ld ? j * pl + pl : j * pl + 1), null, rx(XA[j] - mc, 2 * mc), YB + 12, 2 * mc, YG - YB - 12);
     }
     parte(P, 'Junta E1', null, rx(X0 + 1, 8), YT - 4, 8, YB - YT + 8); parte(P, 'Junta E2', null, rx(X1 - 9, 8), YT - 4, 8, YB - YT + 8);
-    s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
+    op.box = [w, h]; s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
     return s.join('');
   }
   // seção transversal típica: o LE à esquerda, as longarinas na ordem do cadastro, a travessa e as colunas de uma linha de apoio
@@ -429,7 +495,7 @@
     XV.forEach(function (xx, n) { parte(P, 'VL-' + dois(n + 1), null, xx - 14, 200, 28, 62); });
     parte(P, 'Travessa', null, XL + 20, 290, XR - XL - 40, 20);
     XP.forEach(function (xx, n) { parte(P, 'Coluna ' + (n + 1), null, xx - 10, 310, 20, 100); });
-    s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
+    op.box = [w, h]; s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
     return s.join('');
   }
   // o lugar sugerido pela legenda da equipe ("Fig. 17 - PILAR - P13", "VIGA - VL-03, vão 3"): só quando ela diz a peça
@@ -486,8 +552,11 @@
     var arr = fotosDe(k), fotos = s ? (s.fotos || []) : [];
     if (C.sel != null && !fotos.some(function (f) { return f.n === C.sel; })) C.sel = null;
     var pins = fotos.map(function (f) { return { n: f.n, lugar: f.lugar || null, sug: f.lugar ? null : sugere(f.legenda, d) }; });
-    var ncs = ncsDe(x, o), op = { vista: C.vista, marca: pode, toca: !!r, pins: pins, sel: C.sel, parte: C.parte, ncs: ncs }, svg = croquiSvg(x, o, d, false, op);   // v381: os losangos das NCs
+    var cel = !!(window.matchMedia && window.matchMedia('(max-width: 700px)').matches);   // v410 (O9): no celular o pino e o número saem 1,5 vez maiores
+    var Z = ZOOM.indexOf(C.zoom) >= 0 ? C.zoom : 1, zi = ZOOM.indexOf(Z);
+    var ncs = ncsDe(x, o), op = { vista: C.vista, marca: pode, toca: !!r, pins: pins, sel: C.sel, parte: C.parte, ncs: ncs, k: cel ? 1.5 : 1, hit: Math.min(30, 24 * 860 / ((cqLargUsada = cqLarg() || (cel ? 340 : 600)) * Z)) }, svg = croquiSvg(x, o, d, false, op);   // v381: os losangos das NCs
     C.partes = op.partes || [];
+    if (pode) cqVigia(x);   // v410 (3ª revisão): com a largura nova do quadro (tela cheia, girar o aparelho), as áreas de toque se refazem
     var vis = '<nav class="sup-seg sup-oa-vis" aria-label="Vista do croqui">' + VISTAS.map(function (v) { return '<button type="button" data-s="oa-cq-vista" data-v="' + v[0] + '" aria-pressed="' + (C.vista === v[0]) + '">' + x.esc(v[1]) + '</button>'; }).join('') + '</nav>';
     var selI = ns.length > 1 ? '<label class="sup-oa-cqi">Inspeção <select data-oa="cq:insp"' + (emIe && S.ieSujo ? ' disabled' : '') + '>' + ns.map(function (z) { return '<option value="' + x.esc(z.id) + '"' + (z.id === C.insp ? ' selected' : '') + '>' + x.esc(dBr(z.dados.data)) + '</option>'; }).join('') + '</select></label>' : '';
     var leg = r ? '<div class="sup-oa-leg"><span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="' + AZP + '"/></svg>foto da inspeção (nº = Fig.)</span><span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="' + LARP + '"/></svg>a foto escolhida</span>' +
@@ -495,10 +564,115 @@
       (ncs.length ? '<span><svg width="18" height="18" aria-hidden="true"><path d="M9 1L17 9L9 17L1 9Z" fill="#C62828"/></svg>não conformidade (azul: em correção)</span>' : '') + '</div>' : '';
     var barra = emIe ? '<div class="sup-oa-ieb"><button type="button" class="btn small primary" data-s="oa-isalva"' + (S.grav || !S.ieSujo ? ' disabled' : '') + '>' + (S.grav ? 'Salvando…' : 'Salvar as marcações') + '</button> <button type="button" class="btn small" data-s="oa-icancela"' + (S.grav ? ' disabled' : '') + '>Descartar</button> <span class="sup-st" role="status">' + x.esc(S.ieMsg || (S.ieSujo ? 'Marcações não salvas' : '')) + '</span></div>' : '';
     var tit = r ? 'Croqui · inspeção de ' + dBr(s.data) : 'Croqui cadastral';
-    var esq = '<section class="sup-pcard sup-oa-desenho sup-oa-cqd"><div class="sup-oa-h"><b>' + x.esc(tit) + '</b><small>' + (pode ? 'toque numa parte da ponte' : r ? (x.api.pode() ? 'salve a outra edição para marcar' : 'só consulta') : 'as fotos entram pela inspeção na Norma 010/2024') + '</small>' + selI + '</div>' +
-      vis + '<div class="sup-oa-svgw">' + svg + '</div>' + leg + ncLista(x, ncs, k) + barra + '</section>';
+    /* v410 (O9, O10, F13): ampliar (100% a 400%, o desenho rola de lado com o dedo), tela cheia e, no celular e na tela cheia, a faixa
+       das fotos logo abaixo do desenho, com a foto escolhida e os botões de marcar à mão (antes ficavam lá embaixo, longe do desenho) */
+    var zb = '<div class="sup-oa-zb" role="group" aria-label="Tamanho do croqui"><button type="button" class="btn small" data-s="oa-cq-zoom" data-v="-1" aria-label="Diminuir o croqui"' + (zi === 0 ? ' disabled' : '') + '>−</button>' +
+      '<span class="sup-oa-zv">' + Math.round(Z * 100) + '%</span><button type="button" class="btn small" data-s="oa-cq-zoom" data-v="1" aria-label="Ampliar o croqui"' + (zi === ZOOM.length - 1 ? ' disabled' : '') + '>+</button>' +
+      '<button type="button" class="btn small" data-s="oa-cq-zoom" data-v="0"' + (Z === 1 ? ' disabled' : '') + '>Ajustar</button>' +
+      '<button type="button" class="btn small sup-oa-zch" data-s="oa-cq-cheia" aria-pressed="' + !!C.cheia + '"' + (C.cheia ? ' data-esc-fecha="1"' : '') + '>' + (C.cheia ? 'Sair da tela cheia' : 'Tela cheia') + '</button></div>';
+    var tira = '', linha = '';
+    if (r) {
+      tira = fotos.length ? '<div class="sup-oa-tira" data-k="' + x.esc(k + '|' + C.insp) + '" role="group" aria-label="Fotos desta inspeção">' + fotos.map(function (z) {
+        var id = fidDe(z, arr), p = pins.filter(function (q) { return q.n === z.n; })[0] || {}, st = z.lugar ? 'ok' : p.sug ? 'az' : 'lar';
+        var tt = z.lugar ? lugarTxt(z.lugar) : p.sug ? 'sugerido: ' + lugarTxt(p.sug) : 'sem lugar';
+        return '<button type="button" class="sup-oa-tb" data-s="oa-cq-sel" data-v="' + z.n + '" aria-pressed="' + (C.sel === z.n) + '" aria-label="Fig. ' + z.n + ' · ' + x.esc(tt) + '">' + (id ? '<span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span>' : '<span class="nc-ft sem"></span>') +
+          '<span class="sup-oa-tbn"><i class="sup-oa-tbd ' + st + '" aria-hidden="true"></i>Fig. ' + z.n + '</span></button>';
+      }).join('') + '</div>' : '';
+      var fS = fotos.filter(function (z) { return z.n === C.sel; })[0], tst, tac = '';
+      if (fS) {
+        var lS = fS.lugar || null, sgS = lS ? null : sugere(fS.legenda, d);
+        tst = '<b>Fig. ' + fS.n + '</b> · ' + (lS ? x.esc(lugarTxt(lS)) + (lS.vista !== C.vista ? ' (na ' + x.esc(vistaTxt(lS.vista).toLowerCase()) + ')' : '') : sgS ? 'sugerido: ' + x.esc(lugarTxt(sgS)) : 'sem lugar') +
+          (pode ? (C.recem === fS.n ? '. Marcada.' : '. Toque no lugar dela no desenho.') : '');
+        var vv2 = {}, opt2 = (C.partes || []).filter(function (p) { var kk = chave(p); if (vv2[kk]) return false; vv2[kk] = 1; return true; })
+          .map(function (p) { return '<option value="' + x.esc(chave(p)) + '"' + (lS && lS.vista === C.vista && chave(lS) === chave(p) ? ' selected' : '') + '>' + x.esc(lugarTxt(p)) + '</option>'; }).join('');
+        if (pode) tac = '<select class="sup-oa-tsel" data-oa="cq:onde" aria-label="Lugar da Fig. ' + fS.n + ' na ' + x.esc(vistaTxt(C.vista).toLowerCase()) + '"' + (S.grav ? ' disabled' : '') + '><option value="">' + (lS && lS.vista === C.vista ? '' : 'ou escolha a parte') + '</option>' + opt2 + '</select>' + (sgS ? '<button type="button" class="btn small" data-s="oa-cq-conf"' + (S.grav ? ' disabled' : '') + '>Confirmar o sugerido</button>' : '') +
+          (lS ? '<button type="button" class="btn small" data-s="oa-cq-gira" data-v="45"' + (S.grav ? ' disabled' : '') + '>' + (semDir(lS) ? 'Pôr a seta' : 'Girar a seta ↻') + '</button>' : '') +
+          '<button type="button" class="btn small" data-s="oa-cq-fim">' + (C.recem === fS.n ? 'Próxima foto' : 'Soltar a foto') + '</button>';
+      } else if (C.parte && pode) { var pq = C.parte.split('|'); tst = 'Você tocou em <b>' + x.esc(lugarTxt({ el: pq[0], vao: pq[1] ? Number(pq[1]) : null })) + '</b>. Agora toque na foto.'; tac = '<button type="button" class="btn small" data-s="oa-cq-solta">Cancelar</button>'; }
+      else tst = fotos.length ? (pode ? 'Toque na foto e depois no lugar do croqui.' : 'Toque numa foto para ver onde ela fica.') : 'Esta inspeção não tem fotos.';
+      linha = '<div class="sup-oa-tl"><p class="sup-oa-tst" role="status">' + tst + '</p>' + (tac ? '<div class="sup-oa-tac">' + tac + '</div>' : '') + '</div>';
+    }
+    var esq = '<section class="sup-pcard sup-oa-desenho sup-oa-cqd' + (C.cheia ? ' sup-oa-cheia' : '') + '" data-k="' + x.esc(k + '|' + C.insp) + '"' + (C.cheia ? ' role="dialog" aria-modal="true" data-esc-proprio="1" aria-label="' + x.esc(tit) + ' em tela cheia"' : '') + '><div class="sup-oa-h"><b>' + x.esc(tit) + '</b><small>' + (pode ? 'toque numa parte da ponte' : r ? (x.api.pode() ? 'salve a outra edição para marcar' : 'só consulta') : 'as fotos entram pela inspeção na Norma 010/2024') + '</small>' + selI + '</div>' +
+      vis + zb + '<div class="sup-oa-svgw' + (Z > 1 ? ' sup-oa-zoom' : '') + '" data-k="' + x.esc(k + '|' + C.insp + '|' + C.vista) + '"><div class="sup-oa-svgz sup-oa-z' + Math.round(Z * 100) + '">' + svg + '</div></div>' +
+      (tira || linha || barra ? '<div class="sup-oa-tw">' + tira + linha + barra + '</div>' : '') + leg + ncLista(x, ncs, k) + '</section>';
     var dir = r ? painelFoto(x, o, k, d, s, fotos, pins, op, arr) : '<section class="sup-pcard"><p class="sup-nota">Esta OAE ainda não tem inspeção na Norma 010/2024 no site. ' + (x.api.pode() ? 'Comece por "Nova inspeção"; as fotos dela entram aqui.' : '') + '</p></section>';
     return '<div class="sup-oa-cq2"><div>' + esq + '</div><div>' + dir + '<details class="sup-pcard sup-oa-numd"' + (!r ? ' open' : '') + '><summary>Os números que desenham</summary>' + parNumeros(x, k, d, false, cr) + '</details></div></div>';
+  }
+  var ZOOM = [1, 1.5, 2, 3, 4];
+  // v410 (O10): a foto escolhida fica à vista: o desenho volta para a tela (quando a escolha veio da lista lá embaixo) e, ampliado,
+  // rola até o pino dela
+  // v410 (2ª revisão): a largura útil do quadro do desenho, para a área de toque mínima em px de verdade (0 antes do 1º desenho)
+  var cqLargUsada = 0;
+  var cqRO = null, cqROel = null, cqROn = 0;
+  function cqVigia(x) {
+    if (typeof ResizeObserver === 'undefined') return;
+    setTimeout(function () {
+      var w = document.querySelector('.sup-pg .sup-oa-svgw'); if (!w || w === cqROel) return;
+      if (cqRO) cqRO.disconnect(); cqROel = w; cqROn = 0;
+      cqRO = new ResizeObserver(function () {
+        var l = cqLarg(); if (!l || !cqLargUsada || Math.abs(l - cqLargUsada) <= cqLargUsada * 0.08 || !w.isConnected || S.grav || cqROn > 3) return;
+        // o redesenho mede de novo (cqLargUsada = a largura de agora): não volta a disparar. O foco volta ao mesmo botão
+        var fa = document.activeElement, fs = fa && fa.getAttribute && fa !== document.body ? (fa.getAttribute('data-s') ? '[data-s="' + fa.getAttribute('data-s') + '"]' : fa.getAttribute('data-oa') ? '[data-oa="' + fa.getAttribute('data-oa') + '"]' : '') : '';
+        if (fs && fa.hasAttribute('data-v')) fs += '[data-v="' + String(fa.getAttribute('data-v')).replace(/["\\]/g, '\\$&') + '"]';
+        if (fs) fs = fa.tagName.toLowerCase() + fs;   // o pino do desenho (um <g>) tem o mesmo data-s da foto na lista: só o botão
+        var fz = fs ? (fa.closest('.sup-oa-tw') ? '.sup-oa-tw' : fa.closest('.sup-oa-cq2') && !fa.closest('.sup-oa-cqd') ? '.sup-oa-cq2 > div + div' : '') : '';   // as mesmas zonas do clique
+        cqROn++; x.redesenha();
+        if (fs) refoca(fs, fz);
+      });
+      cqRO.observe(w);
+    }, 0);
+  }
+  function cqLarg() {
+    var w = document.querySelector('.sup-pg .sup-oa-svgw'); if (!w) return 0;
+    var st = getComputedStyle(w); return Math.max(0, w.clientWidth - parseFloat(st.paddingLeft || 0) - parseFloat(st.paddingRight || 0));
+  }
+  function cqVeSel(longe) {
+    var w = document.querySelector('.sup-pg .sup-oa-svgw'); if (!w) return;
+    var cheia = w.closest('.sup-oa-cheia'), ti = document.querySelector('.sup-pg .sup-oa-tira'), tb = ti && ti.querySelector('.sup-oa-tb[aria-pressed="true"]');
+    if (tb && ti.getClientRects().length) { var tr = ti.getBoundingClientRect(), br = tb.getBoundingClientRect(); if (br.left < tr.left || br.right > tr.right) ti.scrollLeft += (br.left + br.width / 2) - (tr.left + ti.clientWidth / 2); }   // a foto escolhida à vista na faixa
+    if (longe && !cheia) {
+      var pg = w.closest('.sup-pg'), r = w.getBoundingClientRect(), pr = pg ? pg.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      if (r.top < pr.top - 1 || r.top > pr.bottom - 120) (document.querySelector('.sup-pg .sup-oa-zb') || w).scrollIntoView({ block: 'start' });
+    }
+    var c = w.querySelector('.sup-oa-pin.sel circle'); if (!c) return;
+    var q = c.getBoundingClientRect(), wr = w.getBoundingClientRect();
+    if (w.scrollWidth > w.clientWidth + 1) w.scrollLeft += (q.left + q.width / 2) - (wr.left + w.clientWidth / 2);
+    if (cheia && cheia.scrollHeight > cheia.clientHeight + 1) {
+      var lim = cqLimites(cheia);
+      if (q.top < lim[0] + 4 || q.bottom > lim[1] - 4) cheia.scrollTop += (q.top + q.height / 2) - (lim[0] + lim[1]) / 2;
+    } else if (!cheia) {
+      // v410 (2ª revisão): fora da tela cheia, o pedaço da página que se vê (sem a barra de cima nem a de baixo do app)
+      var pg2 = w.closest('.sup-pg'), p2 = pg2 ? pg2.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }, t2 = Math.max(0, p2.top), b2 = Math.min(window.innerHeight, p2.bottom);
+      [].forEach.call(document.querySelectorAll('.pgnav, .topbar, .pt-faixa, #ctBar'), function (z) { var zr = z.getBoundingClientRect(); if (!zr.height || getComputedStyle(z).position !== 'fixed') return; if (zr.top > window.innerHeight / 2) b2 = Math.min(b2, zr.top); else t2 = Math.max(t2, zr.bottom); });
+      var q2 = c.getBoundingClientRect();
+      if (b2 - t2 > 60 && (q2.top < t2 + 8 || q2.bottom > b2 - 8)) {
+        var dy = (q2.top + q2.height / 2) - (t2 + b2) / 2, sc = pg2 && pg2.scrollHeight > pg2.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(pg2).overflowY) ? pg2 : null;
+        if (sc) sc.scrollTop += dy; else window.scrollBy(0, dy);
+      }
+    }
+  }
+  // o pedaço da tela cheia em que o desenho aparece: entre a barra de tamanho (presa no alto) e a faixa (presa embaixo)
+  function cqLimites(cheia) {
+    var cr = cheia.getBoundingClientRect(), zb = cheia.querySelector('.sup-oa-zb'), tw = cheia.querySelector('.sup-oa-tw');
+    var t = zb ? Math.max(cr.top, zb.getBoundingClientRect().bottom) : cr.top, b = tw ? Math.min(cr.bottom, tw.getBoundingClientRect().top) : cr.bottom;
+    return b - t > 40 ? [t, b] : [cr.top, cr.bottom];
+  }
+  // o ponto do desenho no meio do que se vê (frações da largura e da altura), para ampliar sem perder o lugar
+  function cqMeio() {
+    var w = document.querySelector('.sup-pg .sup-oa-svgw'), z = w && w.querySelector('.sup-oa-svgz'); if (!z) return null;
+    var cheia = w.closest('.sup-oa-cheia'), wr = w.getBoundingClientRect(), zr = z.getBoundingClientRect(), vx = wr.left + w.clientWidth / 2, vy;
+    if (cheia) { var lim = cqLimites(cheia); vy = (Math.max(lim[0], zr.top) + Math.min(lim[1], zr.bottom)) / 2; }
+    else { var pg = w.closest('.sup-pg'), pr = pg ? pg.getBoundingClientRect() : { top: 0, bottom: window.innerHeight }; vy = (Math.max(pr.top, 0, zr.top) + Math.min(pr.bottom, window.innerHeight, zr.bottom)) / 2; }   // v410 (2ª revisão): só o que cabe na janela
+    return { fx: (vx - zr.left) / zr.width, fy: (vy - zr.top) / zr.height, vx: vx, vy: vy };
+  }
+  function cqPoeMeio(m) {
+    var w = document.querySelector('.sup-pg .sup-oa-svgw'), z = w && w.querySelector('.sup-oa-svgz'); if (!z || !m) return;
+    var zr = z.getBoundingClientRect(); w.scrollLeft += (zr.left + m.fx * zr.width) - m.vx;
+    var rol = w.closest('.sup-oa-cheia') || w.closest('.sup-pg'); zr = z.getBoundingClientRect();
+    var dy = (zr.top + m.fy * zr.height) - m.vy;
+    // v410 (2ª revisão): no computador quem rola é a janela, não a .sup-pg
+    if (rol && (rol.classList.contains('sup-oa-cheia') || (rol.scrollHeight > rol.clientHeight + 1 && /(auto|scroll)/.test(getComputedStyle(rol).overflowY)))) rol.scrollTop += dy;
+    else window.scrollBy(0, dy);
   }
   function legPartes(leg) {
     var m = /^(?:Fig\.?|Foto)\s*(\d+)\s*[-–]\s*([^-–]+?)\s*[-–]\s*(.*)$/i.exec(String(leg || ''));   // v398 (O2): a ficha antiga escreve "Foto 01 -"
@@ -879,7 +1053,7 @@
     var cam = t.getAttribute('data-oa') || '';
     if (cam === 'vol:capa') { if (S.vol) S.vol.capa = t.value; return; }   // v380
     if (cam === 'cq:insp') { if (S.ie && S.ieSujo) return; if (S.ie && !S.ieNova) ieSai(); if (S.cq.insp !== t.value) { S.cq.insp = t.value; S.cq.sel = null; S.cq.parte = null; x.redesenha(); } return; }
-    if (cam === 'cq:onde') { if (t.value && S.cq.sel != null && !S.grav) { cqPoe(x, S.cq.sel, t.value); x.redesenha(); refoca('#oa-cq-onde'); } return; }
+    if (cam === 'cq:onde') { if (t.value && S.cq.sel != null && !S.grav) { cqPoe(x, S.cq.sel, t.value); x.redesenha(); cqVeSel(false); refoca('select[data-oa="cq:onde"]', t.closest('.sup-oa-tw') ? '.sup-oa-tw' : '.sup-oa-fsel'); } return; }
     if (cam.indexOf('i:') === 0) { ieCampo(x, t, cam.slice(2)); return; }
     if (!S.ed || S.grav) return;
     var tp = t.getAttribute('data-oat'), v = t.value;
@@ -905,7 +1079,7 @@
   function paresSig(l) { return JSON.stringify((l || []).map(function (p) { return [String((p || {}).patologia || '').replace(/\s+/g, ' ').trim(), String((p || {}).intervencao || '').replace(/\s+/g, ' ').trim()]; })); }   // v380: só o texto conta
   // (Astra, v399) a data pela metade no "Até" nem sempre avisa o site: ao sair do campo (trocar de aba, tocar em Salvar), guarda que está errada
   document.addEventListener('focusout', function (e) { var t = e.target; if (t && t.id === 'oa-i-ate' && S.ie && t.validity && t.validity.badInput) S.ieAteRuim = true; }, true);   // só marca; quem desmarca é a edição do campo
-  function ieSai() { S.ie = null; S.ieOae = ''; S.ieId = ''; S.ieVer = 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; }
+  function ieSai() { S.ie = null; S.ieOae = ''; S.ieId = ''; S.ieVer = 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; if (S.cq) { S.cq.recem = null; S.cq.parte = null; } }   // v410: descartar não deixa "Marcada" para trás
   function ieCampo(x, t, cam) {
     if (!S.ie || S.grav) return;
     var tp = t.getAttribute('data-oat'), v = t.value;
@@ -1024,6 +1198,11 @@
     return out;
   }
   function proxFig(s) { return Math.max(Number(s && s.fig_max) || 0, ((s && s.fotos) || []).reduce(function (m, f) { return Math.max(m, Number(f.n) || 0); }, 0)) + 1; }
+  function cqLugarVer(n) {
+    var src = S.ie && S.ieId === S.cq.insp ? S.ie : ((inspsDe(S.vista).filter(function (z) { return z.id === S.cq.insp; })[0] || {}).dados || null);
+    var f = src ? (src.fotos || []).filter(function (z) { return z.n === n; })[0] : null; if (!f) return null;
+    var cd = cadDe(S.vista); return f.lugar || sugere(f.legenda, cd ? cd.dados : {});
+  }
   function cqFoto(n) { return S.ie ? (S.ie.fotos || []).filter(function (f) { return f.n === n; })[0] || null : null; }
   function cqPoe(x, n, kk) {
     var k = S.vista, C = S.cq; if (!x.api.pode() || !C.insp || !comecaIe(x, k, C.insp)) return;
@@ -1164,10 +1343,33 @@
       .then(function () { if (se === S.ses) { S.grav = false; x.redesenha(); } });
   }
 
-  function refoca(sel) {
-    var a = document.activeElement; if (a && a !== document.body && a.isConnected) return;
-    var n = null; try { n = document.querySelector(sel); } catch (e) { n = null; }
-    if (n && n.focus) n.focus();
+  // v410 (3ª revisão): depois de "Próxima foto" ou "Cancelar", o foco vai para uma miniatura que se vê (a seguinte à que estava
+  // escolhida, se estiver à vista), senão para a lista ao lado, senão para o tamanho
+  function focoFaixa(n0) {
+    var ti = [].filter.call(document.querySelectorAll('.sup-pg .sup-oa-tira'), function (z) { return z.getClientRects().length; })[0], alvo = null;
+    if (ti) {
+      var tr = ti.getBoundingClientRect(), l = [].slice.call(ti.querySelectorAll('.sup-oa-tb')), ve = function (z) { var q = z.getBoundingClientRect(); return q.left >= tr.left - 1 && q.right <= tr.right + 1; };
+      var i = l.map(function (z) { return Number(z.getAttribute('data-v')); }).indexOf(n0), nx = i >= 0 ? l[i + 1] || l[i] : null;
+      alvo = nx && ve(nx) ? nx : l.filter(ve)[0] || null;
+    }
+    if (!alvo) { var fl = [].filter.call(document.querySelectorAll('.sup-pg .sup-oa-fl [data-s="oa-cq-sel"]'), function (z) { return z.getClientRects().length; }), j = fl.map(function (z) { return Number(z.getAttribute('data-v')); }).indexOf(n0); alvo = j >= 0 ? fl[j + 1] || fl[j] : null; }
+    if (!alvo) alvo = [].filter.call(document.querySelectorAll('.sup-pg [data-s="oa-cq-zoom"]:not([disabled])'), function (z) { return z.getClientRects().length; })[0] || null;
+    if (alvo) {
+      alvo.focus({ preventScroll: true });
+      // v410 (4ª revisão): se o destino está acima ou abaixo do que se vê (a faixa ficou para trás), a página rola só o necessário
+      var aq = alvo.getBoundingClientRect(), pg = alvo.closest('.sup-pg'), pr = pg ? pg.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      var ch = alvo.closest('.sup-oa-cheia'), cr = ch ? ch.getBoundingClientRect() : null, t0 = Math.max(0, pr.top, cr ? cr.top : 0), b0 = Math.min(window.innerHeight, pr.bottom, cr ? cr.bottom : Infinity);
+      if (aq.top < t0 || aq.bottom > b0) alvo.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+  function refoca(sel, zona) {
+    var a = document.activeElement; if (a && a !== document.body && a.isConnected && !a.hasAttribute('data-foco-auto')) return;   // v410 (3ª revisão): o destino de reserva do redesenho não conta
+    // v410 (Astra): o botão à vista e, havendo o mesmo botão em dois lugares (a faixa sob o croqui e o painel), o do lugar tocado
+    var l = []; try { l = [].filter.call(document.querySelectorAll(sel), function (z) { return z.getClientRects().length; }); } catch (e) { l = []; }
+    var n = (zona && l.filter(function (z) { return z.closest(zona); })[0]) || l[0];
+    if (n && n.focus) n.focus({ preventScroll: true });
+    var ch = document.querySelector('.sup-pg .sup-oa-cheia');   // na tela cheia o foco não fica fora dela
+    if (ch && !ch.contains(document.activeElement)) { var fb = ch.querySelector('.sup-oa-tb[aria-pressed="true"]') || ch.querySelector('[data-esc-fecha]'); if (fb) fb.focus({ preventScroll: true }); }
   }
   // ---------------- v379 (Sup 47 e Sup 49, etapa 4): o relatório da inspeção em Word (modelo do que a equipe envia) e a ficha dos
   // Anexos A e B em Excel. Os arquivos que montam (planilha.js, sup-oae-logos.js e sup-oae-rel.js) só carregam quando alguém pede.
@@ -1829,13 +2031,14 @@
     var v = b.getAttribute('data-v');
     if (a !== 'oa-ncdano') S.ncVai = null;   // v381: qualquer outro toque na página (editar, cancelar, voltar, trocar de aba) cancela a abertura pendente da NC
     var es = function (t) { return window.CSS && CSS.escape ? CSS.escape(t) : t; }, di = b.getAttribute('data-i');
-    try { acao0(x, a, b, v); } finally { if (b.tagName === 'BUTTON' || b.tagName === 'TR') refoca(b.tagName.toLowerCase() + '[data-s="' + a + '"]' + (v != null ? '[data-v="' + es(v) + '"]' : '') + (di != null ? '[data-i="' + es(di) + '"]' : '')); }
+    var zona = !b.closest ? null : b.closest('.sup-oa-tw') ? '.sup-oa-tw' : b.closest('.sup-oa-cq2') && !b.closest('.sup-oa-cqd') ? '.sup-oa-cq2 > div + div' : null;
+    try { acao0(x, a, b, v); } finally { if (b.tagName === 'BUTTON' || b.tagName === 'TR') refoca(b.tagName.toLowerCase() + '[data-s="' + a + '"]' + (v != null ? '[data-v="' + es(v) + '"]' : '') + (di != null ? '[data-i="' + es(di) + '"]' : ''), zona); else refoca('.sup-oa-cheia [data-esc-fecha]'); }
   }
   function acao0(x, a, b, v) {
     if (a === 'oa-fil') { S.fil = v; x.redesenha(); }
     else if (a === 'oa-rele') { S.listaErr = ''; carregaLista(x, true); x.redesenha(); }
     else if (a === 'oa-rele-oae') { carregaOae(x, v, true); x.redesenha(); }
-    else if (a === 'oa-aba') { if (S.aba !== v) { S.aba = v; S.insp = ''; } x.redesenha(); }
+    else if (a === 'oa-aba') { if (S.aba !== v) { S.aba = v; S.insp = ''; S.cq.cheia = false; } x.redesenha(); }
     else if (a === 'oa-insp') { S.aba = 'insp'; S.insp = v || ''; S.iaba = 'notas'; x.redesenha(); }
     else if (a === 'oa-iaba') { S.iaba = v; x.redesenha(); }
     else if (a === 'oa-ed' && S.ie) { x.api.toast('Salve ou cancele a inspeção antes de editar o cadastro.', 5000); }
@@ -1868,24 +2071,38 @@
     else if (a === 'oa-vol-word' || a === 'oa-vol-xlsx') volMonta(x, a === 'oa-vol-word' ? 'docx' : 'xlsx');   // v380
     else if (a === 'oa-vol-mes') { if (S.vol && !S.vol.ocupado) { var l0 = volInsp(x), sel = {}, vi = {}; if (v) l0.filter(function (r) { return r.data.slice(0, 7) === v; }).sort(function (p, q) { return p.data < q.data ? 1 : -1; }).forEach(function (r) { if (!vi[r.k]) { vi[r.k] = 1; sel[r.k + '|' + r.id] = 1; } }); S.vol.sel = sel; S.vol.msg = ''; S.vol.erro = false; x.redesenha(); } }
     else if (a === 'oa-fver') { var fl = (fotosDe(S.vista) || []).map(function (z) { return z.id; }), oo = acha(x, S.vista); if (fl.indexOf(v) < 0) { x.api.toast('Esta foto não está mais na Galeria.', 5000); return; } if (x.api.oaeVerFoto) x.api.oaeVerFoto(fl, v, 'Fotos de ' + (oo ? oo.nome : 'OAE')); }
-    else if (a === 'oa-cq-vista') { S.cq.vista = v; S.cq.parte = null; x.redesenha(); }
-    else if (a === 'oa-cq-solta') { S.cq.parte = null; x.redesenha(); }
+    else if (a === 'oa-cq-vista') { S.cq.vista = v; S.cq.parte = null; x.redesenha(); cqVeSel(false); }
+    else if (a === 'oa-cq-zoom') {
+      var z0 = ZOOM.indexOf(S.cq.zoom) >= 0 ? S.cq.zoom : 1, i0 = ZOOM.indexOf(z0), z1 = v === '0' ? 1 : ZOOM[Math.max(0, Math.min(ZOOM.length - 1, i0 + Number(v)))];
+      if (z1 === z0) return;
+      var m0 = cqMeio();   // o ponto do desenho no meio do que se vê continua no meio (nos dois sentidos); o zoom não pula para o pino
+      S.cq.zoom = z1; x.redesenha(); cqPoeMeio(m0);
+      var mz = '[data-s="oa-cq-zoom"][data-v="' + v + '"]:not([disabled])';   // v410 (2ª revisão): no limite (400% ou 100%) o foco vai para o outro botão
+      refoca([].some.call(document.querySelectorAll('.sup-pg ' + mz), function (z) { return z.getClientRects().length; }) ? mz : '[data-s="oa-cq-zoom"]:not([disabled])');
+    }
+    else if (a === 'oa-cq-cheia') { S.cq.cheia = !S.cq.cheia; x.redesenha(); cqVeSel(false); refoca('[data-s="oa-cq-cheia"]'); }
+    else if (a === 'oa-cq-solta') { S.cq.parte = null; x.redesenha(); focoFaixa(S.cq.sel); }
     else if (a === 'oa-frele') { delete S.fp[S.vista]; carregaFotos(x, S.vista); x.redesenha(); }
     else if (a === 'oa-fatual') { var kf = (S.ie && S.ieOae) || S.vista; delete S.fp[kf]; carregaFotos(x, kf, true); x.redesenha(); }   // v399 (O7)
     else if (a === 'oa-cq-ir' && S.ie && (S.ieNova || S.ieId !== v)) { x.api.toast('Salve ou descarte a inspeção em edição' + (S.ie.data ? ' (' + dBr(S.ie.data) + ')' : '') + ' antes de marcar as fotos de outra.', 6000); }
     else if (a === 'oa-cq-ir') {
       var rr = inspsDe(S.vista).filter(function (z) { return z.id === v; })[0], nn = Number(b.getAttribute('data-n')), src = S.ie && S.ieId === v ? S.ie : rr && rr.dados, ff = src ? (src.fotos || []).filter(function (f) { return f.n === nn; })[0] : null;
-      S.aba = 'croqui'; S.cq.insp = v; S.cq.sel = nn; S.cq.parte = null; S.cq.recem = null; if (ff && ff.lugar && ff.lugar.vista) S.cq.vista = ff.lugar.vista; x.redesenha();
+      S.aba = 'croqui'; S.cq.insp = v; S.cq.sel = nn; S.cq.parte = null; S.cq.recem = null; if (ff && ff.lugar && ff.lugar.vista) S.cq.vista = ff.lugar.vista; x.redesenha(); cqVeSel(true);
     }
     else if (S.grav && /^oa-(i(cancela|mais|tira)|fadd|cq-(sel|p|gira|tira|conf|confall))$/.test(a)) return;
     else if (a === 'oa-cq-sel') {
       var n = Number(v);
-      if (S.cq.parte && x.api.pode()) { cqPoe(x, n, S.cq.parte); S.cq.sel = n; }
+      var doPino = !!(b.closest && b.closest('svg'));   // v410 (2ª revisão): o pino já no desenho só escolhe a foto, não a muda de lugar
+      if (S.cq.parte && x.api.pode() && !doPino) { cqPoe(x, n, S.cq.parte); S.cq.sel = n; }
+      else if (doPino && S.cq.parte) { S.cq.parte = null; S.cq.sel = n; S.cq.recem = null; }
       else if (S.cq.sel === n) { S.cq.sel = null; S.cq.recem = null; }   // tocar de novo na foto escolhida solta a escolha (o lugar fica)
-      else { S.cq.sel = n; S.cq.recem = null; }
-      x.redesenha();
+      else {
+        S.cq.sel = n; S.cq.recem = null;
+        var lv = cqLugarVer(n); if (lv && lv.vista && lv.vista !== S.cq.vista) { S.cq.vista = lv.vista; S.cq.parte = null; }   // v410 (Astra): a vista do lugar (ou da sugestão) da foto
+      }
+      x.redesenha(); cqVeSel(!!(b.closest && b.closest('.sup-oa-fl')));
     }
-    else if (a === 'oa-cq-fim') { S.cq.sel = null; S.cq.recem = null; S.cq.parte = null; x.redesenha(); }
+    else if (a === 'oa-cq-fim') { var n0 = S.cq.sel; S.cq.sel = null; S.cq.recem = null; S.cq.parte = null; x.redesenha(); focoFaixa(n0); }
     else if (a === 'oa-cq-p') {
       if (!x.api.pode()) return;
       // a foto escolhida acabou de ser marcada: o toque noutra parte começa a próxima (para mudar o lugar dela, escolha a foto de novo)
@@ -1903,7 +2120,7 @@
         else if (a === 'oa-cq-tira') { delete f.lugar; S.cq.recem = null; }
         else { var g2 = sugere(f.legenda, dd); if (!g2) return; f.lugar = g2; S.cq.vista = g2.vista; S.cq.recem = f.n; }   // confirmada: o próximo toque começa outra foto
       }
-      S.ieSujo = true; S.ieMsg = ''; x.redesenha();
+      S.ieSujo = true; S.ieMsg = ''; x.redesenha(); if (a === 'oa-cq-conf') cqVeSel(false);
     }
     else if (a === 'oa-isalva') salvaInsp(x, S.ieOae);
     else if (a === 'oa-icancela') { if (S.ieSujo && !window.confirm(S.ieNova ? 'Descartar a nova inspeção?' : 'Descartar as mudanças da inspeção?')) return; var nv = S.ieNova; ieSai(); if (nv) S.insp = ''; x.redesenha(); }
