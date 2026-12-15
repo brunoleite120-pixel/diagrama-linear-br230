@@ -13,6 +13,8 @@
    OAE (identificação, Anexos A e B, fotos, avaliação) são as mesmas do relatório de uma OAE (partesOae). */
 (function (raiz) {
   'use strict';
+  // v388 (N10): o lugar da foto em palavras; o só sugerido pela legenda é dito assim (Word, volume e Excel)
+  function localFoto(f) { return f.local ? f.local + (f.sug ? ' (sugerido pela legenda, a confirmar no croqui)' : '') : 'não marcado no croqui'; }
   var NOTA = { 1: 'Crítica', 2: 'Ruim', 3: 'Regular', 4: 'Boa', 5: 'Excelente' };
   var MESES = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
   var CINZA = 'D9D9D9', FAIXA = 'BFBFBF', BORDA = '808080', TX2 = '595959';
@@ -194,7 +196,7 @@
         b.push(par('', { al: 'c', depois: 2, keep: true, runs: M.poe(c.img, 17.0, 10.5, c.titulo) }), par(c.titulo, { sz: 8, b: true, al: 'c', depois: 8 }));
       });
       b.push(par('Os números são os das figuras; a ponta da seta mostra para onde a câmera olhava.', { sz: 7.5, i: true, cor: TX2, al: 'e', depois: 4 }));
-      var tl = [cabTab(['Fig.', 'Onde', 'O que mostra'])].concat(fotos.map(function (f) { return [f.n, { t: f.local || 'não marcado no croqui', al: 'e' }, { t: f.mostra || '', al: 'e' }]; }));
+      var tl = [cabTab(['Fig.', 'Onde', 'O que mostra'])].concat(fotos.map(function (f) { return [f.n, { t: localFoto(f), al: 'e' }, { t: f.mostra || '', al: 'e' }]; }));
       b.push(tabela([1.2, 6.3, 9.5], tl, { cab: true, sz: 7.5 }));
     }
     var POR = 4;
@@ -211,7 +213,7 @@
           else foto = pc('center', 20, 20, M.poe(f.img, 8.2, 6.15, 'Fig. ' + f.n));
           return { va: 'top', pars: foto + pc('center', 20, 40, run(String(f.legenda || 'Fig. ' + f.n) + (f.km ? '  (km ' + f.km + ')' : ''), { sz: 7.5, b: true })) +
             (f.mini ? pc('center', 20, 0, M.poe(f.mini, 5.6, 3.4, 'Lugar da Fig. ' + f.n)) : '') +
-            pc('center', 20, 160, run('Local: ', { sz: 7.5, b: true }) + run(f.local || 'não marcado no croqui', { sz: 7.5 })) };
+            pc('center', 20, 160, run('Local: ', { sz: 7.5, b: true }) + run(localFoto(f), { sz: 7.5 })) };   // v388 (N10)
         }));
       }
       b.push(tabela([8.5, 8.5], linhas, { semBorda: true }));
@@ -451,7 +453,7 @@
     abas.push(aba('Avaliação', 'Resultados, avaliação técnica e recomendações', ['Parte', 'Texto'], lista(s.resultados).map(function (t) { return ['Resultados', t]; })
       .concat(lista(s.avaliacao).map(function (t) { return ['Avaliação técnica', t]; }), lista(s.recomendacoes).map(function (t) { return ['Recomendações', t]; })), [20, 150]));
     abas.push(aba('Relatório Fotográfico', 'Relação das fotografias', ['Fig.', 'Legenda', 'km', 'Local no croqui', 'Arquivo'],
-      (R.fotos || []).map(function (f) { return [f.n, f.legenda || '', f.km || '', f.local || 'não marcado no croqui', f.arquivo || '']; }), [6, 70, 10, 40, 60]));
+      (R.fotos || []).map(function (f) { return [f.n, f.legenda || '', f.km || '', localFoto(f), f.arquivo || '']; }), [6, 70, 10, 40, 60]));
     return P.xlsx(abas);
   }
 

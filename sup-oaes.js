@@ -607,7 +607,7 @@
     if (S.ie && S.ieOae === k && S.ieId === r.id && !S.ieNova) return inspEd(x, o, k);
     var s = r.dados || {}, f = s.ficha || {}, antiga = s.tipo === 'antiga';
     var bt = (!antiga && x.api.pode() && !S.ed && !S.ie ? '<button type="button" class="btn small" data-s="oa-ied" data-v="' + x.esc(r.id) + '">Editar a inspeção</button>' : '') +
-      (x.api.oaeApaga && x.api.oaeApaga() && !S.ed && !S.ie ? ' <button type="button" class="btn small" data-s="oa-iapaga" data-v="' + x.esc(r.id) + '">Tirar esta inspeção</button>' : '');
+      (!antiga && x.api.oaeApaga && x.api.oaeApaga() && !S.ed && !S.ie ? ' <button type="button" class="btn small" data-s="oa-iapaga" data-v="' + x.esc(r.id) + '">Tirar esta inspeção</button>' : '');   // v388 (N09): a ficha antiga é só consulta
     var h = '<div class="sup-oa-volta"><button type="button" class="btn small" data-s="oa-insp" data-v="">‹ Inspeções</button></div>' +
       '<div class="sup-h"><div><h4 class="sup-oa-h4">Inspeção de ' + x.esc(dBr(s.data)) + '</h4><p>' + (antiga ? 'Ficha "Inspeção Rotineira" no modelo antigo · só consulta (a Norma pede ver a evolução das anomalias)' : 'Rotineira expedita · Norma DNIT 010/2024 · Anexo B') +
       (f.consultor ? ' · consultor: ' + x.esc(f.consultor) : '') + (s.equipe ? ' · equipe: ' + x.esc(s.equipe) : '') + '</p></div>' + (bt ? '<div class="sup-oa-ibt">' + bt + '</div>' : '') + '</div>' +
@@ -754,7 +754,7 @@
     var est = function (k) { var ls = por[k] || [], n = ls.filter(function (l) { return !ja[k + '|' + l.id]; }).length; return { novas: n, tot: ls.length }; };
     var FC = [['todas', 'Todas'], ['sge', 'Casou pelo código SGE'], ['nkm', 'Pelo nome e o km'], ['nome', 'Só pelo nome (conferir)'], ['norma', 'Com Norma 010/2024'], ['ja', 'Já no site'], ['aviso', 'Com aviso']];
     var pf = function (f, r) { var ls = por[r.oae] || [], e = est(r.oae); return f === 'todas' || (f === 'sge' && r.casou === 'código SGE') || (f === 'nkm' && r.casou === 'nome e km') || (f === 'nome' && r.casou === 'nome') || (f === 'norma' && ls.some(function (l) { return l.dados.tipo === 'rotineira'; })) || (f === 'ja' && e.novas < e.tot) || (f === 'aviso' && (r.avisos || []).length); };
-    res.forEach(function (r) { if (S.cMarca[r.oae] === undefined) S.cMarca[r.oae] = est(r.oae).novas > 0 && !!site[r.oae]; });
+    res.forEach(function (r) { if (S.cMarca[r.oae] === undefined) S.cMarca[r.oae] = est(r.oae).novas > 0 && !!site[r.oae] && r.casou !== 'nome'; });   // v388 (N11, decisão de 14/12): só pelo nome vem desmarcada
     var marc = res.filter(function (r) { return S.cMarca[r.oae] && site[r.oae] && est(r.oae).novas > 0; });
     var nReg = marc.reduce(function (a, r) { return a + est(r.oae).novas; }, 0);
     h += '<div class="sup-oa-tot">' + [[res.length, 'OAEs no arquivo'], [C.linhas.filter(function (l) { return l.id !== 'cad'; }).length, 'inspeções com data'], [res.filter(function (r) { return r.casou === 'nome'; }).length, 'casaram só pelo nome (conferir)'], [(C.sem_casar || []).length, 'pastas sem OAE no site']]
@@ -762,7 +762,8 @@
     if (S.cVai) h += '<p class="sup-nota" role="status">Gravando ' + S.cVai.feitas + ' de ' + S.cVai.tot + '…' + (S.cVai.erros.length ? ' (' + S.cVai.erros.length + ' com erro)' : '') + '</p>';
     else if (C.fim) h += '<p class="sup-nota ' + (C.fim.erros.length ? 'sup-falta' : '') + '" role="status">' + x.esc(C.fim.txt) + '</p>';
     h += '<div class="sup-oa-cbar"><div class="sup-chips" role="tablist" aria-label="Filtro da carga">' + FC.map(function (f) { return '<button type="button" role="tab" data-s="oa-cfil" data-v="' + f[0] + '" aria-selected="' + (S.cFil === f[0]) + '">' + x.esc(f[1]) + ' (' + res.filter(function (r) { return pf(f[0], r); }).length + ')</button>'; }).join('') + '</div>' +
-      '<button type="button" class="btn primary" data-s="oa-cgrava"' + (!nReg || S.cVai ? ' disabled' : '') + '>Gravar as ' + marc.length + ' marcadas (' + nReg + ' registros)</button></div>';
+      '<button type="button" class="btn primary" data-s="oa-cgrava"' + (!nReg || S.cVai ? ' disabled' : '') + '>Gravar as ' + marc.length + ' marcadas (' + nReg + ' registros)</button></div>' +
+      (res.some(function (r) { return r.casou === 'nome'; }) ? '<p class="sup-nota">As OAEs que casaram só pelo nome vêm desmarcadas: confira cada uma e marque se for a mesma.</p>' : '');
     var lin = res.filter(function (r) { return pf(S.cFil, r); }).map(function (r) {
       var e = est(r.oae), o = site[r.oae], ins = (r.insp || []), ant = ins.slice(0, -1).pop(), nov = ins[ins.length - 1];
       var it = function (i) { return i ? x.esc(dBr(i[0])) + ' · ' + (i[1] === 'antiga' ? 'ficha antiga' : 'Norma 010/2024') + ' · ' + notaHtml(x, i[2]) + '<small>' + (Number(i[3]) || 0) + ' fotos</small>' : '—'; };
@@ -1045,7 +1046,7 @@
   }
   function apagaInsp(x, k, id) {
     var r = inspsDe(k).filter(function (z) { return z.id === id; })[0];
-    if (!r || !x.api.oaeApaga || !x.api.oaeApaga() || S.grav || S.ed || S.ie) return;
+    if (!r || (r.dados && r.dados.tipo === 'antiga') || !x.api.oaeApaga || !x.api.oaeApaga() || S.grav || S.ed || S.ie) return;   // v388 (N09)
     if (!window.confirm('Tirar a inspeção de ' + dBr(r.dados && r.dados.data) + '? O conteúdo fica no histórico da OAE.')) return;
     var se = S.ses; S.grav = true; x.redesenha();
     x.api.oaeApagar(k, id, r.versao).then(function () {
@@ -1198,14 +1199,14 @@
   }
   // os croquis (uma figura por vista com foto) e, por foto, o croqui pequeno e a foto da Galeria
   function relImagens(x, o, k, R, msg, vale) {
-    var cad = R.cad, pins = R.fotos.filter(function (f) { return f.lugar; }).map(function (f) { return { n: f.n, lugar: f.lugar }; }), fila = Promise.resolve();
+    var cad = R.cad, pins = R.fotos.filter(function (f) { return f.lugar && !f.sug; }).map(function (f) { return { n: f.n, lugar: f.lugar }; }), fila = Promise.resolve();   // v388 (N10): só o lugar confirmado
     VISTAS.forEach(function (v) {
       var pv = pins.filter(function (p) { return p.lugar.vista === v[0]; }); if (!pv.length) return;
       fila = fila.then(function () { if (!vale()) throw new Error('parado'); msg('Desenhando o croqui: ' + v[1].toLowerCase() + '…'); return svgPng(croquiSvg(x, o, cad, false, { vista: v[0], pins: pv, k: 1.5, exporta: true }), 1720); })
         .then(function (img) { R.croquis.push({ titulo: 'Croqui com as fotos · ' + v[1], img: img }); });
     });
     R.fotos.forEach(function (f) {
-      if (!f.lugar) return;
+      if (!f.lugar || f.sug) return;   // v388 (N10)
       fila = fila.then(function () { if (!vale()) throw new Error('parado'); return svgPng(croquiSvg(x, o, cad, false, { vista: f.lugar.vista, pins: [{ n: f.n, lugar: f.lugar }], sel: f.n, k: 2.6, exporta: true }), 900); }).then(function (img) { f.mini = img; });
     });
     return fila.then(function () {
