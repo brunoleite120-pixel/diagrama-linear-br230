@@ -403,8 +403,8 @@
       return h;
     }
     function entHtml(m, ent) {
-      var f = st.ent[m.n], pode = api.pode();
-      if (ent && !f) {
+      var f0 = st.ent[m.n], pode = api.pode(), corr = !!(f0 && f0.corrige && pode), f = ent && !corr ? null : f0;   // (Neon, v392) o rascunho não esconde a entrega feita
+      if (ent && !corr) {
         return '<div class="pac-ent-ok"><span class="sup-sel ' + (ent.gravando ? 'az">gravando' : 'ok">entregue') + '</span><span>Processo SEI <b>' + esc(ent.processo) + '</b> · protocolada em <b>' + esc(dBr(ent.data)) + '</b></span>' +
           '<small class="sup-cinza">marcado por ' + esc(ent.por) + (ent.em ? ' em ' + esc(dBr(ent.em.slice(0, 10))) : '') + (ent.n > 1 ? ' · corrigido ' + (ent.n - 1) + (ent.n === 2 ? ' vez' : ' vezes') : '') + '</small>' +
           (pode ? bt('Corrigir', 'pac-ent-corrige') : '') + '</div><p class="sup-nota">A ' + ordinal(m.n) + ' fica só leitura: não reabre em Nossa medição. A seguinte já pode começar.</p>' +
@@ -412,12 +412,13 @@
             : '<p class="sup-nota sup-falta">O mês ainda não está travado no banco.' + (pode ? ' ' + bt('Travar o mês', 'pac-trava') : '') + (ehAdm() ? ' ' + bt('Desfazer a entrega', 'pac-desfaz') : '') + '</p>');
       }
       var tb = X.medEntregue(m.n);   // (Neon, 4ª) travada no banco sem a entrega na ficha: o Administrador pode desfazer
-      if (tb && !f) return '<p class="sup-nota sup-falta">O banco tem a ' + ordinal(m.n) + ' como entregue (processo ' + esc(tb.entregue_processo || '') + '), mas a ficha do 393 não.' + (ehAdm() ? ' ' + bt('Desfazer a entrega', 'pac-desfaz') : ' Fale com o Administrador.') + '</p>';
+      if (tb && !corr) return '<p class="sup-nota sup-falta">O banco tem a ' + ordinal(m.n) + ' como entregue (processo ' + esc(tb.entregue_processo || '') + '), mas a ficha do 393 não.' + (ehAdm() ? ' ' + bt('Desfazer a entrega', 'pac-desfaz') : ' Fale com o Administrador.') + '</p>';
       if (m.estado !== 'fechada') return '<p class="sup-nota">Depois de fechar a ' + ordinal(m.n) + ' em Nossa medição e protocolar no SEI, anote aqui o processo e a data.</p>';
       var v = f || { proc: '', data: '' };
+      if (!pode) return '<p class="sup-nota">Depois de protocolar no SEI, o processo e a data são anotados aqui. Marcam: Administrador, engenheiro e auxiliar.</p>';   // v392 (N30): quem só consulta não vê campos
       return '<div class="pac-ent-f"><label>Processo SEI<input type="text" data-pac-ent="proc" value="' + esc(v.proc) + '" placeholder="50602.00____/2026-__" inputmode="numeric" maxlength="20"></label>' +
         '<label>Data do protocolo<input type="date" data-pac-ent="data" value="' + esc(v.data) + '" max="' + hoje() + '"></label>' +
-        (pode ? bt('Marcar a ' + ordinal(m.n) + ' como entregue', 'pac-ent', '', true) + (f ? bt('Cancelar', 'pac-ent-cancela') : '') : '<small class="sup-cinza">Marcam: Administrador, engenheiro e auxiliar.</small>') +
+        bt(corr ? 'Corrigir a entrega da ' + ordinal(m.n) : 'Marcar a ' + ordinal(m.n) + ' como entregue', 'pac-ent', '', true) + (corr ? bt('Cancelar', 'pac-ent-cancela') : '') +
         '<span class="sup-nota">a medição fica só leitura; a seguinte já pode começar</span></div>';
     }
     function cartaNome(m) { var d = hoje(); return 'CARTA ALT ' + (st.num[m.n] || 'XXX') + '-' + d.slice(0, 4) + ' - Encaminhamento da ' + m.n + 'ª medição - ' + d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(2, 4) + '.docx'; }
@@ -721,7 +722,7 @@
       else if (a === 'pac-ext-ap') X.extGrava(b.getAttribute('data-p'), b.getAttribute('data-v') === '1');
       else if (a === 'pac-trava') { var et = entLer(m.n); if (et) travaBanco(m.n, et.processo, et.data); }
       else if (a === 'pac-desfaz') desfazEntrega(m.n);
-      else if (a === 'pac-ent-corrige') { var en = entLer(m.n); st.ent[m.n] = { proc: en ? en.processo : '', data: en ? en.data : '' }; X.desenha(); }
+      else if (a === 'pac-ent-corrige') { var en = entLer(m.n); st.ent[m.n] = { proc: en ? en.processo : '', data: en ? en.data : '', corrige: true }; X.desenha(); }   // (Neon, v392) o modo Corrigir é explícito
       else if (a === 'pac-ent-cancela') { delete st.ent[m.n]; X.desenha(); }
     }
     function entMarcar(m) {
@@ -759,6 +760,7 @@
       sessao();
       var rf = X.relRef(); if (!rf) return;
       var n = rf.n, fl = t.files && t.files[0];
+      if (t.hasAttribute('data-pac-ent')) { if (!api.pode()) return; var rk = st.ent[n] || (st.ent[n] = { proc: '', data: '' }); rk[t.getAttribute('data-pac-ent') === 'data' ? 'data' : 'proc'] = t.value; if (!rk.corrige && !rk.proc && !rk.data) delete st.ent[n]; return; }   // v392 (N15): sem redesenhar
       if (t.hasAttribute('data-pac-xlsx')) { t.value = ''; if (fl) { if (!/\.xlsx$/i.test(fl.name)) { api.toast('Escolha o Excel (.xlsx) da medição.', 5000); return; } if (confereArq(fl, n)) {
         var ex = st.xlsx[n] = { fl: fl, versao: med(n).versao, estado: med(n).estado, audVai: true }; X.desenha();
         X.auditaXlsx(fl, n).then(function (r) { ex.aud = r; }, function (e) { ex.audErr = (e && e.message) || 'erro'; }).then(function () { ex.audVai = false; if (X.podeRedesenhar()) X.desenha(); });   // (Neon, fase A) não apaga o que está sendo digitado em outra página
@@ -768,7 +770,6 @@
       if (t.hasAttribute('data-pac-ext')) { var ie = t.getAttribute('data-pac-ext'), fe = t.files; if (fe && fe.length) X.anxEnviar('ext-' + ie, 'Produto ' + ie, fe, { soPacote: true }); t.value = ''; return; }   // (Neon, 5ª) não derruba os PDFs finais
       if (t.hasAttribute('data-pac-art')) { var fa = t.files; if (fa && fa.length) X.anxEnviar('art-393', 'ART de obra da supervisão', fa); t.value = ''; return; }
       if (t.hasAttribute('data-pac-num')) { st.num[n] = String(t.value || '').replace(/\D/g, '').slice(0, 4).padStart(t.value ? 3 : 0, '0'); X.desenha(); return; }
-      if (t.hasAttribute('data-pac-ent')) { var f0 = st.ent[n] || { proc: '', data: '' }; f0[t.getAttribute('data-pac-ent') === 'proc' ? 'proc' : 'data'] = t.value; st.ent[n] = f0; }
     }
     function resumo(n) { sessao(); if (!X.meds()) return null; var m = med(n), E = estado(m); return { tudo: E.tudo, falta: faltaDe(m, E), lendo: !!(E.cert.lendo || E.ext.lendo || (E.dip.d && E.dip.d.lendo)) }; }   // (Neon, v391) a pessoa de agora; lendo = conferindo   // v391 (N17): o Painel usa a mesma conta
     return { pagina: pagina, acao: acao, muda: muda, entregue: entLer, resumo: resumo, ocupado: function () { return !!st.dipVai; }, _t: { oficioTxt: oficioTxt, cartaDoc: cartaDoc, checkBytes: checkBytes, cartaBytes: cartaBytes, dipPdf: dipPdf, med: med, estado: estado, extras: extras } };

@@ -602,6 +602,17 @@
         (!antiga ? '<button type="button" class="btn small" data-s="oa-cq-ir" data-v="' + x.esc(r.id) + '" data-n="' + f.n + '">' + (f.lugar ? 'Ver no croqui' : x.api.pode() ? 'Marcar no croqui' : 'Abrir o croqui') + '</button>' : '') + '</figcaption></figure>';
     }).join('') + '</div>' + (antiga ? '<p class="sup-nota sup-cinza">As fotos das fichas antigas estão só nas pastas da equipe (não foram tiradas pelo site).</p>' : st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : '');
   }
+  // v392 (N29): a mensagem final espera o salvamento: salvo, baixado, compartilhar oferecido, cancelado ou erro
+  function salvou(x, nm, blob, toastTxt, oque, fim, txt) {
+    var a = /^(Ficha|Planilha)/.test(oque) ? 'a' : 'o';   // (Neon, v392) Ficha e Planilha no feminino
+    var p = x.api.salvarArq(nm, blob, toastTxt);
+    return Promise.resolve(p).then(function (st) {
+      if (st === 'cancelado') { fim(oque + ' montad' + a + ', mas o salvamento foi cancelado: monte de novo para salvar.', true); return; }
+      if (st === 'erro') { fim(oque + ' montad' + a + ', mas não foi possível salvar o arquivo.', true); return; }
+      if (st === 'oferecido') { fim(txt(oque + ' pront' + a + ' (toque em "Salvar / compartilhar" para salvar)')); return; }
+      fim(txt(oque + (st === 'baixado' ? ' baixad' + a : ' salv' + a)));
+    });
+  }
   function inspecao(x, o, k, r) {
     if (!r) return '';
     if (S.ie && S.ieOae === k && S.ieId === r.id && !S.ieNova) return inspEd(x, o, k);
@@ -1255,15 +1266,13 @@
         var lug = (nSug ? nSug + (nSug === 1 ? ' foto com o lugar só sugerido pela legenda' : ' fotos com o lugar só sugerido pela legenda') + ' (confirme no Croqui)' : '') + (nSem ? (nSug ? '; ' : '') + nSem + (nSem === 1 ? ' foto sem lugar no croqui' : ' fotos sem lugar no croqui') : '');
         if (tipo === 'xlsx') {
           var nm = relNome(R, 'xlsx').replace('RELATÓRIO_INSPEÇÃO', 'FICHA_ANEXOS_A_B');
-          x.api.salvarArq(nm, window.SupOaeRel.excel(R), 'Ficha dos Anexos A e B salva: ' + nm);
-          fim('Ficha em Excel salva: ' + nm + '.' + flT); return;
+          return salvou(x, nm, window.SupOaeRel.excel(R), 'Ficha dos Anexos A e B salva: ' + nm, 'Ficha em Excel', fim, function (q) { return q + ': ' + nm + '.' + flT; });
         }
         return relImagens(x, o, k, R, msg, vale).then(function () { msg('Montando o Word…'); return window.SupOaeRel.word(R); }).then(function (res) {
           if (!vale()) return;
           var nm = relNome(R, 'docx'), semF = R.fotos.filter(function (f) { return !f.img; }).length, outros = res.avisos.filter(function (a) { return !/^Fig\./.test(a); });
-          x.api.salvarArq(nm, res.blob, 'Relatório salvo: ' + nm);
-          fim('Word salvo: ' + nm + ' (' + R.fotos.length + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + ', ' + R.croquis.length + (R.croquis.length === 1 ? ' croqui' : ' croquis') + ').' +
-            (lug ? ' Atenção: ' + lug + '.' : '') + flT + (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Para o PDF, abra no Word e salve como PDF.');
+          return salvou(x, nm, res.blob, 'Relatório salvo: ' + nm, 'Word', fim, function (q) { return q + ': ' + nm + ' (' + R.fotos.length + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + ', ' + R.croquis.length + (R.croquis.length === 1 ? ' croqui' : ' croquis') + ').' +
+            (lug ? ' Atenção: ' + lug + '.' : '') + flT + (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Para o PDF, abra no Word e salve como PDF.'; });
         });
       })
       .catch(function (e) { if (e && e.message === 'parado') return; fim('Não deu para montar: ' + x.erroTxt(e), true); });
@@ -1415,7 +1424,7 @@
         var semXY = Rs.filter(function (R) { var o = R.oae || {}; return !(isFinite(Number(o.lat)) && isFinite(Number(o.lon)) && Number(o.lat) && Number(o.lon)); }).map(function (R) { return R.oae.nome; });
         var V = { oaes: Rs, resumo: res, hoje: hoje, capa: String(V0.capa || '').trim() ? String(V0.capa).split(/\n/).filter(function (t) { return t.trim(); }) : volCapa(esc),
           fatos: volFatos(esc, Rs), mesesTxt: eLista(ms), tituloPlanilha: 'PLANILHA RESUMO DE PATOLOGIAS E INTERVENÇÕES DE MANUTENÇÃO SUGERIDAS – UL ALTAMIRA/PA – BR-230/PA – INSPEÇÃO ' + eLista(ms).toUpperCase() };
-        if (tipo === 'xlsx') { x.api.salvarArq(nm, window.SupOaeRel.resumoXlsx(V), 'Planilha resumo salva: ' + nm); fim('Planilha resumo salva: ' + nm + '.' + avRes); return; }
+        if (tipo === 'xlsx') return salvou(x, nm, window.SupOaeRel.resumoXlsx(V), 'Planilha resumo salva: ' + nm, 'Planilha resumo', fim, function (q) { return q + ': ' + nm + '.' + avRes; });
         // o mapa, a assinatura e, OAE por OAE, os croquis e as fotos da Galeria
         var nFotos = Rs.reduce(function (t, R) { return t + R.fotos.length; }, 0);
         msg('Desenhando o mapa de situação…');
@@ -1438,9 +1447,8 @@
           .then(function (r) {
             if (!vale()) return;
             var semF = Rs.reduce(function (t, R) { return t + R.fotos.filter(function (f) { return !f.img; }).length; }, 0), outros = r.avisos.filter(function (a) { return !/^Fig\./.test(a); });
-            x.api.salvarArq(nm, r.blob, 'Volume salvo: ' + nm);
-            fim('Word salvo: ' + nm + ' (' + Rs.length + ' OAEs, ' + nFotos + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + (V.mapa ? (semXY.length ? ', fora do mapa por falta de coordenadas: ' + eLista(semXY) : '') : semXY.length === Rs.length ? ', sem o mapa: faltam as coordenadas' : ', sem o mapa: não deu para desenhar') + (V.assin ? '' : ', assinatura em branco') + ').' + avRes +
-              (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Ao abrir, o Word pergunta se atualiza os campos: responda Sim (é o índice). Para o PDF, salve como PDF no Word.');
+            return salvou(x, nm, r.blob, 'Volume salvo: ' + nm, 'Word', fim, function (q) { return q + ': ' + nm + ' (' + Rs.length + ' OAEs, ' + nFotos + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + (V.mapa ? (semXY.length ? ', fora do mapa por falta de coordenadas: ' + eLista(semXY) : '') : semXY.length === Rs.length ? ', sem o mapa: faltam as coordenadas' : ', sem o mapa: não deu para desenhar') + (V.assin ? '' : ', assinatura em branco') + ').' + avRes +
+              (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Ao abrir, o Word pergunta se atualiza os campos: responda Sim (é o índice). Para o PDF, salve como PDF no Word.'; });
           });
       })
       .catch(function (e) { if (e && e.message === 'parado') return; fim('Não deu para montar: ' + x.erroTxt(e), true); });

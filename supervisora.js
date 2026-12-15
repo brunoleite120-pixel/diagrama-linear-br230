@@ -6336,12 +6336,15 @@
       if (!f || !f.isConnected) return;
       anxSess();   // (Sol, 16ª rodada) trocou a pessoa: o que a anterior montou some antes de qualquer página ler
       var pgEl = f.querySelector('.sup-pg'), y = pgEl ? pgEl.scrollTop : 0;
+      var ae = document.activeElement, foco0 = null;   // v392 (N15)
+      if (ae && f.contains(ae) && ae.getAttribute && ae.getAttribute('data-pac-ent')) { foco0 = { k: ae.getAttribute('data-pac-ent') }; if (ae.type !== 'date') { try { foco0.a = ae.selectionStart; foco0.b = ae.selectionEnd; } catch (er) { /* sem seleção */ } } }
       f.innerHTML = html();
       // avaliação e check list: no celular a tabela abre já no fim (o mês escolhido fica à direita)
       Array.prototype.forEach.call(f.querySelectorAll('.sup-mes-g'), function (g) { g.scrollLeft = g.scrollWidth; });
       var p2 = f.querySelector('.sup-pg');
       if (p2 && foco === 'manter') p2.scrollTop = y;
       else if (p2) p2.scrollTop = 0;
+      if (foco0) { var nf = f.querySelector('[data-pac-ent="' + foco0.k + '"]'); if (nf) { try { nf.focus({ preventScroll: true }); if (foco0.a != null && nf.setSelectionRange) nf.setSelectionRange(foco0.a, foco0.b); } catch (er) { /* campo de data */ } } }
       // v384 (N13): gravando, nada se digita (a resposta do banco marcava como salvo o que chegou depois do envio)
       if ((msGrav && pg === 'medsup') || (mesGrav && mesR)) [].forEach.call(f.querySelectorAll('.sup-pg input, .sup-pg select, .sup-pg textarea'), function (x) { if (!x.disabled) { x.disabled = true; x.setAttribute('data-trav-grav', '1'); } });
     }
@@ -6526,6 +6529,7 @@
         if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (r.dataset.s === 'icm-ct') { icmCt = r.dataset.cid; desenha('manter'); } else ir(r.dataset.v); }
       });
       f.addEventListener('input', function (e) {
+        if (e.target.hasAttribute('data-pac-ent')) { if (pacObj()) pacObj().muda(e.target); return; }   // v392 (N15): o processo SEI fica guardado a cada letra
         if (e.target.hasAttribute('data-oa')) { if (window.SupOaes) window.SupOaes.campo(oaCtx(), e.target); return; }   // v376
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
         if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mbd') || e.target.hasAttribute('data-mt') || e.target.hasAttribute('data-mtc') || e.target.hasAttribute('data-mtp')) { mesCampo(e.target); return; }

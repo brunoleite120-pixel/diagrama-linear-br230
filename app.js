@@ -6111,21 +6111,21 @@
   function saveBlob(name, blob, msg) {
     var nat = nativeSave(name, blob);
     if (nat) {
-      return nat.then(function () { toast(msg || ('Arquivo pronto: ' + name)); }, function (err) {
-        if (err && /cancel/i.test(err.message || String(err))) return;
-        toast('Não foi possível salvar o arquivo: ' + ((err && err.message) || err));
+      return nat.then(function () { toast(msg || ('Arquivo pronto: ' + name)); return 'salvo'; }, function (err) {   // v392 (N29): diz como terminou
+        if (err && /cancel/i.test(err.message || String(err))) return 'cancelado';
+        toast('Não foi possível salvar o arquivo: ' + ((err && err.message) || err)); return 'erro';
       });
     }
     var file = isIOS() && typeof File === 'function' ? new File([blob], name, { type: blob.type || 'application/octet-stream' }) : null;
     if (file && canShareFile(file)) {
-      return navigator.share({ files: [file], title: name }).then(function () { toast(msg || ('Arquivo pronto: ' + name)); }, function (err) {
-        if (err && err.name === 'AbortError') return;
-        offerShare(file);   // o iPhone só abre o compartilhar logo depois de um toque
+      return navigator.share({ files: [file], title: name }).then(function () { toast(msg || ('Arquivo pronto: ' + name)); return 'salvo'; }, function (err) {
+        if (err && err.name === 'AbortError') return 'cancelado';
+        offerShare(file); return 'oferecido';   // o iPhone só abre o compartilhar logo depois de um toque
       });
     }
     downloadLink(name, blob);
     toast(msg || ('Arquivo salvo: ' + name));
-    return Promise.resolve();
+    return Promise.resolve('baixado');
   }
   function offerShare(file, rotulo) {
     var files = Array.isArray(file) ? file : [file];
