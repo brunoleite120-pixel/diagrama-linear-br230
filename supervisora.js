@@ -4870,6 +4870,8 @@
         else if (/^MANH/.test(au)) g.m = r.slice(1); else if (au === 'TARDE') g.t = r.slice(1); else if (au === 'NOITE') g.n = r.slice(1);
       });
       if (!ini || !dias || !g.m) throw new Error((nome || 'o arquivo') + ' não é a pluviometria exportada pelo SIAC');
+      var ndm = new Date(Number(ini.slice(0, 4)), Number(ini.slice(5, 7)), 0).getDate();   // v385 (Astra): só os dias que o mês tem
+      dias.forEach(function (dd, i) { var n = Number(dd); if (n > ndm && n <= 31 && ['m', 't', 'n'].some(function (k) { var v = String(((g[k] || [])[i]) == null ? '' : g[k][i]).trim(); return v && v !== '-'; })) throw new Error('tem lançamento no dia ' + n + ', que ' + ini.slice(5, 7) + '/' + ini.slice(0, 4) + ' não tem'); });
       var str = function (l) { var o = []; for (var k = 0; k < 31; k++) o.push('-'); dias.forEach(function (dd, i) { var n = Number(dd), v = String((l || [])[i] == null ? '' : l[i]).trim().toUpperCase(); if (n >= 1 && n <= 31) o[n - 1] = /^I/.test(v) ? 'I' : v === 'C' ? 'C' : v === 'B' ? 'B' : '-'; }); return o.join(''); };
       var md = /Medicao_(\d+)/i.exec(nome || '');
       return { mes: ini.slice(0, 7) + '-01', chuva: { ini: ini, fim: fim, m: str(g.m), t: str(g.t), n: str(g.n), med: md ? Number(md[1]) : null, arquivo: String(nome || '').slice(0, 120), fonte: 'SIAC (arquivo)' } };
@@ -4878,14 +4880,29 @@
       files = Array.prototype.slice.call(files || []);
       if (!files.length || chGrav || !api.pode() || mesR) return;
       if (!mesRows) { api.toast('Espere a tela terminar de ler os meses e escolha o arquivo de novo.', 5000); return; }   // v342: sem isso gravava com versão 0
+      // v385 (Astra): sem as medições das construtoras lidas, não dá para conferir o número da medição do arquivo
+      if (msErr) { api.toast('Não deu para ler as medições das construtoras (para conferir o arquivo). Tentando de novo: escolha o arquivo outra vez em instantes.', 7000); msErr = ''; msCarrega(true); return; }
+      if (!msD || msVai) { msCarrega(); api.toast('Lendo as medições das construtoras para conferir o arquivo: escolha o arquivo de novo em instantes.', 6000); return; }   // (Astra, 2ª) nem durante uma releitura
       chGrav = true; desenha('manter');
-      var ok = [], er = [], ultimo = null;
+      var ok = [], er = [], igual = [], ultimo = null;
       comLeitor().then(function (L) {
         return files.reduce(function (p, file) {
           return p.then(function () {
             return L.ler(file).then(function (x) { return chuvaDaPlanilha(x.abas, file.name); }).then(function (r) {
               var row = mesRow(cid, r.mes), d = JSON.parse(JSON.stringify((row && row.dados) || {}));
-              if (!r.chuva.m.replace(/-/g, '') && !r.chuva.t.replace(/-/g, '')) { er.push(file.name + ': sem lançamento no SIAC'); return; }
+              if (!r.chuva.m.replace(/-/g, '') && !r.chuva.t.replace(/-/g, '') && !(r.chuva.n || '').replace(/-/g, '')) { er.push(file.name + ': sem lançamento no SIAC'); return; }   // v385 (N28): os três turnos
+              // v385 (N08): o número da medição do arquivo tem de ser o da construtora naquele mês; chuva diferente da que já está no site só troca com confirmação
+              if (msVai || msErr || !msD) { er.push(file.name + ': as medições das construtoras estavam sendo lidas de novo (ou a leitura falhou); escolha o arquivo outra vez'); return; }   // (Astra, 3ª)
+              var mc = (msD && msD.constr || []).filter(function (x) { return x.c === cid && String(x.ref || '').slice(0, 7) === r.mes.slice(0, 7); }).map(function (x) { return Number(x.n); });
+              if (r.chuva.med && mc.length && mc.indexOf(r.chuva.med) < 0 && !window.confirm(file.name + ' é da ' + r.chuva.med + 'ª medição, mas a medição de ' + mesNome(r.mes) + ' de ' + ctRot(cid) + ' no site é a ' + mc.join('ª/') + 'ª. Pode ser de outro contrato. Importar mesmo assim?')) { er.push(file.name + ': não importado (medição diferente)'); return; }
+              var c0 = d.chuva, ndm = new Date(Number(r.mes.slice(0, 4)), Number(r.mes.slice(5, 7)), 0).getDate();
+              var tur = function (x) { x = String(x || ''); while (x.length < 31) x += '-'; return x; };   // turno ausente = dias sem lançamento (Astra)
+              var conta = function (c) { var n = 0; for (var i = 0; i < ndm; i++) if ([c.m, c.t, c.n].some(function (x) { var y = tur(x)[i]; return y !== '-'; })) n++; return n; };
+              var difs = function (a, b2) { var n = 0; for (var i = 0; i < ndm; i++) if (tur(a.m)[i] !== tur(b2.m)[i] || tur(a.t)[i] !== tur(b2.t)[i] || tur(a.n)[i] !== tur(b2.n)[i]) n++; return n; };
+              if (c0 && difs(c0, r.chuva)) {   // (Astra, 2ª) chuva antiga só com tarde ou noite também conta
+                var dif = difs(c0, r.chuva);
+                if (!window.confirm('A chuva de ' + mesNome(r.mes) + ' de ' + ctRot(cid) + ' já está no site (' + conta(c0) + ' dias lançados' + (c0.arquivo ? ', de ' + c0.arquivo : '') + '). ' + file.name + ' traz ' + conta(r.chuva) + ' dias lançados, ' + dif + (dif === 1 ? ' dia diferente' : ' dias diferentes') + '. Trocar pela do arquivo?')) { er.push(file.name + ': mantida a chuva que já estava'); return; }
+              } else if (c0) { igual.push(mesNome(r.mes, true)); return; }
               d.chuva = r.chuva;
               return mesGravarH(cid, r.mes, d, row ? row.versao : 0).then(function (y) {
                 mesRows[cid + '|' + r.mes] = { contrato: cid, mes: r.mes, dados: d, versao: (y && y.versao) || (row ? row.versao + 1 : 1), por: api.nome(), em: new Date().toISOString() };
@@ -4897,8 +4914,12 @@
       }).catch(function (e) { er.push(erroTxt(e)); }).then(function () {
         chGrav = false;
         if (ultimo && ok.length === 1 && !relOcupado()) selMed(ultimo);   // (Sol, 16ª) só se o mês estiver no seletor
-        if (ok.length) api.toast('Chuva de ' + ctRot(cid) + ' guardada: ' + ok.join(', ') + '.', 5000);
-        if (er.length) api.toast('Não deu: ' + er.join('; ') + '.', 8000);
+        // v385 (Astra): um aviso só, com o que entrou, o que já estava igual e o que ficou de fora
+        var res = [];
+        if (ok.length) res.push('guardada: ' + ok.join(', '));
+        if (igual.length) res.push('igual à que já estava: ' + igual.join(', '));
+        if (er.length) res.push('não entrou: ' + er.join('; '));
+        if (res.length) api.toast('Chuva de ' + ctRot(cid) + ' · ' + res.join(' · ') + '.', er.length ? 10000 : 6000);
         desenha('manter');
       });
     }
@@ -6157,6 +6178,21 @@
         if (vs.length > nd) { s3Erro('Vieram ' + vs.length + ' valores e ' + mesNome(iso) + ' tem ' + nd + ' dias.'); return; }
         var mm = vs.map(function (t, j) { var v = s3Num(t); if (v !== null && !isFinite(v)) ruim.push(j + 1); return v; });
         if (ruim.length) { s3Erro('Valor que não é número de mm nos dias ' + ruim.join(', ') + '.'); return; }
+        if (cola && cola.value.trim()) {   // v385 (N03): o colado só preenche os dias que trouxe; o resto do mês fica como estava
+          // v385 (Astra): a base é o que está nos campos da tela (o digitado e ainda não salvo conta)
+          var ch0 = [], ruimT = [];
+          for (k = 0; k < nd; k++) { var cin = f.querySelector('[data-s3c="' + k + '"]'), vt = s3Num(cin ? cin.value : ''); if (vt !== null && !isFinite(vt)) ruimT.push(k + 1); ch0.push(vt); }
+          if (ruimT.length) { s3Erro('Valor que não é número de mm nos dias ' + ruimT.join(', ') + ' (nos campos da tela).'); return; }
+          var muda = [], novo = [];
+          for (k = 0; k < nd; k++) {
+            var v0 = typeof ch0[k] === 'number' ? ch0[k] : null, vn = k < mm.length ? mm[k] : null;
+            novo.push(vn === null ? v0 : vn);
+            if (v0 !== null && vn !== null && v0 !== vn) muda.push((k + 1) + ' (' + String(v0).replace('.', ',') + ' → ' + String(vn).replace('.', ',') + ')');
+          }
+          var guarda = ch0.filter(function (v, j) { return typeof v === 'number' && (j >= mm.length || mm[j] === null); }).length;
+          if (muda.length && !window.confirm('Colar troca a chuva já lançada ' + (muda.length === 1 ? 'no dia ' : 'nos dias ') + muda.join(', ') + '.' + (guarda ? (guarda === 1 ? ' O outro dia lançado fica como está.' : ' Os outros ' + guarda + ' dias lançados ficam como estão.') : '') + ' Trocar?')) return;
+          mm = novo;
+        }
         s3Grava(function (d) { d.chuvaSup = { mm: mm, por: por, em: em }; }, 'Chuva da supervisão de ' + mesNome(iso) + ' salva.', 'chuva');
       } else if (a === 's3-equipe') {
         var e = eqAtual();
