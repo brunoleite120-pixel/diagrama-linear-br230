@@ -849,7 +849,7 @@
       if (smP) return smP;
       smP = new Promise(function (ok, no) {
         var sc = document.createElement('script'); sc.src = 'sup-mapa.js';
-        sc.onload = function () { if (window.SupMapa) ok(window.SupMapa); else no(new Error('gerador de mapas incompleto')); };
+        sc.onload = function () { if (window.SupMapa) ok(window.SupMapa); else { smP = null; sc.remove(); no(new Error('gerador de mapas incompleto')); } };   // (Astra, v395)
         sc.onerror = function () { smP = null; sc.remove(); no(new Error('sem sinal para carregar o gerador de mapas')); };
         document.head.appendChild(sc);
       });
@@ -860,7 +860,7 @@
       return function (ct) { return comMapa().then(function (SM) { return SM.doContrato(ct, { elaborado: elab }); }).then(function (r) { return { bytes: r.png, w: r.w, h: r.h }; }); };
     }
     // v338: Mapas de situação (pedido de 09/12/2026): escolher o contrato, ver o mapa na tela e baixar PNG, PDF (A4 deitada) ou todos num .zip
-    var mpSel = '393', mpElab = '', mpRes = null, mpVai = '', mpErr = '', mpTodos = '';
+    var mpSel = '393', mpElab = '', mpRes = null, mpVai = '', mpErr = '', mpTodos = '', mpErrCh = '';   // mpErrCh: v395 (N26), a escolha que falhou (só desenha de novo com Tentar de novo ou outra escolha)
     // v340 (Sup 23–24, escolhas de 09/12: sem guardar; painel ao lado no computador, folha de baixo no celular): seleção montada na hora
     var mpIds = [], mpEnq = 'esc', mpTit = '', mpFolha = false;
     var MP_GR = [['CONSERVAÇÃO', function (c) { return c.tipo === 'trecho' && c.id !== '709'; }, 'cons'], ['TRAVESSIA E LOTES ÚNICOS', function (c) { return c.tipo === 'ramal' || c.id === '709' || c.id === '424'; }, ''],
@@ -894,17 +894,20 @@
         '<label class="sup-mp-rot">Título no mapa <input type="text" data-mp-tit value="' + esc(mpTit) + '" placeholder="Contratos escolhidos, fiscalizados pela supervisora" maxlength="90"></label>' +
         '<button type="button" class="btn small" data-s="mp-limpar"' + (mpIds.length ? '' : ' disabled') + '>Limpar</button></div>';
     }
+    function mpChave() { return mpSel + '|' + mpElabTxt() + (mpSel === 'sel' ? '|' + mpIds.join(',') + '|' + mpEnq + '|' + mpTit : ''); }   // v395: a escolha de agora
     function mpDesenha() {
-      var ch = mpSel + '|' + mpElabTxt() + (mpSel === 'sel' ? '|' + mpIds.join(',') + '|' + mpEnq + '|' + mpTit : '');
+      var ch = mpChave();
+      if (mpErr && mpErrCh !== ch) { mpErr = ''; mpErrCh = ''; }   // (Astra, v395) o erro era de outra escolha
       if (mpRes && mpRes.ch === ch || mpVai === ch) return;
+      if (mpErr && mpErrCh === ch) return;   // v395 (N26)
       if (mpSel === 'sel' && !mpIds.length) { mpVai = ''; mpErr = ''; return; }
-      mpVai = ch; mpErr = '';
+      mpVai = ch; mpErr = ''; mpErrCh = '';
       var op = mpOp();
       comMapa().then(function (SM) { return SM.doContrato(mpSel, op); }).then(function (r) {
         if (mpVai !== ch) return;
         if (mpRes && mpRes.url) URL.revokeObjectURL(mpRes.url);
         mpRes = { ch: ch, id: mpSel, png: r.png, url: URL.createObjectURL(new Blob([r.png], { type: 'image/png' })) };
-      }, function (e) { if (mpVai === ch) mpErr = e && e.message || 'erro'; }).then(function () { if (mpVai === ch) mpVai = ''; if (f && pg === 'mapas') desenha('manter'); });
+      }, function (e) { if (mpVai === ch) { mpErr = e && e.message || 'erro'; mpErrCh = ch; } }).then(function () { if (mpVai === ch) mpVai = ''; if (f && pg === 'mapas') desenha('manter'); });
     }
     function mpOrdena() { var L = (mpCts() || []).map(function (c) { return c.id; }); mpIds.sort(function (a, b) { return L.indexOf(a) - L.indexOf(b); }); }
     function mpPdf(png) {
@@ -934,7 +937,7 @@
         }, function (e) { api.toast('Não deu para montar o .zip: ' + (e && e.message || 'erro'), 5000); }).then(function () { mpTodos = ''; if (f && pg === 'mapas') desenha('manter'); });
         return;
       }
-      if (!mpRes || mpVai || mpRes.id !== mpSel) return;
+      if (!mpRes || mpVai || mpRes.id !== mpSel || mpRes.ch !== mpChave()) return;   // (Astra, v395) só o mapa desta escolha
       var nm = mpArq(mpRes.id);
       if (k === 'png') { api.salvarArq(nm + '.png', new Blob([mpRes.png], { type: 'image/png' }), 'Mapa salvo: ' + nm + '.png'); return; }
       mpPdf(mpRes.png).then(function (b) { api.salvarArq(nm + '.pdf', b, 'Mapa salvo: ' + nm + '.pdf'); }, function (e) { api.toast('Não deu para gerar o PDF: ' + (e && e.message || 'erro'), 5000); });
@@ -945,17 +948,18 @@
       var opt = ids.map(function (id) { return '<option value="' + esc(id) + '"' + (id === mpSel ? ' selected' : '') + '>' + esc(mpNome(id)) + '</option>'; }).join('') +
         (L ? '<option value="sel"' + (mpSel === 'sel' ? ' selected' : '') + '>+ Montar seleção…</option>' : '');
       var sel = mpSel === 'sel', vazio = sel && !mpIds.length;
-      var m0 = mpElab || new Date().toISOString().slice(0, 7), ocup = !!mpVai || !mpRes || vazio || (sel && mpRes.id !== 'sel');
+      var resOk = !!(mpRes && mpRes.ch === mpChave());   // (Astra, v395) o mapa na tela é o da escolha de agora
+      var m0 = mpElab || new Date().toISOString().slice(0, 7), ocup = !!mpVai || !resOk || vazio;
       var bts = '<div class="sup-mp-bts"><button type="button" class="btn small primary" data-s="mp-png"' + (ocup ? ' disabled' : '') + '>Baixar imagem (PNG)</button>' +
         '<button type="button" class="btn small" data-s="mp-pdf"' + (ocup ? ' disabled' : '') + '>Baixar PDF</button>' +
         '<button type="button" class="btn small" data-s="mp-zip"' + (mpTodos || !L ? ' disabled' : '') + '>' + (mpTodos ? 'Desenhando ' + esc(mpTodos) + '…' : 'Baixar todos (.zip)') + '</button></div>';
       var prev = '<div class="sup-mp-prev">' + (vazio ? '<p class="sup-cinza">Marque os contratos do mapa<span class="sup-mp-so-cel"> em <b>Contratos</b></span>.</p>'
-        : mpRes && !mpVai && (!sel || mpRes.id === 'sel') ? '<img src="' + mpRes.url + '" alt="Mapa de situação: ' + esc(sel ? 'seleção ' + mpIds.join(', ') : mpNome(mpRes.id)) + '">' : '<p class="sup-cinza">Desenhando o mapa…</p>') + '</div>';
+        : resOk && !mpVai ? '<img src="' + mpRes.url + '" alt="Mapa de situação: ' + esc(sel ? 'seleção ' + mpIds.join(', ') : mpNome(mpRes.id)) + '">' : mpErr ? '' : '<p class="sup-cinza">Desenhando o mapa…</p>') + '</div>';
       return tit('Mapas de situação', 'O mesmo desenho dos mapas de situação de 04/12 (eixo e km do SNV 202607A). Escolha um mapa pronto, um contrato ou monte a sua seleção; confira e baixe. Os relatórios P02 e 08B usam os mapas prontos.') +
         '<div class="sup-mp-barra"><label class="sup-mp-c"><span>Contrato</span><select data-mp-ct>' + opt + '</select></label>' +
         '<label class="sup-mp-c"><span>Elaborado em</span><input type="month" data-mp-elab value="' + esc(m0) + '"></label>' + bts + '</div>' +
         (sel ? '<button type="button" class="btn small sup-mp-abre" data-s="mp-folha" data-v="1">Contratos · ' + mpIds.length + (mpIds.length === 1 ? ' escolhido' : ' escolhidos') + ' ▾</button>' : '') +
-        (mpErr ? '<p class="sup-nota sup-falta">Não deu para desenhar: ' + esc(mpErr) + '.</p>' : '') +
+        (mpErr ? '<p class="sup-nota sup-falta">Não deu para desenhar: ' + esc(mpErr) + '. <button type="button" class="btn small" data-s="mp-rele">Tentar de novo</button></p>' : '') +
         (sel ? '<div class="sup-mp-lado">' + mpPainel() + prev + '</div>' : prev);
     }
     function relRef() {
@@ -2877,16 +2881,17 @@
       });
     }
     // v347: as marcas (sup-logos.js) carregam uma vez, antes de desenhar a primeira tabela
-    var LOGOS_IMG = {}, logosP = null;
+    var LOGOS_IMG = {}, logosP = null, logosErr = '';   // logosErr: v395 (N27), as marcas não carregaram (só tenta de novo pelo botão)
     function carregaLogos() {
       if (logosP) return logosP;
+      if (logosErr && !window.SUP_LOGOS) return Promise.resolve();   // (Astra, v395) sem laço: só o Tentar de novo carrega de novo
       logosP = new Promise(function (ok) {
         var feito = function () {
           var L = window.SUP_LOGOS || {}, ks = Object.keys(L), n = ks.length; if (!n) return ok();
           ks.forEach(function (k) { var im = new Image(); im.onload = function () { LOGOS_IMG[k] = im; if (!--n) ok(); }; im.onerror = function () { if (!--n) ok(); }; im.src = L[k].src; });
         };
         if (window.SUP_LOGOS) return feito();
-        var sc = document.createElement('script'); sc.src = 'sup-logos.js'; sc.onload = feito; sc.onerror = function () { logosP = null; sc.remove(); ok(); }; document.head.appendChild(sc);
+        var sc = document.createElement('script'); sc.src = 'sup-logos.js'; sc.onload = function () { if (window.SUP_LOGOS) feito(); else { logosP = null; logosErr = 'o arquivo das marcas veio incompleto'; sc.remove(); ok(); } }; sc.onerror = function () { logosP = null; logosErr = 'sem sinal para carregar as marcas'; sc.remove(); ok(); }; document.head.appendChild(sc);
       });
       return logosP;
     }
@@ -3932,7 +3937,8 @@
       var rf = relRef();
       if (!rf || !mesRows) return tit('Produto ' + prod + ' · ' + REL_TIT[prod], rf ? mesEspera('Lendo a medição e os meses…') : 'Lendo a medição e os meses…');
       icmCarregaMes(rf.iso);
-      if (prod === '01' && !window.SUP_LOGOS) carregaLogos().then(function () { if (f && f.isConnected && pg === 'rel:01') desenha('manter'); });
+      if (prod === '01' && !window.SUP_LOGOS && !logosErr) carregaLogos().then(function () { if (f && f.isConnected && pg === 'rel:01') desenha('manter'); });   // v395 (N27): sem laço se falhar
+      var avLogo = prod === '01' && logosErr && !window.SUP_LOGOS ? '<p class="sup-nota sup-falta">Não deu para carregar as marcas da Magna e da Enecon (' + esc(logosErr) + '): as tabelas saem sem elas. <button type="button" class="btn small" data-s="logos-rele">Tentar de novo</button></p>' : '';
       var bs = relBlocos(prod, rf.iso), cont = { auto: 0, copia: 0, falta: 0, igual: 0, anexo: 0, mao: 0 }, todos = [], pend = relPend(prod, rf);
       bs.forEach(function (x) { x.bl.forEach(function (b) { cont[b.st]++; todos.push([x, b]); }); });
       // v375 (melhoria 2): o que falta fora dos blocos (cadastros, ART, textos) aparece aqui também, com o caminho para resolver
@@ -3982,6 +3988,7 @@
       return tit('Produto ' + prod + ' · ' + REL_TIT[prod] + ' · ' + rf.n + 'ª', todos.length + ' blocos · ' + cont.auto + ' automáticos, ' + cont.copia + ' copiados, ' + (relZero(prod) ? '' : cont.igual + ' ficam como no mês anterior, ') + (cont.anexo ? cont.anexo + ' vão como anexo · ' : '') +
         '<b class="' + (pend.falta.length ? 'sup-falta' : '') + '">' + (pend.falta.length ? pend.falta.length + (pend.falta.length === 1 ? ' falta' : ' faltam') : 'nada falta') + '</b>' + (pend.conferir.length ? ', ' + pend.conferir.length + ' para conferir' : '') + ' (a mesma conta da lista e do Pacote)',
           '<button type="button" class="btn small" data-s="pg" data-v="anx">‹ Relatórios e anexos</button>') +
+        avLogo +   // v395 (N27)
         topo + porque + '<div class="sup-rb-g"><nav class="sup-rb-col" aria-label="Blocos do relatório">' + col + '</nav><div class="sup-rb-c">' + prev + '</div></div>' + rsd;
     }
     function tit(t, d, bts) { return '<div class="sup-h"><div><h3>' + esc(t) + '</h3>' + (d ? '<p>' + d + '</p>' : '') + '</div>' + (bts || '') + '</div>'; }
@@ -6481,6 +6488,8 @@
         else if (a === 'mp-png' || a === 'mp-pdf' || a === 'mp-zip') mpBaixar(a.slice(3));
         else if (a === 'mp-enq') { mpEnq = b.dataset.v; desenha('manter'); }
         else if (a === 'mp-limpar') { mpIds = []; desenha('manter'); }
+        else if (a === 'mp-rele') { mpErr = ''; mpErrCh = ''; desenha('manter'); }   // v395 (N26)
+        else if (a === 'logos-rele') { logosErr = ''; logosP = null; desenha('manter'); }   // v395 (N27)
         else if (a === 'mp-folha') { mpFolha = b.dataset.v === '1'; desenha('manter'); }
         else if (a === 'mp-todos') {
           var gi = MP_GR.filter(function (g) { return g[2] === b.dataset.v; })[0], todos = (mpCts() || []).filter(function (c) { return c.id !== '393' && gi && gi[1](c); }).map(function (c) { return c.id; });
