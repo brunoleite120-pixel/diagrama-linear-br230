@@ -425,11 +425,11 @@
         (vencidas ? ' <b>' + vencidas + (vencidas === 1 ? ' contrato pede' : ' contratos pedem') + ' atenção.</b>' : '')) +
         '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th>ART</th><th>Responsável</th><th>Término na ART</th><th>Fim da execução</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         artSupHtml(s, ed) +
-        '<h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4><p class="sup-nota">Anexo do Produto 01. Escreva a emissão e a validade de cada certidão; o PDF vai para a aba Arquivos da medição do 393. Cada troca fica no histórico.</p>' +
+        '<section class="sup-sec"><h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4><p class="sup-nota">Anexo do Produto 01. Escreva a emissão e a validade de cada certidão; o PDF vai para a aba Arquivos da medição do 393. Cada troca fica no histórico.</p>' +
         (dEnt ? '<p class="sup-nota">A ' + ref.n + 'ª foi entregue em ' + esc(dBr(dEnt)) + ': para ela vale a validade nessa data (a mesma do Pacote); "Hoje" é para a próxima medição.</p>' : '') +
         '<div class="sup-tab"><table class="sup-cert"><thead><tr><th>Certidão</th><th>Emissão</th><th>Validade</th><th>' + (dEnt ? 'Hoje' : 'Situação') + '</th>' + (dEnt ? '<th>Na ' + ref.n + 'ª</th>' : '') + '</tr></thead><tbody>' + cert + '</tbody></table></div>' +
-        '<div class="sup-pe"><span class="sup-st" role="status"></span>' + (api.medicoes() ? '<button type="button" class="btn" data-s="med">Arquivos do 393 ›</button>' : '') +
-        (ed ? '<button type="button" class="btn primary" data-s="cert-salvar">Salvar as certidões</button>' : '') + '</div>';
+        '<div class="sup-pe"><span class="sup-st sup-st-cert" role="status"></span>' + (api.medicoes() ? '<button type="button" class="btn" data-s="med">Arquivos do 393 ›</button>' : '') +
+        (ed ? '<button type="button" class="btn primary" data-s="cert-salvar">Salvar as certidões</button>' : '') + '</div></section>';
     }
     // v376 (melhoria 5): os dados da ART da supervisão (11.1 dos quatro P14), preenchidos uma vez na ficha do 393; sem eles a ART antiga usa a tabela da 46ª
     function artSupHtml(s, ed) {
@@ -440,13 +440,13 @@
       if (cheio && dn !== art) cheio = 0;   // (Neon, 3ª) sem a ART anotada (gravados antes da v375) também não valem: o P14 exige a mesma ART
       var deOutra = dn && dn !== art ? '<p class="sup-nota sup-falta">Os dados guardados abaixo são da ART ' + esc(dn) + ', não da ' + esc(art) + ' (a da ficha): confira e salve para valerem para a ART nova.</p>'
         : !dn && ART_CAMPOS.some(function (x) { return String(val(s, x[0]) || '').trim(); }) ? '<p class="sup-nota sup-falta">Os dados abaixo foram guardados sem a ART a que se referem: confira e salve para valerem para a ART ' + esc(art) + '.</p>' : '';
-      return '<h4 class="sup-sub">ART da supervisão · dados do quadro técnico dos P14</h4><p class="sup-nota">ART ' + esc(art) + ' (a da ficha do 393). ' +
+      return '<section class="sup-sec"><h4 class="sup-sub">ART da supervisão · dados do quadro técnico dos P14</h4><p class="sup-nota">ART ' + esc(art) + ' (a da ficha do 393). ' +
         (deOutra ? '' : cheio === ART_CAMPOS.length ? 'Completa: os quatro P14 usam estes dados.' : P14_ART[art] ? 'Sem preencher aqui, os P14 usam os dados da 46ª desta ART.' : cheio + ' de ' + ART_CAMPOS.length + ' preenchidos: com tudo preenchido os P14 saem sem marca amarela.') + '</p>' +
         deOutra + '<div class="sup-tab"><table><tbody>' + ART_CAMPOS.map(function (x) {
           var v = val(s, x[0]) || '';
           return '<tr><td>' + esc(/^(CREA|RNP)/.test(x[1]) ? x[1].replace('Nº', 'nº') : x[1].charAt(0) + x[1].slice(1).toLowerCase()) + '</td><td>' + (ed ? '<input type="text" data-af="' + x[0] + '" value="' + esc(v) + '" placeholder="' + esc(vel[x[1]] || '') + '" aria-label="' + esc(x[1]) + '">' : esc(v || '—')) + '</td></tr>';
         }).join('') + '</tbody></table></div>' +
-        (ed ? '<div class="sup-pe"><span class="sup-st sup-st-af" role="status"></span>' + (P14_ART[art] && cheio < ART_CAMPOS.length ? '<button type="button" class="btn" data-s="af-46">Copiar os dados da 46ª</button>' : '') + '<button type="button" class="btn primary" data-s="af-salvar">Salvar a ART da supervisão</button></div>' : '');
+        (ed ? '<div class="sup-pe"><span class="sup-st sup-st-af" role="status"></span>' + (P14_ART[art] && cheio < ART_CAMPOS.length ? '<button type="button" class="btn" data-s="af-46">Copiar os dados da 46ª</button>' : '') + '<button type="button" class="btn" data-s="af-salvar">Salvar a ART da supervisão</button></div>' : '') + '</section>';   // v404 (C8/M5): a barra fica presa só na parte da ART; o azul da tela é o das certidões
     }
     // (Neon, 2ª) salvar uma parte de ART e certidões não apaga o que foi digitado na outra
     function artGuarda(sel) { var o = []; f.querySelectorAll(sel).forEach(function (i) { if (i.dataset.mexeu) o.push([i.getAttribute('data-ce') ? 'data-ce' : i.getAttribute('data-cv') ? 'data-cv' : 'data-af', i.getAttribute('data-ce') || i.getAttribute('data-cv') || i.getAttribute('data-af'), i.value]); }); return o; }
@@ -474,7 +474,7 @@
       sujo = false; api.toast('ART da supervisão salva (' + mud + (mud === 1 ? ' campo' : ' campos') + ').'); artVolta(guard);
     }
     function certSalvar() {
-      var c = api.sup393 ? api.sup393() : null, st = f.querySelector('.sup-st');
+      var c = api.sup393 ? api.sup393() : null, st = f.querySelector('.sup-st-cert');   // v404 (Astra): a barra das certidões, não a da ART
       if (!c || !api.pode()) return;
       var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), mud = 0, err = '', em = new Date().toISOString(), por = api.nome();
       CERTS.forEach(function (x) {
@@ -6208,14 +6208,14 @@
         }).join('') + '</tbody></table></div>';
       return tit('Supervisão no mês · ' + mesNome(iso), 'O que é da supervisão no mês e entra nos relatórios sem passar pelo Word: a chuva da supervisão (os quatro P14), o retrato da equipe (P01 e P14) e o realizado do plano de trabalho (P01). Vale para ' + esc(mesNome(iso)) + ' (' + mesMed(iso) + 'ª medição); troque o mês no seletor Medição.') +
         (s3Msg ? '<p class="sup-nota sup-falta">' + esc(s3Msg) + '</p>' : '') + avMes +
-        '<h4 class="sup-sub">Chuva da supervisão (mm por dia)</h4><p class="sup-nota">' + (lanc ? lanc + ' de ' + nd + ' dias lançados · total ' + String(Math.round(tot * 10) / 10).replace('.', ',') + ' mm · ' + dc + (dc === 1 ? ' dia com chuva' : ' dias com chuva') : 'Nada lançado ainda.') + ' Dia sem chuva: 0. "Colar do Excel" aceita a linha ou a coluna dos dias.' + (ch.por ? ' Última gravação: ' + esc(ch.por) + ', ' + esc(dBr(String(ch.em || '').slice(0, 10))) + '.' : '') + '</p>' +
+        '<section class="sup-sec"><h4 class="sup-sub">Chuva da supervisão (mm por dia)</h4><p class="sup-nota">' + (lanc ? lanc + ' de ' + nd + ' dias lançados · total ' + String(Math.round(tot * 10) / 10).replace('.', ',') + ' mm · ' + dc + (dc === 1 ? ' dia com chuva' : ' dias com chuva') : 'Nada lançado ainda.') + ' Dia sem chuva: 0. "Colar do Excel" aceita a linha ou a coluna dos dias.' + (ch.por ? ' Última gravação: ' + esc(ch.por) + ', ' + esc(dBr(String(ch.em || '').slice(0, 10))) + '.' : '') + '</p>' +
         '<div class="sup-s3g">' + cel + '</div>' +
-        (ed ? '<div class="sup-pe"><label class="sup-s3cola">Colar do Excel <textarea data-s3cola rows="1" placeholder="cole aqui os ' + nd + ' valores">' + esc(dr && dr.cola || '') + '</textarea></label><button type="button" class="btn primary" data-s="s3-chuva">Salvar a chuva</button></div>' : '') +
-        '<h4 class="sup-sub">Equipe do mês</h4><p class="sup-nota">' + (q && Array.isArray(q.pessoas) ? 'Retrato guardado: ' + q.pessoas.length + ' pessoas e ' + ((q.equip || []).length) + ' equipamentos, por ' + esc(q.por || '') + ' em ' + esc(dBr(String(q.em || '').slice(0, 10))) + '. Os Quadros 1 e 2 do P01 e a equipe dos P14 deste mês saem dele.' :
+        (ed ? '<div class="sup-pe"><label class="sup-s3cola">Colar do Excel <textarea data-s3cola rows="1" placeholder="cole aqui os ' + nd + ' valores">' + esc(dr && dr.cola || '') + '</textarea></label><button type="button" class="btn primary" data-s="s3-chuva">Salvar a chuva</button><span class="sup-st sup-st-ch" role="status"></span></div>' : '') + '</section>' +   // v404 (C8/M5): cada barra fica presa só enquanto a sua parte está na tela
+        '<section class="sup-sec"><h4 class="sup-sub">Equipe do mês</h4><p class="sup-nota">' + (q && Array.isArray(q.pessoas) ? 'Retrato guardado: ' + q.pessoas.length + ' pessoas e ' + ((q.equip || []).length) + ' equipamentos, por ' + esc(q.por || '') + ' em ' + esc(dBr(String(q.em || '').slice(0, 10))) + '. Os Quadros 1 e 2 do P01 e a equipe dos P14 deste mês saem dele.' :
           'Sem retrato: os relatórios deste mês usam a Equipe da supervisora de hoje (' + e0.pessoas.length + ' pessoas). Guarde o retrato quando a equipe do mês estiver certa; depois disso, mudar a equipe de hoje não muda este mês.') + '</p>' +
-        (ed ? '<div class="sup-pe"><button type="button" class="btn' + (q ? '' : ' primary') + '" data-s="s3-equipe">' + (q ? 'Guardar de novo com a equipe de hoje' : 'Guardar o retrato da equipe de hoje') + '</button><button type="button" class="btn" data-s="pg" data-v="equipe">Equipe e DIPs ›</button></div>' : '') +
-        '<h4 class="sup-sub">Plano de trabalho · realizado</h4><p class="sup-nota">Marque as semanas em que cada atividade foi feita (vem marcado como o previsto do modelo). ' + (pc ? 'Conferido por ' + esc(d.plano.por || '') + '.' : 'Ainda não conferido: o P01 sai com o aviso "confirme o realizado".') + '</p>' + plH +
-        (ed ? '<div class="sup-pe"><span class="sup-st" role="status"></span><button type="button" class="btn primary" data-s="s3-plano">Salvar e marcar o plano como conferido</button></div>' : '') +
+        (ed ? '<div class="sup-pe"><button type="button" class="btn" data-s="s3-equipe">' + (q ? 'Guardar de novo com a equipe de hoje' : 'Guardar o retrato da equipe de hoje') + '</button><button type="button" class="btn" data-s="pg" data-v="equipe">Equipe e DIPs ›</button></div>' : '') + '</section>' +
+        '<section class="sup-sec"><h4 class="sup-sub">Plano de trabalho · realizado</h4><p class="sup-nota">Marque as semanas em que cada atividade foi feita (vem marcado como o previsto do modelo). ' + (pc ? 'Conferido por ' + esc(d.plano.por || '') + '.' : 'Ainda não conferido: o P01 sai com o aviso "confirme o realizado".') + '</p>' + plH +
+        (ed ? '<div class="sup-pe"><span class="sup-st sup-st-pl" role="status"></span><button type="button" class="btn" data-s="s3-plano">Salvar e marcar o plano como conferido</button></div>' : '') + '</section>' +   // (M5) um botão azul por tela: o da chuva
         histHtml('sup_mes', 'ct-393|' + iso, 'da supervisão em ' + mesNome(iso));
     }
     function s3Grava(muda, ok, parte) {
@@ -6595,8 +6595,8 @@
         if (e.target.hasAttribute('data-msk')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3p')) e.target.dataset.mexeu = '1';
         if (e.target.hasAttribute('data-aj')) { var rA = relRef(), kA = (rA ? rA.iso : '') + '|' + (e.target.getAttribute('data-p') || '') + '|' + e.target.getAttribute('data-aj'); if (e.target.value.trim()) ajR[kA] = e.target.value; else delete ajR[kA]; sujo = Object.keys(ajR).length > 0; return; }
-        if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3cola') || e.target.hasAttribute('data-s3p')) { sujo = true; var sa = f.querySelector(e.target.hasAttribute('data-af') ? '.sup-st-af' : '.sup-st'); if (sa) sa.textContent = 'Mudanças não salvas'; return; }
-        if (e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv')) { sujo = true; var sc = f.querySelector('.sup-st'); if (sc) sc.textContent = 'Mudanças não salvas'; return; }
+        if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3cola') || e.target.hasAttribute('data-s3p')) { sujo = true; var sa = f.querySelector(e.target.hasAttribute('data-af') ? '.sup-st-af' : e.target.hasAttribute('data-s3p') ? '.sup-st-pl' : '.sup-st-ch');   /* v404: o aviso vai para a barra da própria parte */ if (sa) sa.textContent = 'Mudanças não salvas'; return; }
+        if (e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv')) { sujo = true; var sc = f.querySelector('.sup-st-cert'); if (sc) sc.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-pv')) { sujo = true; var sp = f.querySelector('.sup-st'); if (sp) sp.textContent = 'Mudanças não salvas'; return; }   // (Sol, 18ª) conta como edição
         if (e.target.hasAttribute('data-sp')) e.target.dataset.mexeu = '1';
         if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd') || e.target.hasAttribute('data-sp')) {
