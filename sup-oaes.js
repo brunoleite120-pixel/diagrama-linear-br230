@@ -557,12 +557,23 @@
   // a foto ligada foi apagada da Galeria: o vínculo fica guardado, mas não se abre
   function fotoApagada(f) { var all = f && f.fid && S.vista ? fotosTodas(S.vista) : null, z = all ? all.filter(function (q) { return q.id === f.fid; })[0] : null; return !!(z && z.del); }
   function curta(leg) { var t = legPartes(leg); t = (t.cat ? t.cat + ' – ' : '') + t.tx; return t.length > 64 ? t.slice(0, 62) + '…' : t; }
-  function carregaFotos(x, k) {
-    var f = S.fp[k]; if (f && (f.lendo || ((f.arr || f.erro) && Date.now() - (f.em || 0) < 300000))) return;
+  function carregaFotos(x, k, forca) {   // v399 (O7): forca = "Atualizar fotos" (lê a Galeria agora, não a cópia de 5 min)
+    var f = S.fp[k]; if (f && (f.lendo || (!forca && (f.arr || f.erro) && Date.now() - (f.em || 0) < 300000))) return;
     var o = acha(x, k); if (!o || !x.api.oaeFotos) { S.fp[k] = { arr: [], sem: true }; return; }
     var se = S.ses; S.fp[k] = { lendo: true };
-    Promise.resolve().then(function () { return x.api.oaeFotos(o.cid, o.pid); }).then(function (l) { if (se !== S.ses) return; S.fp[k] = l == null ? { arr: [], sem: true, em: Date.now() } : { arr: l, em: Date.now() }; ligaFids(k); }, function (e) { if (se === S.ses) S.fp[k] = { erro: x.erroTxt(e), em: Date.now() }; })
-      .then(function () { if (se === S.ses && podeRedesenhar()) x.redesenha(); });
+    Promise.resolve().then(function () { return x.api.oaeFotos(o.cid, o.pid, !!forca); }).then(function (l) { if (se !== S.ses) return; S.fp[k] = l == null ? { arr: [], sem: true, em: Date.now() } : { arr: l, em: Date.now() }; ligaFids(k); }, function (e) { if (se === S.ses) S.fp[k] = { erro: x.erroTxt(e), em: Date.now() }; })
+      .then(function () { if (se !== S.ses) return; if (podeRedesenhar()) x.redesenha(); else depoisDoCampo(x, se); });
+  }
+  // (Astra, v399) a leitura terminou com alguém digitando: redesenha quando o campo perder o foco (antes ficava "Lendo…")
+  function depoisDoCampo(x, se) {
+    if (S.fpAdiado) return; S.fpAdiado = true;
+    document.addEventListener('focusout', function vai() {
+      setTimeout(function () {
+        if (!podeRedesenhar()) return;   // foi para outro campo: espera o próximo
+        document.removeEventListener('focusout', vai); S.fpAdiado = false;
+        if (se === S.ses) x.redesenha();
+      }, 0);
+    });
   }
   function fotosDe(k) { var f = S.fp[k]; return f && f.arr ? f.arr.filter(function (z) { return !z.del; }) : null; }
   function fotosTodas(k) { var f = S.fp[k]; return f && f.arr ? f.arr : null; }
@@ -632,7 +643,7 @@
     var bt = (!antiga && x.api.pode() && !S.ed && !S.ie ? '<button type="button" class="btn small" data-s="oa-ied" data-v="' + x.esc(r.id) + '">Editar a inspeção</button>' : '') +
       (!antiga && x.api.oaeApaga && x.api.oaeApaga() && !S.ed && !S.ie ? ' <button type="button" class="btn small" data-s="oa-iapaga" data-v="' + x.esc(r.id) + '">Tirar esta inspeção</button>' : '');   // v388 (N09): a ficha antiga é só consulta
     var h = '<div class="sup-oa-volta"><button type="button" class="btn small" data-s="oa-insp" data-v="">‹ Inspeções</button></div>' +
-      '<div class="sup-h"><div><h4 class="sup-oa-h4">Inspeção de ' + x.esc(dBr(s.data)) + '</h4><p>' + (antiga ? 'Ficha "Inspeção Rotineira" no modelo antigo · só consulta (a Norma pede ver a evolução das anomalias)' : 'Rotineira expedita · Norma DNIT 010/2024 · Anexo B') +
+      '<div class="sup-h"><div><h4 class="sup-oa-h4">Inspeção de ' + x.esc(campoTxt(s)) + '</h4><p>' + (antiga ? 'Ficha "Inspeção Rotineira" no modelo antigo · só consulta (a Norma pede ver a evolução das anomalias)' : 'Rotineira expedita · Norma DNIT 010/2024 · Anexo B') +
       (f.consultor ? ' · consultor: ' + x.esc(f.consultor) : '') + (s.equipe ? ' · equipe: ' + x.esc(s.equipe) : '') + '</p></div>' + (bt ? '<div class="sup-oa-ibt">' + bt + '</div>' : '') + '</div>' +
       (!antiga && !S.ie && !S.ed ? relBarra(x, k, r) : '');
     var abas = antiga ? [['notas', 'Condições'], ['danos', 'Danos (' + (f.danos || []).length + ')'], ['insuf', 'Insuficiências (' + (f.insuf || []).length + ')'], ['laudo', 'Observações e recomendações'], ['fotos', 'Fotos (' + (s.fotos || []).length + ')']]
@@ -714,9 +725,10 @@
     var notas = function () { return [['', '—']].concat([1, 2, 3, 4, 5].map(function (n) { return [n, n + ' - ' + NOTA[n]]; })); };
     var ecs = function () { return [['', '—']].concat(EC.map(function (e) { return [e, e]; })); };
     var h = '<div class="sup-oa-volta">' + (nova ? '' : '<button type="button" class="btn small" data-s="oa-insp" data-v="">‹ Inspeções</button>') + '</div>' +
-      '<div class="sup-h"><div><h4 class="sup-oa-h4">' + (nova ? 'Nova inspeção' : 'Inspeção de ' + x.esc(dBr(s.data))) + '</h4><p>Rotineira expedita · Norma DNIT 010/2024 · Anexo B · as famílias vêm do cadastro da OAE</p></div></div>' +
+      '<div class="sup-h"><div><h4 class="sup-oa-h4">' + (nova ? 'Nova inspeção' : 'Inspeção de ' + x.esc(campoTxt(s))) + '</h4><p>Rotineira expedita · Norma DNIT 010/2024 · Anexo B · as famílias vêm do cadastro da OAE</p></div></div>' +
       (orfa ? '<p class="sup-nota sup-falta" role="alert">Esta inspeção foi tirada por outra pessoa enquanto você editava. O que está na tela continua com você: "Salvar" grava como uma inspeção nova (com outro número, se a data já tiver uma), ou cancele para descartar.</p>' : '');
     h += '<div class="sup-oa-ieb sup-oa-ietop">' + (nova ? '<div class="sup-f"><label for="oa-i-data">Data da ida a campo</label><input type="date" id="oa-i-data" data-oa="i:data" data-oat="t" value="' + x.esc(s.data || '') + '"' + dis + '></div>' : '') +
+      '<div class="sup-f"><label for="oa-i-ate">Até (se durou mais de um dia)</label><input type="date" id="oa-i-ate" data-oa="i:data_ate" data-oat="t" value="' + x.esc(s.data_ate || '') + '"' + (s.data ? ' min="' + x.esc(s.data) + '"' : '') + dis + '></div>' +   // v399 (O8)
       '<div class="sup-f sup-oa-ieq"><label for="oa-i-eq">Equipe (campo e consultor)</label><input type="text" id="oa-i-eq" data-oa="i:equipe" data-oat="t" value="' + x.esc(s.equipe || '') + '"' + dis + '></div>' +
       '<span class="sup-oa-ibt"><button type="button" class="btn small primary" data-s="oa-isalva"' + dis + '>' + (S.grav ? 'Salvando…' : orfa ? 'Salvar como nova' : 'Salvar') + '</button> <button type="button" class="btn small" data-s="oa-icancela"' + dis + '>Cancelar</button> <span class="sup-st" role="status">' + x.esc(S.ieMsg || (S.ieSujo ? 'Mudanças não salvas' : '')) + '</span></span></div>';
     var abas = [['notas', 'Notas'], ['danos', 'Danos (' + (s.danos || []).length + ')'], ['insuf', 'Insuficiências (' + (s.insuf || []).length + ')'], ['laudo', 'Laudo e recomendações'], ['fotos', 'Fotos (' + (s.fotos || []).length + ')']];
@@ -740,22 +752,22 @@
       edTab(x, 'pares', [['patologia', 'Patologia', 'a'], ['intervencao', 'Intervenção sugerida', 'a']], s.pares, '+ Linha do resumo') + '</section>';
     // fotos: as desta inspeção e as da Galeria tiradas nesta OAE no dia (o carimbo do site já traz o km e a hora)
     carregaFotos(x, k);
-    var arr = fotosDe(k), st = S.fp[k] || {}, dia = (arr || []).filter(function (z) { return dLoc(z.em) === s.data; }).sort(function (p, q) { return p.em < q.em ? -1 : p.em > q.em ? 1 : 0; }), usados = {};
+    var arr = fotosDe(k), st = S.fp[k] || {}, dia = (arr || []).filter(function (z) { return noCampo(dLoc(z.em), s); }).sort(function (p, q) { return p.em < q.em ? -1 : p.em > q.em ? 1 : 0; }), usados = {};
     (s.fotos || []).forEach(function (f) { var id = fidDe(f, arr); if (id) usados[id] = 1; });
     var prox = proxFig(s);
     var lst = (s.fotos || []).map(function (f, j) {
       var id = fidDe(f, arr);
       return '<div class="sup-oa-fe">' + (id ? '<button type="button" class="sup-oa-fbig sup-oa-fsm" data-s="oa-fver" data-v="' + x.esc(id) + '" aria-label="Ver a Fig. ' + f.n + '"><span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span></button>' : '<span class="nc-ft sem"></span>') +
         '<div class="sup-f"><label for="oa-i-fl' + j + '">Fig. ' + f.n + ' · legenda</label><input type="text" id="oa-i-fl' + j + '" data-oa="i:fotos.' + j + '.legenda" data-oat="t" value="' + x.esc(f.legenda || '') + '"' + dis + '></div>' +
-        (dia.length || id ? '<div class="sup-f sup-oa-fgal"><label>Foto da Galeria</label>' + selE(x, 'i:fotos.' + j + '.fid', [['', '— sem foto —']].concat(dia.map(function (z) { return [z.id, hLoc(z.em) + (z.km != null ? ' · km ' + nBr(z.km, 3) : '')]; })), id || '', 'Foto da Galeria da Fig. ' + f.n) + '</div>' : '') +
+        (dia.length || id ? '<div class="sup-f sup-oa-fgal"><label>Foto da Galeria</label>' + selE(x, 'i:fotos.' + j + '.fid', [['', '— sem foto —']].concat(dia.map(function (z) { return [z.id, diaRot(z, s) + hLoc(z.em) + (z.km != null ? ' · km ' + nBr(z.km, 3) : '')]; })), id || '', 'Foto da Galeria da Fig. ' + f.n) + '</div>' : '') +
         '<button type="button" class="btn small" data-s="oa-itira" data-v="fotos" data-i="' + j + '"' + dis + '>Tirar</button></div>';
     }).join('');
     var gal = dia.filter(function (z) { return !usados[z.id]; });
     return h + '<section class="sup-pcard"><div class="sup-oa-h"><b>Fotos desta inspeção</b><small>' + (s.fotos || []).length + '</small></div>' + (lst || '<p class="sup-nota"><em class="sup-falta">Nenhuma foto ainda.</em></p>') + '</section>' +
-      '<section class="sup-pcard"><div class="sup-oa-h"><b>Na Galeria, desta OAE em ' + x.esc(dBr(s.data) || '—') + '</b><small>' + gal.length + ' sem uso</small></div>' +
+      '<section class="sup-pcard"><div class="sup-oa-h"><b>Na Galeria, desta OAE em ' + x.esc(campoTxt(s) || '—') + '</b><small>' + gal.length + ' sem uso</small> <button type="button" class="btn small" data-s="oa-fatual"' + (st.lendo ? ' disabled' : '') + '>Atualizar fotos</button></div>' +
       (st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : st.sem ? '<p class="sup-nota sup-cinza">Este acesso não vê a Galeria da equipe.</p>' :
-        gal.length ? '<div class="sup-oa-gal">' + gal.map(function (z, n) { return '<button type="button" data-s="oa-fadd" data-v="' + x.esc(z.id) + '"' + dis + '><span class="nc-ft" data-foto="' + x.esc(z.id) + '"><img alt=""></span><span>' + x.esc(hLoc(z.em) + (z.km != null ? ' · km ' + nBr(z.km, 2) : '')) + '</span><b>+ Fig. ' + prox + '</b></button>'; }).join('') + '</div>'
-          : '<p class="sup-nota">Nenhuma foto desta OAE nesse dia na Galeria. Tire as fotos pelo botão Foto do site, na OAE: elas aparecem aqui com o km e a hora.</p>') + '</section>';
+        gal.length ? '<div class="sup-oa-gal">' + gal.map(function (z, n) { return '<button type="button" data-s="oa-fadd" data-v="' + x.esc(z.id) + '"' + dis + '><span class="nc-ft" data-foto="' + x.esc(z.id) + '"><img alt=""></span><span>' + x.esc(diaRot(z, s) + hLoc(z.em) + (z.km != null ? ' · km ' + nBr(z.km, 2) : '')) + '</span><b>+ Fig. ' + prox + '</b></button>'; }).join('') + '</div>'
+          : '<p class="sup-nota">Nenhuma foto desta OAE ' + (ateDe(s) !== s.data ? 'nesse período' : 'nesse dia') + ' na Galeria. Tire as fotos pelo botão Foto do site, na OAE: elas aparecem aqui com o km e a hora.</p>') + '</section>';
   }
 
   // ---------------- conferir a carga (Sup 45)
@@ -875,7 +887,9 @@
       (Array.isArray(s.recomendacoes) ? s.recomendacoes : [s.recomendacoes]).map(t).filter(Boolean)]);
   }
   function paresSig(l) { return JSON.stringify((l || []).map(function (p) { return [String((p || {}).patologia || '').replace(/\s+/g, ' ').trim(), String((p || {}).intervencao || '').replace(/\s+/g, ' ').trim()]; })); }   // v380: só o texto conta
-  function ieSai() { S.ie = null; S.ieOae = ''; S.ieId = ''; S.ieVer = 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; }
+  // (Astra, v399) a data pela metade no "Até" nem sempre avisa o site: ao sair do campo (trocar de aba, tocar em Salvar), guarda que está errada
+  document.addEventListener('focusout', function (e) { var t = e.target; if (t && t.id === 'oa-i-ate' && S.ie && t.validity && t.validity.badInput) S.ieAteRuim = true; }, true);   // só marca; quem desmarca é a edição do campo
+  function ieSai() { S.ie = null; S.ieOae = ''; S.ieId = ''; S.ieVer = 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; }
   function ieCampo(x, t, cam) {
     if (!S.ie || S.grav) return;
     var tp = t.getAttribute('data-oat'), v = t.value;
@@ -886,9 +900,20 @@
       var st0 = document.querySelector('.sup-oa-ieb .sup-st'); if (st0) st0.textContent = 'Mudanças não salvas';
       return;
     }
+    if (cam === 'data_ate') {   // v399 (O8): o período muda as fotos que a aba Fotos oferece
+      S.ie.data_ate = v; S.ieSujo = true; S.ieMsg = '';
+      S.ieAteRuim = !!(t.validity && t.validity.badInput);   // (Astra, v399) data incompleta no campo do aparelho: vem vazia, mas não é "um dia só"
+      var h4 = !S.ieNova && document.querySelector('.sup-oa-ieb') ? document.querySelector('.sup-oa-h4') : null; if (h4) h4.textContent = 'Inspeção de ' + campoTxt(S.ie);
+      var stA = document.querySelector('.sup-oa-ieb .sup-st'); if (stA) stA.textContent = 'Mudanças não salvas';
+      var od2 = (S.ie.fotos || []).filter(function (f) { var df = diaFoto(f, S.ieOae); return df && !noCampo(df, S.ie); }).map(function (f) { return f.n; });
+      if (od2.length) x.api.toast('As fotos das figuras ' + od2.join(', ') + ' ficam fora do período. Troque ou tire na aba Fotos.', 7000);
+      if (S.iaba === 'fotos') { x.redesenha(); refoca('#oa-i-ate'); }
+      return;
+    }
     if (cam === 'data') {
       if (!S.ieNova) return; S.ie.data = v;
-      var od = (S.ie.fotos || []).filter(function (f) { var df = diaFoto(f, S.ieOae); return df && df !== v; }).map(function (f) { return f.n; });
+      var ateEl = document.getElementById('oa-i-ate'); if (ateEl) ateEl.min = v || '';   // (Astra, v399)
+      var od = (S.ie.fotos || []).filter(function (f) { var df = diaFoto(f, S.ieOae); return df && !noCampo(df, S.ie); }).map(function (f) { return f.n; });
       if (od.length) x.api.toast('As fotos das figuras ' + od.join(', ') + ' são de outro dia. Troque ou tire na aba Fotos.', 7000);
       if (S.iaba === 'fotos' || S.iaba === 'danos') { S.ieSujo = true; x.redesenha(); refoca('#oa-i-data'); return; }   // v382: as NCs conhecidas dependem da data
     }
@@ -921,7 +946,7 @@
     if (S.ed) { x.api.toast('Salve ou cancele o cadastro da OAE antes.', 5000); return false; }
     if (S.ie) { if (S.ieOae === k && S.ieId === id && !S.ieNova) return true; x.api.toast('Salve ou cancele a outra inspeção antes.', 5000); return false; }
     var r = inspsDe(k).filter(function (z) { return z.id === id; })[0]; if (!r || !r.dados || r.dados.tipo === 'antiga') return false;
-    S.ie = clone(r.dados); S.ieOae = k; S.ieId = id; S.ieVer = r.versao || 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieOrfaOk = ''; ligaFids(k);
+    S.ie = clone(r.dados); S.ieOae = k; S.ieId = id; S.ieVer = r.versao || 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; S.ieOrfaOk = ''; ligaFids(k);
     S.ieNums0 = {}; (S.ie.fotos || []).forEach(function (f) { S.ieNums0[f.n] = 1; });
     S.ieFalta0 = faltasRef(S.ie);   // citações que já vinham sem foto no documento da equipe: toleradas
     S.ieBase = { dr: drSig(S.ie), p: paresSig(S.ie.pares) }; S.ieParesOk = '';   // v380: o resumo 7.0 fica a conferir quando os danos mudam e ele não
@@ -930,6 +955,12 @@
   // o próximo número de figura: depois do maior que já existiu nesta inspeção (um número tirado não volta)
   // os números citados depois de "Fig."/"Figs."/"Figura", em lista com vírgula ou "e" ("Fig. 6, 7, 8 e 9")
   // o dia da foto da Galeria ligada à figura: o guardado na figura, senão o da Galeria (null = não deu para saber)
+  // v399 (O8): a ida a campo pode durar mais de um dia (data até data_ate); as fotos valem no período
+  function ateDe(s) { return s && /^\d{4}-\d{2}-\d{2}$/.test(s.data_ate || '') && s.data_ate > s.data ? s.data_ate : (s && s.data) || ''; }
+  function diaReal(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso || ''), t = m ? new Date(Date.UTC(+m[1], m[2] - 1, +m[3])) : null; return !!t && t.getUTCMonth() === m[2] - 1 && t.getUTCDate() === +m[3]; }
+  function diaRot(z, s) { return ateDe(s) !== s.data ? dBr(dLoc(z.em)).slice(0, 5) + ' ' : ''; }   // (Astra, v399) período de vários dias: o dia vem antes da hora
+  function noCampo(dia, s) { return !!dia && !!(s && s.data) && dia >= s.data && dia <= ateDe(s); }
+  function campoTxt(s) { var a = ateDe(s); return a && a !== s.data ? dBr(s.data) + ' a ' + dBr(a) : dBr(s.data); }
   function diaFoto(f, k) { if (f.data_foto) return f.data_foto; var z = f.fid ? (fotosTodas(k) || []).filter(function (q) { return q.id === f.fid; })[0] : null; return z ? dLoc(z.em) : null; }
   function figsCitadas(t) {
     var out = [], tx = String(t || ''), re = /\b(?:FIG(?:URA)?S?\.?|FOTOS?)\s*(\d+(?:\s*(?:[,;\/]|\be\b|\ba\b|até|[-–—])\s*\d+)*)/gi, m;
@@ -990,6 +1021,13 @@
     if (!S.ie || S.grav || S.ieOae !== k) return;
     var d = clone(S.ie), o = acha(x, k), msg = function (m) { S.ieMsg = m; var e = document.querySelector('.sup-oa-ieb .sup-st'); if (e) e.textContent = m; };
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.data || '')) return msg('Escolha a data da ida a campo.');
+    if (d.data_ate === d.data) d.data_ate = '';   // v399 (O8): "Até" igual ao dia = um dia só
+    if (!diaReal(d.data)) return msg('Confira a data da ida a campo.');
+    var ateEl = document.getElementById('oa-i-ate');   // a data pela metade no campo do aparelho não chega a avisar o site: confere o campo também
+    if (S.ieAteRuim || (ateEl && ateEl.validity && ateEl.validity.badInput) || (d.data_ate && !diaReal(d.data_ate))) return msg('Confira a data do "Até".');
+    if (d.data_ate && d.data_ate < d.data) return msg('O "Até" é antes da data da ida a campo.');
+    if (d.data_ate && (Date.parse(d.data_ate + 'T00:00:00Z') - Date.parse(d.data + 'T00:00:00Z')) / 864e5 > 14) return msg('A ida a campo passa de 15 dias: confira o "Até" (ou faça duas inspeções).');
+    if (!d.data_ate) delete d.data_ate;
     if (!S.ieNova && !inspsDe(k).some(function (z) { return z.id === S.ieId; })) {   // tirada por outra pessoa: vira nova, mas só depois de a pessoa ver o aviso
       if (S.ieOrfaOk !== S.ieId) { S.ieOrfaOk = S.ieId; S.aba = 'insp'; S.ieMsg = 'Esta inspeção foi tirada por outra pessoa. Confira e toque em "Salvar como nova" para gravar o rascunho como uma inspeção nova.'; x.redesenha(); return; }
       S.ieNova = true; S.ieVer = 0;
@@ -1038,8 +1076,8 @@
     if (vazias.length) return msg('A' + (vazias.length > 1 ? 's figuras ' : ' Fig. ') + vazias.join(', ') + (vazias.length > 1 ? ' estão' : ' está') + ' sem foto: escolha uma foto da Galeria ou tire a figura (aba Fotos).');
     // 17: foto trazida pela Galeria que é de outro dia
     var outroDia = [], semDia = [];
-    d.fotos.forEach(function (f) { if (!f.site || !f.fid) return; var df = diaFoto(f, k); if (!df) semDia.push(f.n); else if (df !== d.data) outroDia.push(f.n); });
-    if ((outroDia.length || semDia.length) && !window.confirm((outroDia.length ? 'As fotos da Galeria das figuras ' + outroDia.join(', ') + ' não são de ' + dBr(d.data) + ' (a data da inspeção). ' : '') + (semDia.length ? 'Não deu para conferir o dia das fotos das figuras ' + semDia.join(', ') + '. ' : '') + 'Salvar mesmo assim?')) return msg('Confira as fotos das figuras ' + outroDia.concat(semDia).join(', ') + ' (outro dia ou dia não conferido).');
+    d.fotos.forEach(function (f) { if (!f.fid || (!f.site && !f.data_foto)) return; var df = diaFoto(f, k);   /* (Astra, v399) também a figura antiga ligada à mão a uma foto da Galeria */ if (!df) semDia.push(f.n); else if (!noCampo(df, d)) outroDia.push(f.n); });
+    if ((outroDia.length || semDia.length) && !window.confirm((outroDia.length ? 'As fotos da Galeria das figuras ' + outroDia.join(', ') + ' não são de ' + campoTxt(d) + ' (a ida a campo). ' : '') + (semDia.length ? 'Não deu para conferir o dia das fotos das figuras ' + semDia.join(', ') + '. ' : '') + 'Salvar mesmo assim?')) return msg('Confira as fotos das figuras ' + outroDia.concat(semDia).join(', ') + ' (outro dia ou dia não conferido).');
     if (d.pares && S.ieParesOk && paresSig(d.pares) === S.ieBase.p) {   // "Resumo conferido": vale para os danos e as recomendações daquele momento
       if (drSig(d) === S.ieParesOk) delete d.pares_conferir; else d.pares_conferir = true;
     }
@@ -1791,7 +1829,7 @@
     else if (a === 'oa-tira' && S.ed) { (S.ed[v] || []).splice(Number(b.getAttribute('data-i')), 1); S.edSujo = true; x.redesenha(); }
     else if (a === 'oa-cfil') { S.cFil = v; x.redesenha(); }
     // v377: a inspeção pelo site e as fotos no croqui
-    else if (a === 'oa-inova') { if (!x.api.pode()) return; if (S.ed || S.ie) { x.api.toast('Salve ou cancele o que está em edição antes.', 5000); return; } S.ie = novaInsp(x, S.vista); S.ieNums0 = {}; S.ieFalta0 = {}; S.ieOrfaOk = ''; S.ieOae = S.vista; S.ieId = ''; S.ieVer = 0; S.ieNova = true; S.ieSujo = false; S.ieMsg = ''; S.aba = 'insp'; S.insp = ''; S.iaba = 'notas'; x.redesenha(); }
+    else if (a === 'oa-inova') { if (!x.api.pode()) return; if (S.ed || S.ie) { x.api.toast('Salve ou cancele o que está em edição antes.', 5000); return; } S.ie = novaInsp(x, S.vista); S.ieNums0 = {}; S.ieFalta0 = {}; S.ieOrfaOk = ''; S.ieOae = S.vista; S.ieId = ''; S.ieVer = 0; S.ieNova = true; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; S.aba = 'insp'; S.insp = ''; S.iaba = 'notas'; x.redesenha(); }
     else if (a === 'oa-ied') { if (!x.api.pode()) return; if (comecaIe(x, S.vista, v)) { S.insp = v; S.aba = 'insp'; x.redesenha(); } }
     else if (a === 'oa-iapaga') apagaInsp(x, S.vista, v);
     else if (a === 'oa-rel' || a === 'oa-ficha') relMonta(x, S.vista, v, a === 'oa-rel' ? 'docx' : 'xlsx');
@@ -1815,6 +1853,7 @@
     else if (a === 'oa-cq-vista') { S.cq.vista = v; S.cq.parte = null; x.redesenha(); }
     else if (a === 'oa-cq-solta') { S.cq.parte = null; x.redesenha(); }
     else if (a === 'oa-frele') { delete S.fp[S.vista]; carregaFotos(x, S.vista); x.redesenha(); }
+    else if (a === 'oa-fatual') { var kf = (S.ie && S.ieOae) || S.vista; delete S.fp[kf]; carregaFotos(x, kf, true); x.redesenha(); }   // v399 (O7)
     else if (a === 'oa-cq-ir' && S.ie && (S.ieNova || S.ieId !== v)) { x.api.toast('Salve ou descarte a inspeção em edição' + (S.ie.data ? ' (' + dBr(S.ie.data) + ')' : '') + ' antes de marcar as fotos de outra.', 6000); }
     else if (a === 'oa-cq-ir') {
       var rr = inspsDe(S.vista).filter(function (z) { return z.id === v; })[0], nn = Number(b.getAttribute('data-n')), src = S.ie && S.ieId === v ? S.ie : rr && rr.dados, ff = src ? (src.fotos || []).filter(function (f) { return f.n === nn; })[0] : null;
@@ -1862,7 +1901,7 @@
     }
     else if (a === 'oa-fadd' && S.ie) {
       var z = (fotosDe(S.ieOae) || []).filter(function (q) { return q.id === v; })[0]; if (!z) return;
-      if (dLoc(z.em) !== S.ie.data) { x.api.toast('Esta foto é de outro dia (' + dBr(dLoc(z.em)) + '); a inspeção é de ' + dBr(S.ie.data) + '.', 6000); x.redesenha(); return; }
+      if (!noCampo(dLoc(z.em), S.ie)) { x.api.toast('Esta foto é de outro dia (' + dBr(dLoc(z.em)) + '); a ida a campo é de ' + campoTxt(S.ie) + '. Se durou mais de um dia, preencha o "Até".', 7000); x.redesenha(); return; }
       var n2 = proxFig(S.ie); S.ie.fig_max = n2; (S.ieNums0 = S.ieNums0 || {})[n2] = 1;
       (S.ie.fotos = S.ie.fotos || []).push({ n: n2, legenda: 'Fig. ' + n2 + ' - ', arquivo: (z.autor ? z.autor + ' · ' : '') + (z.nome || ''), km: z.km != null ? nBr(z.km, 2) : '', fid: z.id, site: true, data_foto: dLoc(z.em) });
       S.ieSujo = true; x.redesenha();
