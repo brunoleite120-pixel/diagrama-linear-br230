@@ -423,7 +423,7 @@
       }).join('');
       return tit('ART e certidões', 'A ART de cada contrato com o término previsto' + (ref ? ', comparado com a ' + ref.n + 'ª medição (' + esc(mesNome(ref.ref)) + ')' : '') + ' e com o fim da execução. Toque num contrato para mudar a ART na ficha (a anterior fica no histórico).' +
         (vencidas ? ' <b>' + vencidas + (vencidas === 1 ? ' contrato pede' : ' contratos pedem') + ' atenção.</b>' : '')) +
-        '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th>ART</th><th>Responsável</th><th>Término na ART</th><th>Fim da execução</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-fix1"><table><thead><tr><th>Contrato</th><th>ART</th><th>Responsável</th><th>Término na ART</th><th>Fim da execução</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         artSupHtml(s, ed) +
         '<section class="sup-sec"><h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4><p class="sup-nota">Anexo do Produto 01. Escreva a emissão e a validade de cada certidão; o PDF vai para a aba Arquivos da medição do 393. Cada troca fica no histórico.</p>' +
         (dEnt ? '<p class="sup-nota">A ' + ref.n + 'ª foi entregue em ' + esc(dBr(dEnt)) + ': para ela vale a validade nessa data (a mesma do Pacote); "Hoje" é para a próxima medição.</p>' : '') +
@@ -4027,7 +4027,7 @@
       }).join('');
       return tit('Fichas dos contratos', 'Uma por contrato. O que vem do SIAC continua vindo do SIAC (prazos e valores); o resto é cadastrado uma vez e cada troca fica guardada. Toque num contrato para abrir a ficha.',
           '<button type="button" class="btn primary" data-s="pg" data-v="mestra">Gerar a lista mestra</button>') +
-        '<div class="sup-tab sup-fichas"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Fiscal</th><th>Responsável técnico</th><th class="n">Término da execução</th><th class="n">Ficha</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-fichas sup-fix1"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Fiscal</th><th>Responsável técnico</th><th class="n">Término da execução</th><th class="n">Ficha</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         '<div class="sup-kmrel">' + kmRel() + '</div>';   // v336: sup-sub punha tudo em maiúsculas
     }
     function siacHtml(c) {
@@ -4107,7 +4107,7 @@
       }).join('');
       var ex = cs.filter(function (c) { return val(c, 'kmRelIni') && val(c, 'kmRelFim'); })[0] || cs[0];
       return tit('Km nos relatórios: "os dois"', 'O km do contrato e, entre parênteses, a série que os relatórios enviados usam. Quando as duas são iguais, o parêntese não aparece. Toque num contrato para mudar.') +
-        '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th>Km do contrato</th><th>Série dos relatórios</th><th>Km Atualizado (SNV)</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-fix1"><table><thead><tr><th>Contrato</th><th>Km do contrato</th><th>Série dos relatórios</th><th>Km Atualizado (SNV)</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         (ex ? '<div class="sup-prev"><b>Exemplo · ' + esc(api.ctNumero(ex)) + '</b><p>' + esc(kmTexto(ex)) + '</p></div>' : '');
     }
     var COLS = ['BR', 'TIPO DE CONTRATO', 'INICIAL', 'FINAL', 'EXTENSÃO', 'Nº CONTRATO', 'CONTRATADA', 'PRAZO (DIAS)', 'INÍCIO', 'TÉRMINO', 'FISCAL', 'RESP. TÉCNICO'];
@@ -5607,7 +5607,7 @@
           '<td class="n">' + dinheiro(it.lv) + '</td><td class="n">' + qtd(it.m) + (it.qc ? ' <small>de ' + qtd(it.qc) + '</small>' : '') + '</td></tr>';
       }).join('');
       return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Boletim do mês</h4><button type="button" class="btn" data-s="ms-todos">' + (msTodos ? 'Só os que mudam' : 'Todos os ' + c.itens.length + ' itens') + '</button></div>' +
-        '<div class="sup-tab sup-ms-bol"><table><thead><tr><th>Item</th><th class="n">Un.</th><th class="n">Quantidade do mês</th><th class="n">Valor do mês</th><th class="n">Acumulado</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-ms-bol sup-fix1"><table><thead><tr><th>Item</th><th class="n">Un.</th><th class="n">Quantidade do mês</th><th class="n">Valor do mês</th><th class="n">Acumulado</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         '<p class="sup-nota">Valor = quantidade × preço unitário, com os centavos cortados nos itens em que a planilha corta. Executado anterior = acumulado da ' + ordinal(u.n) + '.</p></section>';
     }
     // v313: o Excel da medição, a partir da planilha oficial da anterior (sup-planilha.js, carregado só aqui)
@@ -5670,7 +5670,7 @@
     }
     function msResumoItens(itens, n) {
       var l = (itens || []).filter(function (it) { return it.k; });
-      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(n) + ' · itens medidos</h4></div><div class="sup-tab sup-ms-bol"><table><thead><tr><th>Item</th><th class="n">Quantidade</th><th class="n">Valor</th></tr></thead><tbody>' +
+      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(n) + ' · itens medidos</h4></div><div class="sup-tab sup-ms-bol sup-fix1"><table><thead><tr><th>Item</th><th class="n">Quantidade</th><th class="n">Valor</th></tr></thead><tbody>' +
         l.map(function (it) { return '<tr><td>' + esc(it.d) + '</td><td class="n">' + qtd(it.k) + '</td><td class="n">' + dinheiro(it.lv) + '</td></tr>'; }).join('') + '</tbody></table></div></section>';
     }
     function msResumo() {
@@ -6000,7 +6000,7 @@
       }).join('');
       return tit('Previsto e realizado', 'A tabela "acompanhamento financeiro contratual" de cada contrato (Produto 01 e Produto 02), a Curva S e as notas do BDP. ' +
         'O previsto do mês é o <b>PI dividido pelo prazo em meses</b>, como na 46ª; o executado e o reajuste são os do SIAC, das Medições do site. Toque num contrato para ver, escolher até qual medição e copiar ou baixar no formato do relatório.') +
-        '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th class="n">PI</th><th class="n">Prazo</th><th class="n">Previsto por mês</th><th class="n">Execução</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+        '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-fix1"><table><thead><tr><th>Contrato</th><th class="n">PI</th><th class="n">Prazo</th><th class="n">Previsto por mês</th><th class="n">Execução</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         '<p class="sup-nota">PI e prazo são os últimos confirmados no site, já com os aditivos (os mesmos da ficha e da lista mestra). Se precisar de outro (o PI inicial, por exemplo), abra o contrato e troque: o site guarda quem trocou e quando.</p>';
     }
     function prevCt(cid) {
@@ -6037,7 +6037,7 @@
         }).join('') + '<tr><td colspan="2"><b>Nota média</b></td><td class="n"><b>' + (bd.reduce(function (a, x) { return a + x.nota; }, 0) / bd.length).toFixed(2).replace('.', ',') + '</b></td><td></td></tr></tbody></table></div>' +
         '<p class="sup-nota">Nota e SEI do BDP processado no SIAC (2ª via de 08/12/2026), gravados em ' + nb + ' medições deste contrato. Quando o BDP processado não tem número no SEI, vai o da ficha do fiscal.</p>'
         : '<p class="sup-nota">Nenhuma nota do BDP gravada até a ' + ate + 'ª.</p>');
-      var tab = '<div class="sup-tab sup-pv-tab"><table><thead><tr><th class="n">Medição</th><th>Período</th><th class="n">Previsto</th><th class="n">Previsto acum.</th><th class="n">Executado</th><th class="n">Executado acum.</th>' +
+      var tab = '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-pv-tab sup-fix1"><table><thead><tr><th class="n">Medição</th><th>Período</th><th class="n">Previsto</th><th class="n">Previsto acum.</th><th class="n">Executado</th><th class="n">Executado acum.</th>' +
         '<th class="n">Reaj. do mês</th><th class="n">Ajuste contr.</th><th class="n">Reaj. acum.</th><th class="n">Total</th><th class="n">Total acum.</th></tr></thead><tbody>' + ls.map(function (x) {
           return '<tr><td class="n">' + x.n + '</td><td>' + esc(mesNome(x.ref + '-01', true)) + '</td><td class="n">' + dinheiro(x.prev) + '</td><td class="n">' + dinheiro(x.acP) + '</td><td class="n">' + dinheiro(x.e) + '</td><td class="n">' + dinheiro(x.acE) + '</td>' +
             '<td class="n">' + dinheiro(x.rj) + '</td><td class="n">' + dinheiro(x.aj) + '</td><td class="n">' + dinheiro(x.acR) + '</td><td class="n">' + dinheiro(x.t) + '</td><td class="n"><b>' + dinheiro(x.acT) + '</b></td></tr>';
