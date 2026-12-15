@@ -957,6 +957,7 @@
       if (iso !== mesSel) { s3R = null; s3Msg = ''; }   // (Neon, 3ª) o rascunho e o erro da Supervisão no mês são do mês
       mesSel = iso; mesAuto = iso === a0; relRes = {}; relCorte = { modo: 'epoca', data: '' }; return true;
     }
+    function edAberta() { return !!(mesR || (sujo && pg.indexOf('ficha:') === 0) || (eqR && eqSujo) || msSujo); }   // v383 (C20): a mesma trava do seletor
     // (Sol, 16ª rodada) sair de uma edição sem salvar pergunta antes (ficha, certidão, equipe, mês, Nossa medição)
     function podeSairEdicao() {
       if (sujo && !window.confirm('Há mudanças não salvas nesta página. Trocar a medição e perdê-las?')) return false;
@@ -5241,8 +5242,101 @@
     function qtd(v) { return typeof v === 'number' && isFinite(v) ? String(Math.round(v * 10000) / 10000).replace('.', ',') : '—'; }
     function ordinal(n) { return (n < 10 ? '0' : '') + n + 'ª'; }
     var msD = null, msVai = false, msErr = '', msR = null, msSujo = false, msGrav = false, msTodos = false, msXl = null, spP = null;
+    // v383 (N01): quando outra pessoa grava a medição antes, a edição de quem perdeu fica guardada (neste aparelho) até a pessoa decidir.
+    // Uma lista por pessoa (pelo uid da conta, nunca pelo nome), cada cópia com id, medição e hora; o que vem do aparelho é conferido campo a campo.
+    var msRecMem = {}, msRecFora = {}, msRecSoMem = {}, msAbre = 0;   // msAbre: conta as aberturas da janela (resposta atrasada de outra abertura não mexe na tela)
+    function msRecUid() { return api.uid ? String(api.uid() || '') : ''; }
+    // (Astra, 2ª) a chave da pessoa: o uid da conta; sem uid, a sessão (só na memória, nunca no aparelho)
+    function msRecChave() { var u = msRecUid(); return u ? 'via230.msRec.' + u : 'sessao:' + String(anxSess() || ''); }
+    function msRecLimpa(x) { try { return msRecLimpa0(x); } catch (er) { return null; } }   // (Astra, 5ª) uma cópia estranha não derruba as outras
+    function msRecLimpa0(x) {   // só passa o que tem o formato da edição da Nossa medição (o resto é descartado)
+      var prim = function (v) { return typeof v === 'number' || typeof v === 'string'; };
+      var n = x && prim(x.n) ? Number(x.n) : 0;
+      var inteiro = function (v) { return v > 0 && v <= 999999 && Math.floor(v) === v; };   // (Astra, 2ª) o mesmo que a tela aceita
+      if (!x || typeof x !== 'object' || !inteiro(n) || !x.dados || typeof x.dados !== 'object') return null;
+      var d = x.dados, o = { k: {}, kr: {}, cop: {}, sel: {}, mao: [] }, lin = /^[A-Za-z0-9._\-]{1,24}$/, ctid = /^ct-[A-Za-z0-9\-]{1,30}$/;
+      Object.keys(d.k || {}).forEach(function (l) { if (lin.test(l) && typeof d.k[l] === 'number' && isFinite(d.k[l])) o.k[l] = d.k[l]; });   // a tela guarda número
+      Object.keys(d.kr || {}).forEach(function (l) { if (lin.test(l) && typeof d.kr[l] === 'number' && isFinite(d.kr[l])) o.kr[l] = d.kr[l]; });
+      Object.keys(d.cop || {}).forEach(function (l) { if (lin.test(l) && d.cop[l] === true) o.cop[l] = true; });
+      Object.keys(d.sel || {}).forEach(function (c) { if (ctid.test(c) && Array.isArray(d.sel[c])) { var l = d.sel[c].filter(function (v) { return typeof v === 'number' && inteiro(v); }); if (l.length) o.sel[c] = l; } });
+      (Array.isArray(d.mao) ? d.mao : []).forEach(function (m) { if (m && typeof m === 'object' && typeof m.c === 'string' && typeof m.n === 'number' && ctid.test(m.c) && inteiro(m.n)) o.mao.push({ c: m.c, n: m.n }); });
+      var dia = /^\d{4}-\d{2}-\d{2}$/;
+      return { id: /^[a-z0-9]{4,20}$/.test(String(x.id || '')) ? String(x.id) : '', n: n, ref: /^\d{4}-\d{2}$/.test(String(x.ref || '')) ? String(x.ref) : '',
+        ini: dia.test(String(x.ini || '')) ? String(x.ini) : '', fim: dia.test(String(x.fim || '')) ? String(x.fim) : '', em: typeof x.em === 'string' && !isNaN(new Date(x.em)) ? new Date(x.em).toISOString() : '', dados: o };
+    }
+    // a lista de uma chave: as cópias do aparelho (chave ausente = nenhuma; falha de leitura = só a memória) mais as que só couberam na memória,
+    // menos as que esta janela já descartou; cada uma passa por msRecLimpa
+    function msRecAparelho(k) {
+      if (k.indexOf('sessao:') === 0) return [];
+      try { var t = window.localStorage.getItem(k); if (t == null) return []; var l = JSON.parse(t); return Array.isArray(l) ? l : []; } catch (er) { return null; }
+    }
+    function msRecLista(k) {
+      k = k || msRecChave();
+      var ap = msRecAparelho(k), mem = msRecMem[k] || [], fora = msRecFora[k] || {}, vistos = {}, out = [];
+      (ap || []).concat(mem).map(msRecLimpa).forEach(function (x) { if (x && x.id && !fora[x.id] && !vistos[x.id]) { vistos[x.id] = 1; out.push(x); } });
+      return out.sort(function (a, b) { return String(b.em).localeCompare(String(a.em)); }).slice(0, 5);
+    }
+    // (Astra, 3ª) cada mudança relê o aparelho dentro de uma trava entre abas (Web Locks, quando o navegador tem) e grava só a lista relida
+    // mais a mudança; se a leitura falhar, nada se grava por cima (a cópia nova fica pendente na memória e entra na próxima vez)
+    function msRecTrava(fn) {
+      try { if (navigator.locks && navigator.locks.request) { navigator.locks.request('via230-msRec', function () { fn(); }).catch(function () { fn(); }); return; } } catch (er) { /* sem trava */ }
+      fn();
+    }
+    function msRecMostra() {   // redesenha para o aviso aparecer, sem atropelar digitação nem mudança pendente
+      var at = document.activeElement, digitando = at && f && f.contains(at) && /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName);
+      if (f && f.isConnected && pg === 'medsup' && !msSujo && !digitando) desenha('manter');
+    }
+    function msRecMuda(k, muda) {
+      msRecTrava(function () {
+        var pend = msRecMem[k] || [], ap = msRecAparelho(k);
+        if (ap === null || k.indexOf('sessao:') === 0) { msRecMem[k] = muda(pend.map(msRecLimpa)).map(msRecLimpa).filter(function (x) { return x && x.id; }); msRecSoMem[k] = true; msRecMostra(); return; }
+        var fora = msRecFora[k] || {}, vistos = {}, l = [];
+        muda(ap.concat(pend).map(msRecLimpa)).forEach(function (x) { x = msRecLimpa(x); if (x && x.id && !fora[x.id] && !vistos[x.id]) { vistos[x.id] = 1; l.push(x); } });   // (Astra, 6ª) só cópias conferidas
+        l = l.sort(function (a, b) { return String(b.em).localeCompare(String(a.em)); }).slice(0, 5);   // (Astra, 4ª) as mais novas ficam
+        try { if (l.length) window.localStorage.setItem(k, JSON.stringify(l)); else window.localStorage.removeItem(k); msRecMem[k] = []; msRecSoMem[k] = false; }
+        catch (er) { msRecMem[k] = muda(pend.map(msRecLimpa)).map(msRecLimpa).filter(function (x) { return x && x.id; }); msRecSoMem[k] = true; }
+        msRecMostra();   // (Astra, 4ª) o aviso aparece no próximo desenho se houver digitação
+      });
+    }
+    function msRecPoe(k, x) { msRecMuda(k, function (l) { return [x].concat(l.filter(function (y) { return y && y.id !== x.id; })); }); }
+    function msRecTira(id) { var k = msRecChave(); (msRecFora[k] = msRecFora[k] || {})[id] = 1; msRecMuda(k, function (l) { return l.filter(function (y) { return y && y.id !== id; }); }); }
+    function msRecDif(a, b) {   // o que difere: quantidades (digitadas e de regra mudadas à mão), conferências e medições de construtora (por contrato e número)
+      var un = function (x, y) { return Object.keys(x || {}).concat(Object.keys(y || {})).filter(function (v, i, l) { return l.indexOf(v) === i; }); };
+      var q = 0; un(a.k, b.k).forEach(function (l) { if (String((a.k || {})[l] == null ? '' : a.k[l]) !== String((b.k || {})[l] == null ? '' : b.k[l])) q++; });
+      un(a.kr, b.kr).forEach(function (l) { if ((a.kr || {})[l] !== (b.kr || {})[l]) q++; });
+      var cf = 0; un(a.cop, b.cop).forEach(function (l) { if (!!(a.cop || {})[l] !== !!(b.cop || {})[l]) cf++; });
+      var pares = function (d) { var o = {}; Object.keys(d.sel || {}).forEach(function (c) { (d.sel[c] || []).forEach(function (n) { o[c + ':' + n] = 'banco'; }); }); (d.mao || []).forEach(function (x) { o[x.c + ':' + x.n] = o[x.c + ':' + x.n] || 'mao'; }); return o; };
+      var pa = pares(a), pb = pares(b), m = 0;
+      un(pa, pb).forEach(function (x) { if (pa[x] !== pb[x]) m++; });
+      return { q: q, cf: cf, m: m };
+    }
+    function msRecHora(em) { var h = new Date(em); return isNaN(h) ? '' : String(h.getDate()).padStart(2, '0') + '/' + String(h.getMonth() + 1).padStart(2, '0') + ' às ' + String(h.getHours()).padStart(2, '0') + 'h' + String(h.getMinutes()).padStart(2, '0'); }
+    function msRecAviso(e) {
+      if (!api.pode()) return '';
+      var k = msRecChave(), l = msRecLista(k); if (!l.length) return '';
+      var onde = msRecSoMem[k] ? 'só nesta janela (o aparelho não deixou guardar: não recarregue a página antes de decidir)' : 'neste aparelho';
+      var rb = msRasc(), bd = rb && rb.dados ? { k: rb.dados.k || {}, kr: rb.dados.kr || {}, cop: rb.dados.cop || {}, sel: rb.dados.sel || {}, mao: rb.dados.mao || [], ini: String(rb.ini || '').slice(0, 10), fim: String(rb.fim || '').slice(0, 10) } : null;
+      return l.map(function (rc) {
+        var quando = msRecHora(rc.em), bD = '<button type="button" class="btn small" data-s="ms-rec-desc" data-id="' + esc(rc.id) + '">Descartar a minha</button>';
+        if (msVai) return '<div class="sup-ms-rec" role="status"><p><b>A sua edição da ' + esc(ordinal(rc.n)) + ' ficou guardada ' + esc(onde) + '.</b> Lendo a versão do banco…</p></div>';
+        if (msErr) return '<div class="sup-ms-rec" role="alert"><p><b>A sua edição da ' + esc(ordinal(rc.n)) + ' ficou guardada ' + esc(onde) + ',</b> mas não deu para ler a versão do banco.</p><div class="sup-ms-rec-b"><button type="button" class="btn small" data-s="ms-reler">Tentar de novo</button>' + bD + '</div></div>';
+        if (!e || e.n !== rc.n || e.novo) {
+          return '<div class="sup-ms-rec" role="alert"><p><b>Você tinha uma edição da ' + esc(ordinal(rc.n)) + ' que não foi gravada</b>' + (quando ? ' (' + esc(quando) + ')' : '') + ': outra pessoa gravou antes, e a ' + esc(ordinal(rc.n)) + ' não está mais em rascunho. Ela ficou guardada ' + esc(onde) + ', mas não volta ao banco por aqui.</p><div class="sup-ms-rec-b">' + bD + '</div></div>';
+        }
+        var base = bd || e.dados, d = msRecDif(rc.dados, base), dif = [];   // (Astra, 2ª) contra o rascunho do banco, não contra a tela
+        if (d.q) dif.push(d.q + (d.q === 1 ? ' quantidade' : ' quantidades'));
+        if (d.cf) dif.push(d.cf + (d.cf === 1 ? ' marca de conferência' : ' marcas de conferência'));
+        if (d.m) dif.push(d.m + (d.m === 1 ? ' medição de construtora' : ' medições de construtora'));
+        var bi = bd ? bd.ini : e.ini, bf = bd ? bd.fim : e.fim;
+        if ((rc.ini && rc.ini !== bi) || (rc.fim && rc.fim !== bf)) dif.push('o período');
+        return '<div class="sup-ms-rec" role="alert"><p><b>Outra pessoa gravou a ' + esc(ordinal(rc.n)) + ' enquanto você editava.</b> A tela mostra a versão que está no banco. A sua edição' + (quando ? ' (' + esc(quando) + ')' : '') + ' ficou guardada ' + esc(onde) +
+          (dif.length ? ' e difere da versão do banco em ' + esc(dif.join(', ')) : ' e é igual à versão do banco') + '.' + (msSujo ? ' A tela também tem mudanças suas ainda não salvas.' : '') + '</p>' +
+          '<div class="sup-ms-rec-b"><button type="button" class="btn small primary" data-s="ms-rec-usar" data-id="' + esc(rc.id) + '">Usar a minha edição</button>' + bD + '</div>' +
+          '<p class="sup-nota">Usar a minha: a sua edição volta para a tela, por cima da versão do banco, e só vale depois de Salvar rascunho.</p></div>';
+      }).join('');
+    }
     function msCarrega(forca) {
-      if (!api.medSupLer || (msD && !forca) || msVai) return;
+      if (!api.medSupLer || (msD && !forca) || msVai || (msErr && !forca)) return;   // (Astra, 2ª) depois de uma falha, só com Tentar de novo
       msVai = true;
       api.medSupLer().then(function (r) {
         msD = r || { meds: [], uso: [], constr: [] }; msErr = '';
@@ -5320,8 +5414,8 @@
     function msPg() {
       msCarrega();
       var cab = tit('Nossa medição', 'A medição da supervisora (CT 393): o Boletim do mês, com o executado anterior vindo da medição fechada e cada medição de construtora entrando uma vez só (a que chegar depois de fechar vai para a próxima).');
-      if (msErr) return cab + '<p class="sup-nota sup-falta">' + esc(msErr) + '</p>';
-      if (!msD) return cab + '<p class="sup-nota">Lendo…</p>';
+      if (msErr) return cab + '<p class="sup-nota sup-falta">' + esc(msErr) + '</p>' + (msRecAviso(null) || '<p><button type="button" class="btn small" data-s="ms-reler">Tentar de novo</button></p>');   // v383
+      if (!msD) return cab + '<p class="sup-nota">Lendo…</p>' + msRecAviso(null);
       var u = msUlt(), r = msRasc(), pode = api.pode();
       if (!u) return cab + '<p class="sup-nota">Ainda não há nenhuma medição nossa no banco (a carga da 46ª). Sem ela o site não sabe o executado anterior.</p>';
       // (Sol, 16ª rodada) uma fechada escolhida no seletor (que não é a de trabalho) abre só para consulta, com o Excel dela
@@ -5336,14 +5430,14 @@
         (u.fechada_por ? ' · fechada por ' + esc(u.fechada_por) + (u.fechada_em ? ' em ' + esc(dBr(String(u.fechada_em))) : '') : '') + '.</p>';
       if (!r && !msR) {
         var p = msProx(u);
-        return cab + hist + (pode ? '<div class="sup-ms-novo"><button type="button" class="btn primary" data-s="ms-novo">Começar a ' + ordinal(p.n) + ' (' + esc(refNome(p.ref)) + ')</button>' +
+        return cab + hist + msRecAviso(null) + (pode ? '<div class="sup-ms-novo"><button type="button" class="btn primary" data-s="ms-novo">Começar a ' + ordinal(p.n) + ' (' + esc(refNome(p.ref)) + ')</button>' +
           (podeReabrir() && msFechadas() > 1 ? '<button type="button" class="btn" data-s="ms-reabrir">Reabrir a ' + ordinal(u.n) + '</button>' : '') + '</div>' +
           (podeReabrir() && msFechadas() === 1 ? '<p class="sup-nota">A ' + ordinal(u.n) + ' é a base carregada da planilha oficial; não se reabre pelo site.</p>' : '') +
           '<p class="sup-nota">O site copia da ' + ordinal(u.n) + ' as quantidades que são decisão do mês (para você conferir), calcula as de regra fixa e lista as medições das construtoras que ainda não entraram.</p>' : '<p class="sup-nota">Nenhuma medição em andamento.</p>') +
           msExcelSec(u.n, true) + msResumoItens(u.dados.itens, u.n);
       }
       var e = msEdita(), c = msConta(u, e.dados), disp = msDisp(u, e.ref);
-      return cab + hist + (e.motivo ? '<p class="sup-nota sup-falta">Reaberta: ' + esc(e.motivo) + '</p>' : '') +
+      return cab + hist + msRecAviso(e) + (e.motivo ? '<p class="sup-nota sup-falta">Reaberta: ' + esc(e.motivo) + '</p>' : '') +
         '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(e.n) + ' medição · ' + esc(refNome(e.ref)) + '</h4><span class="sup-sel' + (e.novo ? ' lar">ainda não salva' : '">rascunho') + '</span></div>' +
           (pode ? '<div class="sup-ms-per"><label>Período <input type="date" data-msp="ini" value="' + esc(e.ini) + '"></label><label>a <input type="date" data-msp="fim" value="' + esc(e.fim) + '"></label></div>'
             : '<p class="sup-nota">Período: ' + esc(dBr(e.ini)) + ' a ' + esc(dBr(e.fim)) + '.</p>') + '</section>' +
@@ -5501,26 +5595,57 @@
       Object.keys(e.dados.sel).forEach(function (cid) { (e.dados.sel[cid] || []).forEach(function (n) { uso.push({ c: cid, n: n, origem: 'banco' }); }); });
       (e.dados.mao || []).forEach(function (x) { uso.push({ c: x.c, n: x.n, origem: 'mao' }); });
       msGrav = true; desenha('manter');
+      var chave0 = msRecChave(), abre0 = msAbre, ses0 = anxSess();   // (Astra, 2ª e 3ª) de quem é a edição e de qual abertura da janela
+      // (Astra, 4ª) dono: a mesma janela e a mesma pessoa; mesma: e ainda a mesma edição na tela (sair e voltar cria outra)
+      var dono = function () { return abre0 === msAbre && ses0 === anxSess(); }, mesma = function () { return dono() && msR === e; };
+      var copia = function () { msRecPoe(chave0, msRecLimpa({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: e.n, ref: e.ref, ini: e.ini, fim: e.fim, dados: JSON.parse(JSON.stringify(e.dados)), em: new Date().toISOString() })); };
       // grava primeiro (cria o rascunho ou troca pelo da tela) e, se for para fechar, fecha com a versão que acabou de gravar
       api.medSupGravar(e.n, e.ref, e.ini, e.fim, dados, e.versao).then(function (r) {
         e.versao = r.versao; e.novo = false;
+        if (fechar && !mesma()) throw new Error('janela_mudou');   // (Astra, 4ª) não fecha com a credencial de outra pessoa nem de outra edição
         return fechar ? api.medSupFechar(e.n, e.versao, dados, uso) : r;
       }).then(function (r) {
+        if (dono()) { msGrav = false; msSolta(); }
+        if (!mesma()) return r;   // (Astra, 5ª) a tela de agora não é desta gravação: não relê nem redesenha (a versão nova chega no próximo Salvar)
         msGrav = false; msSujo = false;
         if (fechar) { msR = null; msD = null; api.toast(ordinal(e.n) + ' fechada: ' + dinheiro(c.total) + '.', 5000); }
         else api.toast('Rascunho da ' + ordinal(e.n) + ' salvo.', 3000);
         msCarrega(true); desenha('manter'); return r;
       }).catch(function (er) {
-        msGrav = false;
-        if (/conflito/.test(er && er.message || '')) { msR = null; msSujo = false; msCarrega(true); }
+        var conflito = /conflito/.test(er && er.message || '');
+        if (dono()) { msGrav = false; msSolta(); }
+        if (!mesma()) {   // outra abertura, outra pessoa ou outra edição na tela: guarda a cópia de quem gravou e não mexe na tela de agora
+          if (conflito) copia();
+          return;
+        }
+        if (conflito) {   // v383 (N01): guarda a edição antes de reler a versão do banco
+          copia();
+          msR = null; msSujo = false; msD = null; msCarrega(true);   // (Astra, 1ª) sem a medição antiga na tela até a releitura chegar
+          api.toast('Outra pessoa gravou a ' + ordinal(e.n) + ' antes. A sua edição ficou guardada: veja o aviso no alto da página.', 8000); desenha('manter'); return;
+        }
         api.toast('Não deu: ' + msMsg(er) + '.', 7000); desenha('manter');
       });
+    }
+    function msSolta() {   // (Astra, 5ª) a gravação acabou: solta os botões e os campos da tela, sem redesenhar
+      if (!f || !f.isConnected || pg !== 'medsup') return;
+      [].forEach.call(f.querySelectorAll('[data-s="ms-salvar"],[data-s="ms-fechar"]'), function (x) { x.disabled = false; });
+      var st = f.querySelector('.sup-pe .sup-st'); if (st && st.textContent === 'Gravando…') st.textContent = msSujo ? 'Mudanças não salvas' : '';
     }
     function msAcao(a, b) {
       var u = msUlt();
       if (a === 'ms-todos') { msTodos = !msTodos; desenha('manter'); return; }
+      if (a === 'ms-reler') { if (msVai) return; msErr = ''; msD = null; msCarrega(true); desenha('manter'); return; }   // v383: quem só consulta também tenta de novo
       if (!api.pode()) return;
       if (a === 'ms-regra') { var er = msEdita(); if (er && er.dados.kr) { delete er.dados.kr[b.dataset.l]; msSujo = true; desenha('manter'); } return; }
+      if (a === 'ms-rec-usar') {   // v383 (N01)
+        if (msGrav || msVai || !msD) { api.toast('Espere terminar de gravar ou de ler a medição.', 4000); return; }
+        var rc = msRecLista().filter(function (x) { return x.id === b.dataset.id; })[0], er0 = msEdita();
+        if (!rc || !er0 || er0.n !== rc.n || er0.novo) { api.toast('A ' + (rc ? ordinal(rc.n) : 'medição') + ' não está mais em rascunho.', 5000); desenha('manter'); return; }
+        if (msSujo && !window.confirm('Você já mudou a tela depois do aviso. Usar a edição guardada troca essas mudanças. Continuar?')) return;
+        er0.dados = JSON.parse(JSON.stringify(rc.dados)); if (rc.ini) er0.ini = rc.ini; if (rc.fim) er0.fim = rc.fim;
+        msRecTira(rc.id); msSujo = true; api.toast('A sua edição voltou para a tela. Confira e toque em Salvar rascunho.', 6000); desenha('manter'); return;
+      }
+      if (a === 'ms-rec-desc') { if (!window.confirm('Descartar a sua edição guardada? Ela não volta mais.')) return; msRecTira(b.dataset.id); desenha('manter'); return; }
       if (a === 'ms-novo' && u) { msR = msNovoRasc(u); msSujo = true; desenha('manter'); }
       else if (a === 'ms-salvar') msGrava(false);
       else if (a === 'ms-fechar') msGrava(true);
@@ -5534,8 +5659,8 @@
         if (!mot || !mot.trim()) return;
         api.medSupReabrir(u.n, mot.trim()).then(function () { msR = null; msCarrega(true); api.toast(ordinal(u.n) + ' reaberta.'); }, function (er) { api.toast('Não deu: ' + msMsg(er) + '.', 6000); });
       } else if (a === 'ms-mao-add') {
-        var e2 = msEdita(), cs = f.querySelector('[data-msm="c"]'), ns = f.querySelector('[data-msm="n"]'), n = Number(String(ns && ns.value || '').replace(/\D/g, ''));
-        if (!e2 || !cs || !(n > 0)) { api.toast('Escolha o contrato e o número da medição.', 4000); return; }
+        var e2 = msEdita(), cs = f.querySelector('[data-msm="c"]'), ns = f.querySelector('[data-msm="n"]'), nt = String(ns && ns.value || '').trim(), n = /^\d{1,6}$/.test(nt) ? Number(nt) : 0;   // (Astra, 4ª) "1,5" não vira 15
+        if (!e2 || !cs || !(n > 0 && n <= 999999)) { api.toast('Escolha o contrato e o número da medição (de 1 a 999999).', 4000); return; }
         if (msUsada(cs.value, n)) { api.toast('Essa medição já entrou na ' + ordinal(msUsada(cs.value, n).sup) + '.', 5000); return; }
         if ((e2.dados.sel[cs.value] || []).indexOf(n) >= 0 || (e2.dados.mao || []).some(function (x) { return x.c === cs.value && x.n === n; })) return;
         (e2.dados.mao = e2.dados.mao || []).push({ c: cs.value, n: n }); msSujo = true; desenha('manter');
@@ -6029,7 +6154,7 @@
         artRef: artRef, relRef: relRef, mesSoma: mesSoma, mesNome: mesNome, mesMed: mesMed,
         mesCarrega: mesCarrega, msCarrega: msCarrega, icmCarregaLista: icmCarregaLista,
         mesLido: function () { return !!mesRows; }, mesErr: function () { return mesErr; }, mesRow: mesRow,
-        mesSel: function () { return mesSel; }, concSit: concSit, usarMes: function (iso) { if (!mesR && iso && mesSel !== iso && !selMed(iso)) { mesSel = iso; mesAuto = false; } },
+        mesSel: function () { return mesSel; }, concSit: concSit, usarMes: function (iso) { if (!mesR && !edAberta() && iso && mesSel !== iso && !selMed(iso)) { mesSel = iso; mesAuto = false; } },   // v383 (C20)
         ocupado: function () { return mesGrav || chGrav; }, setOcupado: function (b) { mesGrav = !!b; },
         cts: function () { return supConstr(mesSel); },
         partesDe: partesDe, opcional: function (cid) { return !!SUP_EQ_OPC[cid]; }, tecDe: function (cid) { return TEC_CTS[cid] || ''; },
@@ -6039,7 +6164,9 @@
         icmLido: function () { return !!icmLista; }, icmTem: icmTem, icmDe: function (cid) { var tem = function (t) { return icmCts(t).some(function (c) { return c.id === cid; }); }; return tem('pav') ? 'pav' : tem('npav') ? 'npav' : ''; },
         // abre a página de hoje no contrato, no item e no mês da grade, com "‹ Dados do mês" para voltar
         abrirItem: function (v, cid, iso, o) {
-          if (pg !== 'dmes' || !mesSai()) return;
+          if (pg !== 'dmes') return;
+          if (iso !== mesSel && edAberta()) { api.toast('Há uma edição aberta sem salvar: salve ou cancele antes de abrir outro mês.', 5000); return; }   // v383 (C20), antes do mesSai, que limpa a edição
+          if (!mesSai()) return;
           if (!selMed(iso)) { mesSel = iso; mesAuto = false; } if (cid) { mesCid = cid; icmCt = cid; } if (o && o.avTab) avTab = o.avTab;
           if (o && o.pvN && cid) pvAte[cid] = o.pvN;
           else if (o && o.pvFalta && cid) { pvAte[cid] = o.pvAte || -1; pvMesFalta[cid] = mesNome(iso); api.toast(o.pvFalta, 8000); }   // (Sol, 18ª) sem a medição do mês: a tabela para antes dele (ou sem limite) e avisa   // (Sol, F3 2ª) a célula do SIAC abre o Previsto e realizado na medição daquele mês
@@ -6060,9 +6187,18 @@
       if (p2 && foco === 'manter') p2.scrollTop = y;
       else if (p2) p2.scrollTop = 0;
     }
+    // v383 (N14): a pergunta de sair sem salvar, a mesma para o menu, o ×, o Esc e o Voltar (antes faltavam páginas, como o Previsto)
+    function sujoMsg() {
+      if (pg === 'art') return 'As certidões ou a ART da supervisão têm mudanças não salvas. Sair sem salvar?';
+      if (pg === 's393') return 'A Supervisão no mês tem mudanças não salvas. Sair sem salvar?';
+      if (pg.indexOf('rel:') === 0) return 'Há texto escrito nas marcas da Prévia que não foi usado. Sair sem salvar?';
+      if (pg.indexOf('ficha:') === 0) return 'A ficha tem mudanças não salvas. Sair sem salvar?';
+      return 'Esta página tem mudanças não salvas. Sair sem salvar?';
+    }
     function ir(v) {
-      if (sujo && pg.indexOf('ficha:') === 0 && v !== pg && !window.confirm('A ficha tem mudanças não salvas. Sair sem salvar?')) return;
-      if (sujo && v !== pg && (pg === 's393' || pg === 'art' || pg.indexOf('prev:') === 0 || pg.indexOf('rel:') === 0) && !window.confirm('Esta página tem mudanças não salvas. Sair sem salvar?')) return;   // (Neon, 2ª)
+      // v383 (N14): tocar de novo na página aberta só volta ao alto; refazer a página apagava o que estava digitado
+      if (v === pg) { var p0 = f && f.querySelector('.sup-pg'); if (p0) p0.scrollTop = 0; return; }
+      if (sujo && !window.confirm(sujoMsg())) return;
       if (v !== pg) { s3R = null; s3Msg = ''; ajR = {}; }
       if (eqR && eqSujo && v !== pg && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return;
       if (v !== pg && !mesSai()) return;
@@ -6118,7 +6254,7 @@
     function abrir(v) {
       pg = v || 'geral'; sujo = false; dmVolta = false; ajR = {}; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
-      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
+      mesR = null; mesSujo = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
       f = api.modal(html(), null, 'sup-box', function () { f = null; if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { return podeSair(); };   // v336: ×, Esc e Voltar perguntam antes de perder o que não foi salvo
       f.addEventListener('click', function (e) {
@@ -6250,10 +6386,7 @@
       });
     }
     function podeSair() {
-      if (sujo && pg === 'art' && !window.confirm('As certidões ou a ART da supervisão têm mudanças não salvas. Sair sem salvar?')) return false;
-      if (sujo && pg === 's393' && !window.confirm('A Supervisão no mês tem mudanças não salvas. Sair sem salvar?')) return false;
-      if (sujo && pg.indexOf('rel:') === 0 && !window.confirm('Há texto escrito nas marcas da Prévia que não foi usado. Sair sem salvar?')) return false;
-      if (sujo && pg.indexOf('ficha:') === 0 && !window.confirm('A ficha tem mudanças não salvas. Sair sem salvar?')) return false;
+      if (sujo && !window.confirm(sujoMsg())) return false;   // v383 (N14): toda página com mudanças (o Previsto saía sem perguntar)
       if (eqR && eqSujo && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return false;
       if (!mesSai()) return false;
       if (pg === 'medsup' && !msSai()) return false;

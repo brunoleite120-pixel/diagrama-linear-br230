@@ -6727,6 +6727,7 @@
       // v342: o papel "equipe" só vê (a tela sempre disse: editam Administrador, engenheiro e auxiliar); reabrir = nível 3, como no banco
       pode: function () { return nivel() >= 2 && banco.login.papel !== 'equipe' && !readOnly(); }, reabre: function () { return nivel() >= 3 && !readOnly(); },
       nome: function () { return (banco.login && banco.login.nome) || 'Equipe'; },
+      uid: function () { return (banco.login && banco.login.uid) || ''; },   // v383: a cópia da edição que perdeu o conflito fica por pessoa (pelo uid, não pelo nome)
       salvar: function () { save(); }, ctNome: ctNome, ctNumero: ctNumeroCT, ctCor: ctCor, conserva: isConserva, semContrato: semContrato,
       salvarArq: function (nomeArq, blob, msg) { return saveBlob(nomeArq, blob, msg); },   // v313: o Excel da medição
       libsPdf: ensureLibs,   // v338: o PDF dos mapas de situação
