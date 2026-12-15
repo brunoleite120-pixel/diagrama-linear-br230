@@ -17,7 +17,7 @@
   var COPIA = [['equipe', 'Equipes e equipamentos', ['equipe']], ['aval', 'Notas de avaliação', ['aval']],
     ['check', 'Check lists (geral, drenagem e ambiental)', CHECKS], ['textos', 'Textos do mês', ['textos']], ['tec', 'Texto técnico dos Produtos 14', ['tec']]];
   var MARCA = [['equipe', 'Equipe'], ['aval', 'Avaliação'], ['check', 'Check lists'], ['textos', 'Textos do mês']];
-  var EST = { ok: 'ok', copia: 'az', falta: 'lar', auto: 'dm-auto', na: 'cin', opc: 'cin', ler: 'cin' };
+  var EST = { ok: 'ok', copia: 'az', falta: 'lar', auto: 'dm-auto', na: 'cin', opc: 'cin', ler: 'cin', naolida: 'dm-naoleu' };   // v390: não leu (nem falta nem pronto)
   var S = { painel: '', escolha: null, coluna: '', desfaz: '', vai: false };
 
   // O mês da grade: o da medição da supervisora em montagem (rascunho) ou o seguinte à última fechada. É a única leitura do
@@ -61,7 +61,10 @@
       // v376 (melhoria 8): "na MP" (carregada no site) separado de "no SIAC" (Controle Físico lido); com diferença de código, a casa leva à conciliação
       if (ns.length) {
         var nM = Math.max.apply(null, ns), k8 = x.concSit ? x.concSit(cid, iso) : null, m8 = k8 && k8.meds ? k8.meds.filter(function (m) { return m.n === nM; })[0] || k8.meds[k8.meds.length - 1] || null : null;
-        var sT = !k8 || k8.lendo ? 'SIAC lendo…' : k8.erro ? 'SIAC ?' : !m8 ? 'SIAC ?' : m8.siacServ || m8.siac ? 'SIAC ✓' : 'SIAC aguardando';
+        var sT = !k8 || k8.lendo ? 'SIAC lendo…' : k8.erro ? 'SIAC não leu' : !m8 ? 'SIAC ainda sem a ' + nM + 'ª' : m8.siacServ || m8.siac ? 'SIAC ✓' : 'SIAC aguardando';   // v390 (N19): lido e sem a medição = o SIAC ainda não processou (a MP é a fonte)
+        // v390 (N19): sem o SIAC lido a casa não é pronta: lendo = lendo; erro = não leu (Tentar de novo em "Ler de novo")
+        if (!k8 || k8.lendo) return { st: 'ler', txt: nM + 'ª na MP ✓ · SIAC lendo…', tt: 'a MP está no site; lendo o Controle Físico do SIAC', ir: 'prev:' + cid, pvN: nM };
+        if (k8.erro) return { st: 'naolida', txt: nM + 'ª na MP ✓ · SIAC não leu', tt: 'não deu para ler o SIAC agora (' + String(k8.erro).slice(0, 120) + '): toque em "Ler de novo" no alto da grade', ir: 'prev:' + cid, pvN: nM };
         // (Neon, 3ª) as diferenças abertas de todas as medições do mês; com diferenças já decididas, a casa continua levando à conciliação
         var ab8 = 0, dc8 = 0; ((k8 && k8.meds) || []).forEach(function (m) { ab8 += m.abertas || 0; dc8 += (m.dif || []).length - (m.abertas || 0); });
         if (ab8) return { st: 'copia', txt: nM + 'ª na MP ✓ · ' + ab8 + (ab8 === 1 ? ' diferença' : ' diferenças'), tt: 'MP e SIAC trazem códigos ou quantidades diferentes: abra para decidir cada uma', ir: 'conc:' + cid };
@@ -80,8 +83,15 @@
       var t = x.icmDe(cid);
       if (!t) return { st: 'na', txt: 'não se aplica' };
       if (!x.icmLido()) return { st: 'ler', txt: 'lendo…' };
-      return x.icmTem(iso, t) ? { st: 'auto', txt: 'automático ✓', tt: 'ICM ' + (t === 'pav' ? 'pavimentado' : 'não pavimentado') + ' importado', ir: 'icm' }
-        : { st: 'falta', txt: 'falta importar', tt: 'falta a planilha do ICMWeb (' + (t === 'pav' ? 'pavimentado' : 'não pavimentado') + ')', ir: 'icm' };
+      var tn = t === 'pav' ? 'pavimentado' : 'não pavimentado';
+      if (!x.icmTem(iso, t)) return { st: 'falta', txt: 'falta importar', tt: 'falta a planilha do ICMWeb (' + tn + ')', ir: 'icm' };
+      var cb = x.icmCobre ? x.icmCobre(cid, iso, t) : { n: 1 };   // v390 (N20): o arquivo do mês tem km deste contrato?
+      if (cb == null) return { st: 'ler', txt: 'lendo…', ir: 'icm' };
+      if (cb.erro) return { st: 'naolida', txt: 'ICM não leu', tt: 'não deu para ler o ICM do mês (' + String(cb.erro).slice(0, 120) + '): toque em "Ler de novo" no alto da grade', ir: 'icm' };
+      // sem km do contrato: no 08A o capítulo diz que não houve levantamento (não barra); no 08B o relatório precisa do levantamento
+      if (!cb.n) return t === 'pav' ? { st: 'auto', txt: 'sem levantamento no mês', tt: 'a planilha do ICMWeb (pavimentado) de ' + x.mesNome(iso) + ' não tem km deste contrato: o 08A diz que não houve levantamento', ir: 'icm' }
+        : { st: 'falta', txt: 'sem levantamento', tt: 'a planilha do ICMWeb (não pavimentado) de ' + x.mesNome(iso) + ' não tem km deste contrato: o 08B precisa do levantamento', ir: 'icm' };
+      return { st: 'auto', txt: 'automático ✓', tt: 'ICM ' + tn + ' importado: ' + cb.n + ' linhas deste contrato (' + String(cb.km).replace('.', ',') + ' km somando os sentidos)', ir: 'icm' };
     }
     if (!x.mesLido()) return { st: 'ler', txt: 'lendo…' };
     if (col === 'chuva') {
@@ -129,7 +139,7 @@
     var o = []; COPIA.forEach(function (c) { if (c[2].some(function (k) { return ks.indexOf(k) >= 0; })) o.push(c[1].replace(/ \(.*\)$/, '').toLowerCase()); }); return o.join(', ');
   }
 
-  var CSS = '.sup-dm-volta{margin:0 0 10px}.sup-sel.dm-auto{background:#DCE7FF;color:#1D4ED8}' +
+  var CSS = '.sup-dm-volta{margin:0 0 10px}.sup-sel.dm-auto{background:#DCE7FF;color:#1D4ED8}.sup-sel.dm-naoleu{background:#fff;border:1px solid #FCA5A5;color:#B91C1C}' +
     '.sup-dm-tab td{vertical-align:middle}.sup-dm-tab td:first-child,.sup-dm-tab th:first-child{position:sticky;left:0;z-index:1;background:var(--panel,#fff)}.sup-dm-tab thead th:first-child{z-index:2;background:#F7F8FA}' +
     '.sup-dm-tab th small{display:block;font-weight:600}.sup-dm-tab tr.dm-sem td:first-child b{color:var(--ink-3)}' +
     '.sup-dm-casa{display:inline-flex;border:0;background:none;padding:3px;margin:-3px;border-radius:999px;font:inherit;cursor:pointer}.sup-dm-casa:hover .sup-sel{box-shadow:inset 0 0 0 1.5px currentColor}.sup-dm-casa:focus-visible{outline:2px solid var(--dnit,#223264);outline-offset:1px}' +
@@ -185,7 +195,7 @@
     if (pode) h += painel(x, iso, na, cop, ocup);
 
     // a grade
-    var cont = { ok: 0, copia: 0, falta: 0, auto: 0 }, total = 0;
+    var cont = { ok: 0, copia: 0, falta: 0, auto: 0, naolida: 0, ler: 0 }, total = 0;
     var lin = cts.map(function (cid) {
       var r = x.mesRow(cid, iso), d = r && r.dados, quem = r && r.por ? 'salvo por ' + r.por + (r.em ? ' em ' + x.dBr(String(r.em).slice(0, 10)) : '') : '';
       var cel = COLS.map(function (c) {
@@ -198,9 +208,11 @@
       var desf = pode && intacto(d) ? '<button type="button" class="sup-dm-desf" data-s="dm-desfazer" data-cid="' + esc(cid) + '"' + (ocup ? ' disabled' : '') + '>Desfazer o começo</button>' : '';
       return '<tr' + (x.comecouEm(cid, iso) ? '' : ' class="dm-sem"') + '><td><span class="sup-ct"><i style="background:' + x.ctCorDe(cid) + '"></i><b title="' + esc(x.ctRot(cid)) + '">' + esc(rotCt(x, cid)) + '</b></span><small>' + esc(x.executora(cid)) + '</small>' + desf + '</td>' + cel + '</tr>';
     }).join('');
-    var leg = '<div class="sup-dm-leg"><span><b>' + (cont.ok + cont.auto) + ' de ' + total + '</b> prontos:</span>' +
-      '<span class="sup-sel ok">conferido ✓</span> ' + cont.ok + ' <span class="sup-sel az">copiado · conferir</span> ' + cont.copia + ' <span class="sup-sel lar">falta</span> ' + cont.falta +
-      ' <span class="sup-sel dm-auto">automático</span> ' + cont.auto + ' <span>pelo site — o passo termina quando não houver casa âmbar.</span></div>';
+    // v390 (C7): a mesma conta do menu, do Painel e do Pacote (contaGrade); "não leu" e "lendo" não são falta nem pronto
+    var leg = '<div class="sup-dm-leg"><span><b>' + (cont.ok + cont.auto) + ' de ' + total + '</b> prontas:</span>' +
+      '<span class="sup-sel ok">conferido ✓</span> ' + cont.ok + ' <span class="sup-sel dm-auto">automático</span> ' + cont.auto + ' <span class="sup-sel az">para conferir</span> ' + cont.copia + ' <span class="sup-sel lar">falta</span> ' + cont.falta +
+      (cont.naolida ? ' <span class="sup-sel dm-naoleu">não leu</span> ' + cont.naolida : '') + (cont.ler ? ' <span class="sup-sel cin">lendo</span> ' + cont.ler : '') +
+      ' <span>— o passo termina sem casa âmbar, azul ou "não leu".</span></div>';
     return h + leg + '<div class="sup-tab sup-dm-tab"><table><thead><tr><th>Contrato</th>' + COLS.map(function (c) { return '<th>' + esc(c[1]) + (c[2] ? ' <small>(' + c[2] + ')</small>' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' + lin + '</tbody></table></div>' +
       '<p class="sup-nota">As páginas de cada item continuam no menu (Equipes das construtoras, Avaliações e check lists, Chuva e previsto, Textos-modelo e ICM); a grade só junta o mês num lugar. A medição da construtora, a chuva e o ICM não se copiam: vêm do SIAC e do ICMWeb.</p>';
   }
@@ -326,7 +338,7 @@
       if (o.ir) x.abrirItem(o.ir, cid, iso, { avTab: o.av, pvN: o.pvN, pvAte: o.pvAte, pvFalta: o.pvFalta });
       return;
     }
-    if (a === 'dm-ler') { x.mesCarrega(true); x.msCarrega(true); x.icmCarregaLista(true); x.api.toast('Lendo de novo…', 2500); return; }
+    if (a === 'dm-ler') { x.mesCarrega(true); x.msCarrega(true); x.icmCarregaLista(true); if (x.relerGrade) x.relerGrade(iso); x.api.toast('Lendo de novo…', 2500); return; }   // v390: também o SIAC que falhou e o ICM do mês
     if (a === 'dm-fecha') { S.painel = ''; S.escolha = null; S.coluna = ''; S.desfaz = ''; x.desenha('manter'); return; }
     if (a === 'dm-comeca') { copiar(x, iso, null, x.cts()); return; }
     if (a === 'dm-escolher') {
@@ -343,11 +355,16 @@
   }
 
   // v374: o "X de Y prontos" da grade, para o menu (as mesmas casas e a mesma conta da página)
-  function conta(x) {
+  function conta(x) {   // v390 (C7): a conta do passo 1 para o menu, o Painel e o Pacote (as mesmas casas da grade)
     var M = mesDaGrade(x); if (!M || !x.mesLido()) return null;
-    var ok = 0, tot = 0;
-    x.cts().forEach(function (cid) { COLS.forEach(function (c) { var o = casa(x, cid, c[0], M.iso); if (o.st === 'ok' || o.st === 'auto') ok++; if (o.st === 'ok' || o.st === 'auto' || o.st === 'copia' || o.st === 'falta') tot++; }); });
-    return { ok: ok, tot: tot };
+    var r = { ok: 0, tot: 0, conf: 0, falta: 0, naolida: 0, ler: 0 };
+    x.cts().forEach(function (cid) { COLS.forEach(function (c) {
+      var o = casa(x, cid, c[0], M.iso);
+      if (o.st === 'ok' || o.st === 'auto') r.ok++; else if (o.st === 'copia') r.conf++; else if (o.st === 'falta') r.falta++; else if (o.st === 'naolida') r.naolida++; else if (o.st === 'ler') r.ler++; else return;
+      r.tot++;
+    }); });
+    r.pronto = r.tot > 0 && !r.conf && !r.falta && !r.naolida && !r.ler;   // (Neon, v390) sem casas não é pronto
+    return r;
   }
   window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
 })();

@@ -320,10 +320,10 @@
         (cel ? '' : '<button type="button" class="btn primary" data-s="pac-zip"' + (E.tudo && !ocupa ? '' : ' disabled') + (E.tudo ? '' : ' title="Falta: ' + esc(faltaZip.join('; ')) + '"') + '>Baixar o pacote (.zip)</button>') + '</div>';
       var h = X.tit('4 · Pacote para o SEI · ' + ordinal(m.n), desc + (m.ref ? ' ' + esc(cap(mesNome(m.ref))) + (m.total != null ? ' · ' + esc(dinheiro(m.total)) : '') + '.' : ''), bts);
       // a trilha do mês
-      var fz = X.faltas(), sMed = m.estado === 'fechada' ? ['ok', 'fechada'] : m.estado === 'rascunho' ? ['', 'rascunho · falta fechar'] : ['', 'não começou'];
+      var sMed = m.estado === 'fechada' ? ['ok', 'fechada'] : m.estado === 'rascunho' ? ['', 'rascunho · falta fechar'] : ['', 'não começou'];
       var passo = function (cls, num, tit, sub, v) { return '<li class="' + cls + '"' + (v ? ' data-s="pg" data-v="' + v + '" tabindex="0"' : '') + '><i>' + (cls === 'ok' ? '✓' : num) + '</i><span><b>' + tit + '</b><small>' + esc(sub) + '</small></span></li>'; };
       h += '<ol class="pac-tri" aria-label="Passos do mês">' +
-        passo(fz === 0 ? 'ok' : '', 1, 'Dados do mês', fz == null ? 'lendo…' : fz ? fz + (fz === 1 ? ' pendência' : ' pendências') + ' em Relatórios' : 'sem pendência', 'dmes') +
+        (function () { var p1 = X.passo1 ? X.passo1() : null; return passo(p1 && p1.c.pronto ? 'ok' : '', 1, 'Dados do mês', p1 ? p1.rot[0] : 'lendo…', 'dmes'); })() +   // v390 (C7): a conta da grade
         passo(sMed[0], 2, 'Nossa medição', sMed[1], 'medsup') +
         passo(E.rel.ok ? 'ok' : '', 3, 'Relatórios e anexos', E.rel.rp.ok + ' de ' + E.rel.rp.tot + ' com PDF final', 'anx') +
         passo(ent && !ent.gravando ? 'ok' : 'cur', 4, 'Pacote para o SEI', ent ? (ent.gravando ? 'gravando a entrega…' : 'entregue') : E.tudo ? 'pronto para baixar' : 'falta ' + faltaZip.length + (faltaZip.length === 1 ? ' peça' : ' peças'), '') +

@@ -222,7 +222,7 @@
         try {
           if (k === 'painel') return painelEst(rf).feitos + ' de 5';
           if (k === 'dmes') {
-            if (!window.SupDadosMes) { comDadosMes().then(function () { if (f && f.isConnected && !sujo && !eqR && !mesR && !msSujo && !oaEd()) desenha('manter'); }, function () { }); return ''; }   // a grade é pequena: carrega para dar o número
+            if (!window.SupDadosMes) { p1Conta(); return ''; }   // a grade é pequena: carrega para dar o número (v390: uma carga só, sem laço se falhar)
             var c = window.SupDadosMes.conta ? window.SupDadosMes.conta(dmCtx()) : null; return c && c.tot ? c.ok + ' de ' + c.tot : '';
           }
           var E = painelEst(rf); return E.prontos + ' de ' + E.rels.length;
@@ -648,19 +648,37 @@
     // (pela página a que cada linha leva) e o que não é do mês fica em "Cadastros que pedem atenção"
     var PAIN_P1 = { constr: 1, aval: 1, siac: 1, textos: 1, icm: 1 };
     // v374: o andamento dos passos do mês (o Painel e o número "N de 5" do menu usam a mesma conta)
+    // v390 (C7): a conta do passo 1 é a da grade (Dados do mês), a mesma no menu, no Painel e no Pacote; null enquanto a grade carrega
+    var p1Espera = false;
+    function p1Conta() {
+      if (!window.SupDadosMes) {
+        if (dmErr) return { erro: dmErr };
+        if (!p1Espera) { p1Espera = true; comDadosMes().then(function () { dmErr = ''; }, function (e) { dmErr = (e && e.message) || 'erro'; }).then(function () { p1Espera = false; if (f && f.isConnected && !sujo && !mesR && !msSujo && !eqR && !oaEd()) desenha('manter'); }); }
+        return null;
+      }
+      try { return window.SupDadosMes.conta(dmCtx()); } catch (er) { return null; }
+    }
+    function p1Rot(c) {
+      if (c && c.erro) return ['não abriu a grade', 'lar'];
+      if (!c || !c.tot) return ['lendo…', ''];
+      var t = c.ok + ' de ' + c.tot + ' prontas';
+      if (c.falta) return [t + ' · ' + c.falta + (c.falta === 1 ? ' falta' : ' faltam'), 'lar'];
+      if (c.conf || c.naolida) return [t + (c.conf ? ' · ' + c.conf + ' para conferir' : '') + (c.naolida ? ' · ' + c.naolida + ' não lida' + (c.naolida > 1 ? 's' : '') : ''), 'az'];
+      if (c.ler) return [t + ' · lendo…', ''];
+      return ['completo', 'ok'];
+    }
     function painelEst(rf) {
       var G = relFaltas(rf.iso, rf), p1 = [], p2 = [], cad = [];
       G.forEach(function (g) { g[1].forEach(function (i) {
         var ir = String(i.ir || ''), x = { nv: i.nv, txt: i.txt, ir: ir };
         if (PAIN_P1[ir] || ir.indexOf('mes:') === 0 || g[0] === 'Textos') p1.push(x); else if (ir === 'medsup' || g[0] === 'Planilha') p2.push(x); else cad.push(x);
       }); });
-      var conta = function (l, nv) { return l.filter(function (i) { return i.nv === nv; }).length; };
       var m = msD && (msD.meds || []).filter(function (x) { return x.n === rf.n; })[0];
       var rels = RELS.filter(function (x) { return x[2] === 3; }).map(function (x) { return x[3] || x[0]; });
       // (Sol, 16ª rodada) pronto = o PDF que passa na mesma conferência de Anexos (o que ficou velho não conta)
       var okPdf = function (id) { var e = anxPdf[id + '|' + rf.n]; return !!(e && e.fim && !anxVelho(id, rf, e) && !fimMarca(e)); };
       var prontos = rels.filter(okPdf).length;
-      var e1 = conta(p1, 'erro') ? ['falta', 'lar'] : conta(p1, 'aviso') ? ['conferir', 'az'] : ['completo', 'ok'];
+      var e1 = p1Rot(p1Conta());   // v390 (C7)
       var e2 = !m ? ['não começou', 'lar'] : m.estado === 'fechada' ? ['fechada', 'ok'] : ['rascunho', 'az'];
       var e3 = prontos === rels.length ? ['pronto', 'ok'] : [prontos + ' de ' + rels.length, prontos ? 'az' : 'lar'];
       var f2 = !(m && m.estado === 'fechada'), f3 = prontos !== rels.length, ent = pacEntregue(rf.n);
@@ -2683,7 +2701,7 @@
     function mpRef(x) { var d = (x && x.dados) || {}; return String((d.med && d.med.ref) || (d.siac && d.siac.inicio) || '').slice(0, 7); }
     function concSit(cid, iso) {
       pvCarrega(cid);
-      var r = pvDados[cid]; if (!r) return pvErr[cid] ? { erro: 1 } : { lendo: 1 };
+      var r = pvDados[cid]; if (!r) return pvErr[cid] ? { erro: pvErr[cid] } : { lendo: 1 };
       var c = ct(cid), ref = iso.slice(0, 7), sv = r.base && r.base.siac && r.base.siac.servicos;
       var mps = (r.mps || []).filter(function (x) { return mpRef(x) === ref; });
       return { meds: mps.map(function (mp) {
@@ -3832,10 +3850,8 @@
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel,
         frescos: function () { var rf = relRef(); return dadosFrescos(rf ? rf.iso : null); },   // (Sol, 20ª) relê assinaturas, meses e a medição antes de baixar ou enviar
         dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?|' + assinMuda; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, certAt: certAt, lista: lista, relRot: relRot, mesLido: function () { mesCarrega(); return mesLido(); }, mesErro: function () { return mesErr; }, mesRele: function () { mesCarrega(true); }, EXTS: EXTS, extAplica: extAplica, extDe: extDe, extGrava: extGrava, extPasta: extPasta, extVai: function () { return extVai; }, evtDe: evtDe, medEntregue: medEntregue, msRele: function () { msCarrega(true); }, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
-        faltas: function () {   // os "erro" de O que falta (sem a planilha, que tem passo próprio); null enquanto lê
-          var rf = relRef(); if (!rf || !mesRows || !icmLista || !msD) return null;
-          try { var n = 0; relFaltas(rf.iso, rf).forEach(function (g) { if (g[0] !== 'Planilha') g[1].forEach(function (i) { if (i.nv === 'erro') n++; }); }); return n; } catch (e) { return null; }
-        } };
+        passo1: function () { var c = p1Conta(); return c ? { c: c, rot: p1Rot(c) } : null; },   // v390 (C7): a conta da grade
+        };
     }
     function pacObj() { if (!pacX && window.SupPacote) pacX = window.SupPacote(pacCtx()); return pacX; }
     // a mesma leitura do sup-pacote.js (entLer), aqui sem carregar o módulo: ficha.entrega_<n> do 393
@@ -5112,20 +5128,20 @@
     // ---------------- v310: ICM do mês, importado da planilha do ICMWeb (tabela sup_icm, migração 34)
     var ICM_TIPO = { pav: { nome: 'Pavimentado', prod: '08A', ind: 'ICM' }, npav: { nome: 'Não pavimentado', prod: '08B', ind: 'ICMNP' } };
     var ICM_CL = [[30, 'b', 'Bom'], [50, 'r', 'Regular'], [70, 'u', 'Ruim'], [Infinity, 'p', 'Péssimo']];
-    var icmLista = null, icmMes = {}, icmVai = {}, icmErr = '', icmCt = '', icmGrav = false, leP = null;
+    var icmLista = null, icmMes = {}, icmVai = {}, icmErr = '', icmCt = '', icmGrav = false, leP = null, icmMesErr = {};   // icmMesErr: v390 (Neon), o erro de leitura de cada mês (só relê com Tentar de novo)
     function icmClasse(v) { if (typeof v !== 'number' || !isFinite(v)) return [null, 's', 'Sem índice']; for (var i = 0; i < ICM_CL.length; i++) if (v < ICM_CL[i][0]) return ICM_CL[i]; return ICM_CL[3]; }   // v386 (N06): sem índice nunca vira Bom
     function n1(v) { return typeof v === 'number' && isFinite(v) ? v.toFixed(1).replace('.', ',') : '—'; }
     function icmCarregaLista(forca) {
       if (!api.icmLer || (icmLista && !forca) || icmVai.lista) return;
       icmVai.lista = true;
       api.icmLer(null).then(function (r) { icmLista = r || []; icmErr = ''; }, function (e) { icmLista = icmLista || []; icmErr = 'Não deu para ler o ICM agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { icmVai.lista = false; if (pg === 'icm' || pg === 'geral' || (pg === 'rel' || (pg.indexOf('rel:') === 0 && !sujo)) || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo)) desenha('manter'); });
+        .then(function () { icmVai.lista = false; if (oaEd()) return; if (pg === 'icm' || pg === 'geral' || (pg === 'rel' || (pg.indexOf('rel:') === 0 && !sujo)) || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo)) desenha('manter'); });
     }
     function icmCarregaMes(iso, forca) {
-      if (!api.icmLer || (icmMes[iso] && !forca) || icmVai[iso]) return;
-      icmVai[iso] = true;
-      api.icmLer(iso).then(function (r) { var m = {}; (r || []).forEach(function (x) { m[x.tipo] = x; }); icmMes[iso] = m; }, function (e) { icmErr = 'Não deu para ler o ICM de ' + mesNome(iso) + ' (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
-        .then(function () { icmVai[iso] = false; if (pg === 'icm' || (pg === 'rel' || (pg.indexOf('rel:') === 0 && !sujo)) || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo)) desenha('manter'); });
+      if (!api.icmLer || (icmMes[iso] && !forca) || icmVai[iso] || (icmMesErr[iso] && !forca)) return;
+      icmVai[iso] = true; delete icmMesErr[iso];
+      api.icmLer(iso).then(function (r) { var m = {}; (r || []).forEach(function (x) { m[x.tipo] = x; }); icmMes[iso] = m; }, function (e) { icmMesErr[iso] = (e && e.message) || 'sem conexão'; icmErr = 'Não deu para ler o ICM de ' + mesNome(iso) + ' (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
+        .then(function () { icmVai[iso] = false; if (oaEd()) return; if (pg === 'icm' || (pg === 'rel' || (pg.indexOf('rel:') === 0 && !sujo)) || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo)) desenha('manter'); });   // (Neon, v390) nada por cima de edição de OAE
     }
     function icmTem(iso, tipo) { return (icmLista || []).filter(function (x) { return String(x.mes).slice(0, 10) === iso && x.tipo === tipo; })[0] || null; }
     function icmResumo() {
@@ -6227,8 +6243,9 @@
     }
     function dmPg() {
       if (window.SupDadosMes) return window.SupDadosMes.pagina(dmCtx());
-      comDadosMes().then(function () { dmErr = ''; }, function (e) { dmErr = e && e.message ? e.message : 'erro'; }).then(function () { if (pg === 'dmes') desenha('manter'); });
-      return tit('Dados do mês', dmErr ? '<span class="sup-falta">Não deu para abrir a grade (' + esc(dmErr) + ').</span>' : 'Carregando…');
+      if (dmErr) return tit('Dados do mês', '<span class="sup-falta">Não deu para abrir a grade (' + esc(dmErr) + ').</span> <button type="button" class="btn small" data-s="dm-carrega">Tentar de novo</button>');   // v390 (Neon): sem laço
+      p1Conta();   // (Neon, v390) a mesma carga única e o mesmo redesenho protegido
+      return tit('Dados do mês', 'Carregando…');
     }
     // v376 (Sup 39–49): OAEs · P09 e P14A em sup-oaes.js (window.SupOaes, carregado na hora, como a grade de Dados do mês)
     var oaP = null, oaErr = '';
@@ -6271,6 +6288,17 @@
         comecouEm: comecouEm, copiaDe: copiaDe, mesGuarda: mesGuarda, erroTxt: erroTxt, tecOk: tecOk, PARTE_NOME: PARTE_NOME,
         ctRot: ctRot, ctCorDe: ctCorDe, executora: function (cid) { var c = ct(cid); return c ? String(c.executora || '').split(' (')[0] : ''; },
         constr: function () { return msD ? (msD.constr || []) : null; }, msErr: function () { return msErr; },
+        icmCobre: function (cid, iso, t) {   // v390 (N20): as linhas da planilha do mês no trecho do contrato (as mesmas do relatório); null enquanto lê
+          if (icmMesErr[iso]) return { erro: icmMesErr[iso] };
+          var m = icmMes[iso]; if (!m) { icmCarregaMes(iso); return null; }
+          var c = ctX(cid); if (!m[t] || !c) return { n: 0 };
+          var l = icmLinhasCt(iso, c, t) || [];
+          return { n: l.length, km: Math.round(l.reduce(function (a, x) { return a + (Number(x[3]) || 0); }, 0) * 10) / 10 };
+        },
+        relerGrade: function (iso) {   // v390 (Neon): o "Ler de novo" da grade relê também o SIAC que falhou e o ICM do mês
+          supConstr(iso).forEach(function (cid) { if (!pvVai[cid]) { delete pvErr[cid]; delete pvDados[cid]; } });
+          delete icmMesErr[iso]; icmCarregaMes(iso, true); desenha('manter');
+        },
         icmLido: function () { return !!icmLista; }, icmTem: icmTem, icmDe: function (cid) { var tem = function (t) { return icmCts(t).some(function (c) { return c.id === cid; }); }; return tem('pav') ? 'pav' : tem('npav') ? 'npav' : ''; },
         // abre a página de hoje no contrato, no item e no mês da grade, com "‹ Dados do mês" para voltar
         abrirItem: function (v, cid, iso, o) {
@@ -6367,6 +6395,7 @@
       pg = v || 'geral'; sujo = false; dmVolta = false; ajR = {}; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
+      icmMesErr = {}; dmErr = '';   // (Neon, v390) reabrir a janela tenta de novo
       mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; pvDados = {}; pvErr = {}; pvVai = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
       f = api.modal(html(), null, 'sup-box', function () { f = null; if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { return podeSair(); };   // v336: ×, Esc e Voltar perguntam antes de perder o que não foi salvo
@@ -6393,6 +6422,7 @@
         else if (/^(eq|eqq|dip|as)-|^dip$/.test(a)) eqAcao(a, b);
         else if (/^mes-/.test(a)) mesAcao(a, b);
         else if (a === 'dm-volta') { dmVolta = false; ir('dmes'); }
+        else if (a === 'dm-carrega') { dmErr = ''; desenha('manter'); }   // v390: tenta carregar a grade de novo
         else if (/^dm-/.test(a)) { if (window.SupDadosMes) window.SupDadosMes.acao(dmCtx(), a, b); }
         else if (a === 'oa-carrega') { oaErr = ''; desenha('manter'); }   // v376: sup-oaes.js não carregou; de novo
         else if (/^oa-/.test(a)) { if (window.SupOaes) window.SupOaes.acao(oaCtx(), a, b); }   // v376: OAEs   // F3: a grade Dados do mês
