@@ -1245,6 +1245,7 @@
     });
   }
   function relNome(R, ext) { return ('RELATÓRIO_INSPEÇÃO_NORMA_010-2024_' + String(R.oae.nome).toUpperCase().replace(/^PONTE SOBRE O /, 'PONTE ') + ' (' + R.data.replace(/\//g, '-') + ', site).' + ext).replace(/[\/\\:*?"<>|\u0000-\u001F]/g, '-'); }
+  function estavel(v) { return JSON.stringify(v, function (k, x) { return x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce(function (o, q) { o[q] = x[q]; return o; }, {}) : x; }); }   // v393: o conteúdo sem depender da ordem das chaves
   function relMonta(x, k, id, tipo) {
     if ((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado) || S.ed || S.ie) return;   // com o cadastro ou a inspeção em edição, o relatório sairia com o que está no banco
     var o = acha(x, k), r = inspsDe(k).filter(function (z) { return z.id === id; })[0], cr = cadDe(k);
@@ -1254,12 +1255,22 @@
     var msg = function (t) { if (!vale()) return; eu.msg = t; var el = document.getElementById('oa-rel-st'); if (el) el.textContent = t; };
     var fim = function (t, erro) { if (!vale()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro; if (podeRedesenhar()) x.redesenha(); };
     x.redesenha();
-    (S.lista ? Promise.resolve() : x.api.oaeLer(null).then(function (l) { if (se === S.ses) S.lista = Array.isArray(l) ? l : []; }))
+    // v393 (N18): relê a OAE no banco antes de montar; se a inspeção ou o cadastro mudou em outro aparelho, a tela é atualizada e o relatório não sai com a versão velha
+    // (Neon, v393) versão e conteúdo (o mesmo id recriado com a versão 1); sem cadastro = -1; a montagem usa o que veio do banco
+    var vI = r.versao || 0, vC = cr ? cr.versao || 0 : -1, dI = estavel(r.dados), dC = cr ? estavel(cr.dados) : '';
+    x.api.oaeLer(k).then(function (rows) {
+      if (!vale()) throw new Error('parado');
+      var nr = normRows(rows), ri = nr.filter(function (z) { return z.id === id; })[0], rc = nr.filter(function (z) { return z.id === 'cad'; })[0];
+      var muda = function () { S.oae[k] = { rows: nr, rq: ((S.oae[k] && S.oae[k].rq) || 0) + 1 }; carregaLista(x, true); };
+      if (!ri || !ri.dados || ri.dados.tipo === 'antiga') { muda(); throw new Error('sumiu'); }
+      if ((ri.versao || 0) !== vI || (rc ? rc.versao || 0 : -1) !== vC || estavel(ri.dados) !== dI || (rc ? estavel(rc.dados) : '') !== dC) { muda(); throw new Error('mudou'); }
+      s = clone(ri.dados); cad = rc && rc.dados ? clone(rc.dados) : {};
+    }).then(function () { return S.lista ? null : x.api.oaeLer(null).then(function (l) { if (se === S.ses) S.lista = Array.isArray(l) ? l : []; }); })
       .then(function () { return carregaJs('Planilha'); }).then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_LOGOS'); }).then(function () { return carregaJs('SupOaeRel'); })
       .then(function () {
         if (!vale()) return;
         var R = relDados(x, o, k, s, cad), nSug = R.fotos.filter(function (f) { return f.sug; }).length, nSem = R.fotos.filter(function (f) { return !f.lugar; }).length;
-        var fl = faltasRef(r.dados), ca = cad.anexoA || {};   // as citadas que não estão nas fotos (danos, laudo e textos; e o Anexo A)
+        var fl = faltasRef(s), ca = cad.anexoA || {};   // as citadas que não estão nas fotos (danos, laudo e textos; e o Anexo A)
         [].concat(ca.aspectos_especiais || [], ca.deficiencias_funcionais || []).forEach(function (t) { figsCitadas(t).forEach(function (n) { if (!(s.fotos || []).some(function (f) { return f.n === n; })) fl[n] = 1; }); });
         fl = Object.keys(fl).map(Number).sort(function (a, b) { return a - b; });
         var flT = fl.length ? ' Há referências a figuras que não estão nas fotos da inspeção (' + (fl.length > 1 ? fl.slice(0, -1).join(', ') + ' e ' + fl[fl.length - 1] : fl[0]) + '): confira a relação fotográfica.' : '';
@@ -1275,7 +1286,8 @@
             (lug ? ' Atenção: ' + lug + '.' : '') + flT + (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Para o PDF, abra no Word e salve como PDF.'; });
         });
       })
-      .catch(function (e) { if (e && e.message === 'parado') return; fim('Não deu para montar: ' + x.erroTxt(e), true); });
+      .catch(function (e) {   // (Neon, v393) sumiu: aviso fora da inspeção; mudou: aviso também fora dela
+        if (e && e.message === 'parado') return; if (e && e.message === 'sumiu') { fim('', false); x.api.toast('Esta inspeção foi tirada em outro aparelho: a lista foi atualizada.', 7000); return; } if (e && e.message === 'mudou') { var aviso = 'A inspeção ou o cadastro desta OAE mudou em outro aparelho: a tela foi atualizada com a versão do banco. Confira e monte de novo.'; fim(aviso, true); if (S.vista !== k || S.aba !== 'insp' || S.insp !== id || !document.getElementById('oa-rel-st')) x.api.toast(aviso, 8000); return; } fim('Não deu para montar: ' + x.erroTxt(e), true); });
   }
   function relBarra(x, k, r) {
     var R0 = S.rel && S.rel.k === k && S.rel.id === r.id ? S.rel : null, oc = !!(S.rel && S.rel.ocupado);
