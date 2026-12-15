@@ -214,8 +214,8 @@
       '<span class="sup-sel ok">conferido ✓</span> ' + cont.ok + ' <span class="sup-sel dm-auto">automático</span> ' + cont.auto + ' <span class="sup-sel az">para conferir</span> ' + cont.copia + ' <span class="sup-sel lar">falta</span> ' + cont.falta +
       (cont.naolida ? ' <span class="sup-sel dm-naoleu">não leu</span> ' + cont.naolida : '') + (cont.ler ? ' <span class="sup-sel cin">lendo</span> ' + cont.ler : '') +
       ' <span>— o passo termina sem casa âmbar, azul ou "não leu".</span></div>';
-    return h + leg + '<div class="sup-tab sup-dm-tab"><table><thead><tr><th>Contrato</th>' + COLS.map(function (c) { return '<th>' + esc(c[1]) + (c[2] ? ' <small>(' + c[2] + ')</small>' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' + lin + '</tbody></table></div>' +
-      '<p class="sup-nota">As páginas de cada item continuam no menu (Equipes das construtoras, Avaliações e check lists, Chuva e previsto, Textos-modelo e ICM); a grade só junta o mês num lugar. A medição da construtora, a chuva e o ICM não se copiam: vêm do SIAC e do ICMWeb.</p>';
+    return h + leg + '<p class="sup-desliza">Deslize a grade para o lado para ver todos os itens.</p><div class="sup-tab sup-dm-tab"><table><thead><tr><th>Contrato</th>' + COLS.map(function (c) { return '<th>' + esc(c[1]) + (c[2] ? ' <small>(' + c[2] + ')</small>' : '') + '</th>'; }).join('') + '</tr></thead><tbody>' + lin + '</tbody></table></div>' +
+      '<p class="sup-nota">Cada item abre tocando na casa da grade (o contrato na linha, o item na coluna); a grade junta o mês num lugar. A medição da construtora, a chuva e o ICM não se copiam: vêm do SIAC e do ICMWeb.</p>';
   }
 
   // os painéis dentro da página: escolher o que copiar, marcar a coluna e desfazer o começo (confirmação sem janela do navegador)
