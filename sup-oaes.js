@@ -67,20 +67,24 @@
   function dBr(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || ''); return m ? m[3] + '/' + m[2] + '/' + m[1] : ''; }
 
   // ---------------- as OAEs do site (pontos do 424 e das OAEs sem Proarte)
+  // v408 (O13): o km e o cadastro incompleto pela regra única de supervisora.js (window.SupKm), a mesma do Produto 07
+  function kmNum(v) { return window.SupKm.num(v); }
+  function incMotivo(km, nome) { return window.SupKm.motivo(km, nome); }
   function oaes(x) {
     var l = [];
     (x.api.contratos() || []).forEach(function (c) {
       if (c.tipo !== 'oae') return;
       var sp = !!c.semProarte;
       (c.pontos || []).forEach(function (p) {
-        var km = p.kmIni != null ? Number(p.kmIni) : p.kmLocal != null ? Number(p.kmLocal) : null;
+        var km = kmNum(p.kmIni); if (km == null) km = kmNum(p.kmLocal);   // v408 (O13): vazio ou texto não vira km 0
         l.push({ k: c.id + ':' + p.id, cid: c.id, pid: p.id, nome: p.nome || p.codigo || p.id, codigo: p.codigo || '', km: km, ext: nLe(p.extensao), larg: nLe(p.largura),
-          material: p.material || '', municipio: p.municipio || '', snv: p.snv || '', nota: p.nota != null ? p.nota : null, sp: sp, ct: sp ? 'Sem Proarte' : 'Proarte 424' });
+          material: p.material || '', municipio: p.municipio || '', snv: p.snv || '', nota: p.nota != null ? p.nota : null, sp: sp, ct: sp ? 'Sem Proarte' : 'Proarte 424',
+          inc: incMotivo(km, p.nome) });   // v408 (O13/F14): sem km ou ainda "Nova OAE" (o "+ OAE" do diagrama) = cadastro incompleto, fora das contas
       });
     });
     return l.sort(function (a, b) { return (a.km == null ? 9999 : a.km) - (b.km == null ? 9999 : b.km); });
   }
-  function conta(x) { return oaes(x).length; }
+  function conta(x) { return oaes(x).filter(function (o) { return !o.inc; }).length; }   // v408 (O13): só as de cadastro completo
   function acha(x, k) { return oaes(x).filter(function (o) { return o.k === k; })[0] || null; }
 
   // a lista resumida do banco (uma linha por OAE e registro, sem o miolo)
@@ -135,11 +139,15 @@
   }
 
   // ---------------- a lista (Sup 41, à esquerda)
-  var FILS = [['todas', 'Todas'], ['i26', 'Inspecionadas em 2026'], ['n12', 'Nota 1 ou 2'], ['sem', 'Sem inspeção nova'], ['p424', 'Proarte 424'], ['sp', 'Sem Proarte']];
+  var FILS = [['todas', 'Todas'], ['i26', 'Inspecionadas no ano'], ['n12', 'Nota 1 ou 2'], ['sem', 'Sem inspeção nova'], ['p424', 'Proarte 424'], ['sp', 'Sem Proarte'], ['inc', 'Cadastro incompleto']];
+  function anoAtual() { return String(new Date().getFullYear()); }   // v408 (O18): o ano de hoje, não 2026 fixo
+  function filNome(f) { return f[0] === 'i26' ? 'Inspecionadas em ' + anoAtual() : f[1]; }
   function passa(f, o, rs) {
     // inspeção nova = na Norma 010/2024 (as fichas antigas são só consulta)
     var ult = rs.insp[0], nt = ult && ult.resumo ? notaN(ult.resumo.nota) : notaN(o.nota);
-    var nova = rs.insp.filter(function (r) { return r.resumo && r.resumo.tipo !== 'antiga'; }), em26 = nova.some(function (r) { return /^2026/.test(r.resumo.data || ''); });
+    var nova = rs.insp.filter(function (r) { return r.resumo && r.resumo.tipo !== 'antiga'; }), ano = anoAtual(), em26 = nova.some(function (r) { return String(r.resumo.data || '').slice(0, 4) === ano; });
+    if (f === 'inc') return !!o.inc;
+    if (o.inc) return false;   // v408 (O13): a incompleta só aparece no filtro dela e fica fora das contas
     return f === 'todas' || (f === 'i26' && em26) || (f === 'n12' && (nt === 1 || nt === 2)) || (f === 'sem' && !nova.length) || (f === 'p424' && !o.sp) || (f === 'sp' && o.sp);
   }
   function lista(x) {
@@ -149,19 +157,22 @@
     var h = x.tit('OAEs · P09 e P14A', 'As pontes da BR-230 com o cadastro (Anexo A), o croqui e as inspeções (Anexo B) da Norma DNIT 010/2024. Vale todo mês; a medição só escolhe quais entram.', bts);
     if (S.listaErr) h += '<p class="sup-nota sup-falta">Não deu para ler o cadastro das OAEs (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
     var cont = {}; FILS.forEach(function (f) { cont[f[0]] = os.filter(function (o) { return passa(f[0], o, resumoDe(o.k)); }).length; });
-    h += '<div class="sup-chips sup-oa-fil" role="tablist" aria-label="Filtro das OAEs">' + FILS.map(function (f) { return '<button type="button" role="tab" data-s="oa-fil" data-v="' + f[0] + '" aria-selected="' + (S.fil === f[0]) + '">' + x.esc(f[1]) + ' (' + cont[f[0]] + ')</button>'; }).join('') + '</div>';
+    h += '<div class="sup-chips sup-oa-fil" role="tablist" aria-label="Filtro das OAEs">' + FILS.map(function (f) { return '<button type="button" role="tab" data-s="oa-fil" data-v="' + f[0] + '" aria-selected="' + (S.fil === f[0]) + '">' + x.esc(filNome(f)) + ' (' + cont[f[0]] + ')</button>'; }).join('') + '</div>';
+    var nInc = cont.inc;
+    h += '<p class="sup-nota sup-oa-conta">' + os.length + ' OAEs no inventário · ' + (os.length - nInc) + ' com cadastro completo' + ' · ' + (nInc ? '<b class="sup-falta">' + nInc + ' com cadastro incompleto</b> (sem km ou ainda "Nova OAE": fora das contas, do volume e da medição até completar o ponto no diagrama)' : '0 com cadastro incompleto') + '.</p>';
     var ls = os.filter(function (o) { return passa(S.fil, o, resumoDe(o.k)); });
     var lin = ls.map(function (o) {
       var rs = resumoDe(o.k), ult = rs.insp[0], m = resMedidas(o, rs.cad), sge = rs.cad && rs.cad.resumo && rs.cad.resumo.sge ? rs.cad.resumo.sge : (/^\d{6}$/.test(o.codigo) ? o.codigo : '');
       var nt = ult && ult.resumo ? notaHtml(x, ult.resumo.nota) : o.nota != null ? notaHtml(x, o.nota) + '<small>do cadastro</small>' : notaHtml(x, '');
       var ins = ult && ult.resumo ? x.esc(dBr(ult.resumo.data)) + '<small>' + (ult.resumo.tipo === 'antiga' ? 'ficha antiga' : 'Norma 010/2024') + (rs.insp.length > 1 ? ' · ' + rs.insp.length + ' no total' : '') + '</small>' : '<em class="sup-falta">' + (carregada ? 'nenhuma' : '…') + '</em>';
       var cr = rs.cad && rs.cad.resumo && rs.cad.resumo.croqui ? '<span class="sup-sel ok">desenhado</span>' : '<span class="sup-sel cin">' + (carregada ? 'faltam números' : '…') + '</span>';
-      return '<tr data-s="pg" data-v="oae:' + x.esc(o.k) + '" tabindex="0"><td>' + (sge ? x.esc(sge) : '<em class="sup-falta">sem código</em>') + '</td><td><b>' + x.esc(o.nome) + '</b><small>' + x.esc(o.ct) + (o.codigo && !/^\d{6}$/.test(o.codigo) ? ' · ' + x.esc(o.codigo) : '') + '</small></td>' +
-        '<td class="n">' + (o.km != null ? nBr(o.km, 2) : '—') + '</td><td class="n">' + (m ? nBr(m.ext) + ' × ' + nBr(m.larg) : '—') + '</td><td class="n">' + (m ? nBr(m.ext * m.larg) : '—') + '</td>' +
-        '<td>' + nt + '</td><td>' + ins + '</td><td>' + cr + '</td></tr>';
+      var cod = sge ? x.esc(sge) : o.codigo ? '<span class="sup-cinza">' + x.esc(o.codigo) + '</span><small>sem SGE</small>' : '<em class="sup-falta">sem código</em>';   // v408 (O14): o código do ponto em cinza; laranja só quando não há nenhum
+      return '<tr role="row" data-s="pg" data-v="oae:' + x.esc(o.k) + '" tabindex="0"><td role="cell" data-r="Código SGE">' + cod + '</td><td role="cell" data-r="OAE"><b>' + x.esc(o.nome) + '</b><small>' + x.esc(o.ct) + (o.codigo && !/^\d{6}$/.test(o.codigo) && sge ? ' · ' + x.esc(o.codigo) : '') + (o.inc ? ' · <span class="sup-falta">cadastro incompleto</span>' : '') + '</small></td>' +
+        '<td role="cell" class="n" data-r="km">' + (o.km != null ? nBr(o.km, 2) : '—') + '</td><td role="cell" class="n" data-r="Ext. × larg. (m)">' + (m ? nBr(m.ext) + ' × ' + nBr(m.larg) : '—') + '</td><td role="cell" class="n" data-r="Área P09 (m²)">' + (m && !o.inc ? nBr(m.ext * m.larg) : '—') + '</td>' +
+        '<td role="cell" data-r="Última nota">' + nt + '</td><td role="cell" data-r="Inspeção">' + ins + '</td><td role="cell" data-r="Croqui">' + cr + '</td></tr>';
     }).join('');
-    h += '<div class="sup-tab sup-oa-lista"><table><thead><tr><th>Código SGE</th><th>OAE</th><th class="n">km</th><th class="n">Ext. × larg. (m)</th><th class="n">Área P09 (m²)</th><th>Última nota</th><th>Inspeção</th><th>Croqui</th></tr></thead><tbody>' +
-      (lin || '<tr><td colspan="8"><em class="sup-falta">Nenhuma OAE neste filtro.</em></td></tr>') + '</tbody></table></div>';
+    h += '<div class="sup-tab sup-oa-lista sup-oa-cartoes"><table role="table" aria-label="OAEs"><thead role="rowgroup"><tr role="row"><th role="columnheader">Código SGE</th><th role="columnheader">OAE</th><th role="columnheader" class="n">km</th><th role="columnheader" class="n">Ext. × larg. (m)</th><th role="columnheader" class="n">Área P09 (m²)</th><th role="columnheader">Última nota</th><th role="columnheader">Inspeção</th><th role="columnheader">Croqui</th></tr></thead><tbody role="rowgroup">' +
+      (lin || '<tr role="row"><td role="cell" colspan="8" class="sup-oa-vazio"><em class="sup-falta">Nenhuma OAE neste filtro.</em></td></tr>') + '</tbody></table></div>';   // v408 (O12): os papéis ARIA mantêm a tabela para o leitor de tela quando vira cartão
     if (!carregada && !S.listaErr) h += '<p class="sup-nota sup-cinza">Lendo o cadastro e as inspeções…</p>';
     else if (carregada && !S.lista.length) h += '<p class="sup-nota">Nenhuma OAE com cadastro no site ainda. ' + (x.api.pode() ? 'Comece por "Conferir a carga das pastas", que traz o que a equipe já fez.' : '') + '</p>';
     else h += '<p class="sup-nota sup-cinza">As que não têm inspeção nova mostram a nota do cadastro do site. A área do P09 usa a medida de campo; sem ela, a do croqui; sem ele, a do cadastro.</p>';
@@ -178,6 +189,7 @@
     var i = d.ident || {}, m = medidas(o, d);
     var sub = [i.sge || (/^\d{6}$/.test(o.codigo) ? o.codigo : ''), 'BR-230/PA km ' + (o.km != null ? nBr(o.km, 2) : '—'), i.material || o.material, (d.tramos || []).length ? d.tramos.length + (d.tramos.length === 1 ? ' tramo' : ' tramos') : '', o.ct].filter(Boolean).map(x.esc).join(' · ');
     var h = '<div class="sup-oa-volta"><button type="button" class="btn small" data-s="pg" data-v="oaes">‹ OAEs</button></div>' + x.tit(i.nome || o.nome, sub, x.api.pode() && st.rows && !S.ed && !S.ie ? '<button type="button" class="btn primary" data-s="oa-inova">Nova inspeção</button>' : '');
+    if (o.inc) h += '<p class="sup-nota sup-falta sup-oa-inc" role="note">Cadastro incompleto: ' + x.esc(o.inc) + '. Até completar o ponto no diagrama do contrato, esta OAE fica fora das contas, do volume e da medição.</p>';   // v408 (F14)
     if (st.erro) h += '<p class="sup-nota sup-falta">Não deu para ler esta OAE (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-rele-oae" data-v="' + x.esc(k) + '">Tentar de novo</button></p>';
     if (!st.rows) return h + (st.erro ? '' : '<p class="sup-nota sup-cinza">Lendo o cadastro e as inspeções…</p>');   // sem ler, não mostra cadastro vazio nem "Editar"
     var nf = ins.length, nfotos = ins[0] && ins[0].dados && ins[0].dados.fotos ? ins[0].dados.fotos.length : 0;
@@ -231,6 +243,7 @@
     return '<div class="sup-oa-2"><div>' + esq + (edita ? '' : x.histHtml('sup_oae', k + '|cad', 'do cadastro')) + '</div><div>' + dir + '</div></div>';
   }
   function p09(x, o, d, m) {
+    if (o && o.inc) return '<p class="sup-nota"><em class="sup-falta">Fora da medição enquanto o cadastro estiver incompleto (' + x.esc(o.inc) + '). As medidas continuam no cadastro, para consulta.</em></p>';   // v408 (O13)
     if (!m) return '<p class="sup-nota"><em class="sup-falta">Faltam a extensão e a largura.</em></p>';
     var a = m.ext * m.larg, h = '<p class="sup-oa-p09">Área: ' + nBr(m.ext) + ' × ' + nBr(m.larg) + ' = <b>' + nBr(a) + ' m²</b><small>' + x.esc(m.de) + '</small></p>';
     if (pos(o.ext) && pos(o.larg) && m.de !== 'cadastro do site') {
@@ -1224,6 +1237,7 @@
     var i = cad.ident || {}, m = medidas(o, cad), ano = String(s.data || '').slice(0, 4), rel = [], meses = {}, N = notaRel(s);
     s.nota_final = N.nf;
     oaes(x).forEach(function (o2) {
+      if (o2.inc) return;   // v408 (O13): incompleta fora do quadro do relatório, também a própria
       var rs = resumoDe(o2.k), ult = rs.insp.filter(function (r) { return r.resumo && r.resumo.tipo !== 'antiga' && String(r.resumo.data || '').slice(0, 4) === ano; })[0];
       if (o2.k === k) ult = { resumo: { nota: N.nf, data: s.data } };
       if (!ult) return;
@@ -1354,6 +1368,7 @@
   function volInsp(x) {
     var l = [];
     oaes(x).forEach(function (o) {
+      if (o.inc) return;   // v408 (O13): incompleta fora do volume
       resumoDe(o.k).insp.forEach(function (r) { if (r.resumo && r.resumo.tipo !== 'antiga' && /^\d{4}-\d{2}-\d{2}$/.test(String(r.resumo.data || ''))) l.push({ k: o.k, id: r.id, o: o, data: r.resumo.data, nota: notaN(r.resumo.nota), nfotos: r.resumo.nfotos || 0 }); });
     });
     return l;
@@ -1941,6 +1956,6 @@
   function editando() { return !!(S.ed || S.ie || S.cVai); }
   function sai() { volPara(); S.ncVai = null; S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; ieSai(); }
 
-  window.SupOaes = { pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo,
+  window.SupOaes = { kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo,
     _t: { nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas, grupoDoDano: grupoDoDano, elemDoDano: elemDoDano, ncPre: ncPre, elTxt: elTxt, evVale: evVale, evFoto: evFoto, figsCol: figsCol } };
 })();

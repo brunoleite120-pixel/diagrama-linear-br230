@@ -119,6 +119,24 @@
     SUP_MP_NOVAS = SUP_MP_NOVAS.filter(function (x) { return x.cid !== d.cid; }).concat([{ cid: d.cid, em: d.em || Date.now() }]);
     if (SUP_MP_OUVE) SUP_MP_OUVE(d);
   });
+  // v408 (O13): uma regra só para o km e o cadastro incompleto das OAEs (lista das OAEs, menu, volume, P09 e Produto 07)
+  // km: número finito, ou texto só com algarismos e um ponto ou uma vírgula decimal; vazio, espaços, texto e outros tipos = sem km; 0 vale
+  // incompleta: sem km, ou o nome ainda é o "Nova OAE" que o "+ OAE" do diagrama põe (sem contar espaços nas pontas nem maiúsculas e minúsculas)
+  window.SupKm = {
+    num: function (v) {
+      if (typeof v === 'number') return isFinite(v) ? v : null;
+      if (typeof v !== 'string') return null;
+      v = v.trim(); if (!/^\d+(?:[.,]\d+)?$/.test(v)) return null;
+      v = Number(v.replace(',', '.')); return isFinite(v) ? v : null;
+    },
+    motivo: function (km, nome) {
+      var m = [];
+      if (km == null) m.push('falta o km');
+      if (/^nova oae$/i.test(String(nome || '').trim())) m.push('o nome ainda é "Nova OAE"');
+      return m.join(' e ');
+    },
+    ponto: function (p) { var k = window.SupKm.num(p.kmIni), loc = k == null ? window.SupKm.num(p.kmLocal) : null; return { km: k, kmLocal: loc, inc: window.SupKm.motivo(k != null ? k : loc, p.nome) }; }
+  };
   window.Supervisora = function (api) {
     var esc = api.esc, f = null, pg = 'geral', cidAb = '', sujo = false;
 
@@ -230,7 +248,7 @@
       }
       if (k === 'fichas') return String(lista().length);
       if (k === 'equipe') return String(eqAtual().pessoas.length);
-      if (k === 'oaes') return String(api.contratos().filter(function (c) { return c.tipo === 'oae'; }).reduce(function (a, c) { return a + (c.pontos || []).length; }, 0) || '');   // v376
+      if (k === 'oaes') return window.SupOaes && window.SupOaes.conta ? String(window.SupOaes.conta({ api: api }) || '') : '';   /* v408 (O13): só as de cadastro completo; sem o módulo carregado, sem número (a soma bruta contaria a incompleta) */   // v376
       if (k === 'constr') return String(supConstr(mesSel || (relRef() || {}).iso).length);
       if (k === 'icm') return '';   // v374: ICM (histórico), sem o mês no menu
       return '';
@@ -2537,9 +2555,9 @@
       var nomeP = function (n) { n = String(n || '').trim(); return /^ponte\b/i.test(n) ? n : 'Ponte ' + n; }, nb = function (v) { v = Number(v); return isFinite(v) && v > 0 ? v : null; };
       ((c4 && c4.pontos) || []).forEach(function (p) { L.push({ p: p, pro: true }); });
       ((sp && sp.pontos) || []).forEach(function (p) { L.push({ p: p, pro: false }); });
-      return L.map(function (o) {
-        var p = o.p, temKm = p.kmIni != null && p.kmIni !== '' && isFinite(Number(p.kmIni)), loc = !temKm && p.kmLocal != null && p.kmLocal !== '' && isFinite(Number(p.kmLocal));
-        return { nome: nomeP(p.nome || p.codigo), pro: o.pro, km: temKm ? Number(p.kmIni) : null, kmLocal: loc ? Number(p.kmLocal) : null, snv: p.snv || '', ord: loc ? 624.7 + Number(p.kmLocal) : temKm ? Number(p.kmIni) : 9999,
+      return L.filter(function (o) { return !window.SupKm.ponto(o.p).inc; }).map(function (o) {   // v408 (O13): a OAE de cadastro incompleto fica fora do Produto 07, como da lista
+        var p = o.p, K = window.SupKm.ponto(p), temKm = K.km != null, loc = K.kmLocal != null;
+        return { nome: nomeP(p.nome || p.codigo), pro: o.pro, km: K.km, kmLocal: K.kmLocal, snv: p.snv || '', ord: loc ? 624.7 + K.kmLocal : temKm ? K.km : 9999,
           kmCt: o.pro && p.kmContrato != null && p.kmContrato !== '' && isFinite(Number(p.kmContrato)) ? Number(p.kmContrato) : null, mun: p.municipio || '', tipo: p.material || '', ext: nb(p.extensao), larg: nb(p.largura), lat: nb(Math.abs(p.lat)) ? Number(p.lat) : null, lon: nb(Math.abs(p.lon)) ? Number(p.lon) : null, nota: p.nota != null && p.nota !== '' ? p.nota : null };
       }).sort(function (a, b) { return a.ord - b.ord; });
     }
