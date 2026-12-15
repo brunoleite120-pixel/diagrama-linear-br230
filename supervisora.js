@@ -5138,7 +5138,7 @@
       var cid = b.dataset.cid || cidAt();
       if (a === 'mes-rele') { if (!mesVai) { mesErr = ''; mesCarrega(true); } if (pg === 's393') s3Captura(); desenha('manter'); return; }   // v394 (N24)
       if (mesGrav) { api.toast('Gravando: espere terminar.', 3000); return; }   // (Astra, v384) o que mudasse agora se perderia na resposta
-      if (a === 'mes-ct') { if (cid === mesCid || !mesSai()) return; mesCid = cid; desenha('manter'); return; }
+      if (a === 'mes-ct') { if (cid === mesCid || !mesSai()) return; mesCid = cid; desenha('manterY'); return; }
       if (a === 'mes-ir') { if (relOcupado() || !mesSai()) return; if (!selMed(b.dataset.v)) api.toast(mesNome(b.dataset.v) + ' não está no seletor de medição.', 4000); desenha('manter'); return; }
       if (a === 'mes-comeca') { mesComeca(supConstr(mesSel)); return; }
       if (a === 'mes-comeca1') { mesComeca([cid]); return; }
@@ -6354,19 +6354,40 @@
     }
 
     // ---------------- ações
+    // v400 (C11): um seletor que acha o mesmo campo depois de refazer a página (id, name ou o primeiro data-* que seja único)
+    function focoChave(el, raiz) {   // só serve um seletor que ache um campo só
+      var q = function (v) { return String(v).replace(/["\\]/g, '\\$&'); }, t = el.tagName.toLowerCase(), c = [];
+      if (el.id) c.push('#' + (window.CSS && CSS.escape ? CSS.escape(el.id) : el.id));
+      if (el.name) c.push(t + '[name="' + q(el.name) + '"]');
+      for (var i = 0; i < el.attributes.length; i++) { var a = el.attributes[i]; if (/^data-/.test(a.name) && !/^data-trav/.test(a.name)) c.push(t + '[' + a.name + (a.value ? '="' + q(a.value) + '"' : '') + ']'); }   // (Astra, v400) o atributo sem valor também identifica
+      for (var j = 0; j < c.length; j++) { try { var l = raiz.querySelectorAll(c[j]); if (l.length === 1 && l[0] === el) return c[j]; } catch (er) { /* seletor inválido */ } }
+      return null;
+    }
     function desenha(foco) {
       if (!f || !f.isConnected) return;
       anxSess();   // (Sol, 16ª rodada) trocou a pessoa: o que a anterior montou some antes de qualquer página ler
       var pgEl = f.querySelector('.sup-pg'), y = pgEl ? pgEl.scrollTop : 0;
+      // v400 (C11): a rolagem de lado das tabelas e da fileira das páginas volta como estava (antes ia para o começo a cada leitura)
+      // (Astra, v400) cada tabela é reconhecida pelo que é (classe, 1ª linha e largura): outra tabela no mesmo lugar abre como abriria
+      var LADO = '.sup-nav, .sup-abas, .sup-tab, .sup-mes-g, .sup-pv-curva, .sup-rb-tab, .sup-mp-pn, .sup-dipv-pg', lados = {};
+      var sigL = function (g) { var r = g.querySelector('tr'); return g.className + '|' + (r ? r.textContent.replace(/\s+/g, ' ').slice(0, 200) : '') + '|' + g.scrollWidth; };
+      if (foco === 'manter') Array.prototype.forEach.call(f.querySelectorAll(LADO), function (g) { var k = sigL(g); (lados[k] = lados[k] || []).push(g.scrollLeft); });
+      var navX = (f.querySelector('.sup-nav') || {}).scrollLeft || 0;
       var ae = document.activeElement, foco0 = null;   // v392 (N15)
-      if (ae && f.contains(ae) && ae.getAttribute && ae.getAttribute('data-pac-ent')) { foco0 = { k: ae.getAttribute('data-pac-ent') }; if (ae.type !== 'date') { try { foco0.a = ae.selectionStart; foco0.b = ae.selectionEnd; } catch (er) { /* sem seleção */ } } }
+      var fk = ae && f.contains(ae) && ae.getAttribute && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName) ? focoChave(ae, f) : null;   // v400 (C11): qualquer campo, não só o Processo SEI
+      if (fk) { foco0 = { sel: fk }; if (ae.type !== 'date' && ae.type !== 'checkbox' && ae.type !== 'radio' && ae.type !== 'file' && ae.tagName !== 'SELECT') { foco0.v = ae.value; try { foco0.a = ae.selectionStart; foco0.b = ae.selectionEnd; } catch (er) { foco0.a = null; } } }   // o texto ainda sem "change" também volta
+      else if (ae && f.contains(ae) && ae.getAttribute && ae.getAttribute('data-pac-ent')) { foco0 = { k: ae.getAttribute('data-pac-ent') }; if (ae.type !== 'date') { try { foco0.a = ae.selectionStart; foco0.b = ae.selectionEnd; } catch (er) { /* sem seleção */ } } }
       f.innerHTML = html();
       // avaliação e check list: no celular a tabela abre já no fim (o mês escolhido fica à direita)
-      Array.prototype.forEach.call(f.querySelectorAll('.sup-mes-g'), function (g) { g.scrollLeft = g.scrollWidth; });
+      Array.prototype.forEach.call(f.querySelectorAll(LADO), function (g) {
+        var l = lados[sigL(g)], v = l && l.length ? l.shift() : null;
+        if (v != null) g.scrollLeft = v; else if (g.classList.contains('sup-mes-g')) g.scrollLeft = g.scrollWidth;
+      });
+      var nav2 = f.querySelector('.sup-nav'); if (nav2 && navX) nav2.scrollLeft = navX;
       var p2 = f.querySelector('.sup-pg');
-      if (p2 && foco === 'manter') p2.scrollTop = y;
+      if (p2 && (foco === 'manter' || foco === 'manterY')) p2.scrollTop = y;   // manterY: a pessoa trocou o que a tabela mostra; só a altura fica
       else if (p2) p2.scrollTop = 0;
-      if (foco0) { var nf = f.querySelector('[data-pac-ent="' + foco0.k + '"]'); if (nf) { try { nf.focus({ preventScroll: true }); if (foco0.a != null && nf.setSelectionRange) nf.setSelectionRange(foco0.a, foco0.b); } catch (er) { /* campo de data */ } } }
+      if (foco0) { var nfl = foco0.sel ? f.querySelectorAll(foco0.sel) : f.querySelectorAll('[data-pac-ent="' + foco0.k + '"]'), nf = nfl.length === 1 ? nfl[0] : null; /* (Astra, v400) só se ainda for um campo só */ if (nf && foco0.v != null && nf.value !== foco0.v && !nf.disabled) { nf.value = foco0.v; nf.addEventListener('blur', function () { nf.dispatchEvent(new Event('change', { bubbles: true })); }, { once: true }); } /* (Astra, v400) ao sair do campo, o texto devolvido vai para a página como se tivesse sido digitado agora */ if (nf) { try { nf.focus({ preventScroll: true }); if (foco0.a != null && nf.setSelectionRange) nf.setSelectionRange(foco0.a, foco0.b); } catch (er) { /* campo de data */ } } }
       // v384 (N13): gravando, nada se digita (a resposta do banco marcava como salvo o que chegou depois do envio)
       if ((msGrav && pg === 'medsup') || (mesGrav && mesR)) [].forEach.call(f.querySelectorAll('.sup-pg input, .sup-pg select, .sup-pg textarea'), function (x) { if (!x.disabled) { x.disabled = true; x.setAttribute('data-trav-grav', '1'); } });
     }
@@ -6480,7 +6501,7 @@
         else if (a === 'anx-baixa') anxBaixaPdf(b.dataset.p);
         else if (a === 'anx-zip') anxZip();
         else if (/^pac-/.test(a)) { if (pacObj()) pacObj().acao(a, b); }   // v373 (F5)
-        else if (a === 'av-tab') { avTab = b.dataset.v; desenha('manter'); }
+        else if (a === 'av-tab') { avTab = b.dataset.v; desenha('manterY'); }
         else if (/^ms-/.test(a)) msAcao(a, b);
         else if (a === 'pv-salvar') pvSalvar(b.dataset.cid);
         else if (/^pv-(copiar|png|img|bdp-copiar|bdp-img)$/.test(a) && pvAte[b.dataset.cid] === -1) api.toast('Escolha antes até qual medição vai a tabela.', 5000);
@@ -6529,7 +6550,7 @@
           var rfV = relRef(), volta = function () { if (rfV) t.value = rfV.iso; };
           if (relOcupado()) { volta(); api.toast('Espere terminar o que está sendo montado (' + (anxOcupa || anxEnv || 'relatório') + ') para trocar a medição.', 5000); return; }
           if (!podeSairEdicao()) { volta(); return; }   // cancelou: o seletor volta e a página fica como estava
-          selMed(t.value); desenha('manter'); return;
+          selMed(t.value); desenha('manterY'); return;
         }
         if (t.hasAttribute && t.hasAttribute('data-rel-n')) { relN = Number(t.value) || null; relRes = {}; relCorte = { modo: 'epoca', data: '' }; desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-rel-corte') && relOcupado()) { desenha('manter'); api.toast('Espere terminar o que está sendo montado para trocar o corte.', 5000); return; }
