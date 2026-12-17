@@ -3743,12 +3743,19 @@
     // o padrão da equipe mudou no banco
     function refreshTeam() { if (root && root.parentNode) { renderOpts(); } refreshLogo(); }
 
+    // v424 (revisão): o Voltar do aparelho com a Foto aberta por cima de uma janela faz o mesmo que o Esc (câmera, janelinhas, folha)
+    function voltar() {
+      if (!root || !root.parentNode) return false;
+      var alvo = document.activeElement && root.contains(document.activeElement) ? document.activeElement : root;
+      alvo.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      return true;
+    }
     function fechar() {
       if (!root || !root.parentNode) return;
       if (st && !batch) sair();
       close();
     }
-    return { open: open, close: close, fechar: fechar, refreshTeam: refreshTeam, refreshDrive: refreshDrive, readExif: readExif, _state: function () { return st; }, _batch: function () { return batch; }, _tempos: function () { return ultTempos; }, _vivo: function () { return !!vivoRaf; } };
+    return { open: open, close: close, fechar: fechar, voltar: voltar, aberta: function () { return !!(root && root.parentNode); }, refreshTeam: refreshTeam, refreshDrive: refreshDrive, readExif: readExif, _state: function () { return st; }, _batch: function () { return batch; }, _tempos: function () { return ultTempos; }, _vivo: function () { return !!vivoRaf; } };
   }
 
   FotoCarimbo.readExif = readExif;

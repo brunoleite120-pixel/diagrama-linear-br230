@@ -2792,7 +2792,7 @@
       var ok7 = x.api.oaeFoto(ot.cid, ot.pid, function () {
         if (se7 !== S.ses) return;
         delete S.fp[kt]; carregaFotos(x, kt, true); x.redesenha();
-        x.api.toast('As fotos novas aparecem aqui quando terminam de subir ao Drive. Se faltar alguma, toque em "Atualizar fotos" daqui a pouco.', 8000);
+        x.api.toast('As fotos salvas aparecem aqui quando terminam de subir ao Drive. Se faltar alguma, toque em "Atualizar fotos" daqui a pouco.', 8000);
       });
       if (!ok7) x.api.toast('Não deu para abrir a tela Foto nesta OAE.', 5000);
     }

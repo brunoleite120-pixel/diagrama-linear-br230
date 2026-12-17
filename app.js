@@ -6469,6 +6469,7 @@
     if (!ncMiniT && document.querySelector('.nc-ft:not(.sem) img:not([src])')) ncMiniT = setTimeout(ncMinis, 60);
     if (window.NcCroqui && document.querySelector('.ncq[data-cid]:not([data-ok])')) window.NcCroqui.monta();   // v415 (2B)
   }).observe(document.documentElement, { childList: true, subtree: true });
+  var fotoLimpando = false;   // v424 (revisão): a Foto fechando porque a pessoa saiu
   function fotoSobre() { var f = document.querySelector('.ft.ft-sobre'); return f && f.isConnected ? f : null; }
   function abreFoto(pid, fotos, nc, aoFechar) {
     if (!foto && window.FotoCarimbo) {
@@ -6906,7 +6907,8 @@
       oaeFotos: function (cid, pid, forca) {   // v381: forca = lê a Galeria agora (a NC não aceita foto apagada há pouco); a falha rejeita
         if (!fotosEqPode()) return Promise.resolve(null);
         // v425 (O19): a lista da equipe inteira só se já está lida e nova; senão, lê só as fotos desta OAE (no iPhone, a lista toda pesava)
-        var pr = !forca && fotosEq.arr && !fotosEqVelha() ? Promise.resolve(fotosEq.arr) : fotosPtLer(cid, pid, forca);
+        var pt0 = fotosPt[cid + '|' + pid], ptNova = !!(pt0 && pt0.arr && pt0.em >= fotosEq.em);   // (revisão) a lista mais nova vale (a da OAE, relida agora, ganha da da equipe)
+        var pr = !forca && !ptNova && fotosEq.arr && !fotosEqVelha() ? Promise.resolve(fotosEq.arr) : fotosPtLer(cid, pid, forca);
         return Promise.resolve(pr).then(function (lida) {
           var base = lida;
           // as apagadas vêm marcadas (del): contam na ordem dos nomes repetidos da carga, mas não aparecem nem se ligam
@@ -6952,7 +6954,13 @@
         if (!c || !p || !isOae(c) || !window.FotoCarimbo) return false;
         if (!podeFotos(c)) { toast(banco.login ? 'Seu acesso não inclui fotos.' : 'Entre com o seu código para tirar fotos.'); return false; }
         if (ctsFoto().indexOf(c) < 0) return false;
-        fotoCid = c.id; abreFoto(p.id, null, null, aoFechar);
+        var cod0 = banco.login && banco.login.codigo;
+        fotoCid = c.id; abreFoto(p.id, null, null, function () {
+          fotoCid = null;   // (revisão) a próxima foto segue o contrato da tela, como sempre
+          if (fotoLimpando || !banco.login || banco.login.codigo !== cod0) return;   // (revisão) saiu ou trocou a pessoa: nada de ler a Galeria de quem saiu
+          if (aoFechar) aoFechar();
+        });
+        if (!foto || !foto.aberta || !foto.aberta()) { fotoCid = null; return false; }   // (revisão) a Foto não abriu (sem o SNV): avisa
         return true;
       },
       // v381: as NCs de uma OAE (para o croqui e a inspeção): grupo, estado, elementos, desde
@@ -7345,11 +7353,11 @@
     if (act === 'ncq-oae') { if (window.NcCroqui && isOae(c)) window.NcCroqui.janela(c.id, b.dataset.id); return; }   // v415 (2B)
     if (act === 'foto-ponto') {   // v256 (D9): "Tirar a primeira foto" do quadro de fotos do cartão
       if (readOnly()) { if (abaSegura()) { avisaAba(); return; } toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
-      abreFoto(b.dataset.id); return;
+      fotoCid = null; abreFoto(b.dataset.id); return;   // v424 (revisão): o ponto do cartão é do contrato da tela
     }
     if (act === 'foto-ponto') {   // v256 (D9): "Tirar a primeira foto" do quadro de fotos do cartão
       if (readOnly()) { if (abaSegura()) { avisaAba(); return; } toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
-      abreFoto(b.dataset.id); return;
+      fotoCid = null; abreFoto(b.dataset.id); return;   // v424 (revisão): o ponto do cartão é do contrato da tela
     }
     // v237 (item 10 dos Caminhos): as fotos do segmento da conservação, pelo trecho de km dele
     if (act === 'fotos-seg') {
@@ -10253,7 +10261,7 @@
     // a galeria aberta por quem saiu (listas do Drive e do banco guardadas por alguns minutos) não serve para quem entra (A8)
     if (galeria) { try { galeria.close(true); } catch (e) { /* já fechada */ } galeria = null; }
     // a Foto com carimbo aberta por quem saiu: grava a última mudança como dela e fecha (não fica para quem entra)
-    if (foto && foto.fechar) { try { foto.fechar(); } catch (e) { /* já fechada */ } }
+    if (foto && foto.fechar) { fotoLimpando = true; try { foto.fechar(); } catch (e) { /* já fechada */ } fotoLimpando = false; }
     // v414 (Neon): a página das NC de quem saiu (o registro carregado e os filtros) não fica para quem entra
     if (ncPag) { if (ncPag.aberta()) closeModal(); ncPag = null; }
     ncqCad = {}; try { localStorage.removeItem(NCQ_KEY); } catch (e) { /* sem armazenamento */ }   // v415: o croqui guardado para o campo
@@ -10329,7 +10337,20 @@
   function modalTecla(e) {
     var m = $('modal');
     if (!m) return;
-    if (fotoSobre()) return;   // v424 (F7): a tela Foto aberta por cima da janela cuida das próprias teclas (o Esc fecha só ela)
+    var fs0 = fotoSobre();
+    if (fs0) {   // v424 (F7): a tela Foto aberta por cima da janela cuida das próprias teclas (o Esc fecha só ela)
+      var dentro = e.target && e.target.nodeType === 1 && fs0.contains(e.target);
+      if (e.key === 'Escape' && !dentro) { e.preventDefault(); e.stopPropagation(); if (foto && foto.voltar) foto.voltar(); return; }
+      if (e.key === 'Tab') {   // (revisão) o Tab não sai da Foto para a janela escondida embaixo
+        var lf = Array.prototype.filter.call(fs0.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'), function (z) { return z.getClientRects().length > 0; });
+        if (!lf.length) { e.preventDefault(); return; }
+        var ia = lf.indexOf(document.activeElement);
+        if (!dentro || ia < 0 || (e.shiftKey && ia === 0) || (!e.shiftKey && ia === lf.length - 1)) { e.preventDefault(); e.stopPropagation(); lf[e.shiftKey ? lf.length - 1 : 0].focus(); }
+        return;
+      }
+      if (!dentro) { e.preventDefault(); e.stopPropagation(); }   // teclas com o foco perdido embaixo não mexem na janela escondida
+      return;
+    }
     // v410: uma janela dentro da janela (o croqui em tela cheia) cuida do Esc e do Tab; com o foco fora dela (ex.: depois de um redesenho),
     // o Esc fecha só ela e o Tab volta para dentro dela
     var prs = m.querySelectorAll('[data-esc-proprio]'), pr = prs.length ? prs[prs.length - 1] : null;   // v411 (Astra): a de cima (a janela do croqui por cima da tela cheia)
@@ -11207,7 +11228,7 @@
     if (!forca && o && o.p && (o.erro ? Date.now() - o.falhou <= 60000 : !o.arr || Date.now() - o.em < 300000)) return o.erro ? Promise.reject(o.erro) : o.p;
     var eu = fotosPt[k] = { em: Date.now(), p: null, arr: o ? o.arr : null, erro: null, falhou: 0 };
     eu.p = window.Galeria.listarTodas(window.Banco, banco.login.codigo, 'todas', { cid: cid, pid: pid }).then(function (arr) {
-      arr = (arr || []).filter(function (f) { return f && f.contrato_id === cid && f.ponto_id === pid; });   // o banco antigo ignora o filtro: fica só o ponto
+      arr = (arr || []).filter(function (f) { return f && f.contrato_id === cid && f.ponto_id === pid; });   // proteção: fica só o ponto (o banco sem a migração 45 recusa o filtro, tratado abaixo)
       eu.arr = arr; eu.em = Date.now(); return arr;
     }, function (e) {
       if (e && (e.pg === 'PGRST202' || e.status === 404)) { delete fotosPt[k]; return fotosEqLer(); }   // função sem os parâmetros novos
@@ -11574,7 +11595,7 @@
       if (mapa && mapa.voltar && mapa.voltar()) return;   // o cartão das fotos no mapa (v170)
       if (mapaG && mapaG.voltar && mapaG.voltar()) return;   // o mesmo cartão no mapa de todos os contratos (v174)
       if (medicoes && medicoes.voltar()) return;   // a folha de escolher a medição no celular
-      if ($('modal') && fotoSobre()) { modalHist = false; modalPoeHist(); var fx = fotoSobre().querySelector('.ft-x'); if (fx) fx.click(); return; }   // v424 (F7): o Voltar fecha só a Foto aberta por cima da janela
+      if ($('modal') && fotoSobre()) { modalHist = false; modalPoeHist(); if (foto && foto.voltar) foto.voltar(); return; }   // (revisão) como o Esc: a câmera pergunta antes, a folha fecha só ela   // v424 (F7): o Voltar fecha só a Foto aberta por cima da janela
       if ($('modal')) { modalHist = false; if ($('modal').dataset.ocupado) modalPoeHist(); else if (modalCancela && modalCancela() === false) modalPoeHist(); return; }   // v336: barrou (não salvo): a entrada volta
       if (folhaCt) { folhaCtFecha(true); return; }   // v277: a folha de contratos do celular
       if (escolha) { fechaEsc(true); return; }
