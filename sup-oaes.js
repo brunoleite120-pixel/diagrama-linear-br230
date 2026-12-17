@@ -1759,13 +1759,17 @@
       im.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
     });
   }
-  // a foto inteira da Galeria, de pé como foi tirada, reduzida a 1280 px (como o gerador da equipe) em JPEG
+  // a foto inteira da Galeria, de pé como foi tirada, reduzida a 1280 px (como o gerador da equipe) em JPEG.
+  // v426 (O20): no celular, 800 px (o Word com dezenas de fotos inteiras pode faltar memória no iPhone); o aviso sai ao montar
+  function celAparelho() { return /iPhone|iPod|Android/i.test(navigator.userAgent) || (/iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !!(window.matchMedia && window.matchMedia('(max-width: 900px)').matches); }
+  function fotoLado() { return celAparelho() ? 800 : 1280; }
+  function avisoCel(x) { if (celAparelho()) x.api.toast('No celular, as fotos do Word saem menores (800 px) para não faltar memória. Para a versão que vai ao SEI, monte no computador.', 9000); }
   function fotoJpg(blob) {
     if (typeof createImageBitmap !== 'function') return Promise.reject(new Error('este aparelho não abre a foto'));
     return createImageBitmap(blob, { imageOrientation: 'from-image' }).catch(function () { return createImageBitmap(blob); }).then(function (bm) {
       return new Promise(function (ok, no) {
         try {
-          var k = Math.min(1, 1280 / Math.max(bm.width, bm.height)), W = Math.max(1, Math.round(bm.width * k)), H = Math.max(1, Math.round(bm.height * k));
+          var k = Math.min(1, fotoLado() / Math.max(bm.width, bm.height)), W = Math.max(1, Math.round(bm.width * k)), H = Math.max(1, Math.round(bm.height * k));
           var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
           var g = cv.getContext('2d'); if (!g) throw new Error('o aparelho não abriu a foto (sem memória)');
           g.drawImage(bm, 0, 0, W, H); if (bm.close) bm.close();
@@ -1874,6 +1878,7 @@
     var o = acha(x, k), r = inspsDe(k).filter(function (z) { return z.id === id; })[0], cr = cadDe(k);
     if (!o || !r || !r.dados || r.dados.tipo === 'antiga') return;
     var s = clone(r.dados), cad = cr && cr.dados ? clone(cr.dados) : {}, se = S.ses, eu = S.rel = { k: k, id: id, ocupado: true, msg: 'Preparando…' };
+    avisoCel(x);   // v426 (O20)
     // (Astra, v411, 4ª e 5ª) vivo = esta montagem ainda é a corrente; vale = e as versões da inspeção e do cadastro no cache são as
     // da conferência no banco (eu.v)
     var vivo = function () { return se === S.ses && S.rel === eu; }, vale = function () { return vivo() && confereVale(k, id, eu.v); };
@@ -2371,6 +2376,7 @@
     if ((S.rel && S.rel.ocupado) || S.ed || S.ie) { x.api.toast('Termine o relatório ou a edição aberta antes de montar o volume.', 5000); return; }
     var esc = volEscolhidas(x); if (!esc.length) return;
     var se = S.ses, eu = V0.job = {}, hoje = new Date();
+    avisoCel(x);   // v426 (O20)
     var vale = function () { return se === S.ses && S.vol === V0 && V0.job === eu; };
     var msg = function (t) { if (!vale()) return; V0.msg = t; var el = document.getElementById('oa-vol-st'); if (el) el.textContent = t; };
     var fim = function (t, erro) { if (!vale()) return; V0.ocupado = false; V0.msg = t; V0.erro = !!erro; x.redesenha(); };
@@ -3083,7 +3089,7 @@
   function volta(k, insp, aba, iaba) { if (!k) { voltaPend = null; return; } voltaPend = { k: k, insp: insp || '', aba: aba === 'croqui' ? 'croqui' : 'insp', iaba: iaba ? String(iaba) : '' }; }
   function voltaAplica() { var v = voltaPend; voltaPend = null; if (!v) return; S.vista = v.k; S.aba = v.aba; S.insp = v.insp; if (v.iaba) S.iaba = v.iaba; S.cq = { insp: '', vista: 'planta', sel: null, parte: null, partes: [] }; }
   window.SupOaes = { volta: volta, candidatos: candidatos, areaP09: areaP09, janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo, croquiCampo: campoCroqui,
-    _t: { rele: function (k) { if (TESTE && xUlt) carregaOae(xUlt, k, true); }, nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, cqpPlano: cqpPlano, cqpPdf: cqpPdf, cqpRelA4: cqpRelA4, cqpRelA3: cqpRelA3, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas, grupoDoDano: grupoDoDano, elemDoDano: elemDoDano, ncPre: ncPre, elTxt: elTxt, evVale: evVale, evFoto: evFoto, figsCol: figsCol,
+    _t: { rele: function (k) { if (TESTE && xUlt) carregaOae(xUlt, k, true); }, fotoJpg: function (b) { return TESTE ? fotoJpg(b) : null; }, nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, cqpPlano: cqpPlano, cqpPdf: cqpPdf, cqpRelA4: cqpRelA4, cqpRelA3: cqpRelA3, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas, grupoDoDano: grupoDoDano, elemDoDano: elemDoDano, ncPre: ncPre, elTxt: elTxt, evVale: evVale, evFoto: evFoto, figsCol: figsCol,
       // (v411, 4ª) só para os testes: um retrato do estado (nada aqui muda o estado)
       estado: function (k) { if (!TESTE) return null; var st = S.oae[k] || {}, P2 = function (o) { return JSON.parse(JSON.stringify(o || {})); }, P = function (z) { return z ? { k: z.k, id: z.id, ocupado: !!z.ocupado, msg: z.msg || '' } : null; };
         var cr = cadDe(k);

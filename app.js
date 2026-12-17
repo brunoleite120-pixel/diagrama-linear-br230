@@ -6907,7 +6907,7 @@
       oaeFotos: function (cid, pid, forca) {   // v381: forca = lê a Galeria agora (a NC não aceita foto apagada há pouco); a falha rejeita
         if (!fotosEqPode()) return Promise.resolve(null);
         // v425 (O19): a lista da equipe inteira só se já está lida e nova; senão, lê só as fotos desta OAE (no iPhone, a lista toda pesava)
-        var pt0 = fotosPt[cid + '|' + pid], ptNova = !!(pt0 && pt0.arr && pt0.em >= fotosEq.em);   // (revisão) a lista mais nova vale (a da OAE, relida agora, ganha da da equipe)
+        var pt0 = fotosPt[cid + '|' + pid], ptNova = !!(pt0 && pt0.arr && !pt0.erro && pt0.em >= fotosEq.em);   // (revisão) a lista mais nova vale (a da OAE, relida agora, ganha da da equipe)
         var pr = !forca && !ptNova && fotosEq.arr && !fotosEqVelha() ? Promise.resolve(fotosEq.arr) : fotosPtLer(cid, pid, forca);
         return Promise.resolve(pr).then(function (lida) {
           var base = lida;
@@ -10342,13 +10342,13 @@
       var dentro = e.target && e.target.nodeType === 1 && fs0.contains(e.target);
       if (e.key === 'Escape' && !dentro) { e.preventDefault(); e.stopPropagation(); if (foto && foto.voltar) foto.voltar(); return; }
       if (e.key === 'Tab') {   // (revisão) o Tab não sai da Foto para a janela escondida embaixo
-        var lf = Array.prototype.filter.call(fs0.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'), function (z) { return z.getClientRects().length > 0; });
+        var lf = Array.prototype.filter.call(fs0.querySelectorAll('a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'), function (z) { return z.getClientRects().length > 0 && !z.closest('[inert]'); });   // (revisão) sem o que a folha da Foto deixou inerte
         if (!lf.length) { e.preventDefault(); return; }
         var ia = lf.indexOf(document.activeElement);
         if (!dentro || ia < 0 || (e.shiftKey && ia === 0) || (!e.shiftKey && ia === lf.length - 1)) { e.preventDefault(); e.stopPropagation(); lf[e.shiftKey ? lf.length - 1 : 0].focus(); }
         return;
       }
-      if (!dentro) { e.preventDefault(); e.stopPropagation(); }   // teclas com o foco perdido embaixo não mexem na janela escondida
+      if (!dentro && e.target && e.target.nodeType === 1 && m.contains(e.target)) { e.preventDefault(); e.stopPropagation(); }   // teclas com o foco perdido na janela escondida não mexem nela (rolar e atalhos do navegador seguem)
       return;
     }
     // v410: uma janela dentro da janela (o croqui em tela cheia) cuida do Esc e do Tab; com o foco fora dela (ex.: depois de um redesenho),
