@@ -270,7 +270,11 @@
   var FILS = [['todas', 'Todas'], ['i26', 'Inspecionadas no ano'], ['n12', 'Nota 1 ou 2'], ['sem', 'Sem inspeção nova'], ['p424', 'Proarte 424'], ['sp', 'Sem Proarte'], ['inc', 'Cadastro incompleto']];
   function anoAtual() { return String(new Date().getFullYear()); }   // v408 (O18): o ano de hoje, não 2026 fixo
   function filNome(f) { return f[0] === 'i26' ? 'Inspecionadas em ' + anoAtual() : f[1]; }
-  function passa(f, o, rs) {
+  // v419 (T12): a medição de trabalho e as OAEs que ela já tem (x.medOae vem de supervisora.js; null enquanto lê)
+  function naMed(x) { var m = x.medOae ? x.medOae() : null; return m && !m.erro ? m : null; }
+  function naMedDe(m, k) { var o = m && m.oae, r = []; if (!o) return r; if (o.p09.some(function (z) { return z.k === k; })) r.push('P09'); if (o.p14.some(function (z) { return z.k === k; })) r.push('P14A'); return r; }
+  function passa(f, o, rs, m) {
+    if (f === 'na') return !o.inc && naMedDe(m, o.k).length > 0;   // v419: as que estão na medição de trabalho
     // inspeção nova = na Norma 010/2024 (as fichas antigas são só consulta)
     var ult = rs.insp[0], nt = ult && ult.resumo ? notaN(ult.resumo.nota) : notaN(o.nota);
     var nova = rs.insp.filter(function (r) { return r.resumo && r.resumo.tipo !== 'antiga'; }), ano = anoAtual(), em26 = nova.some(function (r) { return String(r.resumo.data || '').slice(0, 4) === ano; });
@@ -284,11 +288,14 @@
     var bts = '<button type="button" class="btn" data-s="pg" data-v="oaes-vol">Volume e planilha resumo</button> ' + (x.api.pode() ? '<button type="button" class="btn" data-s="pg" data-v="oaes-carga">Conferir a carga das pastas</button>' : '');
     var h = x.tit('OAEs · P09 e P14A', 'As pontes da BR-230 com o cadastro (Anexo A), o croqui e as inspeções (Anexo B) da Norma DNIT 010/2024. Vale todo mês; a medição só escolhe quais entram.', bts);
     if (S.listaErr) h += '<p class="sup-nota sup-falta">Não deu para ler o cadastro das OAEs (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
-    var cont = {}; FILS.forEach(function (f) { cont[f[0]] = os.filter(function (o) { return passa(f[0], o, resumoDe(o.k)); }).length; });
-    h += '<div class="sup-chips sup-oa-fil" role="tablist" aria-label="Filtro das OAEs">' + FILS.map(function (f) { return '<button type="button" role="tab" data-s="oa-fil" data-v="' + f[0] + '" aria-selected="' + (S.fil === f[0]) + '">' + x.esc(filNome(f)) + ' (' + cont[f[0]] + ')</button>'; }).join('') + '</div>';
+    var mt = naMed(x), fils = mt ? FILS.concat([['na', 'Na ' + mt.n + 'ª']]) : FILS;   // v419 (T12): filtro da medição de trabalho
+    if (S.fil === 'na' && !mt) S.fil = 'todas';
+    var cont = {}; fils.forEach(function (f) { cont[f[0]] = os.filter(function (o) { return passa(f[0], o, resumoDe(o.k), mt); }).length; });
+    h += '<div class="sup-chips sup-oa-fil" role="tablist" aria-label="Filtro das OAEs">' + fils.map(function (f) { return '<button type="button" role="tab" data-s="oa-fil" data-v="' + f[0] + '" aria-selected="' + (S.fil === f[0]) + '">' + x.esc(filNome(f)) + ' (' + cont[f[0]] + ')</button>'; }).join('') + '</div>';
+    h += naMedBox(x, mt, carregada);
     var nInc = cont.inc;
     h += '<p class="sup-nota sup-oa-conta">' + os.length + ' OAEs no inventário · ' + (os.length - nInc) + ' com cadastro completo' + ' · ' + (nInc ? '<b class="sup-falta">' + nInc + ' com cadastro incompleto</b> (sem km ou ainda "Nova OAE": fora das contas, do volume e da medição até completar o ponto no diagrama)' : '0 com cadastro incompleto') + '.</p>';
-    var ls = os.filter(function (o) { return passa(S.fil, o, resumoDe(o.k)); });
+    var ls = os.filter(function (o) { return passa(S.fil, o, resumoDe(o.k), mt); });
     var lin = ls.map(function (o) {
       var rs = resumoDe(o.k), ult = rs.insp[0], m = resMedidas(o, rs.cad), sge = rs.cad && rs.cad.resumo && rs.cad.resumo.sge ? rs.cad.resumo.sge : (/^\d{6}$/.test(o.codigo) ? o.codigo : '');
       var nt = ult && ult.resumo ? notaHtml(x, ult.resumo.nota) : o.nota != null ? notaHtml(x, o.nota) + '<small>do cadastro</small>' : notaHtml(x, '');
@@ -297,14 +304,56 @@
       var cod = sge ? x.esc(sge) : o.codigo ? '<span class="sup-cinza">' + x.esc(o.codigo) + '</span><small>sem SGE</small>' : '<em class="sup-falta">sem código</em>';   // v408 (O14): o código do ponto em cinza; laranja só quando não há nenhum
       return '<tr role="row" data-s="pg" data-v="oae:' + x.esc(o.k) + '" tabindex="0"><td role="cell" data-r="Código SGE">' + cod + '</td><td role="cell" data-r="OAE"><b>' + x.esc(o.nome) + '</b><small>' + x.esc(o.ct) + (o.codigo && !/^\d{6}$/.test(o.codigo) && sge ? ' · ' + x.esc(o.codigo) : '') + (o.inc ? ' · <span class="sup-falta">cadastro incompleto</span>' : '') + '</small></td>' +
         '<td role="cell" class="n" data-r="km">' + (o.km != null ? nBr(o.km, 2) : '—') + '</td><td role="cell" class="n" data-r="Ext. × larg. (m)">' + (m ? nBr(m.ext) + ' × ' + nBr(m.larg) : '—') + '</td><td role="cell" class="n" data-r="Área P09 (m²)">' + (m && !o.inc ? nBr(m.ext * m.larg) : '—') + '</td>' +
-        '<td role="cell" data-r="Última nota">' + nt + '</td><td role="cell" data-r="Inspeção">' + ins + '</td><td role="cell" data-r="Croqui">' + cr + '</td></tr>';
+        '<td role="cell" data-r="Última nota">' + nt + '</td><td role="cell" data-r="Inspeção">' + ins + '</td><td role="cell" data-r="Croqui">' + cr + '</td>' +
+        '<td role="cell" data-r="' + (mt ? 'Na ' + mt.n + 'ª' : 'Na medição') + '">' + (naMedDe(mt, o.k).map(function (z) { return '<span class="sup-sel ok">' + z + ' · escolhida</span>'; }).join(' ') || '<span class="sup-cinza">—</span>') + '</td></tr>';   // v419 (T12)
     }).join('');
-    h += '<div class="sup-tab sup-oa-lista sup-oa-cartoes"><table role="table" aria-label="OAEs"><thead role="rowgroup"><tr role="row"><th role="columnheader">Código SGE</th><th role="columnheader">OAE</th><th role="columnheader" class="n">km</th><th role="columnheader" class="n">Ext. × larg. (m)</th><th role="columnheader" class="n">Área P09 (m²)</th><th role="columnheader">Última nota</th><th role="columnheader">Inspeção</th><th role="columnheader">Croqui</th></tr></thead><tbody role="rowgroup">' +
-      (lin || '<tr role="row"><td role="cell" colspan="8" class="sup-oa-vazio"><em class="sup-falta">Nenhuma OAE neste filtro.</em></td></tr>') + '</tbody></table></div>';   // v408 (O12): os papéis ARIA mantêm a tabela para o leitor de tela quando vira cartão
+    h += '<div class="sup-tab sup-oa-lista sup-oa-cartoes"><table role="table" aria-label="OAEs"><thead role="rowgroup"><tr role="row"><th role="columnheader">Código SGE</th><th role="columnheader">OAE</th><th role="columnheader" class="n">km</th><th role="columnheader" class="n">Ext. × larg. (m)</th><th role="columnheader" class="n">Área P09 (m²)</th><th role="columnheader">Última nota</th><th role="columnheader">Inspeção</th><th role="columnheader">Croqui</th><th role="columnheader">' + (mt ? 'Na ' + mt.n + 'ª' : 'Na medição') + '</th></tr></thead><tbody role="rowgroup">' +
+      (lin || '<tr role="row"><td role="cell" colspan="9" class="sup-oa-vazio"><em class="sup-falta">Nenhuma OAE neste filtro.</em></td></tr>') + '</tbody></table></div>';   // v408 (O12): os papéis ARIA mantêm a tabela para o leitor de tela quando vira cartão
     if (!carregada && !S.listaErr) h += '<p class="sup-nota sup-cinza">Lendo o cadastro e as inspeções…</p>';
     else if (carregada && !S.lista.length) h += '<p class="sup-nota">Nenhuma OAE com cadastro no site ainda. ' + (x.api.pode() ? 'Comece por "Conferir a carga das pastas", que traz o que a equipe já fez.' : '') + '</p>';
     else h += '<p class="sup-nota sup-cinza">As que não têm inspeção nova mostram a nota do cadastro do site. A área do P09 usa a medida de campo; sem ela, a do croqui; sem ele, a do cadastro.</p>';
     return h;
+  }
+
+  // v419 (F1, prancha T12): "Na 47ª · a equipe escolhe o que entra" (a escolha é na Nossa medição, passo 2)
+  function naMedBox(x, mt, carregada) {
+    if (!mt) return x.medOae && x.medOae() && x.medOae().erro ? '<p class="sup-nota sup-falta">Não deu para ler a medição de trabalho (' + x.esc(x.medOae().erro) + ').</p>' : '';
+    var o = mt.oae || { p09: [], p14: [] }, ar = o.p09.reduce(function (a, z) { return a + z.area; }, 0), n = mt.n + 'ª', MS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+    var mes = mt.ref ? MS[Number(String(mt.ref).slice(5, 7)) - 1].slice(0, 3) + '/' + String(mt.ref).slice(2, 4) : '';
+    var vale = {}; oaes(x).forEach(function (q) { if (!q.inc) vale[q.k] = 1; });   // só as OAEs do site, de cadastro completo (as mesmas da escolha)
+    var aptas = (S.lista || []).filter(function (r) { return vale[r.oae] && r.id !== 'cad' && /^i-/.test(r.id) && r.resumo && r.resumo.tipo !== 'antiga' && !mt.usadas['p14|' + r.oae + '|' + r.id]; }).length;
+    var sd = function (b, un) { return b ? 'saldo: ' + nBr(b.qc, b.un === 'm2' ? 2 : 0) + ' ' + un + ' contratados · ' + nBr(b.m, b.un === 'm2' ? 2 : 0) + ' executados até a anterior · restam ' + nBr(b.qc - b.m, b.un === 'm2' ? 2 : 0) + ' (' + x.esc(String(b.d).split(' - ')[0].replace(/^PRODUTO\s*\S+\s*-?/i, '').trim() || 'contrato original') + ')' : ''; };
+    return '<section class="sup-oa-na" aria-label="OAEs na ' + n + '"><div class="sup-oa-na-h"><b>Na ' + n + (mes ? ' · ' + x.esc(mes) : '') + '</b> <span class="sup-cinza">· a equipe escolhe o que entra (vai para a Nossa medição, passo 2)' + (mt.rasc ? '' : '; a ' + n + ' ainda não começou') + '</span>' +
+      '<button type="button" class="btn' + (x.api.pode() ? ' primary' : '') + '" data-s="ms-oae-ir">' + (x.api.pode() ? 'Escolher as OAEs e as inspeções da ' + n : 'Ver na Nossa medição') + '</button></div>' +
+      '<div class="sup-oa-na-c"><div><small>P09 · cadastro (Anexo A + croqui), em m²</small><b>' + (o.p09.length ? o.p09.length + (o.p09.length === 1 ? ' OAE · ' : ' OAEs · ') + Number(ar).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + ' m²' : 'nenhuma OAE escolhida · — m²') + '</b><small class="sup-cinza">' + sd(mt.b09, 'm²') + '</small></div>' +
+      '<div><small>P14A · inspeção por demanda, em unidades</small><b>' + o.p14.length + ' un. ' + (o.p14.length === 1 ? 'escolhida' : 'escolhidas') + '</b><small>' + (carregada ? 'aptas: ' + aptas + (aptas === 1 ? ' inspeção' : ' inspeções') + ' na Norma 010/2024, de qualquer mês, que ainda não entraram' : '…') + '</small><small class="sup-cinza">' + sd(mt.b14, 'un.') + '</small></div></div>' +
+      '<p class="sup-nota sup-cinza">Área pela regra de hoje: vale a medida de campo; sem ela, a do croqui cadastral; sem ele, a do cadastro do site. A origem fica escrita.</p></section>';
+  }
+  // v419 (F1): para a Nossa medição. As OAEs de cadastro completo (com a área da lista) e as inspeções na Norma 010/2024, de qualquer mês
+  function candidatos(x) {
+    return x.api.oaeLer(null).then(function (r) {
+      var rs = Array.isArray(r) ? r : [], por = {}, p09 = [], p14 = [];
+      rs.forEach(function (z) { if (z && z.oae) (por[z.oae] = por[z.oae] || []).push(z); });
+      oaes(x).filter(function (o) { return !o.inc; }).forEach(function (o) {
+        var l = por[o.k] || [], cad = l.filter(function (z) { return z.id === 'cad'; })[0] || null, m = resMedidas(o, cad);
+        p09.push({ k: o.k, nome: o.nome, km: o.km, ct: o.ct, area: m ? Math.round(m.ext * m.larg * 10000) / 10000 : null, cad: !!cad });
+        l.filter(function (z) { return z.id !== 'cad' && /^i-\d{4}-\d{2}-\d{2}(?:-\d{1,2})?$/.test(z.id) && z.resumo && z.resumo.tipo !== 'antiga'; }).forEach(function (z) {
+          p14.push({ k: o.k, id: z.id, nome: o.nome, km: o.km, data: String(z.resumo.data || z.id.slice(2, 12)), nota: z.resumo.nota != null ? String(z.resumo.nota) : '' });
+        });
+      });
+      p14.sort(function (a, b) { return (a.km == null ? 9999 : a.km) - (b.km == null ? 9999 : b.km) || (a.data < b.data ? 1 : -1); });
+      return { p09: p09, p14: p14 };
+    });
+  }
+  // a área do P09 pela regra de hoje, com a origem (lê o cadastro inteiro da OAE)
+  function areaP09(x, k) {
+    var o = acha(x, k); if (!o) return Promise.reject(new Error('a OAE não está mais no site'));
+    if (o.inc) return Promise.reject(new Error('cadastro incompleto (' + o.inc + ')'));
+    return x.api.oaeLer(k).then(function (r) {
+      var cad = (Array.isArray(r) ? r : []).filter(function (z) { return z && z.id === 'cad'; })[0], m = medidas(o, cad && cad.dados);
+      if (!m) throw new Error('sem extensão e largura no cadastro');
+      return { area: Math.round(m.ext * m.larg * 10000) / 10000, ext: m.ext, larg: m.larg, de: m.de };
+    });
   }
 
   // ---------------- a OAE aberta (Sup 41, à direita)
@@ -2993,7 +3042,7 @@
       return cqpPdf(CQX, o, s, d || {}, { pag: 'a4', rel: true, pular: true, rod: op.rod || 'Croqui das fotos das NCs' }, op.msg || function () {}, vale);
     }
   };
-  window.SupOaes = { janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo, croquiCampo: campoCroqui,
+  window.SupOaes = { candidatos: candidatos, areaP09: areaP09, janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo, croquiCampo: campoCroqui,
     _t: { rele: function (k) { if (TESTE && xUlt) carregaOae(xUlt, k, true); }, nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, cqpPlano: cqpPlano, cqpPdf: cqpPdf, cqpRelA4: cqpRelA4, cqpRelA3: cqpRelA3, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas, grupoDoDano: grupoDoDano, elemDoDano: elemDoDano, ncPre: ncPre, elTxt: elTxt, evVale: evVale, evFoto: evFoto, figsCol: figsCol,
       // (v411, 4ª) só para os testes: um retrato do estado (nada aqui muda o estado)
       estado: function (k) { if (!TESTE) return null; var st = S.oae[k] || {}, P2 = function (o) { return JSON.parse(JSON.stringify(o || {})); }, P = function (z) { return z ? { k: z.k, id: z.id, ocupado: !!z.ocupado, msg: z.msg || '' } : null; };
