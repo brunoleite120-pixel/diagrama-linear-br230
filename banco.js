@@ -231,6 +231,8 @@
     medSupEntrega: function (cred, n, processo, data, desfazer, motivo) { return rpc('med_sup_entrega', { p_cred: cred, p_n: n, p_processo: processo || null, p_data: data || null, p_desfazer: !!desfazer, p_motivo: motivo || null }); },
     supHistLer: function (cred, alvo, chave, limite) { return rpc('sup_hist_ler', { p_cred: cred, p_alvo: alvo, p_chave: chave, p_limite: limite || 20 }); },
     // v376 (migração 37): OAEs · P09 e P14A (cadastro e inspeções de cada OAE, tabela sup_oae)
+    // v415 (migração 43): só os números do croqui da OAE ({ versao, dados: { croqui, ident } } ou null), para quem acompanha o contrato
+    supOaeCroqui: function (cred, oae) { return rpc('sup_oae_croqui', { p_cred: cred, p_oae: oae }); },
     supOaeLer: function (cred, oae) { return rpc('sup_oae_ler', { p_cred: cred, p_oae: oae || null }).then(function (r) { return r || []; }); },
     // v411 (migração 39): {rev, linhas} da OAE numa fotografia só; resposta sem esse formato (vazia, cortada, inválida) é erro, nunca "a OAE ficou vazia"
     supOaeLerRev: function (cred, oae) { return rpc('sup_oae_ler_rev', { p_cred: cred, p_oae: oae }).then(function (r) { return oaeLeituraOk(oae, r); }); },

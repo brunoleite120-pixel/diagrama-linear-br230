@@ -2031,6 +2031,82 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
   .brand img.dnit{height:26px}
 }
 @media (max-width:374px){.brand img.dnit{height:24px}}
+/* v415 (Campo 2A e 2B): o croqui das fotos da NC da OAE (nc-croqui.js). Laranja = a foto escolhida ou a de agora; azul = as outras */
+.nc-fotos.ncq-box{flex-direction:column;flex-wrap:nowrap;align-items:stretch;gap:8px}
+.ncq-fl,.ncq-h>b{font-size:12.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--ink-2)}
+.ncq-tira,.ncq-bts{display:flex;flex-wrap:wrap;gap:8px}
+.ncq-bts .nc-foto-add{flex:1 1 140px;min-height:44px}
+.nc-ft.ncq-ft{width:96px;height:72px;border:1px solid #C9D0D8;box-sizing:border-box;border-radius:10px;aspect-ratio:auto}
+.nc-ft.ncq-ft.on{border:3px solid #C2410C}
+.ncq-fn{position:absolute;left:5px;bottom:5px;min-width:22px;height:22px;padding:0 4px;box-sizing:border-box;border-radius:11px;background:#1E4E9C;color:#fff;font-size:12px;font-weight:800;line-height:22px;text-align:center;pointer-events:none}
+.ncq-ft.on .ncq-fn{background:#C2410C}
+.ncq-semt{position:absolute;right:4px;bottom:4px;padding:1px 6px;border-radius:999px;background:#FFF7ED;border:1px solid #C2410C;color:#9A3412;font-size:10.5px;font-style:normal;font-weight:700;pointer-events:none}
+.ncq{display:flex;flex-direction:column;gap:8px;min-width:0}
+.ncq-h{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.ncq-vis{display:flex;flex:none;width:100%;max-width:440px;box-sizing:border-box;border:1px solid #C3CAD3;border-radius:10px;overflow:hidden}
+.ncq-h .ncq-vis{flex:1 1 280px;width:auto}
+.ncq-vis button{flex:1 1 0;min-width:0;min-height:40px;padding:0 3px;border:0;border-left:1px solid #C3CAD3;background:#fff;color:var(--ink);font:inherit;font-size:13px;font-weight:600;cursor:pointer;white-space:nowrap}
+.ncq-vis button:first-child{border-left:0}
+.ncq-vis button[aria-pressed="true"]{background:var(--dnit);color:#fff}
+.ncq-svg{border:1px solid #D5DAE0;border-radius:8px;overflow:hidden;background:#fff;line-height:0}
+.ncq-svg svg{display:block;width:100%;height:auto}
+.ncq-svg .sup-oa-hit rect{fill:transparent;cursor:pointer}
+.ncq-svg:not(.ncq-marca) .sup-oa-hit{display:none}
+.ncq-tec{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.ncq-tec:focus-within{position:static;width:auto;height:auto;overflow:visible;clip-path:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:13px}
+.ncq-tec select{min-height:36px;max-width:100%}
+.ncq-svg .sup-oa-pin{cursor:pointer}
+.ncq-nota,.ncq-ou{margin:0;font-size:12.5px;line-height:1.4;color:var(--ink-2)}
+.ncq-ou{text-align:center}
+.ncq-st,.ncq-dica{margin:0;font-size:14px;line-height:1.4}
+.ncq-sem{margin:0;font-size:13.5px;line-height:1.4;color:#9A3412;font-weight:600}
+.ncq-feito{margin:0;font-size:14px;line-height:1.4;background:#FFF7ED;border:1px solid #F3C9A6;border-radius:8px;padding:8px 10px}
+.ncq-ac{display:flex;flex-wrap:wrap;gap:8px}
+.ncq-ac .btn{min-height:42px}
+.ncq-ct{display:flex;flex-direction:column;gap:2px}
+.ncq-ct b{font-size:16px}
+.ncq-ct small{font-size:13px;color:var(--ink-2);line-height:1.35}
+.ncq-mesmo{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;padding:6px 12px;border:2px solid #C2410C;border-radius:10px;background:#FFF7ED;color:#9A3412;font:inherit;font-size:15px;font-weight:700;cursor:pointer}
+.ncq-leg{display:flex;flex-wrap:wrap;gap:6px 14px;padding-top:8px;border-top:1px solid #E1E5EA;font-size:12px;color:var(--ink-2)}
+.ncq-leg span{display:inline-flex;align-items:center;gap:5px}
+.ncq-leg i{width:12px;height:12px;border-radius:50%;background:#1E4E9C}
+.ncq-leg i.lar{background:#C2410C}
+.ft-ncq{display:flex;flex-direction:column;gap:9px;padding:12px;border:1px solid #D5DAE0;border-radius:12px;background:#fff}
+.ft-ncq[hidden]{display:none}
+.ncq-amp{position:fixed;inset:0;z-index:3100;display:flex;flex-direction:column;background:#fff;padding:calc(env(safe-area-inset-top,0px) + 8px) 12px calc(env(safe-area-inset-bottom,0px) + 10px)}
+.ncq-amph{display:flex;align-items:center;justify-content:space-between;gap:10px;padding-bottom:8px}
+.ncq-amph b{font-size:16px}
+.ncq-ampc{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:9px}
+.ncq-ampc .ncq-svg{overflow-x:auto}
+.ncq-ampc .ncq-svg svg{width:max(100%,820px)}
+.ncq-ampc .ncq-ct{display:none}
+/* a janela "Croqui das fotos" da OAE inteira */
+.modal-box.ncq-modal{max-width:920px}
+.ncq-jan{display:flex;flex-direction:column;gap:10px}
+.ncq-sub{margin:0;color:var(--ink-2);font-size:13.5px}
+.ncq-chips{display:flex;flex-wrap:wrap;gap:6px}
+.ncq-chips button{min-height:38px;padding:0 12px;border:1px solid #C3CAD3;border-radius:999px;background:#fff;color:var(--ink);font:inherit;font-size:13.5px;cursor:pointer}
+.ncq-chips button[aria-pressed="true"]{background:var(--dnit);border-color:var(--dnit);color:#fff;font-weight:600}
+.ncq-lst{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.ncq-lst li{border-top:1px solid #E1E5EA}
+.ncq-lst button{display:flex;gap:10px;align-items:center;width:100%;padding:8px 2px;border:0;background:none;font:inherit;font-size:13.5px;line-height:1.35;text-align:left;color:var(--ink);cursor:pointer}
+.ncq-lst button[aria-pressed="true"]{background:#FFF7ED}
+.ncq-lst .nc-ft{flex:none;width:64px;height:46px;aspect-ratio:auto;border-radius:6px}
+.ncq-lst .nc-ft img{display:block;width:100%;height:100%;object-fit:cover}
+.ncq-lst span:last-child{display:flex;flex-direction:column;min-width:0}
+.ncq-lst em{color:#9A3412;font-style:normal;font-weight:600}
+.ncq-jpe{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:10px}
+.ncq-jpe .ncq-st{flex:1 1 240px;font-size:13px;color:var(--ink-2)}
+/* (Neon) as duas colunas pela largura do próprio serviço, não da janela (no lado a lado a lista come metade); sem espaço entre linhas vazias:
+   o espaço fica na margem de cada bloco da esquerda e a sobra de altura vai para a última linha (1fr) */
+.svc.oae.nc-on{container:ncsvc / inline-size}
+@container ncsvc (min-width:780px){
+  .nc-card.ncq-2c{display:grid;grid-template-columns:minmax(0,1fr) 92px minmax(0,1.35fr);grid-template-rows:repeat(40,auto) 1fr;column-gap:22px;row-gap:0;align-items:start}
+  .nc-card.ncq-2c>*,.nc-card.ncq-2c>div:not(.nc-fotos){grid-column:1/3;margin-bottom:8px}
+  .nc-card.ncq-2c>.nc-qt{grid-column:1}
+  .nc-card.ncq-2c>div.pct-in{grid-column:2}
+  .nc-card.ncq-2c>div.nc-fotos{grid-column:3;grid-row:1/-1;margin:0}
+}
 </style>
 <style id="estiloMedicoes">
 /* Área de Medições (antes em medicoes.css: dentro da página, o app do iPhone não fica sem o estilo se o arquivo não carregar) */
@@ -3288,6 +3364,7 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 <script src="sup-dip-logos.js"></script>
 <script src="supervisora.js"></script>
 <script src="nc-pagina.js"></script>
+<script src="nc-croqui.js"></script>
 <script src="app.js"></script>
 <script src="aviso-endereco.js"></script>
 <script>

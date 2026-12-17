@@ -259,12 +259,16 @@
         e.acao === 'corrigida' ? '<b>' + esc(nm) + '</b> corrigida' : e.acao === 'saiu' ? '<b>' + esc(nm) + '</b> saiu da lista (sem marcação de NC)' : '<b>' + esc(nm) + '</b> mudou: ' + esc(mudou(a, d));
       return { cor: COR_EV[e.acao] || '#5C6661', t: t + (o && e.acao !== 'mudou' ? ' · ' + esc(o) : '') };
     }
+    // v415: o lugar de cada foto no croqui (sv.lug), na ordem das fotos, para comparar sem depender da ordem das chaves
+    function lugOrd(x) { var l = x.lug || {}; return Object.keys(l).sort().map(function (k) { var z = l[k] || {}; return [k, z.vista, z.el, z.vao, z.x, z.y, z.ang]; }); }
     function mudou(a, d) {
       var m = [], fa = (a.fotos || []).length, fd = (d.fotos || []).length;
       if (a.q !== d.q) m.push('quantidade');
       if (String(a.n || '').trim() !== String(d.n || '').trim()) m.push('nota');
       if (JSON.stringify(a.itens || null) !== JSON.stringify(d.itens || null) || JSON.stringify(a.elem || null) !== JSON.stringify(d.elem || null)) m.push('itens');
       if (fa !== fd) m.push(fd > fa ? 'fotos (+' + (fd - fa) + ')' : 'fotos (−' + (fa - fd) + ')');
+      else if (JSON.stringify(a.fotos || []) !== JSON.stringify(d.fotos || [])) m.push('fotos');
+      if (JSON.stringify(lugOrd(a)) !== JSON.stringify(lugOrd(d))) m.push('lugar das fotos no croqui');   // v415 (Campo 2A e 2B)
       if (!!a.pri !== !!d.pri) m.push(d.pri ? 'marcada prioridade' : 'tirada a prioridade');
       if (!!a.ci !== !!d.ci) m.push(d.ci ? 'correção informada' : 'tirada a correção informada');
       return m.join(', ') || 'detalhes';

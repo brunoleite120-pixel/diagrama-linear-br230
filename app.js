@@ -4368,7 +4368,7 @@
           return;
         }
         var ncFotoAntes = !!(mmCel && mmCel.matches) && !mdOn();
-        h += '<div class="svc oae nc-on">' + cab + '<div class="nc-card' + (cur === 'EX' ? ' co' : '') + '">' +
+        h += '<div class="svc oae nc-on">' + cab + '<div class="nc-card' + (cur === 'EX' ? ' co' : '') + (!ncFotoAntes && isOae(ownerOf(p)) && window.NcCroqui && ((Array.isArray(sv.fotos) && sv.fotos.length) || (podeFotos(active()) && !readOnly())) ? ' ncq-2c' : '') + '">' +   // v415 (2B): no computador, fotos e croqui à direita
           '<div class="nc-l1"><span class="nc-chip ' + (nova ? 'ra">Rascunho' : cur === 'EX' ? 'co">Em correção' : 'ab">Aberta') + '</span>' + (sv.ci ? '<span class="nc-chip in">Correção informada</span>' : '') +
             '<span class="nc-tipo">' + esc(nova ? 'só neste aparelho' : cur === 'EX' ? 'em execução pela contratada' : 'aguarda a correção') + '</span>' +
             (sv.orig && sv.orig.data ? '<span class="nc-orig">veio da inspeção de ' + esc(fmtDate(sv.orig.data)) + (sv.orig.ec ? ' (dano com estado ' + esc(sv.orig.ec) + ')' : '') + '</span>' : '') + '</div>' +   // v381
@@ -4440,6 +4440,85 @@
     }, function () { /* sem sinal ou sem permissão: tenta de novo depois */ });
     return null;
   }
+  // v415 (Campo 2A e 2B): o croqui das fotos da NC da OAE (nc-croqui.js). O desenho vem da sup_oae_croqui (migração 43: só os números
+  // do croqui, para quem acompanha o contrato, o fiscal também) e fica guardado no aparelho para o campo sem sinal (sai com a conta,
+  // em limparDadosAparelho). d: undefined = ainda não sei; null = a OAE não tem cadastro no site (croqui simples pelas medidas)
+  var NCQ_KEY = 'diagrama-linear.nc-croqui', ncqCad = {};
+  function ncqGuardado() { try { var m = JSON.parse(localStorage.getItem(NCQ_KEY) || '{}'); return m && typeof m === 'object' ? m : {}; } catch (e) { return {}; } }
+  function ncqGuarda(k, d) {
+    if (aba.ro) return;   // (Neon) outra aba é a dona do aparelho
+    try {
+      var m = ncqGuardado(), ks;
+      m[k] = { d: d, em: Date.now() }; ks = Object.keys(m);
+      if (ks.length > 120) ks.sort(function (x, y) { return (m[x].em || 0) - (m[y].em || 0); }).slice(0, ks.length - 120).forEach(function (z) { delete m[z]; });
+      localStorage.setItem(NCQ_KEY, JSON.stringify(m));
+    } catch (e) { /* sem armazenamento: vale só enquanto o app está aberto */ }
+  }
+  function ncqEsquece(k) { try { var m = ncqGuardado(); if (k in m && !aba.ro) { delete m[k]; localStorage.setItem(NCQ_KEY, JSON.stringify(m)); } } catch (e) { /* sem armazenamento */ } }
+  // v415 (Neon): o lugar das fotos no texto da aprovação ("Fig. 1 no Pilar P6, seta 45°"), para o antes e o depois não saírem iguais
+  function ncLugTxt(v) {
+    var l = v && v.lug && typeof v.lug === 'object' ? v.lug : null, f = Array.isArray(v && v.fotos) ? v.fotos : [];
+    if (!l) return '';
+    var cq = window.SupOaes && window.SupOaes.croquiCampo;
+    var t = f.map(function (id, i) {
+      var z = l[id]; if (!z || !z.el) return '';
+      var nome = cq ? cq.lugarTxt(z) : z.el + (z.vao ? ' (vão ' + z.vao + ')' : '');
+      var vt = { planta: 'planta', inferior: 'vista inferior', elev_le: 'elevação LE', elev_ld: 'elevação LD', secao: 'seção' }[z.vista] || z.vista;   // (Neon, 2ª) o mesmo nome existe em mais de uma vista
+      return 'Fig. ' + (i + 1) + ' em ' + nome + ' · ' + vt + (z.ang != null ? ' (seta ' + Math.round(Number(z.ang) || 0) + '°)' : '');
+    }).filter(Boolean);
+    return t.length ? '; no croqui: ' + t.join(', ') : '';
+  }
+  function ncqCadDe(c, p) {
+    var k = c.id + ':' + p.id, o = { nome: p.nome, km: p.kmIni, ext: Number(p.extensao) || null, larg: Number(p.largura) || null };
+    var ses = banco.login ? String(banco.login.codigo || '') : '', e = ncqCad[k];
+    if (e && e.ses !== ses) e = null;
+    if (!e) { var g = ncqGuardado()[k]; e = ncqCad[k] = { ses: ses, d: g ? g.d : undefined, ok: 0, tent: 0 }; }
+    var agora = Date.now();
+    // relê a cada 10 min (o cadastro pode ter mudado na Supervisão); falhou: tenta de novo depois de 1 min
+    if (banco.on && banco.login && window.Banco && window.Banco.supOaeCroqui && !e.lendo && agora - e.ok > 600000 && agora - e.tent > 60000) {
+      var eu = e; eu.lendo = true; eu.tent = agora;
+      window.Banco.supOaeCroqui(banco.login.codigo, k).then(function (r) {
+        if (ncqCad[k] !== eu) return;
+        var d = r && r.dados ? r.dados : null, mudou = JSON.stringify(d) !== JSON.stringify(eu.d === undefined ? '?' : eu.d);
+        eu.lendo = false; eu.falhou = false; eu.ok = Date.now(); eu.d = d; ncqGuarda(k, d);
+        if (mudou && window.NcCroqui) window.NcCroqui.monta(true);
+      }, function () {
+        if (ncqCad[k] !== eu) return;
+        eu.lendo = false; eu.falhou = true;
+        if (eu.d === undefined && window.NcCroqui) window.NcCroqui.monta(true);
+      });
+    }
+    return { o: o, d: e.d || {}, tem: !!(e.d && e.d.croqui), lendo: !!e.lendo && e.d === undefined, semRede: e.d === undefined && !!e.falhou };
+  }
+  // o lugar das fotos mexe na NC como os itens: rascunho (Salvar ou Enviar para aprovação), cópia local e o cartão refeito
+  function ncqMuda(cid, pid, svc, fn) {
+    if (readOnly()) { if (abaSegura()) avisaAba(); else toast('Para marcar o lugar da foto, entre com o seu código.'); return false; }
+    var c = contractById(cid), p = c && c.pontos.find(function (q) { return q.id === pid; }), sv = p && p.serv && p.serv[svc];
+    if (!c || !isOae(c) || !podeFotos(c)) return false;
+    if (!sv || !comQtd(oaeSt(sv))) { toast('A não conformidade não está mais aberta: o lugar da foto não foi guardado.', 6000); return false; }
+    if (fn(sv) === false) return false;   // (Neon) a foto ainda não entrou na NC: não marca
+    rascAbreJa(c, p, svc);
+    if (c === active()) rerenderPoint(p);
+    save();
+    return true;
+  }
+  if (window.NcCroqui) window.NcCroqui.init({
+    esc: esc, nivel: nivel, hoje: hojeDia, dataBr: fmtDate, libsPdf: ensureLibs, toast: toast,
+    salvar: function (nome, blob, msg) { return saveBlob(nome, blob, msg); },
+    modal: modal, fecha: closeModal, carrega: carregaSupOaes, muda: ncqMuda,
+    servicos: function (c) { return servicesOf(c); }, aberta: function (sv) { return comQtd(oaeSt(sv)); },
+    pode: function (c) { return !!c && isOae(c) && podeFotos(c) && !readOnly(); },
+    cad: ncqCadDe,
+    // { c, p, s, sv, oae, o }: a NC (svc) ou só a OAE (svc null)
+    acha: function (cid, pid, svc) {
+      var c = contractById(cid), p = c && (c.pontos || []).find(function (q) { return q.id === pid; });
+      if (!c || !p || !isOae(c)) return null;
+      var s = svc ? servicesOf(c).find(function (x) { return x.key === svc; }) : null, sv = s && p.serv ? p.serv[svc] : null;
+      if (svc && (!s || !sv || !comQtd(oaeSt(sv)))) return null;
+      return { c: c, p: p, s: s, sv: sv, oae: true, o: { nome: p.nome, km: p.kmIni, ext: Number(p.extensao) || null, larg: Number(p.largura) || null } };
+    },
+    verFotos: function (c, ids, nome) { if (ids && ids.length && galeriaOn()) abrirGaleria({ cid: c.id, ids: ids.slice(), idsNome: nome || 'Fotos da NC' }); }
+  });
   // na ordem do cadastro (a do croqui)
   function oaeElOrdem(c, p, l) {
     var t = oaeEl[c.id + ':' + p.id], ord = t && t.l ? t.l : [];
@@ -5120,6 +5199,7 @@
       h += '<div class="field"><label for="' + tid + '">Observações gerais</label><textarea id="' + tid + '" data-p="obs" data-id="' + id + '" rows="4">' + esc(p.obs) + '</textarea></div>';
       h += antesDepoisHtml(c, p);
       h += '<div class="pt-foot"><span class="pt-foot-l">' + (galeriaOn() && !fotosEqPode() ? '<button type="button" class="btn small" data-act="fotos-ponto" data-id="' + id + '">Fotos desta OAE</button>' : '') +
+        (window.NcCroqui && ncTemFotos(p) ? '<button type="button" class="btn small" data-act="ncq-oae" data-id="' + id + '">Croqui das fotos das NCs</button>' : '') +   // v415 (2B): o croqui da OAE inteira
         (relPontoPode() ? '<button type="button" class="btn small" data-act="rel-ponto" data-id="' + id + '">Relatório desta OAE (PDF)</button>' : '') +
         '</span><button type="button" class="btn small danger" data-act="del-point" data-id="' + id + '">Excluir OAE</button></div>';
       h += '</div>';
@@ -6275,10 +6355,16 @@
   // a foto descartada na tela da foto sai da lista da NC
   function ncFotosSairam(nc, ids) {
     var c = contractById(nc.cid), p = c && c.pontos.find(function (x) { return x.id === nc.pid; }), sv = p && p.serv[nc.svc];
-    if (!sv || !Array.isArray(sv.fotos)) return;
-    var l = sv.fotos.filter(function (x) { return ids.indexOf(x) < 0; });
-    if (l.length === sv.fotos.length) return;
-    if (l.length) sv.fotos = l; else delete sv.fotos;
+    if (window.NcCroqui) ids.forEach(function (x) { window.NcCroqui.esquece(x); });
+    if (!sv) return;
+    var mudou = false;
+    if (Array.isArray(sv.fotos)) {
+      var l = sv.fotos.filter(function (x) { return ids.indexOf(x) < 0; });
+      if (l.length !== sv.fotos.length) { mudou = true; if (l.length) sv.fotos = l; else delete sv.fotos; }
+    }
+    // v415 (Neon): o lugar da foto sai sempre, mesmo se a foto não chegou a entrar na lista
+    if (sv.lug && typeof sv.lug === 'object') { ids.forEach(function (x) { if (x in sv.lug) { delete sv.lug[x]; mudou = true; } }); if (!Object.keys(sv.lug).length) delete sv.lug; }
+    if (!mudou) return;
     if (c === active()) rerenderPoint(p);
     save();
   }
@@ -6326,9 +6412,19 @@
   // v251 (C7): os ícones da barra de baixo (Foto e Galeria) no lugar do emoji
   var ICON_NC_CAM = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>';
   var ICON_NC_GAL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg>';
+  // v415: alguma NC aberta ou em correção desta OAE tem foto (o botão "Croqui das fotos das NCs")
+  function ncTemFotos(p) { return Object.keys(p.serv || {}).some(function (k) { var sv = p.serv[k]; return sv && comQtd(oaeSt(sv)) && Array.isArray(sv.fotos) && sv.fotos.length; }); }
   function ncFotosHtml(id, s, sv) {
     var fts = Array.isArray(sv.fotos) ? sv.fotos : [], pode = podeFotos(active()) && !readOnly();
     if (!fts.length && !pode) return '';
+    var c0 = active();
+    if (isOae(c0) && window.NcCroqui) {   // v415 (2B): as fotos com o número da figura e, embaixo, o croqui "Onde fica cada foto"
+      return '<div class="nc-fotos ncq-box" data-nome="' + esc('NC · ' + s.short) + '">' + (fts.length ? '<span class="ncq-fl">Fotos da NC · ' + fts.length + '</span><div class="ncq-tira">' +
+          fts.map(function (fid) { return window.NcCroqui.mini(c0.id, id, s.key, sv, fid, pode ? '<button type="button" class="nc-ft-x" data-act="nc-foto-tirar" data-id="' + esc(id) + '" data-svc="' + esc(s.key) + '" data-foto="' + esc(fid) + '" aria-label="Tirar esta foto da NC" title="Tirar esta foto da NC">×</button>' : ''); }).join('') + '</div>' : '') +
+        (pode ? '<div class="ncq-bts"><button type="button" class="nc-foto-add" data-act="nc-foto" data-id="' + id + '" data-svc="' + s.key + '" aria-label="Tirar foto da NC">' + ICON_NC_CAM + 'Tirar foto</button>' +
+          (galeriaOn() ? '<button type="button" class="nc-foto-add" data-act="nc-foto-gal" data-id="' + id + '" data-svc="' + s.key + '">' + ICON_NC_GAL + 'Escolher na Galeria do site</button>' : '') + '</div>' : '') +
+        '<div class="ncq" data-cid="' + esc(c0.id) + '" data-pid="' + id + '" data-svc="' + esc(s.key) + '"' + (fts.length ? '' : ' hidden') + '></div></div>';
+    }
     return '<div class="nc-fotos" data-nome="' + esc('NC · ' + s.short) + '">' + fts.map(function (fid) { return ncFtHtml(fid, pode ? { id: id, svc: s.key } : null); }).join('') +
       (pode ? '<button type="button" class="nc-foto-add" data-act="nc-foto" data-id="' + id + '" data-svc="' + s.key + '" aria-label="Tirar foto da NC">' + ICON_NC_CAM + 'Tirar foto</button>' +
         (galeriaOn() ? '<button type="button" class="nc-foto-add" data-act="nc-foto-gal" data-id="' + id + '" data-svc="' + s.key + '">' + ICON_NC_GAL + 'Escolher na Galeria do site</button>' : '') : '') + '</div>';
@@ -6369,6 +6465,7 @@
   }, true);
   if (window.MutationObserver) new MutationObserver(function () {
     if (!ncMiniT && document.querySelector('.nc-ft:not(.sem) img:not([src])')) ncMiniT = setTimeout(ncMinis, 60);
+    if (window.NcCroqui && document.querySelector('.ncq[data-cid]:not([data-ok])')) window.NcCroqui.monta();   // v415 (2B)
   }).observe(document.documentElement, { childList: true, subtree: true });
   function abreFoto(pid, fotos, nc) {
     if (!foto && window.FotoCarimbo) {
@@ -6383,6 +6480,7 @@
         },
         getContracts: ctsFoto,
         onNc: ncFotosChegaram, onNcTirar: ncFotosSairam,
+        ncLugar: function (host, nc, uid) { return window.NcCroqui ? window.NcCroqui.cartaoFoto(host, nc, uid) : false; },   // v415 (Campo 2A)
         setActiveContract: function (id) {
           // tela inicial: a troca fica só na foto, o app continua na tela inicial
           if (semCtNaTela()) { if (ctsFoto().some(function (c) { return c.id === id; })) { fotoCid = id; lsPut(FOTO_ULT_KEY, id); } return; }
@@ -6837,7 +6935,7 @@
         return Promise.resolve(ja ? 'ja' : 'nova');
       },
       // v381: as NCs de uma OAE (para o croqui e a inspeção): grupo, estado, elementos, desde
-      oaeElLimpa: function (k) { delete oaeEl[k]; },   // v381: o cadastro mudou
+      oaeElLimpa: function (k) { delete oaeEl[k]; delete ncqCad[k]; ncqEsquece(k); if (window.NcCroqui) window.NcCroqui.monta(true); },   // v415 (Neon): o croqui das NCs também   // v381: o cadastro mudou
       ncDaOae: function (cid, pid) {
         var c = contractById(cid), p = c && (c.pontos || []).find(function (q) { return q.id === pid; });
         if (!c || !p || !isOae(c)) return [];
@@ -7222,6 +7320,7 @@
     if (isFiscal() && EDIT_ACTS.indexOf(act) >= 0 && act !== 'set-st' && act !== 'set-marca' && act !== 'set-item' && act !== 'set-elem' && act !== 'set-desemp') { toast('Fiscal de campo só altera o status dos serviços.'); return; }
     if (act === 'prop-ok' || act === 'prop-no') { decidirPropostas([Number(b.dataset.prop)], act === 'prop-ok'); return; }
     if (act === 'fotos-ponto') { abrirGaleria({ cid: c.id, pid: b.dataset.id }); return; }
+    if (act === 'ncq-oae') { if (window.NcCroqui && isOae(c)) window.NcCroqui.janela(c.id, b.dataset.id); return; }   // v415 (2B)
     if (act === 'foto-ponto') {   // v256 (D9): "Tirar a primeira foto" do quadro de fotos do cartão
       if (readOnly()) { if (abaSegura()) { avisaAba(); return; } toast('Para tirar fotos, entre com o seu código.'); openLogin(); return; }
       abreFoto(b.dataset.id); return;
@@ -7522,7 +7621,7 @@
                 afterEdit('set-st', c2);
               }, { fica: corr });
             }
-            delete sv.q; delete sv.n; delete sv.pri; delete sv.ci; delete sv.itens; delete sv.fotos; delete sv.desde; delete sv.elem; delete sv.orig; delete sv.nid;
+            delete sv.q; delete sv.n; delete sv.pri; delete sv.ci; delete sv.itens; delete sv.fotos; delete sv.lug; delete sv.desde; delete sv.elem; delete sv.orig; delete sv.nid;
           } else if (!comQtd(oaeSt(sv))) { sv.desde = hojeDia(); sv.nid = ncNovoId(); }   // v211 (item 50): nasceu agora; de aberta para em correção, a data continua a da abertura
         } else if (st === 'OK' || st === 'NA') {
           // ponto crítico: o % digitado sumia ao passar por OK ou N/A (de volta, Ativo vira 50% e Parado 0%): Desfazer devolve
@@ -7564,6 +7663,8 @@
         if (!tsv || !Array.isArray(tsv.fotos)) return;
         tsv.fotos = tsv.fotos.filter(function (x) { return x !== b.dataset.foto; });
         if (!tsv.fotos.length) delete tsv.fotos;
+        if (tsv.lug) { delete tsv.lug[b.dataset.foto]; if (!Object.keys(tsv.lug).length) delete tsv.lug; }   // v415: o lugar no croqui sai com a foto
+        if (window.NcCroqui) window.NcCroqui.esquece(b.dataset.foto);
         rerenderPoint(p);
         toast('A foto saiu desta não conformidade (continua na galeria).', 4000);
         break;
@@ -9364,7 +9465,7 @@
         var nm = ncNome(so, k);
         var nf = comQtd(k) && Array.isArray(v.fotos) ? v.fotos.length : 0;
         return nm.charAt(0).toUpperCase() + nm.slice(1) + (qt ? ' ' + qt : '') + (its.length ? ': ' + its.join(', ') : '') + (comQtd(k) && v.pri ? ', prioridade' : '') + (comQtd(k) && v.ci ? ', correção informada' : '') + (comQtd(k) && v.n ? ' (' + v.n + ')' : '') +
-          (nf ? ', ' + nf + (nf === 1 ? ' foto' : ' fotos') : '');
+          (nf ? ', ' + nf + (nf === 1 ? ' foto' : ' fotos') : '') + (comQtd(k) ? ncLugTxt(v) : '');
       }
       var st = STATUS[v.st] ? STATUS[v.st].name : (v.st || '?');
       return st + (v.st === 'A' || v.st === 'P' ? ' ' + (Number(v.pct) || 0) + '%' : '');
@@ -9515,7 +9616,10 @@
     var x = ch.split('|'), c = s.contracts.find(function (q) { return q.id === x[0]; }), p = c && c.pontos.find(function (q) { return q.id === x[1]; });
     return p ? { p: p, svc: x[2] } : null;
   }
-  function ncDet(sv) { return JSON.stringify([sv.q == null ? null : sv.q, sv.n || '', sv.itens || [], !!sv.pri, !!sv.ci, sv.fotos || [], sv.elem || []]); }
+  function ncDet(sv) { return JSON.stringify([sv.q == null ? null : sv.q, sv.n || '', sv.itens || [], !!sv.pri, !!sv.ci, sv.fotos || [], sv.elem || [], ncLugDet(sv)]); }
+  // v415: o lugar de cada foto da NC no croqui, na ordem das fotos (as chaves do banco voltam em outra ordem)
+  // (Neon) pelas chaves do próprio lugar, em ordem: qualquer mudança no lugar conta, mesmo de foto que ainda não entrou na lista
+  function ncLugDet(sv) { var l = sv.lug && typeof sv.lug === 'object' ? sv.lug : {}; return Object.keys(l).sort().filter(function (f) { return l[f]; }).map(function (f) { var z = l[f]; return [f, z.vista, z.el, z.vao == null ? null : z.vao, z.x, z.y, z.ang == null ? null : z.ang]; }); }
   // a mesma NC, seja qual for a ordem das chaves (o banco devolve em outra ordem)
   function ncIgual(a, b) { a = a || { st: 'NV' }; b = b || { st: 'NV' }; return oaeSt(a) === oaeSt(b) && !ncTrocou(a, b) && ncDet(a) === ncDet(b); }
   // v382: a ocorrência da NC (nid; nas NCs antigas, a data de abertura). Duas NCs abertas com ocorrências diferentes não são a mesma,
@@ -10113,6 +10217,8 @@
     if (foto && foto.fechar) { try { foto.fechar(); } catch (e) { /* já fechada */ } }
     // v414 (Neon): a página das NC de quem saiu (o registro carregado e os filtros) não fica para quem entra
     if (ncPag) { if (ncPag.aberta()) closeModal(); ncPag = null; }
+    ncqCad = {}; try { localStorage.removeItem(NCQ_KEY); } catch (e) { /* sem armazenamento */ }   // v415: o croqui guardado para o campo
+    if (window.NcCroqui) window.NcCroqui.limpa();
     setVisao(true);
     keepSync();
   }

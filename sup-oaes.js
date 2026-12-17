@@ -464,11 +464,13 @@
       // v379: K aumenta o pino (relatório). O pino que encostaria noutro já posto vai para o lado (o primeiro lugar livre ao redor) e
       // ganha uma linha fina até o lugar de verdade
       // v410 (3ª revisão): o número (e a ponta da seta) não sai do desenho; nas beiradas o lugar livre fica para dentro
-      var a0 = semDir(l) ? null : (Number(l.ang) || 0) * Math.PI / 180, bx = op.box || [Infinity, Infinity], mg = R + 2 * K + 2;
+      // v415 (Neon): no croqui do campo o desenho é recortado (op.corteBox = [x, y, larg, alt]): o número e a seta ficam dentro do recorte
+      var cb = op.corteBox, lo = cb ? [cb[0], cb[1]] : [0, 0];
+      var a0 = semDir(l) ? null : (Number(l.ang) || 0) * Math.PI / 180, bx = cb ? [cb[0] + cb[2], cb[1] + cb[3]] : op.box || [Infinity, Infinity], mg = R + 2 * K + 2;
       var cabe = function (px, py) {
-        if (px < mg || py < mg || px > bx[0] - mg || py > bx[1] - mg || !longe(px, py, R + 2 * K)) return false; if (a0 == null) return true;
+        if (px < lo[0] + mg || py < lo[1] + mg || px > bx[0] - mg || py > bx[1] - mg || !longe(px, py, R + 2 * K)) return false; if (a0 == null) return true;
         var tx = px + 30 * K * Math.cos(a0), ty = py + 30 * K * Math.sin(a0);
-        return tx >= 2 && ty >= 2 && tx <= bx[0] - 2 && ty <= bx[1] - 2 && !triToca(tri(px, py, a0));
+        return tx >= lo[0] + 2 && ty >= lo[1] + 2 && tx <= bx[0] - 2 && ty <= bx[1] - 2 && !triToca(tri(px, py, a0));
       };
       // (Astra, v411, 5ª, achado 49) a seta inteira (o triângulo, não só o eixo) fica fora do título e dos quadros: alguma aresta cruza
       // o retângulo (com 1 de folga), ou um canto do retângulo está dentro do triângulo
@@ -510,8 +512,8 @@
         if (livre(px, py)) { cx = px; cy = py; achou = true; }
       }
       if (!achou && isFinite(bx[0])) {   // sem lugar livre perto: dentro do desenho, com a seta, mesmo encostando noutro número
-        var ax0 = mg, ax1 = bx[0] - mg, ay0 = mg, ay1 = bx[1] - mg;
-        if (a0 != null) { var dx = 30 * K * Math.cos(a0), dy = 30 * K * Math.sin(a0); ax0 = Math.max(ax0, 2 - dx); ax1 = Math.min(ax1, bx[0] - 2 - dx); ay0 = Math.max(ay0, 2 - dy); ay1 = Math.min(ay1, bx[1] - 2 - dy); }
+        var ax0 = lo[0] + mg, ax1 = bx[0] - mg, ay0 = lo[1] + mg, ay1 = bx[1] - mg;
+        if (a0 != null) { var dx = 30 * K * Math.cos(a0), dy = 30 * K * Math.sin(a0); ax0 = Math.max(ax0, lo[0] + 2 - dx); ax1 = Math.min(ax1, bx[0] - 2 - dx); ay0 = Math.max(ay0, lo[1] + 2 - dy); ay1 = Math.min(ay1, bx[1] - 2 - dy); }
         cx = r1(Math.min(Math.max(cx, ax0), ax1)); cy = r1(Math.min(Math.max(cy, ay0), ay1));
         if (!cabe(cx, cy)) {   // (Astra, v411, 4ª) nem assim em cima do título ou de um quadro: o ponto mais perto, numa grade, que só encosta em número
           var mel = null;
@@ -541,6 +543,7 @@
   // na prancha (as do site são rotineiras); só o cadastro, o levantamento cadastral
   function tiTxt(ti) {
     if (!ti) return 'Rotineira:   ·   Cadastral: X';
+    if (ti.rotulo) return String(ti.rotulo);   // v415: o croqui das fotos das NCs (campo) diz o que é
     var t = String(ti.tipo || 'rotineira').toLowerCase();   // as inspeções do site são rotineiras
     if (t === 'rotineira' || t === 'cadastral') return 'Rotineira: ' + (t === 'rotineira' ? 'X' : '  ') + '   ·   Cadastral: ' + (t === 'cadastral' ? 'X' : '');
     return 'Inspeção: ' + (ti.tipo || '—');
@@ -576,7 +579,7 @@
     var ob1 = comp && larg ? 'Comprimento ' + nBr(comp) + ' m; largura ' + nBr(larg) + ' m' + (pos(o.ext) && pos(o.larg) ? ' (cadastro do site: ' + nBr(o.ext) + ' × ' + nBr(o.larg) + ').' : '.') : 'Faltam o comprimento e a largura.';
     var ob2 = 'Desenho do site a partir do cadastro: ' + (ap ? ap + ' linhas de apoio, ' : '') + (vg ? vg + ' longarinas, ' : '') + (pl ? pl + ' pilares por linha.' : '');
     s.push('<g font-size="11.5"><rect x="60" y="' + (h - 92) + '" width="250" height="76" fill="#fff" stroke="#111"/><text x="185" y="' + (h - 77) + '" text-anchor="middle" font-weight="700">INFORMAÇÕES</text>' +
-      '<text x="70" y="' + (h - 60) + '">Data do levantamento: ' + e(dBr(ti ? ti.data : c.data) || '—') + '</text>' + (op && op.exporta ? '' : '<text x="70" y="' + (h - 44) + '">Precisão do GPS: 3 m</text>') + '<text x="70" y="' + (h - 28) + '">' + e(tiTxt(ti)) + '</text>' +
+      '<text x="70" y="' + (h - 60) + '">' + (ti && ti.rotulo ? 'Data: ' : 'Data do levantamento: ') + e(dBr(ti ? ti.data : c.data) || '—') + '</text>' + (op && op.exporta ? '' : '<text x="70" y="' + (h - 44) + '">Precisão do GPS: 3 m</text>') + '<text x="70" y="' + (h - 28) + '">' + e(tiTxt(ti)) + '</text>' +
       '<rect x="330" y="' + (h - 92) + '" width="' + (w - 390) + '" height="76" fill="#fff" stroke="#111"/><text x="' + (330 + (w - 390) / 2) + '" y="' + (h - 77) + '" text-anchor="middle" font-weight="700">OBSERVAÇÕES</text>' +
       '<text x="340" y="' + (h - 60) + '">' + e(ob1) + '</text><text x="340" y="' + (h - 44) + '">' + e(ob2.replace(/, $/, '.')) + '</text>' +
       (falta.length ? '<text x="340" y="' + (h - 28) + '" fill="#B45309">Faltam: ' + e(falta.join(', ')) + '.</text>' : (op && op.exporta ? '' : '<text x="340" y="' + (h - 28) + '">Muda o número e o desenho acompanha.</text>')) + '</g>');
@@ -1974,7 +1977,7 @@
   function cqpPlano(x, o, s, cad, op) {
     var partes = cqpPartesM(x, o, cad);
     var F = (s.fotos || []).filter(Boolean).slice().sort(function (a, b) { return a.n - b.n; }).map(function (f) {
-      var lt = localTxt(o, cad, f), lp = legPartes(f.legenda), tem = !!f.lugar, ok = tem && cqpVale(partes, f.lugar), sug = !tem && !!lt.l, conf = tem && !ok;
+      var lt = s.semSugestao && !f.lugar ? { lug: '', l: null } : localTxt(o, cad, f), lp = legPartes(f.legenda), tem = !!f.lugar, ok = tem && cqpVale(partes, f.lugar), sug = !tem && !!lt.l, conf = tem && !ok;
       var onde = ok ? lt.lug + (lt.olha ? ', olhando ' + lt.olha : '') : conf ? 'a conferir: marcada em ' + lt.lug + ', que não está no desenho de hoje (confira no croqui)' : sug ? 'sugerido: ' + lt.lug + ' (confirme no croqui)' : 'sem lugar no croqui';
       return { n: f.n, ok: ok, sug: sug, conf: conf, lugar: ok ? f.lugar : null, vista: lt.l ? vistaTxt(lt.l.vista) : '—', vistaC: lt.l ? cqpVistaCurta(lt.l.vista) : '—', onde: onde, ondeC: ok ? lt.lug : conf ? 'a conferir: ' + lt.lug : sug ? 'sugerido: ' + lt.lug : 'sem lugar', mostra: (lp.cat ? lp.cat + ' – ' : '') + lp.tx };
     });
@@ -1982,7 +1985,7 @@
     var nenhuma = !vs.some(function (v) { return v.pins.length; }), sobre = 0;
     if (op.pular && !nenhuma) vs = vs.filter(function (v) { return v.pins.length; });
     vs.forEach(function (v) {
-      var vo = { vista: v.v, pins: v.pins, k: 1.5, exporta: true, tituloPlanta: true, insp: { data: s.data, tipo: s.tipo } };
+      var vo = { vista: v.v, pins: v.pins, k: 1.5, exporta: true, tituloPlanta: true, insp: { data: s.data, tipo: s.tipo, rotulo: s.rotulo || '' } };
       v.svg = croquiSvg(x, o, cad, false, vo);
       // (Astra, v411, 3ª e 4ª) os números que ficaram em cima de outro, registrados pelo próprio espalhamento, vão para o aviso impresso na vista
       sobre += vo.nSobre || 0; v.sobre = Object.keys(vo.sobre || {}).map(Number).sort(function (a, b) { return a - b; });
@@ -2003,7 +2006,7 @@
       fila = fila.then(function () { if (!vale()) throw new Error('parado'); msg('Desenhando o croqui: ' + v.rot.toLowerCase() + ' (' + (i + 1) + ' de ' + vs.length + ')…'); return png(v.svg, 2400); })
         .then(function (img) { imgs.push(img); });
     });
-    var J = window.jspdf.jsPDF, rod = cqpLatin(cqpCurto(o, cad) + (o.km != null ? ' · km ' + nBr(o.km, 2) : '') + ' · Croqui das fotos · inspeção de ' + dBr(s.data) + cqpDoDia(op.id));
+    var J = window.jspdf.jsPDF, rod = cqpLatin(cqpCurto(o, cad) + (o.km != null ? ' · km ' + nBr(o.km, 2) : '') + ' · ' + (op.rod || 'Croqui das fotos · inspeção de ' + dBr(s.data) + cqpDoDia(op.id)));   // v415: op.rod, o croqui das NCs
     var cinza = function (d) { d.setFont('helvetica', 'normal'); d.setFontSize(8); d.setTextColor(92, 102, 97); };
     return fila.then(function () {
       if (!vale()) throw new Error('parado');
@@ -2768,7 +2771,36 @@
   function editando() { return !!(S.ed || S.ie || S.cVai); }
   function sai() { volPara(); cqpPara(); S.ncVai = null; S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; ieSai(); }
 
-  window.SupOaes = { janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo,
+  // v415 (Campo 2A e 2B): o croqui das fotos das não conformidades, no cartão da NC e na tela da foto (nc-croqui.js). O mesmo desenho
+  // da Supervisão › OAEs; o toque nas partes e nos números vem com data-ncq (e não data-s), para a página da Supervisão não pegar o toque
+  var CQX = { esc: function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); } };
+  var CQ_CORTE = { planta: [0, 40, 860, 350], inferior: [0, 40, 860, 350], elev_le: [0, 40, 860, 395], elev_ld: [0, 40, 860, 395], secao: [120, 100, 620, 345] };
+  var campoCroqui = {
+    vistas: VISTAS.slice(),
+    // o desenho: d = o cadastro (dados.croqui e dados.ident) ou {} (croqui simples pelas medidas da OAE); op como em croquiSvg; op.corta
+    // tira o título e os quadros de texto (a tela pequena só mostra a ponte)
+    svg: function (o, d, op) {
+      if (op && op.corta) op.corteBox = CQ_CORTE[op.vista] || null;   // (Neon) os números e as setas ficam dentro do recorte
+      var h = croquiSvg(CQX, o, d || {}, false, op).replace(/ data-s="oa-cq-p"/g, ' data-ncq="p"').replace(/ data-s="oa-cq-sel"/g, ' data-ncq="n"');
+      var vb = op && op.corta ? CQ_CORTE[op.vista] : null;
+      return vb ? h.replace(/viewBox="0 0 860 520"/, 'viewBox="' + vb.join(' ') + '"') : h;
+    },
+    corte: function (v) { return (CQ_CORTE[v] || [0, 0, 860, 520]).slice(); },
+    lugarTxt: lugarTxt, vistaTxt: vistaTxt, semDir: semDir, chave: chave,
+    olhaTxt: function (l, d) { return olhaTxt(l, (d && d.croqui) || {}); },
+    // (Neon) a marcação ainda bate com o desenho de hoje? (o cadastro pode ter mudado depois: menos vãos ou pilares). O mesmo teste do PDF
+    vale: function (o, d, l) { return cqpVale(cqpPartesM(CQX, o, d || {}), l); },
+    simples: function (d) { var c = (d && d.croqui) || {}; return !(Number(c.apoios) > 0 || Number(c.vigas) > 0 || Number(c.pilares) > 0); },
+    // o PDF "Croqui das fotos" das NCs da OAE: fotos = [{ n, lugar, legenda }] (legenda "Fig. n - SERVIÇO - nota"); só as vistas com foto
+    // e a relação das fotos no fim. Volta { blob, resumo }
+    pdf: function (o, d, fotos, op) {
+      op = op || {};
+      var s = { fotos: fotos, data: op.data, rotulo: op.rotulo || 'Fotos das não conformidades', semSugestao: true },   // (Neon) a foto da NC sem lugar não ganha lugar "sugerido" pela nota
+         vale = op.vale || function () { return true; };
+      return cqpPdf(CQX, o, s, d || {}, { pag: 'a4', rel: true, pular: true, rod: op.rod || 'Croqui das fotos das NCs' }, op.msg || function () {}, vale);
+    }
+  };
+  window.SupOaes = { janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo, croquiCampo: campoCroqui,
     _t: { rele: function (k) { if (TESTE && xUlt) carregaOae(xUlt, k, true); }, nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, cqpPlano: cqpPlano, cqpPdf: cqpPdf, cqpRelA4: cqpRelA4, cqpRelA3: cqpRelA3, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas, grupoDoDano: grupoDoDano, elemDoDano: elemDoDano, ncPre: ncPre, elTxt: elTxt, evVale: evVale, evFoto: evFoto, figsCol: figsCol,
       // (v411, 4ª) só para os testes: um retrato do estado (nada aqui muda o estado)
       estado: function (k) { if (!TESTE) return null; var st = S.oae[k] || {}, P2 = function (o) { return JSON.parse(JSON.stringify(o || {})); }, P = function (z) { return z ? { k: z.k, id: z.id, ocupado: !!z.ocupado, msg: z.msg || '' } : null; };

@@ -1007,6 +1007,8 @@
                 '<div class="ft-dv">' + NUVEM + '<div><b>Drive da equipe</b><div class="ft-dvs"></div></div>' +
                   '<label class="ft-sw"><input type="checkbox" id="ftDrive" role="switch" aria-label="Enviar ao Drive automaticamente"><i></i></label></div>' +
                 '<div class="ft-mini">Envio automático: vale para as próximas fotos · <b>salvo neste aparelho</b></div></section>' +
+              // v415 (Campo 2A): foto da NC da OAE: "Onde foi esta foto?" (o croqui, pelo app: opts.ncLugar)
+              '<section class="ft-sec ft-ncq" hidden aria-label="Onde foi esta foto"></section>' +
               '<section class="ft-sec ft-tb"><h4>Também posso</h4><div class="ft-tbg">' +
                 '<button type="button" class="ft-btn" data-ft="save">' + (celular() ? 'Salvar na galeria do celular' : 'Baixar a foto') + '</button>' +
                 (opts.share ? '<button type="button" class="ft-btn" data-ft="share">Compartilhar</button>' : '') +
@@ -1356,6 +1358,7 @@
     }
 
     function startView() {
+      fechaNcqAmp();
       fechaFolha(true);
       if (cam && cam.shots.length) avisoCapturas(cam.shots.length);
       stopCam();
@@ -1693,7 +1696,10 @@
       moveShared(q('.ft-work .ft-side'));
       var side = q('.ft-work .ft-side'), dv = q('.ft-drvsec');
       if (dv && side.firstChild !== dv) side.insertBefore(dv, side.firstChild);
+      var nq = q('.ft-ncq');
+      if (nq && dv && dv.nextSibling !== nq) side.insertBefore(nq, dv.nextSibling);
       renderGuarda();
+      renderNcq();
       q('.ft-start').hidden = true;
       q('.ft-batch').hidden = true;
       q('.ft-work').hidden = false;
@@ -1903,6 +1909,9 @@
       if (opts.setActiveContract) opts.setActiveContract(c.id);
       var p = findPoint(st.pid);
       notify('Foto no contrato ' + lotName(c) + (p ? ' · ponto ' + p.nome : '') + '.');
+      // v415 (Neon): foi para outro contrato (lista ou "Corrigir para …"): sai da NC (e o lugar dela no croqui); o cartão do croqui some
+      if (st.nc && c.id !== st.nc.cid && opts.onNcTirar) opts.onNcTirar(st.nc, [st.uid]);
+      renderNcq();
     }
 
     // ---------------- desenho
@@ -2077,12 +2086,29 @@
           if (!final) item.meta = Object.assign({}, item.meta, { rascunho: 1, querEnviar: a.drive !== false && !semNada(a) });
           return opts.drive.add([item]).then(function () {
             a.feita = ver; a.como = como; a.rasc = !final; a.erroG = false; a.guardando = false;
-            if (opts.onNc && item.meta && item.meta.nc && !a.descartada) opts.onNc(item.meta.nc, [item.id]);   // foto da NC: entra na lista da NC
+            if (opts.onNc && item.meta && item.meta.nc && !a.descartada && a.cid === item.meta.nc.cid) {   // (Neon, 2ª) trocou de contrato no meio: não volta à NC
+              opts.onNc(item.meta.nc, [item.id]);   // foto da NC: entra na lista da NC
+              if (st === a && q('.ft-ncq [data-ncq-espera]')) renderNcq();   // v415 (Neon): o croqui do lugar aparece agora que a foto está na NC
+            }
             if (como === 'fila') refreshDrive();
           });
         });
-      }).then(null, function () { a.erroG = true; a.guardando = false; }).then(function () { if (st === a) renderGuarda(); });
+      }).then(null, function () {
+        a.erroG = true; a.guardando = false;
+        // (Neon, 2ª) o cartão do croqui não fica em "Guardando a foto na NC…" para sempre
+        var es = st === a && root ? q('.ft-ncq [data-ncq-espera]') : null;
+        if (es) es.textContent = 'A foto não entrou na NC: não deu para guardar no app. Ela fica sem lugar no croqui por enquanto.';
+      }).then(function () { if (st === a) renderGuarda(); });
       return guardaP;
+    }
+    // v415 (Neon): a camada "Ampliar" do croqui não fica dentro da tela para a próxima foto
+    function fechaNcqAmp() { if (root) [].forEach.call(root.querySelectorAll('.ncq-amp'), function (z) { z.remove(); }); }
+    // v415 (Campo 2A): o cartão "Onde foi esta foto?" da foto da NC da OAE (o app desenha; sem NC, de outro contrato ou fora da OAE, some)
+    function renderNcq() {
+      var h = root && q('.ft-ncq');
+      if (!h) return;
+      var c = st && st.nc ? contract() : null, ok = !!(opts.ncLugar && st && st.nc && !st.pend && c && c.id === st.nc.cid);
+      if (!ok || !opts.ncLugar(h, st.nc, st.uid)) { h.hidden = true; h.innerHTML = ''; }
     }
     function renderGuarda() {
       if (!root) return;
@@ -2199,7 +2225,7 @@
       if (k === 'perda-salvar') { if (batch) { batch.perdaOk = true; saveAll(); } else if (st) { st.perdaOk = true; save(); } return; }
       if (k === 'perda-tentar') { antesDeSair(p.depois, p.aposGuardar); return; }
       if (k === 'perda-descartar') {
-        if (batch) batch.perdaOk = true; else if (st) st.descartada = true;
+        if (batch) batch.perdaOk = true; else if (st) { st.descartada = true; if (st.nc && opts.onNcTirar) opts.onNcTirar(st.nc, [st.uid]); }   // v415 (Neon): sai da NC
         p.depois();
       }
     }
@@ -3420,7 +3446,7 @@
       else if (b.dataset.ft === 'ver-gal') { var vg = opts.abrirGaleria; antesDeSair(close, function () { if (vg) vg(); }); }
       // foto da galeria que voltou para o carimbo: Confirmar grava (e volta para a galeria); Cancelar volta sem gravar
       else if (b.dataset.ft === 'pd-ok' || b.dataset.ft === 'pd-cancel') {
-        if (b.dataset.ft === 'pd-ok' && st && st.pend) { st.pend = false; st.ver = (st.ver || 0) + 1; renderGuarda(); }
+        if (b.dataset.ft === 'pd-ok' && st && st.pend) { st.pend = false; st.ver = (st.ver || 0) + 1; renderGuarda(); renderNcq(); }
         var vg2 = opts.abrirGaleria; antesDeSair(close, function () { if (vg2) vg2(); });
       }
       else if (b.dataset.ft === 'descartar') descartar(b);
@@ -3564,7 +3590,7 @@
         if (p && (st.km == null || (st.src === 'manual' && st.kmDoPt)) && kmDoPonto(st, p)) q('#ftKm').value = nf(st.km, 2);
         renderSrc(); scheduleDraw(0);
       } else if (t.id === 'ftLote') {
-        applyLot(t.value, 'select');
+        applyLot(t.value, 'select');   // v415: applyLot tira da NC e refaz o cartão do croqui
       } else if (t.id === 'ftLado') { st.side = t.value; if (!st.side) { st.dist = null; q('#ftDl').value = ''; } scheduleDraw(0); }
     }
 
@@ -3698,6 +3724,7 @@
       setTimeout(function () { var x = q('.ft-x'); if (x) x.focus(); }, 30);
     }
     function close() {
+      fechaNcqAmp();
       fechaFolha(true);
       if (cam && cam.shots.length) avisoCapturas(cam.shots.length);
       stopCam();
