@@ -113,10 +113,13 @@
       var ref = m && m.ref ? String(m.ref).slice(0, 7) : rf && rf.n === n ? rf.ref : '';
       var y = Number(ref.slice(0, 4)), mm = Number(ref.slice(5, 7)), fimP = ref ? ref + '-' + z2(new Date(y, mm, 0).getDate()) : '';
       var o = { n: n, versao: m ? m.versao || 0 : 0, fechadaEm: m && m.fechada_em ? String(m.fechada_em) : '', ref: ref, ini: m && m.ini ? String(m.ini).slice(0, 10) : ref ? ref + '-01' : '', fim: m && m.fim ? String(m.fim).slice(0, 10) : fimP, estado: m ? m.estado : '', total: null, extenso: '' };
-      var oa = m && m.dados && m.dados.oae;   // v419 (D9): as OAEs do boletim desta medição, para avisar quando o "se aplica" do P09/P14A não bate
-      o.oae = { p09: oa && Array.isArray(oa.p09) ? oa.p09.length : 0, p14: oa && Array.isArray(oa.p14) ? oa.p14.length : 0, lido: !!m };
-      if (m && m.estado === 'fechada' && m.dados) { o.total = m.dados.total; o.extenso = m.dados.extenso || (typeof m.dados.total === 'number' ? X.extenso(m.dados.total) : ''); }
-      else if (m && m.estado === 'rascunho' && X.msUlt()) { try { var c = X.msConta(X.msUlt(), m.dados || {}); o.total = c.total; o.extenso = c.extenso; } catch (e) { /* sem conta */ } }
+      var oa = m && m.dados && m.dados.oae, its = null;   // v419 (D9): o boletim desta medição, para avisar quando o "se aplica" do P09/P14A não bate
+      if (m && m.estado === 'fechada' && m.dados) { o.total = m.dados.total; o.extenso = m.dados.extenso || (typeof m.dados.total === 'number' ? X.extenso(m.dados.total) : ''); its = m.dados.itens || null; }
+      else if (m && m.estado === 'rascunho' && X.msUlt()) { try { var c = X.msConta(X.msUlt(), m.dados || {}); o.total = c.total; o.extenso = c.extenso; its = c.itens; } catch (e) { /* sem conta */ } }
+      // (Neon, v419) a quantidade do produto no boletim (das OAEs ou digitada à mão, em qualquer das etapas)
+      var qd = function (re) { return (its || []).filter(function (it) { return re.test(String(it.d || '').trim()); }).reduce(function (a, it) { return a + (Number(it.k) || 0); }, 0); };
+      o.oae = { p09: oa && Array.isArray(oa.p09) ? oa.p09.length : 0, p14: oa && Array.isArray(oa.p14) ? oa.p14.length : 0,
+        q09: qd(/^PRODUTO\s*0?9(?![0-9A-Z])/i), q14: qd(/^PRODUTO\s*14\s*-?\s*A(?![A-Z0-9])/i), lido: !!its };
       return o;
     }
     function ordinal(n) { return n + 'ª'; }
@@ -351,9 +354,11 @@
         !EX.lido ? '' : '<ul class="pac-sub">' + EX.l.map(function (x) {
           var envia = x.d.envia && api.pode() && !X.anxEnv() && !ocupa, sel = x.ap === false ? ['não se aplica', 'cz'] : x.ap == null ? ['decidir', 'az'] : x.d.arqs ? ['PDF enviado', 'ok'] : x.d.lendo ? ['procurando', 'cz'] : ['falta o PDF', 'lar'];
           var quem = x.de && x.de.por ? ' · ' + (x.de.aplica ? 'se aplica' : 'não se aplica') + ' por ' + x.de.por : '';
-          var nb = x.id === '09' ? m.oae.p09 : x.id === '14A' ? m.oae.p14 : null, ob = nb == null || !m.oae.lido ? '' : nb ? nb + (x.id === '09' ? (nb === 1 ? ' OAE' : ' OAEs') : (nb === 1 ? ' inspeção' : ' inspeções')) : (x.id === '09' ? 'nenhuma OAE' : 'nenhuma inspeção');
-          // v419 (D9, aprovado em 14/12): a decisão continua à mão; o Pacote avisa quando não bate com o boletim da medição
-          var naoBate = nb == null || !m.oae.lido ? '' : x.ap === true && !nb ? 'P' + x.id + ' marcado como se aplica, mas ' + ob + ' no boletim da ' + m.n + 'ª' : x.ap === false && nb ? 'P' + x.id + ' marcado como não se aplica, mas há ' + ob + ' no boletim da ' + m.n + 'ª' : '';
+          var e9 = x.id === '09', eA = x.id === '14A', nb = e9 ? m.oae.p09 : eA ? m.oae.p14 : null, qb = e9 ? m.oae.q09 : eA ? m.oae.q14 : 0;
+          var qtx = function (v) { return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: e9 ? 4 : 0 }) + (e9 ? ' m²' : ' un.'); };
+          var ob = nb == null || !m.oae.lido ? '' : nb ? nb + (e9 ? (nb === 1 ? ' OAE' : ' OAEs') : (nb === 1 ? ' inspeção' : ' inspeções')) + ' · ' + qtx(qb) : qb > 1e-9 ? qtx(qb) + ' digitados à mão' : (e9 ? 'nenhuma OAE' : 'nenhuma inspeção');
+          // v419 (D9, aprovado em 14/12): a decisão continua à mão; o Pacote avisa quando não bate com a quantidade do boletim
+          var naoBate = nb == null || !m.oae.lido ? '' : x.ap === true && !(qb > 1e-9) ? 'P' + x.id + ' marcado como se aplica, mas o boletim da ' + m.n + 'ª não tem P' + x.id : x.ap === false && qb > 1e-9 ? 'P' + x.id + ' marcado como não se aplica, mas o boletim da ' + m.n + 'ª tem ' + ob : '';
           return '<li' + (naoBate ? ' class="pac-naobate"' : '') + '><span>P' + esc(x.id) + ' · ' + esc(x.nome) + '<small>' + esc((x.ap ? drvTxt(x.d, m.n) : x.ap === false ? 'fica fora do pacote deste mês' : 'diga se entra neste mês') + quem + (ob ? ' · no boletim da ' + m.n + 'ª: ' + ob : '')) + '</small>' + (naoBate ? '<small class="sup-falta" role="note">' + esc(naoBate) + '</small>' : '') + '</span><span class="sup-sel ' + sel[1] + '">' + esc(sel[0]) + '</span>' +
             (api.pode() ? (x.ap !== true ? bt('Se aplica', 'pac-ext-ap', ' data-p="' + esc(x.id) + '" data-v="1"' + (X.extVai() ? ' disabled' : '')) : '') + (x.ap !== false ? bt('Não se aplica', 'pac-ext-ap', ' data-p="' + esc(x.id) + '" data-v="0"' + (X.extVai() ? ' disabled' : '')) : '') : '') +
             (x.ap && x.d.envia && api.pode() ? up(x.d.arqs ? 'Trocar o PDF' : 'Enviar o PDF', 'data-pac-ext="' + esc(x.id) + '"', 'application/pdf,.pdf', !envia) : '') + '</li>';
