@@ -94,6 +94,67 @@
     while ((m = re.exec(xml))) out.push({ col: m[1], ref: m[1] + r });
     return out;
   }
+  // v420 (F4): mexer em linhas de uma aba (memórias do P09 e do P14A), no padrão da equipe
+  function escRe(t) { return String(t).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); }
+  function linhaTxt(xml, r) { var m = new RegExp('<row\\b[^>]*?\\sr="' + r + '"[^>]*?(?:/>|>[\\s\\S]*?</row>)').exec(xml); return m ? { ini: m.index, fim: m.index + m[0].length, txt: m[0] } : null; }
+  function clonaLinha(txt, para) {   // a linha-modelo vira uma linha vazia, com o mesmo estilo (bordas) e altura
+    if (!txt) return '<row r="' + para + '"/>';
+    var cab0 = /^<row [^>]*?\/?>/.exec(txt)[0], h = cab0.replace(/ r="\d+"/, ' r="' + para + '"').replace(/ hidden="1"/, '');
+    if (/\/>$/.test(cab0)) return h;
+    var cs = (txt.match(/<c r="[A-Z]+\d+"[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g) || []).map(function (c) { var col = /<c r="([A-Z]+)/.exec(c)[1], st = (/ s="\d+"/.exec(cabec(c)) || [''])[0]; return '<c r="' + col + para + '"' + st + '/>'; });
+    return h + cs.join('') + '</row>';
+  }
+  function linhaOculta(xml, r, sim) {
+    var l = linhaTxt(xml, r); if (!l) return xml;
+    var cab0 = /^<row [^>]*?\/?>/.exec(l.txt)[0], h = cab0.replace(/ hidden="1"/, '');
+    if (sim) h = h.replace(/(\sr="\d+")/, '$1 hidden="1"');   // o número da linha fica em primeiro, como o Excel grava
+    return xml.slice(0, l.ini) + h + l.txt.slice(cab0.length) + xml.slice(l.fim);
+  }
+  function limpaCel(xml, ref) { var c = achaCel(xml, ref); if (!c) return xml; var st = (/ s="\d+"/.exec(cabec(c.txt)) || [''])[0]; return xml.slice(0, c.ini) + '<c r="' + ref + '"' + st + '/>' + xml.slice(c.fim); }
+  function estiloDe(xml, ref) { var c = achaCel(xml, ref); return c ? (/ s="(\d+)"/.exec(cabec(c.txt)) || [])[1] || null : null; }
+  function poeEstilo(xml, ref, st) { var c = achaCel(xml, ref); if (!c || st == null) return xml; var t = c.txt.replace(/^<c r="[A-Z]+\d+"( s="\d+")?/, '<c r="' + ref + '" s="' + st + '"'); return xml.slice(0, c.ini) + t + xml.slice(c.fim); }
+  // fórmula com o valor já guardado (t="n" ou "str"): o Excel recalcula ao abrir, e a conferência do site lê o número certo
+  function poeFv(xml, ref, f, v) {
+    var c = achaCel(xml, ref); if (!c) throw new Error('célula ' + ref + ' não existe no modelo');
+    var st = (/ s="\d+"/.exec(cabec(c.txt)) || [''])[0], tx0 = typeof v === 'string';
+    return xml.slice(0, c.ini) + '<c r="' + ref + '"' + st + (tx0 ? ' t="str"' : ' t="n"') + '><f>' + esc(f) + '</f><v>' + (tx0 ? esc(v) : String(Number(v))) + '</v></c>' + xml.slice(c.fim);
+  }
+  // as referências de linha numa fórmula andam k linhas a partir de "at" (só as da aba "aba": sem nome de aba quando "mesma")
+  function moveF(f, at, k, aba, mesma) {
+    var ult = null, fimUlt = -1;
+    return String(f).replace(/("(?:[^"]|"")*")|((?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(A-Za-z_!])/g, function (m0, str, pre, d1, col, d2, lin, pos, tudo) {
+      if (str) return m0;
+      var nome = pre ? pre.slice(0, -1).replace(/^'|'$/g, '').replace(/''/g, "'") : (tudo.charAt(pos - 1) === ':' && fimUlt === pos - 1 ? ult : null);
+      ult = nome; fimUlt = pos + m0.length;
+      if (nome ? desesc(nome) !== aba : !mesma) return m0;
+      var n = Number(lin); return (pre || '') + d1 + col + d2 + (n >= at ? n + k : n);
+    });
+  }
+  function moveRef(ref, at, k) { return ref.replace(/([A-Z]+)(\d+)/g, function (m0, c, n) { n = Number(n); return c + (n >= at ? n + k : n); }); }
+  function insereLinhas(xml, at, modelos, aba) {   // põe modelos.length linhas novas na posição "at" (as de baixo descem)
+    var k = modelos.length; if (!k) return xml;
+    var novas = modelos.map(function (r, i) { var l = linhaTxt(xml, r); return clonaLinha(l && l.txt, at + i); }).join('');
+    xml = xml.replace(/<row\b([^>]*?)\sr="(\d+)"([^>]*?)(\/>|>([\s\S]*?)<\/row>)/g, function (m0, a0, r, at0, fim, miolo) {
+      r = Number(r); if (r < at) return m0;
+      var n2 = r + k;
+      return '<row' + a0 + ' r="' + n2 + '"' + at0 + (miolo == null ? '/>' : '>' + miolo.replace(new RegExp('<c r="([A-Z]+)' + r + '"', 'g'), '<c r="$1' + n2 + '"') + '</row>');
+    });
+    xml = xml.replace(/<f([^>]*)>([^<]*)<\/f>/g, function (m0, at0, f) { return '<f' + at0.replace(/ ref="([^"]+)"/, function (x, rf) { return ' ref="' + moveRef(rf, at, k) + '"'; }) + '>' + moveF(f, at, k, aba, true) + '</f>'; });
+    xml = xml.replace(/<mergeCell ref="([^"]+)"\/>/g, function (m0, rf) { return '<mergeCell ref="' + moveRef(rf, at, k) + '"/>'; });
+    xml = xml.replace(/<dimension ref="([^"]+)"\/>/, function (m0, rf) { return '<dimension ref="' + moveRef(rf, at, k) + '"/>'; });
+    xml = xml.replace(/ sqref="([^"]+)"/g, function (m0, rf) { return ' sqref="' + moveRef(rf, at, k) + '"'; });
+    xml = xml.replace(/<brk id="(\d+)"/g, function (m0, n) { n = Number(n); return '<brk id="' + (n >= at ? n + k : n) + '"'; });
+    var re = /<row\b[^>]*?\sr="(\d+)"/g, mm, pos = -1;
+    while ((mm = re.exec(xml))) if (Number(mm[1]) >= at + k) { pos = mm.index; break; }
+    if (pos < 0) pos = xml.indexOf('</sheetData>');
+    return xml.slice(0, pos) + novas + xml.slice(pos);
+  }
+  function tiraMescla(xml, test) { return xml.replace(/<mergeCell ref="([^"]+)"\/>/g, function (m0, rf) { return test(rf) ? '' : m0; }); }
+  function poeMescla(xml, rf) {
+    if (xml.indexOf('<mergeCells') < 0) xml = xml.replace('</sheetData>', '</sheetData><mergeCells count="0"></mergeCells>');
+    return xml.replace('</mergeCells>', '<mergeCell ref="' + rf + '"/></mergeCells>');
+  }
+  function contaMesclas(xml) { var n = (xml.match(/<mergeCell ref=/g) || []).length; return xml.replace(/<mergeCells count="\d+"/, '<mergeCells count="' + n + '"'); }
   function colNum(c) { var n = 0; for (var i = 0; i < c.length; i++) n = n * 26 + c.charCodeAt(i) - 64; return n; }
   function colLetra(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = (n - m - 1) / 26; } return s; }
   // ---------------------------------------------------------------- dinheiro por extenso e o corte de centavos (iguais ao site e à prova)
@@ -156,7 +217,7 @@
       trocas.push('Capa: ' + N + 'ª e período ' + dBr(med.ini) + ' a ' + dBr(med.fim)); poeTx(ABA.CAPA, cx);
 
       // ---- Boletim
-      var x = tx(ABA[BOL]), texto = {}, K = {}, mexidas = 0;
+      var x = tx(ABA[BOL]), texto = {}, K = {}, mexidas = 0, linhaDe = {};
       for (var r = 13; r <= 148; r++) texto[r] = norm(valor(x, 'B' + r, ss).v);
       var porTexto = {}; Object.keys(texto).forEach(function (r) { if (texto[r]) (porTexto[texto[r]] = porTexto[texto[r]] || []).push(+r); });
       (med.itens || []).forEach(function (it) {
@@ -166,7 +227,7 @@
           if (alt.length === 1) lin = alt[0];
           else { if (it.k) av.push('Item "' + norm(it.d).slice(0, 60) + '" (' + it.k + ') não achado no Boletim do modelo: ficou de fora.'); return; }
         }
-        K[lin] = Number(it.k) || 0;
+        K[lin] = Number(it.k) || 0; linhaDe[it.l] = lin;
       });
       var baseL = {}; (med.base || []).forEach(function (b) { baseL[b.l] = b; });
       var difBase = 0, G = {};
@@ -247,6 +308,138 @@
         trocas.push(nomeAba + ': memória com a quantidade mudada à mão (' + qx(it.k) + '; a regra dá ' + qx(it.kRegra) + ')');
       });
       if (semMed.length) av.push('Sem medição da construtora nesta: ' + semMed.join(', ') + ' (ficou o número anterior).');
+
+      // ---- v420 (F4): as memórias do P09 ("Produto 9") e do P14A ("Produto 14-A") pelas OAEs do mês, no padrão da equipe:
+      // no mês medido a aba aparece, o bloco do mês tem a medição em fórmula (=D11 / =CAPA!A29), as OAEs em E, a área (ou 1) em F e o total em G
+      // (P09: =SUM(F…), e o Boletim puxa ='Produto 9'!G…; P14A: o bloco puxa ='Boletim nº 01'!K…). No mês seguinte o bloco vira histórico
+      // (texto e número) e, sem medição, a aba volta a ficar escondida. Os totais do pé passam a olhar só o bloco do mês.
+      (function () {
+        var oa = med.oae || {}, bx = tx(ABA[BOL]), mudouBol = false;
+        var ORD = function (n) { return (n < 10 ? '0' : '') + n + 'ª MEDIÇÃO PARCIAL'; };
+        var CFG = [{ t: 'p09', aba: 'Produto 9', q: 'Q21', d: 'D11', soma: true, re: /^PRODUTO\s*0?9(?![0-9A-Z])/i, ct: '393/2021' },
+          { t: 'p14', aba: 'Produto 14-A', q: 'Q24', d: 'CAPA!A29', soma: false, re: /^PRODUTO\s*14\s*-?\s*A(?![A-Z0-9])/i, ct: '393/2022' }];
+        CFG.forEach(function (cf) {
+          var lista = (cf.t === 'p09' ? oa.p09 : oa.p14) || [], lB = cf.t === 'p09' ? oa.l09 : oa.l14, rowB = lB != null ? linhaDe[lB] : null, kB = rowB ? K[rowB] || 0 : 0;
+          var mede = lista.length > 0 && rowB && kB > 0;
+          if (lista.length && !mede) av.push(cf.aba + ': as OAEs do mês não acharam o item no Boletim do modelo; a memória ficou como estava.');
+          if (!ABA[cf.aba] || !A[ABA[cf.aba]]) { if (mede) av.push('A planilha não tem a aba "' + cf.aba + '": monte a memória à mão.'); return; }
+          var peGuardado = function (xm, tot, tAnt, tMed) {   // o valor guardado das três linhas do pé, pelo Boletim deste mês (a conferência lê esse número)
+            var bol = function (f) { var m4 = /Boletim[^!]*'?!\$?([IKM])\$?(\d+)$/.exec(f || ''); if (!m4) return null; var rr = Number(m4[2]), i0 = valor(bx, 'I' + rr, ss).v, k0 = K[rr] || 0; i0 = typeof i0 === 'number' ? i0 : 0; return p15(m4[1] === 'I' ? i0 : m4[1] === 'K' ? k0 : i0 + k0); };
+            var ga = valor(xm, 'G' + tAnt, ss), ant = ga.f ? bol(ga.ftxt) : ga.v;
+            if (ga.f && ant != null) xm = poeFv(xm, 'G' + tAnt, ga.ftxt, ant);
+            var gt = valor(xm, 'G' + tot, ss), ac = null;
+            if (gt.f) {
+              ac = bol(gt.ftxt);
+              var m5 = /^G(\d+)\+SUM\(G(\d+):G(\d+)\)$/.exec(gt.ftxt || '');
+              if (ac == null && m5 && Number(m5[1]) === tAnt) { ac = typeof ant === 'number' ? ant : 0; for (var q = Number(m5[2]); q <= Number(m5[3]); q++) { var g0 = valor(xm, 'G' + q, ss).v; if (typeof g0 === 'number') ac += g0; } ac = p15(ac); }
+              if (ac != null) xm = poeFv(xm, 'G' + tot, gt.ftxt, ac);
+            }
+            var gm = valor(xm, 'G' + tMed, ss);
+            if (gm.f && /^G\d+-G\d+$/.test(gm.ftxt || '') && ac != null && typeof ant === 'number') xm = poeFv(xm, 'G' + tMed, gm.ftxt, p15(ac - ant));
+            return xm;
+          };
+          var xm = tx(ABA[cf.aba]), antQ = p15((med.base || []).filter(function (b) { return cf.re.test(norm(b.d)); }).reduce(function (a, b) { return a + (Number(b.k) || 0); }, 0));
+          // o pé (MEDIDO ACUMULADO / ANTERIOR / A MEDIR) e os blocos (cabeça = contrato em C)
+          var tot = null, tAnt = null, tMed = null;
+          for (var r = 19; r <= 400; r++) { var fv = String(valor(xm, 'F' + r, ss).v || '').toUpperCase(); if (!tot && /^MEDIDO ACUMULADO/.test(fv)) tot = r; else if (tot && !tAnt && /^MEDIDO ANTERIOR/.test(fv)) tAnt = r; else if (tot && !tMed && /^A MEDIR/.test(fv)) { tMed = r; break; } }
+          if (!tot || !tAnt || !tMed) { if (mede) av.push(cf.aba + ': não achei as linhas do pé (medido acumulado, anterior e a medir); a memória ficou como estava.'); return; }
+          var mes = (xm.match(/<mergeCell ref="[^"]+"\/>/g) || []).map(function (m0) { return /ref="([^"]+)"/.exec(m0)[1]; });
+          var fimDe = function (h) { var e = h; mes.forEach(function (rf) { var m2 = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(rf); if (m2 && (m2[1] === 'D' || m2[1] === 'C' || m2[1] === 'G') && Number(m2[2]) === h) e = Math.max(e, Number(m2[4])); }); return e; };
+          var blocos = [];
+          for (r = 19; r < tot; r++) { var cv = valor(xm, 'C' + r, ss); if (/^\s*\d{3}\/\d{4}\s*$/.test(String(cv.v || ''))) { var e0 = fimDe(r); blocos.push({ h: r, e: e0, d: valor(xm, 'D' + r, ss) }); r = e0; } }
+          var temE = function (b) { for (var q = b.h; q <= b.e; q++) { var ev = valor(xm, 'E' + q, ss); if (ev.v != null && String(ev.v).trim()) return true; } return false; };
+          var historico = false, modelo = null, C0 = cf.ct;
+          var visivel = !/ state="(hidden|veryHidden)"/.test((new RegExp('<sheet [^>]*name="' + escRe(esc(cf.aba)) + '"[^>]*/>').exec(wbx) || [''])[0]);   // a equipe deixa à vista só no mês medido
+          blocos.forEach(function (b) {
+            var cvv = valor(xm, 'C' + b.h, ss).v; if (cvv) C0 = String(cvv).trim();
+            if (!b.d.f) return;
+            if ((antQ > 1e-9 || visivel) && temE(b)) {   // o bloco da anterior (medida): vira histórico, como a equipe faz
+              var av0 = valor(xm, 'A' + b.h, ss), gv = valor(xm, 'G' + b.h, ss), soma = 0;
+              for (var q = b.h; q <= b.e; q++) { var f0 = valor(xm, 'F' + q, ss).v; if (typeof f0 === 'number') soma += f0; }
+              xm = poe(xm, 'D' + b.h, ORD(N - 1));
+              if (av0.f) xm = poe(xm, 'A' + b.h, String(av0.v != null ? av0.v : norm(valor(bx, cf.q, ss).v)));
+              xm = poe(xm, 'G' + b.h, typeof gv.v === 'number' ? gv.v : p15(cf.soma ? soma : antQ));
+              historico = true; trocas.push(cf.aba + ': o bloco da ' + ORD(N - 1).slice(0, 3) + ' virou histórico (medição e total escritos)');
+            } else if (!modelo) modelo = b;   // o bloco preparado para o mês (lista da equipe): é ele que recebe as OAEs
+          });
+          if (mede) {
+            // o total de um bloco antigo que ainda puxa o K do Boletim (o P14A da 44ª) ficaria com a quantidade deste mês: vira o número dele
+            blocos.forEach(function (b) {
+              if (modelo && b.h === modelo.h) return;
+              var gv = valor(xm, 'G' + b.h, ss);
+              if (gv.f && /Boletim[^!]*'?!\$?K\$?\d+/.test(gv.ftxt || '')) { var sm = 0; for (var q = b.h; q <= b.e; q++) { var f1 = valor(xm, 'F' + q, ss).v; if (typeof f1 === 'number') sm += f1; } xm = poe(xm, 'G' + b.h, p15(sm)); trocas.push(cf.aba + ': o total do bloco da linha ' + b.h + ' deixou de puxar o Boletim deste mês (' + p15(sm) + ')'); }
+            });
+            var n = lista.length, R0, R1;
+            if (modelo) {
+              R0 = modelo.h; var cap = modelo.e - modelo.h + 1;
+              if (n > cap) { var meio = []; for (var i = 0; i < n - cap; i++) meio.push(Math.min(modelo.h + 1, modelo.e)); xm = insereLinhas(xm, modelo.e, meio, cf.aba); wbx = wbx.replace(/(<definedName [^>]*>)([^<]*)(<\/definedName>)/g, function (m0, a0, f0, z) { return a0 + moveF(f0, modelo.e, n - cap, cf.aba, false) + z; }); tot += n - cap; tAnt += n - cap; tMed += n - cap; modelo.e += n - cap; }
+              R1 = R0 + n - 1;
+              for (var q2 = R0; q2 <= modelo.e; q2++) { ['E', 'F', 'I'].forEach(function (cc) { xm = limpaCel(xm, cc + q2); }); xm = linhaOculta(xm, q2, q2 > R1); }
+              if (R1 < modelo.e && R1 > R0) { ['A', 'B', 'C', 'D', 'E', 'F', 'G'].forEach(function (cc) { xm = poeEstilo(xm, cc + R1, estiloDe(xm, cc + modelo.e)); }); }   // a borda de baixo vem para a última OAE
+              xm = tiraMescla(xm, function (rf) { var m3 = /^([A-Z]+)(\d+):/.exec(rf); return m3 && ['A', 'C', 'D', 'G'].indexOf(m3[1]) >= 0 && Number(m3[2]) === R0; });
+            } else {
+              var ult = blocos[blocos.length - 1];
+              if (!ult) { av.push(cf.aba + ': não achei nenhum bloco de medição para copiar o desenho; monte a memória à mão.'); poeTx(ABA[cf.aba], xm); return; }
+              var mods = []; for (var j = 0; j < n; j++) mods.push(j === 0 ? ult.h : j === n - 1 ? ult.e : Math.min(ult.h + 1, ult.e));
+              if (n === 1) mods = [ult.h];
+              var at = ult.e + 1;
+              xm = insereLinhas(xm, at, mods, cf.aba);
+              wbx = wbx.replace(/(<definedName [^>]*>)([^<]*)(<\/definedName>)/g, function (m0, a0, f0, z) { return a0 + moveF(f0, at, n, cf.aba, false) + z; });
+              tot += n; tAnt += n; tMed += n; R0 = at; R1 = at + n - 1;
+              trocas.push(cf.aba + ': ' + n + ' linha(s) nova(s) para o bloco da ' + N + 'ª');
+            }
+            // o bloco do mês
+            var qv = valor(bx, cf.q, ss).v;
+            xm = poeFv(xm, 'A' + R0, "'Boletim nº 01'!" + cf.q, String(qv == null ? '' : qv));
+            xm = poe(xm, 'C' + R0, C0);
+            xm = poeFv(xm, 'D' + R0, cf.d, N + 'ª MEDIÇÃO PARCIAL');
+            var total = 0;
+            lista.forEach(function (o, i) {
+              var nm = String(o.nome || '').toUpperCase().trim(), r2 = R0 + i;
+              if (!/^PONTE\b/.test(nm)) nm = 'PONTE ' + nm;
+              if (cf.t === 'p14' && lista.filter(function (z) { return z.nome === o.nome; }).length > 1 && o.data) nm += ' (' + dBr(o.data) + ')';
+              var qn = cf.t === 'p09' ? Number(o.area) || 0 : 1; total += qn;
+              xm = poe(xm, 'E' + r2, nm); xm = poe(xm, 'F' + r2, qn);
+            });
+            total = p15(total);
+            if (cf.soma) xm = poeFv(xm, 'G' + R0, 'SUM(F' + R0 + ':F' + R1 + ')', total);
+            else xm = poeFv(xm, 'G' + R0, "'Boletim nº 01'!K" + rowB, kB);
+            if (Math.abs(total - kB) > 1e-6) av.push(cf.aba + ': a soma das OAEs (' + total + ') difere do Boletim (' + kB + ').');
+            xm = poeMescla(xm, 'A' + R0 + ':B' + R1);
+            if (R1 > R0) ['C', 'D', 'G'].forEach(function (cc) { xm = poeMescla(xm, cc + R0 + ':' + cc + R1); });
+            xm = contaMesclas(xm);
+            // o pé: o acumulado olha só o bloco do mês (P09) ou o item escolhido do Boletim (P14A)
+            var bI = valor(bx, 'I' + rowB, ss).v, iAnt;
+            if (cf.soma) {
+              var ga = valor(xm, 'G' + tot, ss), gaf = String(ga.ftxt || '').replace(/SUM\(G\d+:G(\d+)\)/, 'SUM(G' + R0 + ':G$1)'), gb = valor(xm, 'G' + tAnt, ss);
+              iAnt = gb.f && /!\$?I\$?(\d+)/.test(gb.ftxt || '') ? valor(bx, 'I' + /!\$?I\$?(\d+)/.exec(gb.ftxt)[1], ss).v : null;
+              if (typeof iAnt !== 'number') iAnt = 0;
+              if (gb.f) xm = poeFv(xm, 'G' + tAnt, gb.ftxt, iAnt);
+              xm = poeFv(xm, 'G' + tot, ga.f ? gaf : 'G' + tAnt + '+SUM(G' + R0 + ':G' + (tot - 1) + ')', p15(iAnt + total));
+            } else {
+              iAnt = typeof bI === 'number' ? bI : 0;
+              xm = poeFv(xm, 'G' + tAnt, "'Boletim nº 01'!I" + rowB, iAnt);
+              xm = poeFv(xm, 'G' + tot, "'Boletim nº 01'!M" + rowB, p15(iAnt + kB));
+              for (var pr = R1 + 1; pr < tot; pr++) { var pv = valor(xm, 'A' + pr, ss).v; if (typeof pv === 'string' && /^PER[IÍ]ODO:/i.test(pv.trim())) { xm = poe(xm, 'A' + pr, 'PERÍODO: ' + dBr(med.ini) + ' A ' + dBr(med.fim)); break; } }
+            }
+            xm = poeFv(xm, 'G' + tMed, 'G' + tot + '-G' + tAnt, cf.soma ? total : kB);
+            // o Boletim do P09 puxa a memória (como na 45ª)
+            if (cf.soma) { bx = poeFv(bx, 'K' + rowB, "'" + cf.aba + "'!G" + R0, kB); mudouBol = true; }
+            wbx = wbx.replace(new RegExp('<sheet [^>]*name="' + escRe(esc(cf.aba)) + '"[^>]*/>'), function (t0) { return t0.replace(/ state="(hidden|veryHidden)"/, ''); });
+            trocas.push(cf.aba + ': ' + n + (cf.t === 'p09' ? ' OAE(s), ' + total + ' m²' : ' inspeção(ões)') + ' no bloco da ' + N + 'ª (linhas ' + R0 + ' a ' + R1 + '); a aba aparece');
+          } else if (historico && cf.soma) {   // sem medição: a soma do mês começa depois do último bloco (o histórico não entra duas vezes)
+            var fimH = blocos.reduce(function (a, b) { return Math.max(a, b.e); }, 0), ini = modelo ? modelo.h : fimH + 1, ga2 = valor(xm, 'G' + tot, ss);
+            if (ga2.f && /SUM\(G\d+:G\d+\)/.test(ga2.ftxt || '')) xm = poeFv(xm, 'G' + tot, ga2.ftxt.replace(/SUM\(G\d+:G(\d+)\)/, 'SUM(G' + Math.min(ini, tot - 1) + ':G$1)'), 0);
+          }
+          if (mede || historico) xm = peGuardado(xm, tot, tAnt, tMed);
+          if (!mede && historico) {
+            wbx = wbx.replace(new RegExp('<sheet [^>]*name="' + escRe(esc(cf.aba)) + '"[^>]*/>'), function (t0) { return /state=/.test(t0) ? t0 : t0.replace('<sheet ', '<sheet state="hidden" '); });
+            trocas.push(cf.aba + ': sem medição na ' + N + 'ª, a aba volta a ficar escondida');
+          }
+          poeTx(ABA[cf.aba], xm);
+        });
+        if (mudouBol) poeTx(ABA[BOL], bx);
+      })();
 
       // ---- Curva S
       var xc = tx(ABA['CURVA S']), atual = null, destino = null;

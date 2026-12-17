@@ -123,7 +123,9 @@
       MAPA.forEach(function (x) {
         var a = A[x[1]]; if (!a || a.oculta) return;
         var am = null;
-        for (var r = 0; r < Math.min(a.linhas.length, 49); r++) (a.linhas[r] || []).slice(0, 13).forEach(function (v, c) { if (typeof v === 'string' && v.toUpperCase().indexOf('A MEDIR NESTA MEDI') >= 0 && num(a.linhas[r][c + 1]) != null) am = a.linhas[r][c + 1]; });
+        var acha = function (r) { (a.linhas[r] || []).slice(0, 13).forEach(function (v, c) { if (typeof v === 'string' && v.toUpperCase().indexOf('A MEDIR NESTA MEDI') >= 0 && num(a.linhas[r][c + 1]) != null) am = a.linhas[r][c + 1]; }); };
+        for (var r = 0; r < Math.min(a.linhas.length, 49); r++) acha(r);
+        if (am == null) for (r = 49; r < Math.min(a.linhas.length, 400); r++) { acha(r); if (am != null) break; }   // v420: o pé do P09 e do P14A fica mais embaixo (linha 85 a 90)
         var bq = 0; Object.keys(itens).forEach(function (k) { if (cod(k) === x[0]) bq += itens[k]; });
         if (am == null) { if (bq) semMem.push(x[1] + ' (sem a linha "A medir nesta medição")'); return; }
         vistos[x[0]] = 1;

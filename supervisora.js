@@ -5370,6 +5370,11 @@
       if ((o.p14 || []).length && msOaeItem(itens, 'p14', rd) === l) return o.p14.length;
       return null;
     }
+    function msOaeExcel(itens, rd) {   // v420 (F4): o que a planilha precisa para as memórias do P09 e do P14A
+      var o = msOaeLimpa(rd && rd.oae); if (!o) return null;
+      return { l09: o.p09.length ? msOaeItem(itens, 'p09', rd) : null, l14: o.p14.length ? msOaeItem(itens, 'p14', rd) : null,
+        p09: o.p09.map(function (x) { return { nome: x.nome, area: x.area }; }), p14: o.p14.map(function (x) { return { nome: x.nome, data: x.data }; }) };
+    }
     function msOaeUsadas() {   // o que já entrou numa medição nossa fechada: { 'p09|k': n, 'p14|k|id': n }
       var u = {};
       ((msD && msD.meds) || []).forEach(function (m) { var o = m.estado === 'fechada' && m.dados && m.dados.oae; if (!o) return; (o.p09 || []).forEach(function (x) { u['p09|' + x.k] = m.n; }); (o.p14 || []).forEach(function (x) { u['p14|' + x.k + '|' + x.id] = m.n; }); });
@@ -5838,12 +5843,12 @@
       var mF = ((msD && msD.meds) || []).filter(function (m) { return m.n === n && m.estado === 'fechada'; })[0];
       if (mF && !(msR && msR.n === n)) {
         var ant = ((msD && msD.meds) || []).filter(function (m) { return m.n === n - 1; })[0];
-        med = { n: mF.n, ref: mF.ref, ini: String(mF.ini || '').slice(0, 10), fim: String(mF.fim || '').slice(0, 10), itens: mF.dados.itens || [], citadas: mF.dados.citadas || {}, total: mF.dados.total,
+        med = { n: mF.n, ref: mF.ref, ini: String(mF.ini || '').slice(0, 10), fim: String(mF.fim || '').slice(0, 10), itens: mF.dados.itens || [], citadas: mF.dados.citadas || {}, total: mF.dados.total, oae: msOaeExcel(mF.dados.itens || [], mF.dados),   // v420 (F4)
           base: ant && ant.dados && ant.dados.itens ? ant.dados.itens : null };
       } else {
         var e = msEdita(); if (!e || e.n !== n) return;
         var c = msConta(u, e.dados);
-        med = { n: e.n, ref: e.ref, ini: e.ini, fim: e.fim, itens: c.itens, citadas: c.citadas, total: c.total, base: u.dados.itens || [] };
+        med = { n: e.n, ref: e.ref, ini: e.ini, fim: e.fim, itens: c.itens, citadas: c.citadas, total: c.total, base: u.dados.itens || [], oae: msOaeExcel(c.itens, e.dados) };   // v420 (F4)
       }
       // (Sol, F5 1ª rodada) o Excel guarda de que medição saiu (estado, versão, valor): o Pacote só aceita o da fechada de agora
       var mX = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0], xInfo = { estado: mX ? mX.estado : 'novo', versao: mX ? mX.versao || 0 : 0, total: med.total };
