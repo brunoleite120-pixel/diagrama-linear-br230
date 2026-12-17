@@ -3922,7 +3922,6 @@
   function ncNovoId() { return 'nc' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }   // v382: uma por abertura da NC
   function hojeDia() { var d = new Date(), z = function (n) { return (n < 10 ? '0' : '') + n; }; return d.getFullYear() + '-' + z(d.getMonth() + 1) + '-' + z(d.getDate()); }
   var lnc = { f: '', cid: '' };
-  var LNC_F = [['', 'Todas'], ['ab', 'Abertas'], ['co', 'Em correção'], ['pri', 'Com prioridade'], ['ci', 'Correção informada']];
   function listaNcDados() {
     var l = [];
     state.contracts.forEach(function (c) {
@@ -3939,7 +3938,6 @@
     });
     return l.sort(function (a, b) { return a.km - b.km; });
   }
-  function listaNcPassa(x, f) { return !f || (f === 'ab' ? !x.co : f === 'co' ? x.co : f === 'pri' ? !!x.sv.pri : !!x.sv.ci); }
   function listaNcKm(x) { return isConserva(x.c) ? segKmTxt(x.c, x.p) : 'km ' + kmPtTxt(x.p); }
   function listaNcOque(x) {
     var its = itensDe(x.s.key, x.sv).map(function (i) { return minus1(i.n); }), qt = fmtQtd(x.s, x.sv.q);
@@ -3968,97 +3966,79 @@
       pri: l.filter(function (x) { return !!x.sv.pri; }).length, ci: l.filter(function (x) { return !!x.sv.ci; }).length,
       desde: semData || !datas[0] ? '' : fmtDate(datas[0]), antesDe: semData ? fmtDate(NC_DESDE_V211) : '', dias: semData ? null : ncDias(datas[0]) };
   }
-  function listaNcTexto(l) {
-    var ab = l.filter(function (x) { return !x.co; }).length, t = ['Não conformidades · ' + fmtDate(hojeDia()), l.length + ' no total · ' + ab + (ab === 1 ? ' aberta' : ' abertas') + ' · ' + (l.length - ab) + ' em correção', ''], ult = '';
-    l.forEach(function (x) {
-      var n = ctNumeroCT(x.c) || ctNome(x.c);
-      if (n !== ult) { if (ult) t.push(''); t.push(n + (ctNumeroCT(x.c) ? ' · ' + ctNome(x.c) : '')); ult = n; }
-      var o = listaNcOque(x);
-      t.push('- ' + (x.p.nome || x.p.codigo || '?') + ' (' + listaNcKm(x) + ') · ' + x.s.short + ': ' + (x.co ? 'em correção' : 'aberta') + (x.sv.pri ? ', prioridade' : '') + (x.sv.ci ? ', correção informada' : '') +
-        (o ? ' · ' + o : '') + (x.desde ? ' · aberta desde ' + fmtDate(x.desde) : ''));
-    });
-    return t.join('\n');
+  // v413: a página "Não conformidades" (nc-pagina.js, proposta final de 17/12/2026) no lugar da janela de resumo. listaNcAbre
+  // continua sendo a porta de entrada (coluna, faixa da Visão geral, Menu do celular, Voltar depois de "Abrir no contrato")
+  var ncPag = null;
+  function ncServDe(cid, k) {
+    var c = contractById(cid), s = c && servicesOf(c).filter(function (x) { return x.key === k; })[0];
+    return s || GRUPOS_TODOS.filter(function (x) { return x.key === k; })[0] || null;
   }
-  function listaNcCorpo() {
-    var todas = listaNcDados(), cts = [];
-    todas.forEach(function (x) { if (cts.indexOf(x.c) < 0) cts.push(x.c); });
-    if (lnc.cid && !cts.some(function (c) { return c.id === lnc.cid; })) lnc.cid = '';
-    var doCt = todas.filter(function (x) { return !lnc.cid || x.c.id === lnc.cid; });
-    if (lnc.f && !doCt.some(function (x) { return listaNcPassa(x, lnc.f); })) lnc.f = '';
-    var l = doCt.filter(function (x) { return listaNcPassa(x, lnc.f); }), ab = doCt.filter(function (x) { return !x.co; }).length, locais = {};
-    doCt.forEach(function (x) { locais[x.c.id + '|' + x.p.id] = 1; });
-    var nLoc = Object.keys(locais).length, cel = !!(mmCel && mmCel.matches);
-    var h = '<div class="lnc-top"><div><h2 id="modalTitle">Não conformidades</h2><p>' + (doCt.length ? doCt.length + ' em ' + nLoc + (nLoc === 1 ? ' local' : ' locais') + ' · ' + ab + (ab === 1 ? ' aberta' : ' abertas') + ' · ' + (doCt.length - ab) + ' em correção' : 'Nenhuma aberta ou em correção') +
-      ' · ' + (lnc.cid ? esc(ctNome(contractById(lnc.cid))) : cts.length > 1 ? 'todos os contratos' : cts.length ? esc(ctNome(cts[0])) : '') + '</p></div>' +
-      (l.length ? '<button type="button" class="btn small" data-lnc="copiar">Copiar lista</button>' : '') + '</div>';
-    h += '<div class="lnc-fil"><div class="lista-chips" role="group" aria-label="Filtrar por situação">' + LNC_F.map(function (f) {
-      var n = doCt.filter(function (x) { return listaNcPassa(x, f[0]); }).length;
-      return f[0] && !n ? '' : '<button type="button" class="lista-chip" data-lnc="f" data-f="' + f[0] + '" aria-pressed="' + (lnc.f === f[0]) + '">' + f[1] + '<b>' + n + '</b></button>';
-    }).join('') + '</div>' + (cts.length > 1 ? '<select data-lnc="ct" aria-label="Contrato"><option value="">Todos os contratos</option>' + cts.map(function (c) {
-      return '<option value="' + esc(c.id) + '"' + (c.id === lnc.cid ? ' selected' : '') + '>' + esc(ctNome(c)) + '</option>';
-    }).join('') + '</select>' : '') + '</div>';
-    var marcas = function (x) { return (x.sv.pri ? '<span class="md-chip-ct dg">Prioridade</span>' : '') + (x.sv.ci ? '<span class="md-chip-ct ok">Correção informada</span>' : ''); };
-    var sit = function (x) { return '<span class="nc-chip ' + (x.co ? 'co">Em correção' : 'ab">Aberta') + '</span>'; };
-    var desde = function (x) { var d = listaNcDesde(x); return d ? esc(d) : '<span class="sem">sem data</span>' + (x.mud ? '<small>última mudança em ' + esc(fmtIsoDate(x.mud)) + '</small>' : ''); };
-    var ir = function (x) { return '<button type="button" class="btn small ghost lnc-ir" data-lnc="ir" data-cid="' + esc(x.c.id) + '" data-pid="' + esc(x.p.id) + '">Abrir no contrato ›</button>'; };
-    // v271 (D3): as colunas "Marcas" e "Aberta desde" só aparecem quando alguma linha tem o que mostrar
-    var temMarcas = l.some(function (x) { return x.sv.pri || x.sv.ci; }), temData = l.some(function (x) { return listaNcDesde(x) || x.mud; });
-    if (!l.length) h += '<div class="lnc-scroll"><div class="lnc-vazio">Nenhuma não conformidade aberta ou em correção.</div></div>';
-    else if (cel) {
-      // v271 (C14): agrupada por contrato; o cartão não repete o contrato nem "sem data" e é inteiro o botão que abre o item
-      var ctsL = [];
-      l.forEach(function (x) { if (ctsL.indexOf(x.c) < 0) ctsL.push(x.c); });
-      h += '<div class="lnc-scroll">' + ctsL.map(function (c) {
-        var xs = l.filter(function (x) { return x.c === c; });
-        return (ctsL.length > 1 || !lnc.cid ? '<h3 class="lnc-g">' + esc(ctNome(c)) + ' <small>(' + xs.length + ')</small></h3>' : '') + '<ul class="lnc-lista">' + xs.map(function (x) {
-          var o = listaNcOque(x), d = listaNcDesde(x), quando = d ? 'Aberta desde ' + d : x.mud ? 'Última mudança em ' + fmtIsoDate(x.mud) : '';
-          return '<li class="lnc-it"><button type="button" class="lnc-it-b" data-lnc="ir" data-cid="' + esc(x.c.id) + '" data-pid="' + esc(x.p.id) + '" aria-label="' + esc('Abrir no contrato: ' + (x.p.nome || x.p.codigo || '?') + ', ' + listaNcKm(x) + ', ' + x.s.short + ', ' + (x.co ? 'em correção' : 'aberta')) + '">' +
-            '<span class="lnc-it-c"><span class="lnc-it-h"><b>' + esc(x.p.nome || x.p.codigo || '?') + '</b><span>' + esc(listaNcKm(x)) + '</span></span>' +
-            '<span class="lnc-it-s">' + sit(x) + '<span>' + esc(x.s.short) + '</span>' + marcas(x) + '</span>' + (o ? '<small>' + esc(o) + '</small>' : '') + (quando ? '<small>' + esc(quando) + '</small>' : '') + '</span>' +
-            '<span class="lnc-seta" aria-hidden="true">›</span></button></li>';
-        }).join('') + '</ul>';
-      }).join('') + '</div>';
-    }
-    else h += '<div class="lnc-scroll" tabindex="0" role="region" aria-label="Lista de não conformidades, tabela com rolagem"><table class="lnc-tab"><thead><tr><th scope="col">Contrato</th><th scope="col">Local</th><th scope="col">km</th><th scope="col">Serviço</th><th scope="col">Situação</th>' + (temMarcas ? '<th scope="col">Marcas</th>' : '') + (temData ? '<th scope="col">Aberta desde</th>' : '') + '<th scope="col"><span class="sr-only">Abrir</span></th></tr></thead><tbody>' +
-      l.map(function (x) {
-        var o = listaNcOque(x);
-        return '<tr><td>' + esc(ctNome(x.c)) + '</td><td><b>' + esc(x.p.nome || x.p.codigo || '?') + '</b></td><td class="km">' + esc(listaNcKm(x)) + '</td><td>' + esc(x.s.short) + (o ? '<small>' + esc(o) + '</small>' : '') + '</td><td>' + sit(x) + '</td>' +
-          (temMarcas ? '<td><div class="lnc-marcas">' + marcas(x) + '</div></td>' : '') + (temData ? '<td class="dt">' + desde(x) + '</td>' : '') + '<td class="lnc-td-ir">' + ir(x) + '</td></tr>';
-      }).join('') + '</tbody></table></div>';
-    h += '<p class="lnc-nota">Medição é o serviço feito; não conformidade é o que falta corrigir. As NC abertas antes de 24/11/2026 não têm data de abertura.</p>';
-    return { h: h + '<div class="modal-foot"><button type="button" class="btn" data-close>Fechar</button></div>', l: l };
-  }
-  function listaNcAbre(y) {
-    var r = listaNcCorpo(), f = modal(r.h, null, 'lnc-box');
-    if (y) { var sc0 = f.querySelector('.lnc-scroll'); if (sc0) sc0.scrollTop = y; }
-    var refaz = function (foco) {
-      r = listaNcCorpo();
-      var y = f.scrollTop;
-      f.innerHTML = r.h; f.scrollTop = y;
-      var el = foco && f.querySelector(foco); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* sem foco */ }
-    };
-    f.addEventListener('click', function (ev) {
-      var b = ev.target.closest('[data-lnc]');
-      if (!b) return;
-      var k = b.dataset.lnc;
-      if (k === 'f') { lnc.f = lnc.f === b.dataset.f ? '' : b.dataset.f; refaz('[data-lnc="f"][data-f="' + lnc.f + '"]'); }
-      else if (k === 'copiar') {
-        var t = listaNcTexto(r.l), n = r.l.length;
-        (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(function () { toast(n + (n === 1 ? ' não conformidade copiada.' : ' não conformidades copiadas.'), 4000); },
-          function () { toast('Não foi possível copiar neste aparelho.', 5000); });
-      } else if (k === 'ir') {
-        var c = contractById(b.dataset.cid), p = c && c.pontos.find(function (q) { return q.id === b.dataset.pid; });
-        if (!c || !p) return;
-        // v227: a entrada de baixo fica marcada; o Voltar, ao cair nela, reabre a lista no mesmo filtro e na mesma rolagem
-        var sc = f.querySelector('.lnc-scroll');
-        lnc.y = sc ? sc.scrollTop : 0;
+  function ncPagObj() {
+    if (ncPag || !window.NcPagina) return ncPag;
+    ncPag = window.NcPagina({
+      modal: modal, closeModal: closeModal, esc: esc, toast: toast, traf: TRAF_STATUS,
+      abertas: function () {
+        return listaNcDados().map(function (x) {
+          var tf = svSalvo(x.p, TRAFEG.key, x.c);
+          return { k: x.c.id + '|' + x.p.id + '|' + x.s.key, cid: x.c.id, ct: ctNome(x.c), ctNome: ctLoteReal(x.c), conserva: isConserva(x.c), pid: x.p.id, pnome: x.p.nome || x.p.codigo || '?', kmTxt: listaNcKm(x),
+            skey: x.s.key, slabel: x.s.label || x.s.short, sshort: x.s.short, st: x.co ? 'EX' : 'DN', desde: x.desde, oque: listaNcOque(x), pri: !!x.sv.pri, ci: !!x.sv.ci,
+            fotos: Array.isArray(x.sv.fotos) ? x.sv.fotos.slice() : [], traf: trafSt(tf), trafN: txtLimpo(tf && tf.n) };
+        });
+      },
+      contratos: function () {
+        return ctOrdem(state.contracts).filter(function (c) { return isContinuo(c) && parte(c, 'acomp'); }).map(function (c) {
+          return { cid: c.id, ct: ctNome(c), nome: ctLoteReal(c), conserva: isConserva(c), temAcomp: true, segs: sortedPoints(c).map(function (p) {
+            var tf = svSalvo(p, TRAFEG.key, c);
+            return { pid: p.id, nome: p.nome || p.codigo || '?', kmTxt: isConserva(c) ? segKmTxt(c, p) : 'km ' + kmPtTxt(p), kmIni: p.kmIni, kmFim: p.kmFim, traf: trafSt(tf), trafN: txtLimpo(tf && tf.n) };
+          }) };
+        });
+      },
+      // as mudanças de NC e de trafegabilidade que ainda esperam aprovação (o fiscal vê só as dele)
+      pend: function () {
+        var all = banco.propostas || [];
+        if (isFiscal()) all = all.filter(function (x) { return (x.autor_uid && x.autor_uid === banco.login.uid) || (!x.autor_uid && x.autor_nome === banco.login.nome); });
+        var l = all.filter(function (x) { return Object.keys(x.campos || {}).some(function (k) { return k.indexOf('serv.') === 0; }); });
+        if (!l.length) return null;
+        var nomes = [], novas = 0;
+        l.forEach(function (x) {
+          if (x.autor_nome && nomes.indexOf(x.autor_nome) < 0) nomes.push(x.autor_nome);
+          Object.keys(x.campos || {}).forEach(function (k) { var cp = x.campos[k] || {}; if (k.indexOf('serv.') === 0 && k !== 'serv.' + TRAFEG.key && comQtd(oaeSt(cp.v)) && !comQtd(oaeSt(cp.a))) novas++; });
+        });
+        return { n: l.length, quem: nomes.slice(0, 3).join(', ') + (nomes.length > 3 ? '…' : ''), novas: novas, rot: isEng() ? 'Aprovar ›' : isFiscal() ? 'Ver as suas ›' : '' };
+      },
+      aprovar: function () { closeModal(function () { openAprov(); }); },
+      eventos: function () { return banco.login && window.Banco && window.Banco.ncEventos ? window.Banco.ncEventos(banco.login.codigo) : Promise.reject(new Error('sem acesso')); },
+      // "Abrir no contrato": o ponto na aba Não conformidades; o Voltar, ao cair na tela de baixo, reabre a página como estava
+      ir: function (cid, pid) {
+        var c = contractById(cid), p = c && (c.pontos || []).find(function (q) { return q.id === pid; });
+        if (!c || !p) { toast('Este local não existe mais no contrato.', 5000); return; }
         closeModal(function () {
           try { history.replaceState(Object.assign({}, history.state || {}, { reabre: 'lnc' }), ''); } catch (e) { /* segue sem histórico */ }
+          if (!ui.abaCt || ui.abaCt.cid !== c.id) abaZera(c);
+          ui.aba[p.id] = 'vist'; delete ui.abaPad[p.id];
           abrirDaVisao(c, p, false);
         });
-      }
+      },
+      galeria: function (cid, ids, nome) { closeModal(function () { abrirGaleria({ cid: cid, ids: ids, idsNome: nome || 'Fotos da NC' }); }); },
+      minis: function () { if (!ncMiniT) ncMiniT = setTimeout(ncMinis, 0); },
+      servNome: function (cid, k) { var s = ncServDe(cid, k); return s ? s.label || s.short : k; },
+      oque: function (cid, k, sv) {
+        if (!sv || typeof sv !== 'object') return '';
+        var s = ncServDe(cid, k);
+        return s ? listaNcOque({ s: s, sv: sv }) : txtLimpo(sv.n);
+      },
+      ctInfo: function (cid) { var c = contractById(cid); return c ? { ct: ctNome(c), nome: ctLoteReal(c), cor: ctCor(c) } : null; },
+      copiar: function (t) { return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject(new Error('sem área de transferência')); },
+      aoFechar: function () { colDesenha(); }
     });
-    f.addEventListener('change', function (ev) { if (ev.target.getAttribute('data-lnc') === 'ct') { lnc.cid = ev.target.value; refaz('[data-lnc="ct"]'); } });
+    return ncPag;
+  }
+  function listaNcAbre(reabre) {
+    if (isPublico() || !ncPagObj()) return;
+    if ($('modal')) closeModal();
+    ncPag.abrir(reabre === true ? { manter: true } : { cid: lnc.cid || '' });
+    lnc.cid = '';
+    colDesenha();
   }
   // ---------------- v209: painel do contrato. Os quadros: o campo (avanço ou NC abertas) e, para quem vê as medições, o medido,
   // o prazo de execução e o saldo de empenho (as contas são as da Situação, em medicoes.js)
@@ -8684,7 +8664,7 @@
     if (!pub && navMed()) h += colItem('med', colPgIc('medicoes'), 'Medições', medicoesOn && !cA);
     if (!pub && galeriaOn()) h += colItem('gal', colPgIc('galeria'), 'Galeria', !cA && !medicoesOn && cur === 'galeria');
     if (!colNc) colNc = colNcConta();
-    if (colNc.ve) h += colItem('nc', COL_IC.nc, 'Não conformidades', false, colNc.n ? String(colNc.n) : '', '', 'av');   // v293: abre a lista, de qualquer tela
+    if (colNc.ve) h += colItem('nc', COL_IC.nc, 'Não conformidades', !!(ncPag && ncPag.aberta()), colNc.n ? String(colNc.n) : '', '', 'av');   // v293: abre a lista, de qualquer tela
     if (!pub) {
       // a lista é a do menu de contratos, na ordem dele (os grupos e, dentro de cada um, a ordem fixa)
       var lista = [];
@@ -9940,6 +9920,7 @@
       }
       keepSync();
       renderAprov();
+      if (ncPag && ncPag.aberta()) { ncPag.eventosVelhos(); ncPag.refaz(); }   // v413: a página das NC acompanha o que chegou do banco
       if (logoMudou && foto) foto.refreshTeam();
       if (driveQ) { driveQ.pump(); onDriveChange(); }
       checkOld();
@@ -11342,10 +11323,11 @@
     // v318: a Supervisão 393 abre como página ao lado da coluna; um toque na coluna fecha a Supervisão e faz o que foi tocado
     $('colNav').addEventListener('click', function (e) {
       var m = $('modal'), b = e.target.closest && e.target.closest('button, a, [data-col]');
-      if (!m || !m.querySelector('.sup-box') || !b) return;
+      var ncp = !!(m && m.querySelector('.ncp-box'));   // v413: a página Não conformidades, do mesmo jeito
+      if (!m || !(m.querySelector('.sup-box') || ncp) || !b) return;
       e.preventDefault(); e.stopPropagation();
-      if (b.closest('[data-col="sup"]') || b.matches('[data-col="sup"]')) return;   // já está na Supervisão
-      if (supv && supv.podeSair && !supv.podeSair()) return;
+      if (b.closest(ncp ? '[data-col="nc"]' : '[data-col="sup"]')) return;   // já está nela
+      if (!ncp && supv && supv.podeSair && !supv.podeSair()) return;
       closeModal(function () { b.click(); });
     }, true);
     $('colNav').addEventListener('click', colClique);   // v290
@@ -11396,7 +11378,7 @@
           var naoReabre = semReabre, s2 = Object.assign({}, s);
           delete s2.reabre;
           try { history.replaceState(s2, ''); } catch (er) { /* segue */ }
-          if (!naoReabre && !isPublico() && !$('modal')) listaNcAbre(lnc.y || 0);
+          if (!naoReabre && !isPublico() && !$('modal')) listaNcAbre(true);
         }
         semReabre = false;
         return;
