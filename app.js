@@ -4464,7 +4464,7 @@
       var z = l[id]; if (!z || !z.el) return '';
       var nome = cq ? cq.lugarTxt(z) : z.el + (z.vao ? ' (vão ' + z.vao + ')' : '');
       var vt = { planta: 'planta', inferior: 'vista inferior', elev_le: 'elevação LE', elev_ld: 'elevação LD', secao: 'seção' }[z.vista] || z.vista;   // (Neon, 2ª) o mesmo nome existe em mais de uma vista
-      return 'Fig. ' + (i + 1) + ' em ' + nome + ' · ' + vt + (z.ang != null ? ' (seta ' + Math.round(Number(z.ang) || 0) + '°)' : '');
+      return 'Fig. ' + (i + 1) + (/^perto /.test(nome) ? ' ' : ' em ') + nome + ' · ' + vt + (z.ang != null ? ' (seta ' + Math.round(Number(z.ang) || 0) + '°)' : '');
     }).filter(Boolean);
     return t.length ? '; no croqui: ' + t.join(', ') : '';
   }
@@ -9619,7 +9619,7 @@
   function ncDet(sv) { return JSON.stringify([sv.q == null ? null : sv.q, sv.n || '', sv.itens || [], !!sv.pri, !!sv.ci, sv.fotos || [], sv.elem || [], ncLugDet(sv)]); }
   // v415: o lugar de cada foto da NC no croqui, na ordem das fotos (as chaves do banco voltam em outra ordem)
   // (Neon) pelas chaves do próprio lugar, em ordem: qualquer mudança no lugar conta, mesmo de foto que ainda não entrou na lista
-  function ncLugDet(sv) { var l = sv.lug && typeof sv.lug === 'object' ? sv.lug : {}; return Object.keys(l).sort().filter(function (f) { return l[f]; }).map(function (f) { var z = l[f]; return [f, z.vista, z.el, z.vao == null ? null : z.vao, z.x, z.y, z.ang == null ? null : z.ang]; }); }
+  function ncLugDet(sv) { var l = sv.lug && typeof sv.lug === 'object' ? sv.lug : {}; return Object.keys(l).sort().filter(function (f) { return l[f]; }).map(function (f) { var z = l[f]; return [f, z.vista, z.el, z.vao == null ? null : z.vao, z.x, z.y, z.ang == null ? null : z.ang, z.livre ? 1 : 0, z.livre ? Number(z.dist) || 0 : 0]; }); }   // v416: o lugar livre
   // a mesma NC, seja qual for a ordem das chaves (o banco devolve em outra ordem)
   function ncIgual(a, b) { a = a || { st: 'NV' }; b = b || { st: 'NV' }; return oaeSt(a) === oaeSt(b) && !ncTrocou(a, b) && ncDet(a) === ncDet(b); }
   // v382: a ocorrência da NC (nid; nas NCs antigas, a data de abertura). Duas NCs abertas com ocorrências diferentes não são a mesma,

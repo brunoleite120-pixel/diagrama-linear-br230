@@ -6,8 +6,9 @@
  *  - 2B: no cartão da NC, as fotos com o número e o croqui "Onde fica cada foto" (o .ncq que o app desenha e monta() preenche);
  *  - o croqui das fotos de todas as NCs da OAE (janela), com "Baixar o croqui das fotos" (PDF).
  * O desenho é o da Supervisão › OAEs (SupOaes.croquiCampo, sup-oaes.js); sem o cadastro da OAE no site, o croqui simples pelas medidas.
- * Nesta versão o número fica no meio da parte tocada e a seta gira de 45 em 45 graus (como na Supervisão); a prancha 3A (arrastar o
- * número e a ponta da seta) vem na versão seguinte.
+ * v416 (prancha 3A): o número fica exatamente no toque (até fora da ponte), arrasta-se com a lupa e a bolinha da ponta gira a seta em
+ * qualquer ângulo (o motor do arrasto fica em sup-oaes.js e avisa pelo evento "cq-arrasta"); pelo teclado, setas e [ ]. As marcações
+ * antigas continuam no meio da parte até alguém arrastar.
  */
 (function () {
   'use strict';
@@ -27,11 +28,12 @@
   function lugDe(sv, id) { var l = sv && sv.lug && sv.lug[id]; return l && typeof l === 'object' && l.vista && l.el && ORDEM_V.indexOf(l.vista) >= 0 ? l : null; }
   function figDe(sv, id) { var f = fotosDe(sv), i = f.indexOf(id); return i >= 0 ? i + 1 : f.length + 1; }
   function vistaPad(svc) { return VISTA_SERV[svc] || 'planta'; }
-  function copia(l) { return l ? { vista: l.vista, el: l.el, vao: l.vao == null ? null : l.vao, x: l.x, y: l.y, ang: l.ang == null ? null : l.ang } : null; }
+  function copia(l) { if (!l) return null; var c = { vista: l.vista, el: l.el, vao: l.vao == null ? null : l.vao, x: l.x, y: l.y, ang: l.ang == null ? null : l.ang }; if (l.livre) { c.livre = 1; c.dist = Number(l.dist) || 0; } return c; }
   // o texto do lugar: "Pilar P6, olhando para Altamira" (a direção só com a seta posta)
   function ondeTxt(cq, l, d) { if (!l) return ''; var t = nomeLug(cq, l), o = cq.semDir(l) ? '' : cq.olhaTxt(l, d); return t + (o ? ', olhando ' + o : ''); }
   // o nome da parte por extenso no campo: "Pilar P6", "Longarina VL-02, vão 1" (o resto como na Supervisão)
-  function nomeLug(cq, l) { var t = cq.lugarTxt(l); return /^P\d+\b/.test(t) ? 'Pilar ' + t : /^VL-\d+/.test(t) ? 'Longarina ' + t : t; }
+  // v416: o lugar livre diz "perto do Pilar P7 (1,4 m)"
+  function nomeLug(cq, l) { var t = cq.lugarTxt({ el: l.el, vao: l.vao }); t = /^P\d+\b/.test(t) ? 'Pilar ' + t : /^VL-\d+/.test(t) ? 'Longarina ' + t : t; return cq.perto ? cq.perto(t, l) : t; }
   function vistasHtml(vista, extra) {
     return '<div class="ncq-vis" role="group" aria-label="Vista do croqui">' + ORDEM_V.map(function (v) {
       return '<button type="button" data-ncqa="vista" data-v="' + v + '" aria-pressed="' + (v === vista) + '"' + (extra || '') + '>' + CURTA[v] + '</button>';
@@ -47,9 +49,9 @@
   // o desenho com os números das fotos: pins = [{ n, lugar }]; sel = n escolhido (laranja); marca = as partes respondem ao toque
   function desenho(r, vista, pins, sel, marca, larg) {
     // a área de toque de cada parte: pelo menos 24 px de verdade (no celular o desenho inteiro cabe em ~330 px); as vizinhas dividem o espaço
-    var cw = CQ().corte(vista)[2], op = { vista: vista, pins: pins, sel: sel, marca: !!marca, toca: true, corta: true, k: cel() ? 1.7 : 1.25, hit: Math.min(72, 24 * cw / Math.max(260, larg || 340)) };
+    var cw = CQ().corte(vista)[2], op = { vista: vista, pins: pins, sel: sel, marca: !!marca, toca: true, corta: true, k: cel() ? 1.7 : 1.25, hit: Math.min(72, 24 * cw / Math.max(260, larg || 340)), livre: !!(marca && sel), alca: marca ? sel : null };
     var svg = CQ().svg(r.o, r.d, op);
-    return { svg: svg, partes: op.partes || [] };
+    return { svg: svg, partes: op.partes || [], esc: op.escala || [16, 16], tecla: /data-cqarr=/.test(svg) };
   }
   function largDe(host) { var w = host && host.getBoundingClientRect ? host.getBoundingClientRect().width : 0; return w || (cel() ? 330 : 600); }
   // a parte tocada vira o lugar (no meio dela); a seta continua para onde estava se a vista é a mesma
@@ -60,6 +62,15 @@
     var cq = CQ();
     return { vista: vista, el: el, vao: vao, x: pt.x, y: pt.y, ang: ant && ant.vista === vista && !cq.semDir(ant) ? Number(ant.ang) || 0 : null };
   }
+  // v416: o toque com o ponto (o click de verdade, com o dedo ou o mouse): o número fica nele. O toque pela lista do teclado (sem ponto) fica no meio da parte
+  function lugarDoToque(host, ev, kk, vista, ant) {
+    var svg = ev && ev.target && ev.target.closest ? ev.target.closest('svg') : null, cq = CQ();
+    if (!svg || !ev.detail || !cq.livre || !cq.toquePt) return kk ? lugarDaParte(host._partes || [], kk, vista, ant) : null;
+    var p = cq.toquePt(svg, ev.clientX, ev.clientY);
+    return p ? cq.livre(host._partes || [], vista, p[0], p[1], host._esc || [16, 16], kk || null, ant) : null;
+  }
+  // o croqui em foco pelo teclado: setas e [ ] (o motor em sup-oaes.js)
+  function svgTec(dd, n) { return dd.tecla ? ' tabindex="0" data-cqtec="1" aria-label="' + esc('Croqui: arraste o número da Fig. ' + n + ' ou a bolinha da ponta. Pelo teclado, as setas movem 0,5 m e [ ] giram 15 graus.') + '"' : ''; }
   function gira(l, passo) { var cq = CQ(), n = copia(l); n.ang = cq.semDir(l) ? 0 : ((Number(l.ang) || 0) + passo + 360) % 360; return n; }
   // grava o lugar de uma foto na NC (pelo app: rascunho, aprovação do fiscal, cópia local); l = null tira
   function poe(cid, pid, svc, fid, l) {
@@ -115,20 +126,20 @@
     var pode = A.pode(x.c), cq = CQ(), pins = f.map(function (id, i) { return { n: i + 1, lugar: lugDe(x.sv, id) }; });
     var nSel = e.sel ? f.indexOf(e.sel) + 1 : null, dd = desenho(r, vista, pins, nSel, pode && !!e.sel, largDe(host));
     host._vista = vista;
-    host._partes = dd.partes;
+    host._partes = dd.partes; host._esc = dd.esc;
     var noutra = ORDEM_V.filter(function (v) { return v !== vista && pins.some(function (q) { return q.lugar && q.lugar.vista === v; }); }).map(function (v) {
       return { v: v, l: pins.filter(function (q) { return q.lugar && q.lugar.vista === v; }).map(function (q) { return q.n; }) };
     });
     var sem = pins.filter(function (q) { return !q.lugar && q.n !== nSel; }).map(function (q) { return q.n; });   // a escolhida já tem a frase dela
     var st = '', ac = '', confere = lS && cq.vale && !r.lendo && !r.semRede && !cq.vale(r.o, r.d, lS) ? ' O desenho da OAE mudou depois: confira o lugar.' : '';
     if (nSel) {
-      st = lS ? '<b>Fig. ' + nSel + '</b> · ' + esc(ondeTxt(cq, lS, r.d)) + (lS.vista !== vista ? ' (na ' + esc(cq.vistaTxt(lS.vista).toLowerCase()) + ')' : '') + '.' + esc(confere) + (pode ? ' Toque no croqui para mudar o lugar.' : '')
+      st = lS ? '<b>Fig. ' + nSel + '</b> · ' + esc(ondeTxt(cq, lS, r.d)) + (lS.vista !== vista ? ' (na ' + esc(cq.vistaTxt(lS.vista).toLowerCase()) + ')' : '') + '.' + esc(confere) + (pode ? (lS.vista === vista ? ' Arraste o número para mudar o lugar' + (cq.semDir(lS) ? ' e a bolinha da ponta para pôr a seta.' : ' e a bolinha da ponta para girar a seta.') : ' Toque no croqui para mudar o lugar.') : '')
         : '<b>Fig. ' + nSel + '</b> sem lugar.' + (pode ? ' Toque no croqui onde você estava.' : '');
       ac = (pode && lS ? '<button type="button" class="btn small" data-ncqa="gira" data-v="-45" aria-label="Girar a seta para a esquerda">↺</button><button type="button" class="btn small" data-ncqa="gira" data-v="45">' + (cq.semDir(lS) ? 'Pôr a seta' : 'Girar a seta ↻') + '</button>' +
         '<button type="button" class="btn small" data-ncqa="tira">Tirar do croqui</button>' : '') + '<button type="button" class="btn small" data-ncqa="ver">Ver a foto</button><button type="button" class="btn small" data-ncqa="solta">Pronto</button>';
     } else st = pode ? 'Toque numa foto e depois no croqui, onde você estava.' : 'Toque numa foto para ver onde ela fica.';
     host.innerHTML = '<div class="ncq-h"><b>Onde fica cada foto</b>' + vistasHtml(vista) + '</div>' +
-      '<div class="ncq-svg' + (nSel && pode ? ' ncq-marca' : '') + '">' + dd.svg + '</div>' + (nSel && pode ? tecHtml(cq, dd.partes, 'Lugar da Fig. ' + nSel + ':') : '') +
+      '<div class="ncq-svg' + (nSel && pode ? ' ncq-marca' : '') + '"' + (nSel && pode ? svgTec(dd, nSel) : '') + '>' + dd.svg + '</div>' + (nSel && pode ? tecHtml(cq, dd.partes, 'Lugar da Fig. ' + nSel + ':') : '') +
       (notaCad(r) ? '<p class="ncq-nota">' + esc(notaCad(r)) + '</p>' : '') +
       (noutra.length ? '<p class="ncq-nota">' + noutra.map(function (z) { return esc('Na ' + cq.vistaTxt(z.v).toLowerCase() + ': Fig. ' + juntaN(z.l)); }).join(' · ') + '</p>' : '') +
       '<p class="ncq-st" role="status">' + st + '</p>' + (ac ? '<div class="ncq-ac">' + ac + '</div>' : '') +
@@ -177,17 +188,18 @@
     }
     var dd = desenho(r, z.vista, pins, n, true, largDe(host) - 26);
     var bAmp = host.classList && host.classList.contains('ncq-ampc') ? '' : '<button type="button" class="btn small" data-ncqa="amplia">Ampliar</button>';   // (Neon, 2ª) sem Ampliar dentro do ampliado
-    host._partes = dd.partes;
+    host._partes = dd.partes; host._esc = dd.esc;
     var leg = '<div class="ncq-leg"><span><i class="az"></i>outras fotos da NC</span><span><i class="lar"></i>a foto de agora</span></div>';
     var corpo;
     if (!l) {
       corpo = (nAnt ? '<button type="button" class="ncq-mesmo" data-ncqa="mesmo">' + PINO + 'Mesmo lugar da Fig. ' + nAnt + '</button><span class="ncq-ou">ou toque noutro lugar do croqui</span>' : '') +
         vistasHtml(z.vista) + '<div class="ncq-svg ncq-marca">' + dd.svg + '</div>' + tecHtml(cq, dd.partes, 'Onde você estava:') + (notaCad(r) ? '<p class="ncq-nota">' + esc(notaCad(r)) + '</p>' : '') +
-        '<p class="ncq-dica">Toque no croqui onde você estava. Depois gire a seta para onde a câmera olhava.</p>' +
+        '<p class="ncq-dica">Toque no croqui onde você estava (pode ser fora da ponte). Depois arraste a ponta da seta para onde a câmera olhava.</p>' +
         '<div class="ncq-ac">' + '<button type="button" class="btn small" data-ncqa="agora">Agora não</button>' + bAmp + '</div>';
     } else {
-      corpo = vistasHtml(z.vista) + '<div class="ncq-svg ncq-marca">' + dd.svg + '</div>' + tecHtml(cq, dd.partes, 'Mudar o lugar:') + (notaCad(r) ? '<p class="ncq-nota">' + esc(notaCad(r)) + '</p>' : '') +
-        '<p class="ncq-feito" role="status"><b>Fig. ' + n + ' · marcada.</b> ' + esc(ondeTxt(cq, l, r.d)) + '.' + (cq.semDir(l) ? ' Gire a seta para onde a câmera olhava.' : '') + '</p>' +
+      corpo = vistasHtml(z.vista) + '<div class="ncq-svg ncq-marca"' + svgTec(dd, n) + '>' + dd.svg + '</div>' + tecHtml(cq, dd.partes, 'Mudar o lugar:') + (notaCad(r) ? '<p class="ncq-nota">' + esc(notaCad(r)) + '</p>' : '') +
+        '<p class="ncq-feito" role="status"><b>Fig. ' + n + ' · marcada.</b> ' + esc(ondeTxt(cq, l, r.d).replace(/^./, function (c) { return c.toUpperCase(); })) + '.' +
+        (l.vista !== z.vista ? '' : cq.semDir(l) ? ' Arraste a ponta da seta para onde a câmera olhava.' : ' Para ajustar, arraste o número ou a ponta da seta.') + '</p>' +
         '<div class="ncq-ac"><button type="button" class="btn small" data-ncqa="gira" data-v="-45" aria-label="Girar a seta para a esquerda">↺</button><button type="button" class="btn small" data-ncqa="gira" data-v="45">' + (cq.semDir(l) ? 'Pôr a seta' : 'Girar a seta ↻') + '</button>' +
         (z.antes !== undefined ? '<button type="button" class="btn small" data-ncqa="desfaz">Desfazer</button>' : '') + bAmp + '</div>';
     }
@@ -374,7 +386,7 @@
         novo = copia(lugDe(x.sv, ant)); mudar = true; z.vista = novo.vista;
       } else if (a === 'gira') { if (!l0) return; novo = gira(l0, Number(v) || 45); mudar = true; }
       else if (a === 'desfaz') { if (z.antes === undefined) return; novo = z.antes; z.antes = undefined; if (!poe(cx.cid, cx.pid, cx.svc, cx.fid, novo)) return; }
-      else if (pt && pt.getAttribute('data-ncq') === 'p') { novo = lugarDaParte(fh._partes || [], pt.getAttribute('data-v'), z.vista, l0); if (!novo) return; mudar = true; }
+      else if (pt && pt.getAttribute('data-ncq') === 'p') { if (pt.closest('[data-cqh]')) return; novo = lugarDoToque(fh, ev, pt.getAttribute('data-v'), z.vista, l0); if (!novo) return; mudar = true; }
       else return;
       if (mudar) { var ant0 = z.antes; if (z.antes === undefined) z.antes = copia(l0); if (!poe(cx.cid, cx.pid, cx.svc, cx.fid, novo)) { z.antes = ant0; return; } }
       refaz(fh, function () { cartaoFoto(fh, { cid: cx.cid, pid: cx.pid, svc: cx.svc }, cx.fid); }, pt ? 'parte' : a);
@@ -407,7 +419,7 @@
     else if (na === 'gira') { if (!nl0 || !A.pode(nx.c)) return; nnovo = gira(nl0, Number(nv) || 45); nmuda = true; }
     else if (na === 'tira') { if (!ne.sel || !A.pode(nx.c)) return; nnovo = null; nmuda = true; }
     else if (pt && pt.getAttribute('data-ncq') === 'n') { var fn = fotosDe(nx.sv)[Number(pt.getAttribute('data-v')) - 1]; if (!fn) return; ne.sel = ne.sel === fn ? null : fn; }
-    else if (pt && pt.getAttribute('data-ncq') === 'p') { if (!ne.sel || !A.pode(nx.c)) return; nnovo = lugarDaParte(nh._partes || [], pt.getAttribute('data-v'), nh._vista || ne.vista, nl0); if (!nnovo) return; nmuda = true; }
+    else if (pt && pt.getAttribute('data-ncq') === 'p') { if (!ne.sel || !A.pode(nx.c)) return; nnovo = lugarDoToque(nh, ev, pt.getAttribute('data-v'), nh._vista || ne.vista, nl0); if (!nnovo) return; nmuda = true; }
     else return;
     if (nmuda) {
       // o app redesenha o cartão (e o .ncq novo é montado); o foco volta ao botão equivalente, se a ação veio de um botão
@@ -422,6 +434,40 @@
     var box2 = nh.closest('.nc-fotos');
     if (box2) [].forEach.call(box2.querySelectorAll('.ncq-ft'), function (q) { var on = q.getAttribute('data-foto') === ne.sel; q.classList.toggle('on', on); var bb = q.querySelector('[data-ncqa="sel"]'); if (bb) bb.setAttribute('aria-pressed', String(on)); });
     refaz(nh, function () { montaNc(nh); });
+  });
+
+  // v416: o número arrastado, a seta girada pela bolinha da ponta ou pelo teclado (sup-oaes.js avisa com o evento "cq-arrasta")
+  function doArrasto(cq, d, l0, partes, vista, es) {
+    if (!l0) return null;
+    if (d.tipo === 'gira') { var g = copia(l0); g.ang = ((Math.round(Number(d.ang) || 0) % 360) + 360) % 360; return g; }
+    return cq.livre(partes || [], vista, Number(d.x), Number(d.y), es || [16, 16], null, l0);
+  }
+  document.addEventListener('cq-arrasta', function (ev) {
+    var t = ev.target, d = ev.detail || {}, cq = CQ();
+    if (!A || !cq || !t || !t.closest) return;
+    var fh = t.closest('[data-ncq-foto], .ncq-ampc'), nh = fh ? null : t.closest('.ncq[data-cid]');
+    if (fh && fh._ncq) {
+      var cx = fh._ncq, x = A.acha(cx.cid, cx.pid, cx.svc);
+      if (!x || !x.sv || !A.pode(x.c) || figDe(x.sv, cx.fid) !== d.n) return;
+      var z = FT[cx.fid] || (FT[cx.fid] = {}), l0 = lugDe(x.sv, cx.fid), novo = doArrasto(cq, d, l0, fh._partes, z.vista, fh._esc);
+      if (!novo) return;
+      var ant0 = z.antes; if (z.antes === undefined) z.antes = copia(l0);
+      if (!poe(cx.cid, cx.pid, cx.svc, cx.fid, novo)) { z.antes = ant0; return; }
+      cartaoFoto(fh, { cid: cx.cid, pid: cx.pid, svc: cx.svc }, cx.fid);
+      if (fh._volta && fh._volta._ncq) cartaoFoto(fh._volta, { cid: cx.cid, pid: cx.pid, svc: cx.svc }, cx.fid);
+      if (d.tecla) { var w = fh.querySelector('[data-cqtec]'); if (w) try { w.focus({ preventScroll: true }); } catch (e) { /* sem foco */ } }
+      return;
+    }
+    if (!nh) return;
+    var ncid = nh.getAttribute('data-cid'), npid = nh.getAttribute('data-pid'), nsvc = nh.getAttribute('data-svc'), ne = E[chNc(ncid, npid, nsvc)] || {}, nx = A.acha(ncid, npid, nsvc);
+    if (!nx || !nx.sv || !ne.sel || !A.pode(nx.c) || figDe(nx.sv, ne.sel) !== d.n) return;
+    var nnovo = doArrasto(cq, d, lugDe(nx.sv, ne.sel), nh._partes, nh._vista || ne.vista, nh._esc);
+    if (!nnovo || !poe(ncid, npid, nsvc, ne.sel, nnovo)) return;
+    setTimeout(function () {   // o app redesenha o cartão (e o .ncq novo é montado)
+      var hn = [].filter.call(document.querySelectorAll('.ncq[data-cid]'), function (q) { return q.getAttribute('data-cid') === ncid && q.getAttribute('data-pid') === npid && q.getAttribute('data-svc') === nsvc; })[0];
+      if (hn && !hn.getAttribute('data-ok')) montaNc(hn);
+      var w = d.tecla && hn && hn.querySelector('[data-cqtec]'); if (w) try { w.focus({ preventScroll: true }); } catch (e) { /* sem foco */ }
+    }, 0);
   });
 
   // monta os croquis dos cartões que o app acabou de desenhar (e redesenha os montados quando o cadastro chega)

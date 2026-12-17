@@ -404,7 +404,35 @@
     if (!l || !l.el) return '';
     var t = String(l.el);
     if (/^Junta E[12]$/.test(t)) t = 'Junta do Encontro ' + t.slice(-1); else if (/^Talude E[12]$/.test(t)) t = 'Talude do Encontro ' + t.slice(-1); else if (/^Coluna \d+$/.test(t)) t = 'Pilar (coluna ' + t.slice(7) + ' da linha)';
-    return t + (l.vao ? ', vão ' + l.vao : '');
+    return pertoTxt(t + (l.vao ? ', vão ' + l.vao : ''), l);
+  }
+  // v416 (prancha 3A): o lugar livre. O número fica exatamente no toque (até fora da ponte): l.livre = 1, x e y em unidades do desenho,
+  // el/vão = a parte tocada ou a mais perto e l.dist = a distância até ela, em metros (o texto diz "perto do Pilar P7 (1,4 m)").
+  // As marcações antigas (sem l.livre) continuam no meio da parte até alguém arrastar
+  function artigo(t) { return /^(Junta|Pista|Laje|Longarina|Travessa|Coluna|VL|VT)/.test(String(t)) ? 'da' : 'do'; }
+  function pertoTxt(nome, l) { var d = l && l.livre ? Number(l.dist) : 0; return isFinite(d) && d >= 0.5 ? 'perto ' + artigo(nome) + ' ' + nome + ' (' + String(Math.round(d * 10) / 10).replace('.', ',') + ' m)' : nome; }
+  // unidades do desenho por metro, [de lado, de cima a baixo] (o desenho é esquemático: a planta tem a largura numa escala e o comprimento noutra)
+  function escala(o, d, vista) {
+    var G = geo(o, d || {}), cp = pos(Number(G.comp)) ? Number(G.comp) : 40, lg = pos(Number(G.larg)) ? Number(G.larg) : 12;
+    if (vista === 'secao') return [400 / lg, 400 / lg];
+    return [650 / cp, vista === 'planta' || vista === 'inferior' ? 170 / lg : 650 / cp];
+  }
+  function distParte(p, px, py, es) { var dx = Math.max(p.r[0] - px, 0, px - p.r[0] - p.r[2]) / es[0], dy = Math.max(p.r[1] - py, 0, py - p.r[1] - p.r[3]) / es[1]; return Math.sqrt(dx * dx + dy * dy); }
+  // a parte do ponto: a menor que o contém (a de cima no desenho); fora de todas, a mais perto (em metros)
+  function pertoDe(P, px, py, es) {
+    var dentro = P.filter(function (p) { return px >= p.r[0] && px <= p.r[0] + p.r[2] && py >= p.r[1] && py <= p.r[1] + p.r[3]; });
+    if (dentro.length) return { p: dentro.sort(function (a, b) { return a.r[2] * a.r[3] - b.r[2] * b.r[3]; })[0], d: 0 };
+    var mel = null; P.forEach(function (p) { var dd = distParte(p, px, py, es); if (!mel || dd < mel.d) mel = { p: p, d: dd }; });
+    return mel;
+  }
+  // o lugar livre de um toque ou arrasto em (px, py); kk = a parte tocada ('el|vão'), se o toque foi nela; ant = o lugar de antes (a seta fica)
+  function lugarLivre(P, vista, px, py, es, kk, ant) {
+    if (!isFinite(px) || !isFinite(py) || !P || !P.length) return null;
+    var pt = null;
+    if (kk) { var pp = String(kk).split('|'); pt = P.filter(function (p) { return p.el === pp[0] && (p.vao || null) === (pp[1] ? Number(pp[1]) : null); })[0] || null; }
+    var r = pt ? { p: pt, d: distParte(pt, px, py, es) } : pertoDe(P, px, py, es);
+    if (!r) return null;
+    return { vista: vista, el: r.p.el, vao: r.p.vao || null, x: r1(px), y: r1(py), ang: ant && ant.vista === vista && !semDir(ant) ? Number(ant.ang) || 0 : null, livre: 1, dist: Math.round(r.d * 10) / 10 };
   }
   function vistaTxt(v) { var a = VISTAS.filter(function (z) { return z[0] === v; })[0]; return a ? a[1] : ''; }
   function chave(l) { return l.el + '|' + (l.vao || ''); }
@@ -420,7 +448,8 @@
     // O que um lado não pode crescer, o outro cresce (a junta encostada no encontro cresce para o lado da pista)
     var mh = op.hit || 0, fam = function (e) { return String(e).replace(/[\s-]*[A-Z]?\d+$/, ''); };
     var dentro = function (a, b) { return a.r[0] >= b.r[0] - 0.01 && a.r[1] >= b.r[1] - 0.01 && a.r[0] + a.r[2] <= b.r[0] + b.r[2] + 0.01 && a.r[1] + a.r[3] <= b.r[1] + b.r[3] + 0.01; };
-    return '<g class="sup-oa-hit">' + P.map(function (p) {
+    var fundo = op.livre ? '<rect class="cq-fundo" x="0" y="0" width="' + (op.box ? op.box[0] : 860) + '" height="' + (op.box ? op.box[1] : 520) + '" data-s="oa-cq-p" data-v=""/>' : '';   // v416: o toque fora das partes
+    return '<g class="sup-oa-hit">' + fundo + P.map(function (p) {
       var nx = Math.max(0, mh - p.r[2]), ny = Math.max(0, mh - p.r[3]), L = nx, R = nx, T = ny, B = ny, ap = p.r[2] * p.r[3];
       if (nx || ny) P.forEach(function (q) {
         if (q === p || dentro(p, q) || dentro(q, p)) return;
@@ -452,7 +481,7 @@
     if (!op || !op.pins) return '';
     // v410 (4ª e 5ª revisões): as setas ficam embaixo de todos os números e seguram o toque (sem ação): o toque na seta não atravessa
     // para a parte de baixo, que mudaria a foto de lugar
-    var out = [], cham = [], setas = [], postos = [], K = op.k || 1, R = 11 * K;   // cham: as linhas de chamada, desenhadas antes (embaixo) de todos os números
+    var out = [], cham = [], setas = [], postos = [], alcas = [], K = op.k || 1, R = 11 * K;   // cham: as linhas de chamada, desenhadas antes (embaixo) de todos os números
     // (Astra, v411, 4ª) o número e a seta não cobrem o título nem os quadros de texto do desenho (op.reserva, em unidades do desenho);
     // e o número posto em cima de outro (sem lugar livre) fica registrado em op.sobre, com o mesmo critério do desenho (círculos que se cruzam)
     var rsv = op.reserva || [], longe = function (px, py, m) { return rsv.every(function (r) { var dx = Math.max(r[0] - px, 0, px - r[2]), dy = Math.max(r[1] - py, 0, py - r[3]); return dx * dx + dy * dy > m * m; }); };
@@ -460,13 +489,15 @@
     op.pins.forEach(function (q) {
       var l = q.lugar || q.sug; if (!l || l.vista !== op.vista) return;
       var pt = P.filter(function (p) { return p.el === l.el && (p.vao || null) === (l.vao || null); })[0];
-      var cx = pt ? pt.x : Number(l.x), cy = pt ? pt.y : Number(l.y); if (!isFinite(cx) || !isFinite(cy)) return;
+      var solto = !!(l.livre && isFinite(Number(l.x)) && isFinite(Number(l.y)));   // v416: o lugar livre fica onde foi posto (sem ir para o lado)
+      var cx = pt && !solto ? pt.x : Number(l.x), cy = pt && !solto ? pt.y : Number(l.y); if (!isFinite(cx) || !isFinite(cy)) return;
       // v379: K aumenta o pino (relatório). O pino que encostaria noutro já posto vai para o lado (o primeiro lugar livre ao redor) e
       // ganha uma linha fina até o lugar de verdade
       // v410 (3ª revisão): o número (e a ponta da seta) não sai do desenho; nas beiradas o lugar livre fica para dentro
       // v415 (Neon): no croqui do campo o desenho é recortado (op.corteBox = [x, y, larg, alt]): o número e a seta ficam dentro do recorte
       var cb = op.corteBox, lo = cb ? [cb[0], cb[1]] : [0, 0];
       var a0 = semDir(l) ? null : (Number(l.ang) || 0) * Math.PI / 180, bx = cb ? [cb[0] + cb[2], cb[1] + cb[3]] : op.box || [Infinity, Infinity], mg = R + 2 * K + 2;
+      if (solto && isFinite(bx[0])) { cx = r1(Math.min(Math.max(cx, lo[0] + mg), bx[0] - mg)); cy = r1(Math.min(Math.max(cy, lo[1] + mg), bx[1] - mg)); }
       var cabe = function (px, py) {
         if (px < lo[0] + mg || py < lo[1] + mg || px > bx[0] - mg || py > bx[1] - mg || !longe(px, py, R + 2 * K)) return false; if (a0 == null) return true;
         var tx = px + 30 * K * Math.cos(a0), ty = py + 30 * K * Math.sin(a0);
@@ -506,7 +537,7 @@
       };
       // as voltas ao redor do lugar: círculos de 26 em 26 (× K), com 8, 16, 24... pontos (antes só as 8 direções de 45°)
       var achou = false;
-      if (livre(ox, oy)) achou = true;
+      if (solto || livre(ox, oy)) achou = true;
       for (var vz = 1; vz <= 9 && !achou; vz++) for (var j0 = 0; j0 < 8 * vz && !achou; j0++) {
         var an0 = j0 * 2 * Math.PI / (8 * vz), px = r1(ox + 26 * vz * K * Math.cos(an0)), py = r1(oy + 26 * vz * K * Math.sin(an0));
         if (livre(px, py)) { cx = px; cy = py; achou = true; }
@@ -526,12 +557,19 @@
       var sel = op.sel === q.n, sug = !q.lugar, cor = sel ? LARP : AZP, temDir = !semDir(l), a = (Number(l.ang) || 0) * Math.PI / 180;
       if (cx !== ox || cy !== oy) cham.push('<path d="M' + r1(ox) + ' ' + r1(oy) + 'L' + cx + ' ' + cy + '" stroke="' + cor + '" stroke-width="' + r1(1.2 * K) + '"/><circle cx="' + r1(ox) + '" cy="' + r1(oy) + '" r="' + r1(2.2 * K) + '" fill="' + cor + '"/>');
       var t = [cx + 30 * K * Math.cos(a), cy + 30 * K * Math.sin(a)], b1 = [cx + 10 * K * Math.cos(a + 0.55), cy + 10 * K * Math.sin(a + 0.55)], b2 = [cx + 10 * K * Math.cos(a - 0.55), cy + 10 * K * Math.sin(a - 0.55)];
+      var alca = op.alca != null && op.alca === q.n && !!q.lugar;   // v416: a foto escolhida, no croqui que se pode marcar: arrasta o número e a bolinha da ponta
+      if (alca) {
+        var aa = temDir ? a : 0, hx = r1(cx + 42 * K * Math.cos(aa)), hy = r1(cy + 42 * K * Math.sin(aa)), es0 = op.escala || [16, 16];
+        alcas.push('<g data-cqarr="' + q.n + '" data-x="' + cx + '" data-y="' + cy + '" data-ang="' + (temDir ? Math.round(Number(l.ang) || 0) : '') + '" data-k="' + K + '" data-sx="' + r1(es0[0]) + '" data-sy="' + r1(es0[1]) + '" data-cor="' + cor + '"></g>' +
+          '<g data-cqh="1" class="cq-alca" transform="translate(' + hx + ' ' + hy + ')"><title>Arraste para girar a seta</title>' + (temDir ? '' : '<path d="M' + r1(-30 * K) + ' 0H' + r1(-9 * K) + '" stroke="' + cor + '" stroke-width="' + r1(1.4 * K) + '" stroke-dasharray="3 3"/>') +
+          '<circle r="' + r1(18 * K) + '" fill="#000" fill-opacity="0"/><circle r="' + r1(7 * K) + '" fill="#fff" stroke="' + cor + '" stroke-width="' + r1(2.4 * K) + '"' + (temDir ? '' : ' stroke-dasharray="3 2"') + '/></g>');
+      }
       if (temDir) setas.push('<path data-n="' + q.n + '" d="M' + r1(b1[0]) + ' ' + r1(b1[1]) + 'L' + r1(t[0]) + ' ' + r1(t[1]) + 'L' + r1(b2[0]) + ' ' + r1(b2[1]) + 'Z" fill="' + cor + '"' + (sug ? ' opacity=".55"' : '') + '/>');
-      out.push('<g class="sup-oa-pin' + (sel ? ' sel' : '') + '"' + (op.toca || op.marca ? ' data-s="oa-cq-sel" data-v="' + q.n + '"' : '') + '><title>Fig. ' + q.n + (sug ? ' (sugerido)' : '') + ' · ' + x.esc(lugarTxt(l)) + '</title>' +
+      out.push('<g class="sup-oa-pin' + (sel ? ' sel' : '') + '"' + (op.toca || op.marca ? ' data-s="oa-cq-sel" data-v="' + q.n + '"' : '') + (alca ? ' data-cqpin="' + q.n + '"' : '') + '><title>Fig. ' + q.n + (sug ? ' (sugerido)' : '') + ' · ' + x.esc(lugarTxt(l)) + '</title>' +
         '<circle cx="' + cx + '" cy="' + cy + '" r="' + r1(11 * K) + '" fill="' + (sug ? '#fff' : cor) + '" stroke="' + cor + '" stroke-width="' + r1(2 * K) + '"' + (sug ? ' stroke-dasharray="3 2"' : '') + '/>' +
         '<text x="' + cx + '" y="' + r1(cy + 3.8 * K) + '" text-anchor="middle" font-size="' + r1(10.5 * K) + '" font-weight="800" fill="' + (sug ? cor : '#fff') + '">' + q.n + '</text></g>');
     });
-    return (cham.length ? '<g class="sup-oa-cham">' + cham.join('') + '</g>' : '') + (setas.length ? '<g class="sup-oa-setas">' + setas.join('') + '</g>' : '') + out.join('');
+    return (cham.length ? '<g class="sup-oa-cham">' + cham.join('') + '</g>' : '') + (setas.length ? '<g class="sup-oa-setas">' + setas.join('') + '</g>' : '') + out.join('') + alcas.join('');
   }
   function moldura(x, o, d, titulo, w, h) {
     var i = d.ident || {}, e = x.esc;
@@ -597,7 +635,7 @@
       parte(P, 'Junta E1', null, X0 + 1, Y0, 8, Y1 - Y0); parte(P, 'Junta E2', null, X1 - 9, Y0, 8, Y1 - Y0);
       op.reserva = [[0, 0, w, 36], [60, h - 92, 310, h - 16], [330, h - 92, w - 60, h - 16]].concat(c.de || c.para ? [[30, 50, 180, 72], [w - 180, 50, w - 30, 72]] : [])
         .concat([[70, c.c1], [w - 250, c.c2]].filter(function (p) { return p[1] && (p[1][0] || p[1][1]); }).map(function (p) { return [p[0], 84, p[0] + 180, 122]; }));
-      op.box = [w, h]; s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op)); op.partes = P;
+      op.box = [w, h]; op.escala = escala(o, d, op.vista); s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op)); op.partes = P;
     }
     s.push('</svg>');
     return s.join('');
@@ -639,7 +677,7 @@
     }
     parte(P, 'Junta E1', null, rx(X0 + 1, 8), YT - 4, 8, YB - YT + 8); parte(P, 'Junta E2', null, rx(X1 - 9, 8), YT - 4, 8, YB - YT + 8);
     op.reserva = [[0, 0, w, 36], [w / 2 - 340, h - 54, w / 2 + 340, h - 34]].concat(esq || dir ? [[30, 50, 180, 72], [w - 180, 50, w - 30, 72]] : []);   // (Astra, v411, 5ª)
-    op.box = [w, h]; s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
+    op.box = [w, h]; op.escala = escala(o, d, op.vista); s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
     return s.join('');
   }
   // seção transversal típica: o LE à esquerda, as longarinas na ordem do cadastro, a travessa e as colunas de uma linha de apoio
@@ -664,7 +702,7 @@
     parte(P, 'Travessa', null, XL + 20, 290, XR - XL - 40, 20);
     XP.forEach(function (xx, n) { parte(P, 'Coluna ' + (n + 1), null, xx - 10, 310, 20, 100); });
     op.reserva = [[0, 0, w, 36], [w / 2 - 340, h - 54, w / 2 + 340, h - 34]];
-    op.box = [w, h]; s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
+    op.box = [w, h]; op.escala = escala(o, d, op.vista); s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
     return s.join('');
   }
   // o lugar sugerido pela legenda da equipe ("Fig. 17 - PILAR - P13", "VIGA - VL-03, vão 3"): só quando ela diz a peça
@@ -729,8 +767,9 @@
     var pins = fotos.map(function (f) { return { n: f.n, lugar: f.lugar && !cfS[f.n] ? f.lugar : null, sug: f.lugar ? null : sugere(f.legenda, d) }; });
     var cel = !!(window.matchMedia && window.matchMedia('(max-width: 700px)').matches);   // v410 (O9): no celular o pino e o número saem 1,5 vez maiores
     var Z = ZOOM.indexOf(C.zoom) >= 0 ? C.zoom : 1, zi = ZOOM.indexOf(Z);
-    var ncs = ncsDe(x, o), op = { cf: cfS, insp: s ? { data: s.data, tipo: s.tipo } : null, vista: C.vista, marca: pode, toca: !!r, pins: pins, sel: C.sel, parte: C.parte, ncs: ncs, k: cel ? 1.5 : 1, hit: Math.min(30, 24 * 860 / ((cqLargUsada = cqLarg() || (cel ? 340 : 600)) * Z)) }, svg = croquiSvg(x, o, d, false, op);   // v381: os losangos das NCs
-    C.partes = op.partes || [];
+    var ncs = ncsDe(x, o), op = { cf: cfS, insp: s ? { data: s.data, tipo: s.tipo } : null, vista: C.vista, marca: pode, toca: !!r, pins: pins, sel: C.sel, parte: C.parte, ncs: ncs, k: cel ? 1.5 : 1, hit: Math.min(30, 24 * 860 / ((cqLargUsada = cqLarg() || (cel ? 340 : 600)) * Z)), livre: pode && C.sel != null, alca: pode && !S.grav ? C.sel : null }, svg = croquiSvg(x, o, d, false, op);   // v381: os losangos das NCs
+    C.partes = op.partes || []; C.esc = op.escala || [16, 16];   // v416: o lugar livre (toque, arrasto e teclado)
+    var tecla = pode && C.sel != null && /data-cqarr=/.test(svg);
     if (pode) cqVigia(x);   // v410 (3ª revisão): com a largura nova do quadro (tela cheia, girar o aparelho), as áreas de toque se refazem
     var vis = '<nav class="sup-seg sup-oa-vis" aria-label="Vista do croqui">' + VISTAS.map(function (v) { return '<button type="button" data-s="oa-cq-vista" data-v="' + v[0] + '" aria-pressed="' + (C.vista === v[0]) + '">' + x.esc(v[1]) + '</button>'; }).join('') + '</nav>';
     var selI = ns.length > 1 ? '<label class="sup-oa-cqi">Inspeção <select data-oa="cq:insp"' + (emIe && S.ieSujo ? ' disabled' : '') + '>' + ns.map(function (z) { return '<option value="' + x.esc(z.id) + '"' + (z.id === C.insp ? ' selected' : '') + '>' + x.esc(dBr(z.dados.data) + cqpDoDia(z.id)) + '</option>'; }).join('') + '</select></label>' : '';
@@ -757,7 +796,7 @@
       if (fS) {
         var lS = fS.lugar || null, sgS = lS ? null : sugere(fS.legenda, d);
         tst = '<b>Fig. ' + fS.n + '</b> · ' + (lS && cfS[fS.n] ? 'a conferir: marcada em ' + x.esc(lugarTxt(lS)) + ', que não está no desenho de hoje' : lS ? x.esc(lugarTxt(lS)) + (lS.vista !== C.vista ? ' (na ' + x.esc(vistaTxt(lS.vista).toLowerCase()) + ')' : '') : sgS ? 'sugerido: ' + x.esc(lugarTxt(sgS)) : 'sem lugar') +
-          (pode ? (C.recem === fS.n ? '. Marcada.' : '. Toque no lugar dela no desenho.') : '');
+          (pode ? (C.recem === fS.n ? '. Marcada.' : '') + (lS && !cfS[fS.n] && lS.vista === C.vista ? ' Arraste o número para mudar o lugar e a bolinha da ponta para ' + (semDir(lS) ? 'pôr' : 'girar') + ' a seta.' : C.recem === fS.n ? '' : ' Toque no lugar dela no desenho (pode ser fora da ponte).') : '');
         var vv2 = {}, opt2 = (C.partes || []).filter(function (p) { var kk = chave(p); if (vv2[kk]) return false; vv2[kk] = 1; return true; })
           .map(function (p) { return '<option value="' + x.esc(chave(p)) + '"' + (lS && lS.vista === C.vista && chave(lS) === chave(p) ? ' selected' : '') + '>' + x.esc(lugarTxt(p)) + '</option>'; }).join('');
         if (pode) tac = '<select class="sup-oa-tsel" data-oa="cq:onde" aria-label="Lugar da Fig. ' + fS.n + ' na ' + x.esc(vistaTxt(C.vista).toLowerCase()) + '"' + (S.grav ? ' disabled' : '') + '><option value="">' + (lS && lS.vista === C.vista ? '' : 'ou escolha a parte') + '</option>' + opt2 + '</select>' + (sgS ? '<button type="button" class="btn small" data-s="oa-cq-conf"' + (S.grav ? ' disabled' : '') + '>Confirmar o sugerido</button>' : '') +
@@ -768,7 +807,7 @@
       linha = '<div class="sup-oa-tl"><p class="sup-oa-tst" role="status">' + tst + '</p>' + (tac ? '<div class="sup-oa-tac">' + tac + '</div>' : '') + '</div>';
     }
     var esq = '<section class="sup-pcard sup-oa-desenho sup-oa-cqd' + (C.cheia ? ' sup-oa-cheia' : '') + '" data-k="' + x.esc(k + '|' + C.insp) + '"' + (C.cheia ? ' role="dialog" aria-modal="true" data-esc-proprio="1" aria-label="' + x.esc(tit) + ' em tela cheia"' : '') + '><div class="sup-oa-h"><b>' + x.esc(tit) + '</b><small>' + (pode ? 'toque numa parte da ponte' : r ? (x.api.pode() ? 'salve a outra edição para marcar' : 'só consulta') : 'as fotos entram pela inspeção na Norma 010/2024') + '</small>' + selI + '</div>' +
-      '<div class="sup-oa-visr">' + vis + (r ? cqpBarra(x, k, r) : '') + '</div>' + zb + '<div class="sup-oa-svgw' + (Z > 1 ? ' sup-oa-zoom' : '') + '" data-k="' + x.esc(k + '|' + C.insp + '|' + C.vista) + '"><div class="sup-oa-svgz sup-oa-z' + Math.round(Z * 100) + '">' + svg + '</div></div>' +
+      '<div class="sup-oa-visr">' + vis + (r ? cqpBarra(x, k, r) : '') + '</div>' + zb + '<div class="sup-oa-svgw' + (Z > 1 ? ' sup-oa-zoom' : '') + '" data-k="' + x.esc(k + '|' + C.insp + '|' + C.vista) + '"><div class="sup-oa-svgz sup-oa-z' + Math.round(Z * 100) + '"' + (tecla ? ' tabindex="0" data-cqtec="1" aria-label="Croqui: arraste o número ou a bolinha da ponta. Pelo teclado, as setas movem 0,5 m e [ ] giram 15 graus."' : '') + '>' + svg + '</div></div>' +
       (tira || linha || barra ? '<div class="sup-oa-tw">' + tira + linha + barra + '</div>' : '') + leg + ncLista(x, ncs, k) + '</section>';
     var dir = r ? painelFoto(x, o, k, d, s, fotos, pins, op, arr) : '<section class="sup-pcard"><p class="sup-nota">Esta OAE ainda não tem inspeção na Norma 010/2024 no site. ' + (x.api.pode() ? 'Comece por "Nova inspeção"; as fotos dela entram aqui.' : '') + '</p></section>';
     return '<div class="sup-oa-cq2" data-cqtag="' + x.esc(cqTag()) + '" data-cqcad="' + cadTag() + '"><div>' + esq + '</div><div>' + dir + '<details class="sup-pcard sup-oa-numd"' + (!r ? ' open' : '') + '><summary>Os números que desenham</summary>' + parNumeros(x, k, d, false, cr) + '</details></div></div>';
@@ -1406,14 +1445,18 @@
     if (c && c.hasAttribute('data-cqcad') && c.getAttribute('data-cqcad') !== cadTag()) return true;
     return /^oa-cq-(gira|tira|conf)$/.test(a) && S.cq.selDe != null && S.cq.selDe !== t;
   }
-  function cqPoe(x, n, kk) {
+  function cqPoe(x, n, kk, sp) {
     var k = S.vista, C = S.cq;
     if (C.sel === n && C.selDe != null && C.selDe !== cqTag()) { C.sel = null; C.recem = null; C.parte = null; return; }
+    if (!kk && !sp) return;
     if (!x.api.pode() || !C.insp || !comecaIe(x, k, C.insp)) return;
-    var f = cqFoto(n), pp = String(kk).split('|'), el = pp[0], vao = pp[1] ? Number(pp[1]) : null;
+    var f = cqFoto(n), pp = String(kk || '').split('|'), el = pp[0], vao = pp[1] ? Number(pp[1]) : null;
     var pt = (C.partes || []).filter(function (p) { return p.el === el && (p.vao || null) === vao; })[0];
-    if (!f || !pt) return;
-    f.lugar = { vista: C.vista, el: el, vao: vao, x: pt.x, y: pt.y, ang: f.lugar && f.lugar.vista === C.vista && !semDir(f.lugar) ? Number(f.lugar.ang) || 0 : null };
+    if (!f || (!pt && !sp)) return;
+    // v416 (3A): com o ponto do toque, o número fica nele (lugar livre); pela lista "Onde" (sem toque), no meio da parte, como antes
+    var lv = sp ? lugarLivre(C.partes || [], C.vista, sp[0], sp[1], C.esc || [16, 16], pt ? kk : null, f.lugar) : null;
+    if (sp && !lv) return;
+    f.lugar = lv || { vista: C.vista, el: el, vao: vao, x: pt.x, y: pt.y, ang: f.lugar && f.lugar.vista === C.vista && !semDir(f.lugar) ? Number(f.lugar.ang) || 0 : null };
     S.ieSujo = true; S.ieMsg = ''; C.sel = n; C.selDe = cqTag(); C.parte = null; C.recem = n;
   }
   function salvaInsp(x, k) {
@@ -2700,6 +2743,9 @@
     else if (a === 'oa-cq-fim') { var n0 = S.cq.sel; S.cq.sel = null; S.cq.recem = null; S.cq.parte = null; x.redesenha(); focoFaixa(n0); }
     else if (a === 'oa-cq-p') {
       if (!x.api.pode()) return;
+      var sp0 = cqToquePt(b);   // v416: o ponto do toque (o fundo, data-v vazio, só vale com uma foto escolhida)
+      if (!v && (S.cq.sel == null || S.cq.recem === S.cq.sel || !sp0)) return;
+      if (S.cq.sel != null && S.cq.recem !== S.cq.sel) { cqPoe(x, S.cq.sel, v, sp0); x.redesenha(); return; }
       // a foto escolhida acabou de ser marcada: o toque noutra parte começa a próxima (para mudar o lugar dela, escolha a foto de novo)
       if (S.cq.sel != null && S.cq.recem === S.cq.sel) { S.cq.sel = null; S.cq.recem = null; S.cq.parte = v; }
       else if (S.cq.sel != null) cqPoe(x, S.cq.sel, v); else S.cq.parte = v;
@@ -2773,6 +2819,131 @@
 
   // v415 (Campo 2A e 2B): o croqui das fotos das não conformidades, no cartão da NC e na tela da foto (nc-croqui.js). O mesmo desenho
   // da Supervisão › OAEs; o toque nas partes e nos números vem com data-ncq (e não data-s), para a página da Supervisão não pegar o toque
+  // v416 (prancha 3A): arrastar o número da foto escolhida (com a lupa acima do dedo) e a bolinha da ponta da seta (gira em qualquer ângulo
+  // e "prende" perto dos múltiplos de 15°). Pelo teclado, com o croqui em foco ([data-cqtec]), as setas movem 0,5 m e [ ] giram 15°.
+  // Quem desenhou recebe o evento "cq-arrasta" no <svg> (detail: { n, tipo: 'move' | 'gira', x, y, ang, tecla }) e grava como quiser
+  var ARR = null, ARR_FIM = 0, cqUlt = null;
+  function arrPt(svg, cx, cy) { var m = svg.getScreenCTM && svg.getScreenCTM(); if (!m) return null; var p = svg.createSVGPoint(); p.x = cx; p.y = cy; p = p.matrixTransform(m.inverse()); return [p.x, p.y]; }
+  function arrInfo(svg) {
+    var g = svg && svg.querySelector('[data-cqarr]'); if (!g) return null;
+    var a = g.getAttribute('data-ang'), vb = svg.viewBox && svg.viewBox.baseVal;
+    return { n: Number(g.getAttribute('data-cqarr')), x: Number(g.getAttribute('data-x')), y: Number(g.getAttribute('data-y')), ang: a === '' || a == null ? null : Number(a), K: Number(g.getAttribute('data-k')) || 1,
+      sx: Number(g.getAttribute('data-sx')) || 16, sy: Number(g.getAttribute('data-sy')) || 16, cor: g.getAttribute('data-cor') || LARP, vb: vb && vb.width ? [vb.x, vb.y, vb.width, vb.height] : [0, 0, 860, 520] };
+  }
+  function arrManda(svg, d) { ARR_FIM = Date.now(); svg.dispatchEvent(new CustomEvent('cq-arrasta', { bubbles: true, detail: d })); }
+  function arrSeta(I, a) {   // o triângulo da seta, como em camadaFotos
+    var K = I.K, r = a * Math.PI / 180, t = [I.x + 30 * K * Math.cos(r), I.y + 30 * K * Math.sin(r)], b1 = [I.x + 10 * K * Math.cos(r + 0.55), I.y + 10 * K * Math.sin(r + 0.55)], b2 = [I.x + 10 * K * Math.cos(r - 0.55), I.y + 10 * K * Math.sin(r - 0.55)];
+    return 'M' + r1(b1[0]) + ' ' + r1(b1[1]) + 'L' + r1(t[0]) + ' ' + r1(t[1]) + 'L' + r1(b2[0]) + ' ' + r1(b2[1]) + 'Z';
+  }
+  function arrLupa(e) {
+    if (!ARR || ARR.gira || e.pointerType === 'mouse') return;
+    var L = ARR.lupa;
+    if (!L) {
+      L = ARR.lupa = document.createElement('div'); L.className = 'cq-lupa'; L.setAttribute('aria-hidden', 'true');
+      var cl = ARR.svg.cloneNode(true); cl.removeAttribute('class'); cl.removeAttribute('role'); cl.removeAttribute('aria-label');
+      [].forEach.call(cl.querySelectorAll('[data-cqpin], [data-cqh], .sup-oa-setas path[data-n="' + ARR.I.n + '"]'), function (z) { z.remove(); });   // embaixo do dedo, o lugar (o número vai na cruz)
+      L.appendChild(cl); document.body.appendChild(L); ARR.lupaSvg = cl;
+    }
+    var bw = ARR.svg.getBoundingClientRect().width || 1, upx = ARR.I.vb[2] / bw, lw = 104 * upx / 2.5;
+    ARR.lupaSvg.setAttribute('viewBox', r1(ARR.pt[0] - lw / 2) + ' ' + r1(ARR.pt[1] - lw / 2) + ' ' + r1(lw) + ' ' + r1(lw));
+    var top = e.clientY - 150; if (top < 8) top = e.clientY + 50;
+    L.style.left = Math.round(Math.min(Math.max(e.clientX - 52, 8), (window.innerWidth || 400) - 112)) + 'px'; L.style.top = Math.round(top) + 'px';
+  }
+  function arrLimpa(volta) {
+    if (!ARR) return;
+    if (ARR.lupa) ARR.lupa.remove();
+    if (ARR.rot) ARR.rot.remove();
+    if (volta) [].forEach.call(ARR.mexe || [], function (z) { z.el.setAttribute('transform', z.t0 || ''); if (!z.t0) z.el.removeAttribute('transform'); });
+    if (volta && ARR.seta) { if (ARR.setaNova) ARR.seta.remove(); else ARR.seta.setAttribute('d', ARR.seta0); }
+    ARR = null;
+  }
+  document.addEventListener('pointerdown', function (e) {
+    if (ARR && !(ARR.svg && ARR.svg.isConnected)) arrLimpa(false);   // o desenho foi refeito no meio
+    var t = e.target; if (!t || !t.closest || ARR || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    var alvo = t.closest('[data-cqpin], [data-cqh]'), svg = alvo ? alvo.closest('svg') : null, I = svg ? arrInfo(svg) : null;
+    if (!I) return;
+    var gira = alvo.hasAttribute('data-cqh');
+    var mexe = [].map.call(svg.querySelectorAll('[data-cqpin="' + I.n + '"], [data-cqh], .sup-oa-setas path[data-n="' + I.n + '"]'), function (z) { return { el: z, t0: z.getAttribute('transform') }; });
+    ARR = { svg: svg, I: I, gira: gira, id: e.pointerId, x0: e.clientX, y0: e.clientY, moveu: false, pt: [I.x, I.y], ang: I.ang, alvo: alvo, tipo: e.pointerType, mexe: mexe };
+    if (e.pointerType !== 'mouse') e.preventDefault();
+    try { alvo.setPointerCapture(e.pointerId); } catch (er) { /* sem captura */ }
+  }, true);
+  // no iPhone o arrasto do número não pode rolar a página
+  document.addEventListener('touchstart', function (e) { var t = e.target; if (t && t.closest && t.closest('[data-cqpin], [data-cqh]') && t.closest('svg') && arrInfo(t.closest('svg'))) e.preventDefault(); }, { passive: false, capture: true });
+  document.addEventListener('pointermove', function (e) {
+    if (!ARR || e.pointerId !== ARR.id) return;
+    if (!ARR.moveu && Math.hypot(e.clientX - ARR.x0, e.clientY - ARR.y0) < 6) return;
+    ARR.moveu = true; e.preventDefault();
+    var p = arrPt(ARR.svg, e.clientX, e.clientY), I = ARR.I; if (!p) return;
+    if (ARR.gira) {
+      var a = (Math.atan2(p[1] - I.y, p[0] - I.x) * 180 / Math.PI + 360) % 360, sn = Math.round(a / 15) * 15;
+      if (Math.abs(sn - a) <= 4) a = sn % 360;
+      ARR.ang = Math.round(a) % 360;
+      var hx = I.x + 42 * I.K * Math.cos(ARR.ang * Math.PI / 180), hy = I.y + 42 * I.K * Math.sin(ARR.ang * Math.PI / 180);
+      ARR.alvo.setAttribute('transform', 'translate(' + r1(hx) + ' ' + r1(hy) + ')');
+      var tr = ARR.alvo.querySelector('path'); if (tr && I.ang == null) tr.remove();   // a linha tracejada some: a seta apareceu
+      if (!ARR.seta) {
+        var sv = ARR.svg.querySelector('.sup-oa-setas path[data-n="' + I.n + '"]');
+        if (!sv) { var g = ARR.svg.querySelector('.sup-oa-setas'); if (!g) { g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.setAttribute('class', 'sup-oa-setas'); var pin = ARR.svg.querySelector('[data-cqpin]'); pin.parentNode.insertBefore(g, pin); }
+          sv = document.createElementNS('http://www.w3.org/2000/svg', 'path'); sv.setAttribute('data-n', I.n); sv.setAttribute('fill', I.cor); g.appendChild(sv); ARR.setaNova = true; }
+        ARR.seta = sv; ARR.seta0 = sv.getAttribute('d');
+      }
+      ARR.seta.setAttribute('d', arrSeta(I, ARR.ang));
+      if (!ARR.rot) { ARR.rot = document.createElementNS('http://www.w3.org/2000/svg', 'text'); ARR.rot.setAttribute('font-size', r1(11 * I.K)); ARR.rot.setAttribute('font-weight', '700'); ARR.rot.setAttribute('fill', I.cor); ARR.rot.setAttribute('stroke', '#fff'); ARR.rot.setAttribute('stroke-width', '3'); ARR.rot.setAttribute('paint-order', 'stroke'); ARR.svg.appendChild(ARR.rot); }
+      ARR.rot.setAttribute('x', r1(hx + 12 * I.K)); ARR.rot.setAttribute('y', r1(hy - 10 * I.K)); ARR.rot.textContent = ARR.ang + '°';
+    } else {
+      var vb = I.vb, mg = 13 * I.K;
+      ARR.pt = [Math.min(Math.max(p[0], vb[0] + mg), vb[0] + vb[2] - mg), Math.min(Math.max(p[1], vb[1] + mg), vb[1] + vb[3] - mg)];
+      var dx = r1(ARR.pt[0] - I.x), dy = r1(ARR.pt[1] - I.y);
+      ARR.mexe.forEach(function (z) { z.el.setAttribute('transform', (z.t0 ? z.t0 + ' ' : '') + 'translate(' + dx + ' ' + dy + ')'); });
+      arrLupa(e);
+    }
+  }, true);
+  function arrSolta(e, cancela) {
+    if (!ARR || e.pointerId !== ARR.id) return;
+    var A0 = ARR, I = A0.I;
+    if (cancela || !A0.moveu) {
+      arrLimpa(true);
+      // um toque sem arrastar: na bolinha sem seta, a seta aparece (para frente); no número, no celular, vale o toque de sempre (o click)
+      if (!cancela && A0.gira && I.ang == null) arrManda(A0.svg, { n: I.n, tipo: 'gira', ang: 0 });
+      else if (!cancela && !A0.gira && A0.tipo !== 'mouse') { ARR_FIM = 0; A0.alvo.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: e.clientX, clientY: e.clientY, detail: 1 })); ARR_FIM = Date.now(); }
+      return;
+    }
+    e.preventDefault();
+    var d = A0.gira ? { n: I.n, tipo: 'gira', ang: A0.ang } : { n: I.n, tipo: 'move', x: r1(A0.pt[0]), y: r1(A0.pt[1]) };
+    arrLimpa(false);
+    arrManda(A0.svg, d);
+  }
+  document.addEventListener('pointerup', function (e) { cqUlt = { x: e.clientX, y: e.clientY, t: Date.now() }; arrSolta(e, false); }, true);
+  document.addEventListener('pointercancel', function (e) { arrSolta(e, true); }, true);
+  // o click que vem depois do arrasto não escolhe nem solta a foto
+  document.addEventListener('click', function (e) { if (ARR_FIM && Date.now() - ARR_FIM < 450) { e.preventDefault(); e.stopPropagation(); } }, true);
+  document.addEventListener('keydown', function (e) {
+    var w = document.activeElement; if (!w || !w.getAttribute || !w.getAttribute('data-cqtec') || e.altKey || e.ctrlKey || e.metaKey) return;
+    var svg = w.querySelector('svg'), I = svg ? arrInfo(svg) : null; if (!I) return;
+    var k = e.key, d = null, mx = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
+    if (mx) { var vb = I.vb, mg = 13 * I.K; d = { n: I.n, tipo: 'move', tecla: true, x: r1(Math.min(Math.max(I.x + mx[0] * 0.5 * I.sx, vb[0] + mg), vb[0] + vb[2] - mg)), y: r1(Math.min(Math.max(I.y + mx[1] * 0.5 * I.sy, vb[1] + mg), vb[1] + vb[3] - mg)) }; }
+    else if (k === '[' || k === ']') d = { n: I.n, tipo: 'gira', tecla: true, ang: I.ang == null ? 0 : ((I.ang + (k === ']' ? 15 : -15)) % 360 + 360) % 360 };
+    if (!d) return;
+    e.preventDefault(); e.stopPropagation();
+    arrManda(svg, d);
+  }, true);
+  // o ponto (no desenho) do toque que acabou de acontecer no elemento b (o click da Supervisão não traz o evento)
+  function cqToquePt(b) { var svg = b && b.closest ? b.closest('svg') : null; if (!svg || !cqUlt || Date.now() - cqUlt.t > 1200) return null; return arrPt(svg, cqUlt.x, cqUlt.y); }
+  // a Supervisão › OAEs recebe o arrasto da foto escolhida
+  document.addEventListener('cq-arrasta', function (ev) {
+    var svg = ev.target, d = ev.detail || {}, x = xUlt, C = S.cq;
+    if (!x || !svg || !svg.closest || !svg.closest('.sup-oa-cqd') || C.sel == null || d.n !== C.sel || S.grav || !x.api.pode()) return;
+    if (cqVelho(svg)) { C.sel = null; C.recem = null; C.parte = null; x.api.toast('A inspeção mudou (salva ou refeita em outro aparelho): o croqui foi atualizado. Escolha a foto de novo.', 6000); x.redesenha(); return; }
+    if (!comecaIe(x, S.vista, C.insp)) return;
+    var f = cqFoto(C.sel); if (!f || !f.lugar) return;
+    if (d.tipo === 'gira') { f.lugar = JSON.parse(JSON.stringify(f.lugar)); f.lugar.ang = ((Math.round(Number(d.ang) || 0) % 360) + 360) % 360; }
+    else { var lv = lugarLivre(C.partes || [], C.vista, Number(d.x), Number(d.y), C.esc || [16, 16], null, f.lugar); if (!lv) return; f.lugar = lv; }
+    S.ieSujo = true; S.ieMsg = ''; C.selDe = cqTag(); C.recem = null;
+    x.redesenha();
+    if (d.tecla) refoca('[data-cqtec]');
+  });
+
   var CQX = { esc: function (t) { return String(t == null ? '' : t).replace(/[&<>"']/g, function (ch) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]; }); } };
   var CQ_CORTE = { planta: [0, 40, 860, 350], inferior: [0, 40, 860, 350], elev_le: [0, 40, 860, 395], elev_ld: [0, 40, 860, 395], secao: [120, 100, 620, 345] };
   var campoCroqui = {
@@ -2787,6 +2958,8 @@
     },
     corte: function (v) { return (CQ_CORTE[v] || [0, 0, 860, 520]).slice(); },
     lugarTxt: lugarTxt, vistaTxt: vistaTxt, semDir: semDir, chave: chave,
+    // v416 (3A): o lugar livre do toque e do arrasto; a escala (unidades por metro) e o "perto do" com o nome por extenso do campo
+    livre: lugarLivre, escala: function (o, d, v) { return escala(o, d || {}, v); }, perto: pertoTxt, toquePt: function (svg, cx, cy) { return arrPt(svg, cx, cy); },
     olhaTxt: function (l, d) { return olhaTxt(l, (d && d.croqui) || {}); },
     // (Neon) a marcação ainda bate com o desenho de hoje? (o cadastro pode ter mudado depois: menos vãos ou pilares). O mesmo teste do PDF
     vale: function (o, d, l) { return cqpVale(cqpPartesM(CQX, o, d || {}), l); },

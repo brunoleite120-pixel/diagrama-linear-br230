@@ -260,7 +260,7 @@
       return { cor: COR_EV[e.acao] || '#5C6661', t: t + (o && e.acao !== 'mudou' ? ' · ' + esc(o) : '') };
     }
     // v415: o lugar de cada foto no croqui (sv.lug), na ordem das fotos, para comparar sem depender da ordem das chaves
-    function lugOrd(x) { var l = x.lug || {}; return Object.keys(l).sort().map(function (k) { var z = l[k] || {}; return [k, z.vista, z.el, z.vao, z.x, z.y, z.ang]; }); }
+    function lugOrd(x) { var l = x.lug || {}; return Object.keys(l).sort().map(function (k) { var z = l[k] || {}; return [k, z.vista, z.el, z.vao, z.x, z.y, z.ang, z.livre ? 1 : 0, z.livre ? Number(z.dist) || 0 : 0]; }); }
     function mudou(a, d) {
       var m = [], fa = (a.fotos || []).length, fd = (d.fotos || []).length;
       if (a.q !== d.q) m.push('quantidade');
