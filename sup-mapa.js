@@ -5,7 +5,8 @@
    API: SupMapa.carregar() → Promise; SupMapa.desenhar(contrato, opcoes) → Promise<{canvas, png: Uint8Array, w, h, municipios}>.
    contrato: { id, tipo: 'trecho'|'ramal'|'pontos'|'geral', numero, executora, objeto, lote, origem, destino, kmIni, kmFim,
                kmIniC, kmFimC, ext, snv, rotulo ('Ponto crítico'|'OAE'|'Obra'), faixaLote (bool: o lote em rosa por baixo dos pontos),
-               pontos: [[nome, kmIni, kmFim, descrição] | {nome, kmIni, kmFim, desc, num}] }
+               pontos: [[nome, kmIni, kmFim, descrição] | {nome, kmIni, kmFim, desc, num, cor, corTxt}],
+               v417: legenda ([[cor, texto]] depois do marcador), rotuloPino (texto do marcador na legenda), relNome (a relação com o nome como veio) }
    opcoes: { dpi: 220, geral: [contratos de conservação (tipo 'trecho') para o mapa do 393], geralLinhas: [[rótulo, texto]], elaborado: 'dezembro/2026' } */
 (function () {
   'use strict';
@@ -318,7 +319,8 @@
     });
     return saida;
   }
-  function desenhaDetalhe(f, ax, c, pts, d, cruzados, coslat) {
+  function desenhaDetalhe(f, ax, c, pts, d, cruzados, coslat, corN) {
+    corN = corN || {};
     var g = d.grupo, r = d.rect, xs = [], ys = [];
     g.forEach(function (k) { var a = pts[k][2], b = pts[k][3]; (b > a ? trecho(a, b) : [kmpt(a)]).forEach(function (q) { xs.push(q[0]); ys.push(q[1]); }); });
     var razao = (r[2] * (ax.x1 - ax.x0)) / (r[3] * (ax.y1 - ax.y0));
@@ -358,11 +360,12 @@
       if (q !== p) { var l2 = pp([p, q]); axd.add(8, function (cx) { traco(cx, l2, '#2B2B2B', P(0.7)); }); }
       postos.push(q);
       var qx = X(q[0]), qy = Y(q[1]);
-      axd.add(9, function (cx) { marcador(f, cx, qx, qy, 'o', 10, '#2B2B2B', '#fff', 1.1); });
-      axd.add(10, function (cx) { texto(f, cx, qx, qy, String(num), { fs: 6.2, cor: '#fff', bold: true, ha: 'center', va: 'center' }); });
+      var cn = corN[num];
+      axd.add(9, function (cx) { marcador(f, cx, qx, qy, 'o', 10, cn ? cn.c : '#2B2B2B', cn ? '#111' : '#fff', cn ? 0.9 : 1.1); });
+      axd.add(10, function (cx) { texto(f, cx, qx, qy, String(num), { fs: 6.2, cor: cn ? cn.t : '#fff', bold: true, ha: 'center', va: 'center' }); });
       if (poucos) {
         var km = 'km ' + fkm(a, 2) + (b - a > 0.05 ? ' a ' + fkm(b, 2) : '');
-        var rot = (c.rotulo === 'OAE' ? nome.split(' ').slice(2).join(' ') : nome) + '\n' + km;
+        var rot = (c.rotulo === 'OAE' && !c.relNome ? nome.split(' ').slice(2).join(' ') : nome) + '\n' + km;
         var ddy = (dy1 - dy0) * (postos.length % 2 ? 0.20 : -0.20), tx = X(q[0]), ty = Y(q[1] + ddy);
         axd.add(11, function (cx) { anota(f, cx, [qx, qy], [tx, ty], rot, { fs: 6.0, ha: 'center', va: 'center', ls: 1.2, box: { round: true, pad: 0.28, fc: '#fff', ec: '#404040', lw: 0.7 }, seta: '#404040', setaLw: 0.7, shrinkA: 0, shrinkB: 5 }); });
       }
@@ -407,11 +410,12 @@
   // ---------------- o mapa
   function desenhaMapa(c, op) {
     op = op || {};
-    var dpi = op.dpi || 220, f = Figura(dpi), P = f.P, ctx = f.ctx, tipo = c.tipo, pts = [];
+    var dpi = op.dpi || 220, f = Figura(dpi), P = f.P, ctx = f.ctx, tipo = c.tipo, pts = [], corN = {};
     if ((c.kmIni == null || c.kmFim == null) && op.so !== 'sel') {   // sem km (o 393): o trecho inteiro da BR-230 na UL
       var cc = {}; for (var k in c) cc[k] = c[k]; c = cc; c.kmIni = D.LINHA[0][2]; c.kmFim = D.LINHA[D.LINHA.length - 1][2];
     }
     (c.pontos || []).forEach(function (p, i) {
+      var pc = Array.isArray(p) ? null : p;
       if (!Array.isArray(p)) p = [p.nome, p.kmIni, p.kmFim, p.desc || '', p.num];
       var nome = String(p[0]), a = +p[1], b = +p[2], desc = p[3] || '', num = p[4];
       if (num == null) {
@@ -419,6 +423,7 @@
         else if (/^P\d+$/.test(nome)) num = parseInt(nome.slice(1), 10);
         else num = i + 1;
       }
+      if (pc && pc.cor) corN[num] = { c: pc.cor, t: pc.corTxt || '#fff' };   // v417: o número na cor da nota (mapa do Relatório P14A)
       pts.push([num, nome, a, b, desc, kmpt((a + b) / 2)]);
     });
     var geo = tipo === 'ramal' ? D.RAMAL.map(function (p) { return [p[0], p[1]]; }) : c.kmIni != null ? trecho(c.kmIni, c.kmFim) : [];
@@ -636,10 +641,12 @@
         var a = pk[2], b = pk[3], qx = X(pk[5][0]), qy = Y(pk[5][1]);
         if (b - a > 0.3) { var lin = pp(trecho(a, b)); ax.add(7, function (kx) { traco(kx, lin, VERM, P(4)); }); }
         if (emDet[j]) { ax.add(8, function (kx) { marcador(f, kx, qx, qy, 'o', 4.6, '#2B2B2B', '#fff', 0.7); }); return; }
-        ax.add(8, function (kx) { marcador(f, kx, qx, qy, 'o', pts.length < 20 ? 9 : 7.2, '#2B2B2B', '#fff', 1.1); });
-        ax.add(9, function (kx) { texto(f, kx, qx, qy, String(pk[0]), { fs: pts.length < 20 ? 5.6 : 4.6, cor: '#fff', bold: true, ha: 'center', va: 'center' }); });
+        var cn = corN[pk[0]];
+        ax.add(8, function (kx) { marcador(f, kx, qx, qy, 'o', pts.length < 20 ? 9 : 7.2, cn ? cn.c : '#2B2B2B', cn ? '#111' : '#fff', cn ? 0.9 : 1.1); });
+        ax.add(9, function (kx) { texto(f, kx, qx, qy, String(pk[0]), { fs: pts.length < 20 ? 5.6 : 4.6, cor: cn ? cn.t : '#fff', bold: true, ha: 'center', va: 'center' }); });
       });
-      leg.push(['pino', null, (c.rotulo || 'Ponto') + ' (nº conforme a relação)']);
+      leg.push(['pino', null, c.rotuloPino || (c.rotulo || 'Ponto') + ' (nº conforme a relação)']);
+      (c.legenda || []).forEach(function (l) { leg.push(['bola', l[0], l[1]]); });
     }
     leg.push(['linha', CINZA_R, 'BR-230/PA (eixo SNV 202607A)']);
     function visivel(lin) { return lin.some(function (p) { return x0 < p[0] && p[0] < x1 && y0 < p[1] && p[1] < y1; }); }
@@ -694,7 +701,7 @@
       for (i = 0; i < 5; i++) texto(f, k, X(sx + i * seg), Y(sy + (y1 - y0) * 0.022), fkm(i * esc / 2, esc >= 2 ? 0 : 1), { fs: 6.3, ha: 'center', va: 'bottom' });
       texto(f, k, X(sx + 2 * seg), Y(sy - (y1 - y0) * 0.013), 'quilômetros', { fs: 6.3, ha: 'center', va: 'top' });
     });
-    insets.forEach(function (d) { desenhaDetalhe(f, ax, c, pts, d, cruzados, coslat); });
+    insets.forEach(function (d) { desenhaDetalhe(f, ax, c, pts, d, cruzados, coslat, corN); });
     // moldura da folha
     ctx.strokeStyle = '#000'; ctx.lineWidth = P(1.2); ctx.strokeRect(f.fx(0.012), f.fy(0.017 + 0.966), 0.976 * f.W, 0.966 * f.H);
     ax.render();
@@ -794,19 +801,34 @@
       ftexto(px + 0.008, 0.378, c.rotulo !== 'OAE' ? 'RELAÇÃO DOS PONTOS' : 'RELAÇÃO DAS OAEs', { fs: 7, bold: true, va: 'center' });
       ftexto(px + 0.008, 0.362, quebra(c.numero + ' · ' + c.executora + ' · ' + (c.objeto || ''), 70).join('\n'), { fs: 5.8, va: 'top', cor: '#333', ls: 1.2 });
       var ordem = pts.slice().sort(function (a, b) { return a[0] - b[0]; });
+      if (c.relNome) relComNota(ordem); else {
       var ncol = ordem.length > 20 ? 3 : (ordem.length > 9 ? 2 : 1), porcol = Math.ceil(ordem.length / ncol), y0t = 0.322;
       var dy = Math.min(0.0158, 0.150 / porcol), fs = ncol === 1 ? 6.3 : (ncol === 2 ? 5.9 : 4.9), yy1 = y0t;
       ordem.forEach(function (pk, i) {
         var num = pk[0], nome = pk[1], a = pk[2], b = pk[3], desc = pk[4], col = Math.floor(i / porcol), lin = i % porcol;
         var xx = px + 0.008 + col * (pw - 0.012) / ncol, yy = ncol > 1 ? y0t - lin * dy : yy1, t;
-        if (c.rotulo === 'OAE') t = (num < 10 ? ' ' : '') + num + '  ' + nome.split(' ').slice(2).join(' ') + '  km ' + fkm(a, 2);
+        if (c.rotulo === 'OAE') t = (num < 10 ? ' ' : '') + num + '  ' + (c.relNome ? nome : nome.split(' ').slice(2).join(' ')) + '  km ' + fkm(a, 2) + (c.relNome && desc ? '  ·  ' + desc : '');
         else if (ncol === 1) t = num + '  ' + nome + '  ·  km ' + fkm(a, 2) + (b - a > 0.05 ? ' a ' + fkm(b, 2) : '') + (desc ? '  ·  ' + desc : '');
         else t = nome + '  km ' + fkm(a, 2) + (b - a > 0.05 ? '–' + fkm(b, 2) : '');
         var tt = ncol === 1 ? quebra(t, 66).join('\n') : t;
         ftexto(xx, yy, tt, { fs: fs, va: 'top', ls: 1.2 });
         yy1 -= dy * (tt.split('\n').length) * 0.9 + dy * 0.25;
       });
+      }
       ftexto(px + 0.008, 0.146, quebra('Municípios: ' + cruzados.slice().sort(cmpPt).join(', '), 88).join('\n'), { fs: 5.6, va: 'bottom', cor: '#333', ls: 1.2 });
+    }
+    // v417 (Relatório P14A): a relação com o nome e a nota, uma letra só para todas as linhas; uma coluna até 24 OAEs
+    function relComNota(ordem) {
+      var n = ordem.length, ncol = n > 24 ? 2 : 1, porcol = Math.ceil(n / ncol), y0t = 0.322, dy = Math.min(0.0158, 0.160 / porcol);
+      var cw = ((pw - 0.016) / ncol - (ncol > 1 ? 0.006 : 0)) * f.W, fs = Math.min(6.3, dy * 8.27 * 72 / 1.3);
+      var ts = ordem.map(function (pk) { return (n > 9 && pk[0] < 10 ? '  ' : '') + pk[0] + '  ' + pk[1] + '  km ' + fkm(pk[2], 2) + (pk[4] ? '  ·  ' + pk[4] : ''); });
+      var larga = function (z) { return ts.some(function (t) { return mede(f, t, { fs: z }).w > cw; }); };
+      if (larga(fs) && larga(Math.max(4.2, fs - 1))) ts = ts.map(function (t) { return t.replace(/ – [^·]*$/, ''); });   // não cabe: fica "Nota 4" (a legenda diz o nome)
+      while (fs > 4.2 && larga(fs)) fs -= 0.1;
+      ts.forEach(function (t, i) {
+        var col = Math.floor(i / porcol), lin = i % porcol;
+        ftexto(px + 0.008 + col * (pw - 0.012) / ncol, y0t - lin * dy, t, { fs: fs, va: 'top' });
+      });
     }
     caixa(0.030, 0.105);
     ftexto(px + 0.008, 0.123, 'NOTAS', { fs: 7, bold: true, va: 'center' });

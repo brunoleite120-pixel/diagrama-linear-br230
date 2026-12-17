@@ -346,10 +346,11 @@
       par('As inspeções tiveram como objetivo avaliar as condições aparentes de conservação, funcionalidade, durabilidade e segurança das OAEs, identificar manifestações patológicas e eventuais insuficiências estruturais ou funcionais e subsidiar o DNIT quanto à necessidade de serviços de manutenção, intervenções corretivas, inspeções complementares ou demais providências aplicáveis.'));
     b.push(H('2.0 - DOS FATOS', 1), par(V.fatos || ''),
       par('As informações de campo foram consolidadas nas fichas da Norma DNIT 010/2024 – PRO (Anexo A – ficha cadastral e Anexo B – ficha de inspeção rotineira expedita), acompanhadas dos relatórios fotográficos e da avaliação técnica de cada OAE.'));
-    b.push(H('3.0 - MAPA DE SITUAÇÃO', 1));
-    if (V.mapa) b.push(par('', { al: 'c', depois: 2, keep: true, runs: M.poe(V.mapa, 16.5, 12.5, 'Mapa de situação') }));
-    else b.push(par('[mapa não montado: ' + (V.mapaMotivo || 'as OAEs não têm coordenadas no cadastro') + ']', { sz: 9, al: 'c' }));
-    b.push(par('Figura 1 – Localização das OAEs inspecionadas a partir das coordenadas do cadastro (numeração do item 4.0).', { sz: 8.5, i: true, al: 'c', sect: sect(false) }));
+    // v417 (prancha B): o mapa do gerador é uma A4 deitada; vai numa página deitada inteira
+    b.push(par('', { depois: 0, sect: sect(false) }), H('3.0 - MAPA DE SITUAÇÃO', 1));
+    if (V.mapa) b.push(par('', { al: 'c', depois: 2, keep: true, runs: M.poe(V.mapa, 25.4, 15.0, 'Mapa de situação') }));   // 15 cm (conferido no Word, 17/12): cabe com o cabeçalho de logos, o título e a legenda
+    else b.push(par('[mapa não montado: ' + (V.mapaMotivo || 'as OAEs não têm km no cadastro') + ']', { sz: 9, al: 'c' }));
+    b.push(par('Figura 1 – Localização das OAEs inspecionadas pelo km do cadastro (SNV 202607A); o número é o do item 4.0, na cor da nota.', { sz: 8.5, i: true, al: 'c', sect: sect(true) }));
     // 4.0 (paisagem)
     b.push(H('4.0 - OAEs', 1));
     var q = [cabTab(['Item', 'Código SGE', 'Nome', 'Rodovia', 'km', 'SNV', 'Versão SNV', 'Extensão (m)', 'Largura (m)', 'Área (m²)', 'Nota sugerida', 'Data da inspeção', 'Tipo de estrutura', 'Tipo de inspeção'])];
