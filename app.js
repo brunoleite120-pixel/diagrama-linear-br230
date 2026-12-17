@@ -6887,6 +6887,12 @@
       medSupFechar: function (n, versao, dados, uso) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupFechar(banco.login.codigo, n, versao, dados, uso); },
       medSupReabrir: function (n, motivo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupReabrir(banco.login.codigo, n, motivo); },
       medSupEntrega: function (n, processo, data, desfazer, motivo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupEntrega ? window.Banco.medSupEntrega(banco.login.codigo, n, processo, data, desfazer, motivo) : Promise.reject(new Error('atualize o app')); },
+      // v421 (migração 44, C5): o PDF final de cada relatório da medição, para qualquer aparelho
+      // (revisão da v421) quem grava e tira o PDF final no banco: o mesmo que envia ao Drive (Administrador e engenheiro), fora da aba só consulta
+      medSupPdfPode: function () { return !!(banco.login && ['criador', 'responsavel', 'engenheiro'].indexOf(banco.login.papel) >= 0 && !readOnly()); },
+      medSupPdfLer: function (n) { return window.Banco.medSupPdfLer ? window.Banco.medSupPdfLer(banco.login.codigo, n) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); },
+      medSupPdfGravar: function (n, prod, dados, antes) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupPdfGravar ? window.Banco.medSupPdfGravar(banco.login.codigo, n, prod, dados, antes) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); },
+      medSupPdfTirar: function (n, prod, drive) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupPdfTirar ? window.Banco.medSupPdfTirar(banco.login.codigo, n, prod, drive) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); },
       // v376 (migração 37): OAEs · P09 e P14A; os pontos das OAEs vêm de state.contracts (ct-424 e ct-oaesp)
       oaeLer: function (oae) { return window.Banco.supOaeLer(banco.login.codigo, oae); },
       oaeLerRev: function (oae) { return window.Banco.supOaeLerRev ? window.Banco.supOaeLerRev(banco.login.codigo, oae) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); },   // v411 (39; 6ª, achado 60)

@@ -238,6 +238,10 @@
     supOaeLerRev: function (cred, oae) { return rpc('sup_oae_ler_rev', { p_cred: cred, p_oae: oae }).then(function (r) { return oaeLeituraOk(oae, r); }); },
     supOaeGravar: function (cred, oae, id, dados, versao, resumo) { return rpc('sup_oae_gravar', { p_cred: cred, p_oae: oae, p_id: id, p_dados: dados, p_versao: versao || 0, p_resumo: resumo || null }).then(function (r) { return oaeConfirmaOk(r, true, versao || 0); }); },
     supOaeApagar: function (cred, oae, id, versao) { return rpc('sup_oae_apagar', { p_cred: cred, p_oae: oae, p_id: id, p_versao: versao || 0 }).then(function (r) { return oaeConfirmaOk(r, false); }); },
+    // v421 (migração 44, C5): o PDF final de cada relatório vale em qualquer aparelho (o arquivo no Drive da medição, o registro aqui)
+    medSupPdfLer: function (cred, n) { return rpc('med_sup_pdf_ler', { p_cred: cred, p_n: n }).then(function (r) { return Array.isArray(r) ? r : []; }); },
+    medSupPdfGravar: function (cred, n, prod, dados, antes) { return rpc('med_sup_pdf_gravar', { p_cred: cred, p_n: n, p_prod: prod, p_dados: dados, p_antes: antes || null }); },
+    medSupPdfTirar: function (cred, n, prod, drive) { return rpc('med_sup_pdf_tirar', { p_cred: cred, p_n: n, p_prod: prod, p_drive: drive || null }); },
     medSupDescartar: function (cred, n, versao) { return rpc('med_sup_descartar', { p_cred: cred, p_n: n, p_versao: versao }); }
   };
 })();
