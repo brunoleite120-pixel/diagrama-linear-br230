@@ -821,19 +821,24 @@
     //   (Neon) o fim da lista fica acima dos "Municípios" (que pode ter 2 linhas) e nenhuma linha passa da coluna.
     function relComNota(ordem) {
       var n = ordem.length, mlin = quebra('Municípios: ' + cruzados.slice().sort(cmpPt).join(', '), 88).length;
-      var y0t = 0.322, util = y0t - (0.146 + mlin * 0.0115 + 0.006), ncol, porcol, dy, fs;
-      for (ncol = 1; ncol <= 3; ncol++) { porcol = Math.ceil(n / ncol); dy = Math.min(0.0158, util / porcol); fs = Math.min(6.3, dy * 8.27 * 72 / 1.3); if (fs >= 4.6) break; }
-      if (ncol > 3) ncol = 3;
-      var cw = ((pw - 0.016) / ncol - (ncol > 1 ? 0.006 : 0)) * f.W, dois = ordem.some(function (pk) { return pk[0] > 9; });
-      var ps = ordem.map(function (pk) { return { a: (dois && pk[0] < 10 ? '  ' : '') + pk[0] + '  ', nome: pk[1], b: '  km ' + fkm(pk[2], 2) + (pk[4] ? '  ·  ' + pk[4] : '') }; });
+      var y0t = 0.322, util = y0t - (0.146 + mlin * 0.0115 + 0.006), dois = ordem.some(function (pk) { return pk[0] > 9; });
       var txt = function (q) { return q.a + q.nome + q.b; };
-      var larga = function (z) { return ps.some(function (q) { return mede(f, txt(q), { fs: z }).w > cw; }); };
-      if (larga(fs) && larga(Math.max(4.2, fs - 0.8))) ps.forEach(function (q) { q.b = q.b.replace(/(  ·  Nota \d) – [^·]*$/, '$1'); });   // só o nome da nota sai (a legenda diz)
-      while (fs > 4.2 && larga(fs)) fs = Math.round((fs - 0.1) * 10) / 10;
-      ps.forEach(function (q) { while (q.nome.length > 4 && mede(f, txt(q), { fs: fs }).w > cw) q.nome = q.nome.slice(0, -2).replace(/\s+$/, '') + '…'; });   // ainda larga: o nome encurta com reticências
-      ps.forEach(function (q, i) {
-        var col = Math.floor(i / porcol), lin = i % porcol;
-        ftexto(px + 0.008 + col * (pw - 0.012) / ncol, y0t - lin * dy, txt(q), { fs: fs, va: 'top' });
+      // v418: para 1, 2 e 3 colunas, a letra que cabe na altura e na largura; fica a de letra maior (empate: menos colunas)
+      var plano = function (ncol) {
+        var porcol = Math.ceil(n / ncol), dy = Math.min(0.0158, util / porcol), fs = Math.min(6.3, Math.floor(dy * 8.27 * 72 / 1.3 * 10) / 10);
+        var cw = ((pw - 0.016) / ncol - (ncol > 1 ? 0.006 : 0)) * f.W;
+        var ps = ordem.map(function (pk) { return { a: (dois && pk[0] < 10 ? '  ' : '') + pk[0] + '  ', nome: pk[1], b: '  km ' + fkm(pk[2], 2) + (pk[4] ? '  ·  ' + pk[4] : '') }; });
+        var larga = function (z) { return ps.some(function (q) { return mede(f, txt(q), { fs: z }).w > cw; }); };
+        if (larga(fs) && larga(Math.max(4.2, fs - 0.8))) ps.forEach(function (q) { q.b = q.b.replace(/(  ·  Nota \d) – [^·]*$/, '$1'); });   // só o nome da nota sai (a legenda diz)
+        while (fs > 4.2 && larga(fs)) fs = Math.round((fs - 0.1) * 10) / 10;
+        var cheio = ps.every(function (q) { return / – /.test(q.b) || !/Nota/.test(q.b); });
+        return { ncol: ncol, porcol: porcol, dy: dy, fs: fs, cw: cw, ps: ps, nota: cheio };
+      };
+      var P = [plano(1), plano(2), plano(3)].reduce(function (m, q) { return q.fs > m.fs + 0.05 || (Math.abs(q.fs - m.fs) <= 0.05 && q.nota && !m.nota) ? q : m; });
+      P.ps.forEach(function (q) { while (q.nome.length > 4 && mede(f, txt(q), { fs: P.fs }).w > P.cw) q.nome = q.nome.slice(0, -2).replace(/\s+$/, '') + '…'; });   // ainda larga: o nome encurta com reticências
+      P.ps.forEach(function (q, i) {
+        var col = Math.floor(i / P.porcol), lin = i % P.porcol;
+        ftexto(px + 0.008 + col * (pw - 0.012) / P.ncol, y0t - lin * P.dy, txt(q), { fs: P.fs, va: 'top' });
       });
     }
     caixa(0.030, 0.105);
