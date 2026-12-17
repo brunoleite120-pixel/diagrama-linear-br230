@@ -295,6 +295,82 @@
   // altitude do GPS (m), ou null quando o aparelho não mede
   function altDe(c) { var a = c && c.altitude; return a != null && isFinite(a) ? Number(a) : null; }
   function altTxt(a) { return 'Alt: ' + Math.round(a) + ' m'; }
+  // v412 (Neon, 1ª e 2ª): a posição como o app guarda. A hora é a da leitura no aparelho (pos.timestamp), não a da chegada: uma
+  // posição guardada pelo sistema e entregue de novo (mesmo a de horas atrás) não passa por nova. Só sem uma hora de verdade vale a
+  // da chegada. A velocidade só quando o aparelho a dá (0 ou mais)
+  function fixDe(pos) {
+    var c = pos.coords, v = c.speed, ag = Date.now(), ts = pos.timestamp, ok = typeof ts === 'number' && isFinite(ts) && ts > 1e12;
+    return { ll: [c.latitude, c.longitude], acc: c.accuracy, alt: altDe(c), t: ok ? Math.min(ts, ag) : ag, ts: ok ? ts : null,
+      vel: v != null && isFinite(v) && v >= 0 ? v : null };
+  }
+  var ACC_GPS = 100;   // m: acima disso é posição de rede ou de torre, não do satélite
+  // v412: o GPS aquecido. Com a localização já liberada neste aparelho, o app lê a posição ao abrir, ao voltar para a frente e a cada
+  // 1 min enquanto fica aberto (não pergunta nada a ninguém: sem a liberação, a primeira pergunta continua sendo a da câmera). Assim
+  // o GPS do aparelho já vem pronto, e a câmera começa com esta posição enquanto o GPS contínuo dela não responde (recente)
+  var GPSQ = (function () {
+    var LIB = 'diagrama-linear.gps-liberado', ult = null, hist = [], timer = null, pode = null, lendo = 0, ligado = false, fora = false;
+    function lsGet() { try { return localStorage.getItem(LIB) === '1'; } catch (e) { return false; } }
+    function lsSet(v) { try { if (v) localStorage.setItem(LIB, '1'); else localStorage.removeItem(LIB); } catch (e) { /* sem armazenamento: vale a pergunta do sistema */ } }
+    // (Neon, 1ª) quem diz se está liberada é o navegador, a cada vez: "Permitir só desta vez" ou a permissão revogada voltam a
+    // "perguntar", e o app não pode disparar a pergunta ao abrir. Sem como perguntar ao navegador, não lê (a câmera pergunta, como antes)
+    function liberado() {
+      if (!navigator.permissions || !navigator.permissions.query) return Promise.resolve(false);
+      return navigator.permissions.query({ name: 'geolocation' }).then(function (r) { var ok = r.state === 'granted'; if (!ok && lsGet()) lsSet(false); return ok; }, function () { return false; });
+    }
+    function recebe(pos) {
+      if (!(pos.coords.accuracy <= ACC_GPS)) return null;   // (Neon, 1ª) a de rede ou de torre não vale para a foto
+      if (ult && ult.ts != null && pos.timestamp === ult.ts) return ult;   // a mesma leitura entregue de novo pelo sistema
+      var f = fixDe(pos);
+      if (ult && f.t < ult.t) return ult;   // (Neon, 2ª) uma leitura pedida antes que chegou depois de outra mais nova
+      // as leituras dos últimos 3 min (uma a cada 3 s, no máximo), para a velocidade quando o aparelho não a informa
+      if (!hist.length || f.t - hist[hist.length - 1].t >= 3000) hist.push(f);
+      while (hist.length && (f.t - hist[0].t > 180000 || hist.length > 70)) hist.shift();
+      ult = f; lsSet(true);
+      return f;
+    }
+    // (Neon, 1ª) só no celular (no computador não se tira foto pela câmera do app) e não com a tela Foto já lendo o GPS sem parar
+    function le() {
+      if (lendo && Date.now() - lendo > 35000) lendo = 0;   // a resposta que o navegador engoliu (o app foi para trás no meio)
+      if (lendo || fora || !celular() || !navigator.geolocation || document.visibilityState === 'hidden' || (pode && !pode())) return;
+      liberado().then(function (ok) {
+        if (!ok || lendo || fora) return;
+        lendo = Date.now();
+        navigator.geolocation.getCurrentPosition(function (pos) { lendo = 0; recebe(pos); },
+          function (e) { lendo = 0; if (e && e.code === 1) lsSet(false); },
+          { enableHighAccuracy: true, maximumAge: 10000, timeout: 30000 });
+      });
+    }
+    function anda() { clearInterval(timer); timer = document.visibilityState === 'hidden' ? null : setInterval(le, 60000); }
+    // fn: se o app pode ler agora (quem tira fotos, com o código); chamar de novo só troca a função e lê na hora
+    function liga(fn) {
+      if (typeof fn === 'function') pode = fn;
+      if (!celular()) return;   // (Neon, 2ª) no computador nem liga o relógio
+      if (ligado) { le(); return; }
+      ligado = true;
+      document.addEventListener('visibilitychange', function () { anda(); if (document.visibilityState === 'visible') le(); });
+      anda(); le();
+    }
+    function metros(a, b) {
+      var r = Math.PI / 180, dLa = (b[0] - a[0]) * r, dLo = (b[1] - a[1]) * r;
+      var h = Math.sin(dLa / 2) * Math.sin(dLa / 2) + Math.cos(a[0] * r) * Math.cos(b[0] * r) * Math.sin(dLo / 2) * Math.sin(dLo / 2);
+      return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(h)));
+    }
+    // a última posição, se ainda serve para a foto: até 2 min e parada (até 2,5 m/s, uns 9 km/h). Sem como saber se estava andando
+    // (o aparelho não deu a velocidade e não há leitura de 10 s a 3 min antes dela), só até 1 min
+    function recente(agora) {
+      var f = ult, idade = f ? (agora || Date.now()) - f.t : Infinity;
+      if (!f || idade > 120000 || idade < -1000) return null;
+      var v = f.vel;
+      if (v == null) {
+        for (var i = hist.length - 1; i >= 0; i--) if (f.t - hist[i].t >= 10000) { v = metros(hist[i].ll, f.ll) / ((f.t - hist[i].t) / 1000); break; }
+      }
+      if (v == null ? idade > 60000 : v > 2.5) return null;
+      return f;
+    }
+    return { liga: liga, recebe: recebe, recente: recente, metros: metros, ultima: function () { return ult; },
+      emUso: function (v) { fora = !!v; }, nega: function () { lsSet(false); },
+      _t: { zera: function () { ult = null; hist = []; }, hist: function () { return hist.slice(); } } };
+  })();
   function pad(n) { return String(n).padStart(2, '0'); }
   function dateTxt(d) { return pad(d.getDate()) + '/' + pad(d.getMonth() + 1) + '/' + d.getFullYear() + ' ' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
   function dateInput(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()); }
@@ -696,6 +772,7 @@
     '.ft-camgps{position:absolute;left:10px;right:10px;top:10px;z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums}',
     '.ft-camgl{padding:6px 10px;border-radius:999px;background:rgba(0,0,0,.6)}',
     '.ft-camgl i{display:inline-block;width:8px;height:8px;border-radius:50%;background:#3BD16F;margin-right:6px}',
+    '.ft-camgl i.prov{background:#FFB020}',
     '.ft-camlot{border:0;border-radius:999px;padding:6px 10px;background:rgba(154,91,0,.9);color:#fff;font:inherit;font-size:12.5px}',
     '.ft-camlotx{flex:1 1 100%;padding:7px 10px;border-radius:8px;background:rgba(0,0,0,.7);color:#FFB4A8}',
     '.ft-camnc{flex:1 1 100%;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.7);color:#fff;overflow-wrap:anywhere}',
@@ -1039,7 +1116,7 @@
         }
         if (e.key === 'Escape' && q('.ft-perda')) { perdaFim('perda-voltar'); return; }
         if (e.key === 'Escape' && q('.ft-camask')) { camAskFim('ask-voltar'); return; }
-        if (e.key === 'Escape' && cam && cam.shots.length) { camAsk(); return; }
+        if (e.key === 'Escape' && cam && cam.shots.length) { camCancel(); return; }
         if (e.key === 'Escape') antesDeSair(close);
       });
     }
@@ -1468,21 +1545,32 @@
     function startGps() {
       if (!opts.gps || gpsWatch != null || !navigator.geolocation) return;
       gpsDesde = Date.now(); lastFixErr = ''; gpsBloq = false;
+      GPSQ.emUso(true);
       gpsWatch = navigator.geolocation.watchPosition(function (pos) {
-        lastFix = { ll: [pos.coords.latitude, pos.coords.longitude], acc: pos.coords.accuracy, alt: altDe(pos.coords), t: Date.now() };
+        // (Neon, 3ª) a posição de rede ou de torre (mais de 100 m de erro) não entra: nem apaga a do satélite que já veio, nem vai
+        // para a foto. Enquanto só vier ela, a tela segue "Procurando o GPS…" e a foto espera o satélite (ou fica sem local)
+        var f = gpsBom(fixDe(pos));
         lastFixErr = ''; gpsBloq = false;
+        if (!f) { if (root && !q('.ft-start').hidden) renderGps(); return; }
+        lastFix = f;
+        GPSQ.recebe(pos);
+        camConfirma(lastFix);
         if (root && !q('.ft-start').hidden) renderGps();
         if (cam) renderCamGps();
       }, function (e) {
         gpsBloq = !!(e && e.code === 1);
         lastFixErr = gpsBloq ? bloqueado('A localização') + ' ou informe o km depois.' : 'Sem sinal de GPS no momento.';
+        // (Neon, 1ª) bloqueada no meio: nada mais vai chegar, as fotos à espera param de esperar (e o Concluir segue)
+        if (gpsBloq) { GPSQ.nega(); if (cam) { cam.shots.forEach(function (s) { s.meta.espera = false; }); camEspera(); } }
         if (root && !q('.ft-start').hidden) renderGps();
         if (cam) renderCamGps();
       }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
     }
+    // a leitura vale se for do satélite e não for mais velha que a última que já temos
+    function gpsBom(f) { return f.acc <= ACC_GPS && !(lastFix && f.t < lastFix.t) ? f : null; }
     function stopGps() {
       if (gpsWatch != null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatch);
-      gpsWatch = null;
+      gpsWatch = null; GPSQ.emUso(false);
     }
 
     // ---------------- foto escolhida
@@ -1653,10 +1741,16 @@
         if (lastFix && Date.now() - lastFix.t < 15000) { resolve(lastFix); return; }
         if (!navigator.geolocation) { resolve(null); return; }
         navigator.geolocation.getCurrentPosition(function (pos) {
-          lastFix = { ll: [pos.coords.latitude, pos.coords.longitude], acc: pos.coords.accuracy, alt: altDe(pos.coords), t: Date.now() };
+          // (Neon, 3ª) só a do satélite fica guardada para a câmera e para as fotos à espera. A grosseira ainda serve aqui, a quem
+          // tocou em "Usar o GPS do aparelho agora", com a precisão no aviso (como antes da v412)
+          var f = fixDe(pos), bom = gpsBom(f);
+          if (!bom) { resolve(f); return; }
+          lastFix = bom;
+          GPSQ.recebe(pos);
+          camConfirma(lastFix);
           resolve(lastFix);
         }, function (e) {
-          if (e && e.code === 1) { gpsBloq = true; lastFixErr = bloqueado('A localização') + '.'; }
+          if (e && e.code === 1) { gpsBloq = true; lastFixErr = bloqueado('A localização') + '.'; GPSQ.nega(); }
           resolve(null);
         }, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
       });
@@ -1951,6 +2045,11 @@
     // o app foi para o fundo (outra tela, celular travado): guarda já a última mudança
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState === 'hidden' && guardaT) guardarFoto(false);
+      // (Neon, 2ª) o celular foi guardado com fotos à espera do GPS: a posição de quando voltar pode ser de outra parada
+      if (document.visibilityState === 'hidden' && cam && cam.shots.some(function (sh) { return sh.meta.espera; })) {
+        cam.shots.forEach(function (sh) { sh.meta.espera = false; });
+        camEspera();
+      }
       // de volta do fundo: no fundo o relógio da entrada para, e a posição pode já ter passado dos 30 s
       if (document.visibilityState === 'visible' && root && root.parentNode && !q('.ft-start').hidden) renderGps();
     });
@@ -2834,11 +2933,13 @@
     }
     function stopCam() {
       var tinha = !!cam;
+      if (tinha && folha) fechaFolha(true);   // (Neon, 1ª) a folha do carimbo aberta na câmera não fica por cima da tela seguinte
       if (cam) {
         cam.stream.getTracks().forEach(function (t) { t.stop(); });
         if (cam.lastUrl) URL.revokeObjectURL(cam.lastUrl);
         clearInterval(cam.ov);
       }
+      if (cam) clearTimeout(cam.esperaT);
       cam = null;
       if (tinha && opts.fundo) opts.fundo(false);
       var ca = root && root.querySelector('.ft-camask'); if (ca) ca.remove();   // a pergunta de fechar a câmera não fica para depois
@@ -2942,13 +3043,14 @@
     }
     // os dados que a foto teria agora (GPS, hora, contrato e ponto), para a prévia do carimbo
     function camPrev() {
-      var f = camFix(), o = { desc: '' };
+      var f = camFix() || provFix(), o = { desc: '' };
       place(o, { live: true, date: new Date(), ll: f ? f.ll : null, acc: f ? f.acc : null, alt: f ? f.alt : null }, { lastModified: Date.now(), size: 0, type: 'image/jpeg' }, 'camapp');
       return o;
     }
     // por cima da imagem: escurece o que fica fora da foto e desenha o carimbo como vai sair (girado junto com a cena)
     function camOv() {
       if (!cam || !root) return;
+      if (camGpsChave() !== camGpsK) renderCamGps();
       var cv = q('.ft-camov'), box = q('.ft-camview'), v = q('.ft-cam video');
       var BW = box.clientWidth, BH = box.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
       if (cv.width !== Math.round(BW * dpr) || cv.height !== Math.round(BH * dpr)) { cv.width = Math.round(BW * dpr); cv.height = Math.round(BH * dpr); }
@@ -2974,22 +3076,50 @@
       var f = qual && q('.ft-campop[data-pop="' + qual + '"] button');
       if (f) f.focus();
     }
-    function camFix() { return lastFix && Date.now() - lastFix.t < 30000 ? lastFix : null; }
+    // (Neon, 2ª e 3ª) só a posição do satélite (até 100 m de erro) chega a lastFix: a de rede ou de torre não vai para a foto
+    function camFix() { return lastFix && Date.now() - lastFix.t < 30000 && lastFix.acc <= ACC_GPS ? lastFix : null; }
+    // v412: sem a posição da câmera, a do GPS aquecido do app (até 2 min, parada): a foto sai com ela e troca pela nova que chegar
+    function provFix(agora) { return camFix() ? null : GPSQ.recente(agora); }
+    // (Neon, 1ª) em passos de meio minuto: a linha não é refeita a cada segundo (o toque nos botões dela não se perde)
+    function idadeTxt(f) { var s = Math.max(0, Math.round((Date.now() - f.t) / 1000)); return s < 60 ? 'menos de 1 min' : Math.floor(s / 60) + ' min' + (s % 60 >= 30 ? ' e meio' : ''); }
+    // v412: a linha do GPS também muda quando a posição envelhece (passa dos 30 s, ou a do app passa dos 2 min), sem esperar outra
+    // leitura: o relógio da câmera (camOv, 1 s) confere esta chave e redesenha só quando ela muda
+    var camGpsK = '';
+    function camGpsChave() { var f = camFix(), pv = f ? null : provFix(); return cam && cam.aguarda ? 'a' : f ? 'f' + f.t : pv ? 'p' + pv.t + idadeTxt(pv) : 'n' + (gpsBloq ? 1 : 0) + (lastFixErr || ''); }
     function renderCamGps() {
-      var el = q('.ft-camgps'), f = camFix(), nc = opts.nc ? '<span class="ft-camnc"><b>' + esc(ncTitulo()) + '.</b> Ao salvar, entra na NC.</span>' : '';
-      if (!f) { el.innerHTML = nc + '<span class="ft-camgl"><span class="ft-warn">' + esc(lastFixErr || 'Procurando o GPS…') + '</span> As fotos tiradas agora ficam sem local.</span>'; return; }
+      var k0 = camGpsK;
+      camGpsK = camGpsChave();
+      var el = q('.ft-camgps'), f = camFix(), pv = f ? null : provFix(), nc = opts.nc ? '<span class="ft-camnc"><b>' + esc(ncTitulo()) + '.</b> Ao salvar, entra na NC.</span>' : '';
+      // v412: o Concluir à espera do GPS das fotos (até 1 min da última sem posição nova)
+      if (cam && cam.aguarda) {
+        var falta = 0, ag = Date.now();
+        cam.shots.forEach(function (sh) { if (sh.meta.espera) falta = Math.max(falta, sh.meta.t0 + ESPERA_GPS - ag); });
+        var seg = Math.max(1, Math.ceil(falta / 1000)) + ' s', sp = el.querySelector('.ft-camseg');
+        if (k0 === 'a' && sp && el.querySelector('[data-ft="cam-done-ja"]')) { sp.textContent = seg; return; }   // só o contador muda
+        el.innerHTML = nc + '<span class="ft-camgl"><span class="ft-warn">Confirmando o GPS das fotos… <span class="ft-camseg">' + seg + '</span></span></span>' +
+          '<button type="button" class="ft-camlot" data-ft="cam-done-ja">Concluir sem esperar</button>';
+        return;
+      }
+      if (!f && !pv) {
+        el.innerHTML = nc + '<span class="ft-camgl"><span class="ft-warn">' + esc(lastFixErr || 'Procurando o GPS…') + '</span> ' +
+          (gpsBloq ? 'As fotos tiradas agora ficam sem local.' : 'A foto tirada agora espera a posição por até 1 min.') + '</span>';
+        return;
+      }
+      var prov = !f;
+      if (prov) f = pv;
       // uma linha só: GPS, km e ponto; "N contratos neste km" vira um botão que abre o aviso inteiro
       var loc = locate(f.ll), h, lot = '';
-      if (loc.dist > 2000) h = 'GPS ' + Math.round(f.acc || 0) + ' m · fora da ' + esc(rodovia()) + ' (' + nf(loc.dist / 1000, 1) + ' km do eixo)';
+      if (loc.dist > 2000) h = (prov ? '<span class="ft-warn">Confirmando o GPS</span> · ' : 'GPS ' + Math.round(f.acc || 0) + ' m · ') + 'fora da ' + esc(rodovia()) + ' (' + nf(loc.dist / 1000, 1) + ' km do eixo)';
       else {
         var a = identify(loc.km, loc.ramal);
         if (a && a.c.tipo === 'oae' && !pertoPonto(a)) a = null;   // Proarte: só sugere a ponte a até 150 m dela
-        h = 'GPS ' + Math.round(f.acc || 0) + ' m · <b>' + esc(kmLine(loc.km, loc.dist >= 10 ? loc.side : '', loc.dist, true, loc.ramal)) + '</b>' +
+        h = (prov ? '<span class="ft-warn">Confirmando o GPS</span> · posição de ' + idadeTxt(f) + ' atrás · ' : 'GPS ' + Math.round(f.acc || 0) + ' m · ') +
+          '<b>' + esc(kmLine(loc.km, loc.dist >= 10 ? loc.side : '', loc.dist, true, loc.ramal)) + '</b>' +
           (a ? ' · ' + esc(a.p.nome) + (a.d === 0 ? ' (aqui)' : ' a ' + (a.d < 1 ? Math.round(a.d * 1000) + ' m' : nf(a.d, 1) + ' km')) : '');
         lot = gpsLot(loc.km, loc.ramal);
       }
       var nLot = lot ? lotsAt(loc.km, loc.ramal).length : 0;
-      el.innerHTML = nc + '<span class="ft-camgl"><i aria-hidden="true"></i>' + h + '</span>' +
+      el.innerHTML = nc + '<span class="ft-camgl"><i aria-hidden="true"' + (prov ? ' class="prov"' : '') + '></i>' + h + '</span>' +
         (lot ? '<button type="button" class="ft-camlot" data-ft="cam-lots" aria-expanded="' + camLotsAberto + '">' + (nLot === 1 ? 'km de outro contrato' : nLot + ' contratos neste km') + ' \u25be</button>' +
           (camLotsAberto ? '<span class="ft-camlotx">' + lot.replace(/^ · /, '') + '</span>' : '') : '');
     }
@@ -2999,7 +3129,7 @@
       var n = cam.shots.length, last = q('.ft-camlast'), cheio = n >= MAX_FOTOS, lim = q('.ft-camlim');
       q('[data-ft="cam-done"]').disabled = !n;
       // no limite do lote, o botão de fotografar trava: as fotos da câmera só existem na memória até salvar
-      q('[data-ft="cam-shot"]').disabled = cam.busy || cheio;
+      q('[data-ft="cam-shot"]').disabled = cam.busy || cheio || !!cam.aguarda;
       q('.ft-camn').textContent = cheio ? 'Concluir (' + n + ' de ' + MAX_FOTOS + ')' : n ? 'Concluir (' + n + ')' : 'Concluir';
       lim.hidden = !cheio;
       lim.textContent = cheio ? 'Limite de ' + MAX_FOTOS + ' fotos: toque em Concluir para salvar estas; depois continue fotografando.' : '';
@@ -3058,8 +3188,8 @@
     }
     function shoot() {
       var c = cam, v = q('.ft-cam video');
-      if (!c || c.busy || !v.videoWidth || c.shots.length >= MAX_FOTOS) return;
-      var fix = camFix(), when = new Date(), btn = q('[data-ft="cam-shot"]'), fl = q('.ft-flash'), rel = giroRel(), modo = camModo;
+      if (!c || c.busy || c.aguarda || !v.videoWidth || c.shots.length >= MAX_FOTOS) return;   // (Neon, 1ª) não com o Concluir à espera do GPS
+      var fix = camFix(), pv = fix ? null : provFix(), when = new Date(), btn = q('[data-ft="cam-shot"]'), fl = q('.ft-flash'), rel = giroRel(), modo = camModo;
       var full = cheia(v, c), pisca = function () { fl.classList.add('on'); setTimeout(function () { fl.classList.remove('on'); }, 60); };
       c.busy = true;
       btn.disabled = true;
@@ -3072,7 +3202,12 @@
         btn.disabled = false;
         if (!blob) { notify('Não foi possível capturar a foto. Tente de novo.'); return; }
         var name = 'Foto ' + pad(when.getHours()) + 'h' + pad(when.getMinutes()) + 'm' + pad(when.getSeconds()) + 's.jpg', uid = newUid();
-        var sh = { uid: uid, file: new File([blob], name, { type: 'image/jpeg', lastModified: when.getTime() }), meta: { live: true, date: when, ll: fix ? fix.ll : null, acc: fix ? fix.acc : null, alt: fix ? fix.alt : null, uid: uid } };
+        // (Neon, 1ª) a posição da câmera que chegou enquanto a foto era capturada também serve
+        if (!fix) { var f2 = camFix(); if (f2 && f2.t >= when.getTime() - 3000) { fix = f2; pv = null; } }
+        // v412: sem a posição da câmera, a foto espera a primeira que chegar até 1 min depois (espera); com a do app, sai com ela até lá (prov)
+        var pf = fix || pv;
+        var sh = { uid: uid, file: new File([blob], name, { type: 'image/jpeg', lastModified: when.getTime() }), meta: { live: true, date: when, ll: pf ? pf.ll : null, acc: pf ? pf.acc : null, alt: pf ? pf.alt : null, uid: uid,
+          prov: !fix && !!pv, espera: !fix && !gpsBloq && document.visibilityState !== 'hidden', t0: when.getTime() } };
         c.shots.push(sh);
         sh.guarda = guardarCaptura(sh, blob, name);
         if (c.lastUrl) URL.revokeObjectURL(c.lastUrl);
@@ -3080,8 +3215,46 @@
         c.sure = 0;
         renderCam();
         if (c.shots.length >= MAX_FOTOS) notify('Limite de ' + MAX_FOTOS + ' fotos: toque em Concluir para salvar estas; depois continue fotografando.');
-        else if (!fix) notify('Foto sem local: o GPS ainda não respondeu.');
+        else if (!fix && !pv) notify(gpsBloq ? 'Foto sem local: a localização está bloqueada.' : 'Foto tirada. O km entra quando o GPS responder (até 1 min).');
+        if (sh.meta.espera) camEspera();
       });
+    }
+    // v412: as fotos tiradas antes de o GPS da câmera responder (sem posição, ou com a do app) recebem a primeira posição nova que chegar
+    // até 1 min depois de cada uma; a cópia guardada no aparelho é refeita com ela (mesmo id)
+    var ESPERA_GPS = 60000;
+    // (Neon, 1ª e 2ª) só a posição desta parada:
+    //  - a grosseira (rede, torre: mais de 100 m de erro) não entra, e a foto continua esperando a do satélite;
+    //  - andando (o aparelho deu a velocidade, mais de 2,5 m/s): a pessoa saiu depois da foto, que fica com o que tem;
+    //  - sem foto com posição: vale a primeira até 1 min depois da foto, como a tela promete;
+    //  - com a posição do app (provisória): até 20 s depois da foto vale a nova, mesmo longe (a pessoa ainda está ali e a do app é
+    //    que era velha). Depois disso, só se estiver perto dela (100 m, ou a soma dos erros das duas); longe, a pessoa pode ter ido a
+    //    outra parada sem o aparelho dar a velocidade (ou com 0 na chegada): a foto fica com a do app, como saiu.
+    var CONFIRMA_JA = 20000;
+    function camConfirma(f) {
+      var c = cam, mudou = false;
+      if (!c || !f || !(f.acc <= ACC_GPS)) return;
+      var anda = f.vel != null && f.vel > 2.5;
+      c.shots.forEach(function (sh) {
+        var m = sh.meta;
+        if (!m.espera || f.t < m.t0 - 5000 || f.t - m.t0 > ESPERA_GPS) return;   // 5 s antes: o GPS da câmera aceita a de até 3 s
+        mudou = true; m.espera = false;
+        if (anda) return;
+        if (m.prov && m.ll && f.t - m.t0 > CONFIRMA_JA && GPSQ.metros(m.ll, f.ll) > Math.max(100, (m.acc || 0) + (f.acc || 0) + 50)) return;
+        m.ll = f.ll; m.acc = f.acc; m.alt = f.alt; m.prov = false;
+        reguarda(sh);
+      });
+      if (mudou) camEspera();
+    }
+    // (Neon, 1ª) a cópia no aparelho é refeita depois da anterior (a mesma foto, o mesmo id): a mais nova fica por último
+    function reguarda(sh) { var p0 = sh.guarda || Promise.resolve(); sh.guarda = p0.then(null, function () { }).then(function () { return guardarCaptura(sh, sh.file, sh.file.name); }); }
+    // sem posição nova em 1 min, a foto fica com a do app (se tinha) ou sem local, como antes; o Concluir que esperava segue sozinho
+    function camEspera() {
+      var c = cam, agora = Date.now(), resta = 0;
+      if (!c) return;
+      c.shots.forEach(function (sh) { var m = sh.meta; if (!m.espera) return; var r = m.t0 + ESPERA_GPS - agora; if (r <= 0) m.espera = false; else resta = Math.max(resta, r); });
+      clearTimeout(c.esperaT); c.esperaT = resta ? setTimeout(camEspera, Math.min(resta, 1000)) : null;
+      if (c.aguarda && !resta) { if (c.busy) { c.esperaT = setTimeout(camEspera, 300); return; } camDone(true); return; }
+      if (c.aguarda || camGpsChave() !== camGpsK) renderCamGps();
     }
     // A4: cada foto da câmera entra no aparelho na hora em que é tirada (Galeria › No aparelho, sem carimbo e sem ir ao Drive).
     // Se o app fechar, o celular recarregar ou alguém tocar em × ou em Nova seleção, a foto e o GPS dela não se perdem. Ao
@@ -3101,9 +3274,12 @@
     function avisoCapturas(n) {
       if (n && opts.drive) notify(n === 1 ? 'A foto da câmera ficou guardada em Galeria › No aparelho (sem carimbo).' : 'As ' + n + ' fotos da câmera ficaram guardadas em Galeria › No aparelho (sem carimbo).');
     }
-    function camDone() {
+    function camDone(ja) {
       if (!cam || cam.busy) return;
+      // v412: com foto à espera do GPS, o Concluir espera a posição (até 1 min da foto), com "Concluir sem esperar"
+      if (!ja && cam.shots.some(function (s) { return s.meta.espera; })) { cam.aguarda = true; renderCam(); camEspera(); return; }
       var shots = cam.shots.slice();
+      shots.forEach(function (s) { s.meta.espera = false; });
       stopCam();
       if (!shots.length) { startView(); return; }
       Promise.all(shots.map(function (s) { return s.guarda || Promise.resolve(false); })).then(function (rs) {
@@ -3113,6 +3289,8 @@
     // com fotos tiradas, fechar pergunta antes: elas já estão guardadas no aparelho, sem carimbo
     function camCancel() {
       if (!cam) return;
+      // (Neon, 1ª) Fechar durante a espera do Concluir: a espera para (a pergunta de sair não é atropelada pela tela do carimbo)
+      if (cam.aguarda) { cam.aguarda = false; renderCam(); }
       if (cam.shots.length) { camAsk(); return; }
       startView();
     }
@@ -3195,6 +3373,7 @@
       if (b.dataset.ft === 'cam-car-g') { camPop(''); abreFolha(b.dataset.v, q('[data-ft="cam-car"]')); return; }
       if (b.dataset.ft === 'cam-lots') { camLotsAberto = !camLotsAberto; renderCamGps(); return; }
       if (b.dataset.ft === 'cam-done') { camDone(); return; }
+      if (b.dataset.ft === 'cam-done-ja') { camDone(true); return; }
       if (b.dataset.ft === 'trocar-logo') {
         set.logo = legAntes && legAntes !== set.leg ? legAntes : set.leg.charAt(0) + (set.leg.charAt(1) === 'l' ? 'r' : 'l');
         legAntes = '';
@@ -3542,6 +3721,7 @@
   }
 
   FotoCarimbo.readExif = readExif;
+  FotoCarimbo.gpsQuente = GPSQ;
   FotoCarimbo.readMeta = readMeta;
   // as regras das opções, sem tela (para os testes em node)
   FotoCarimbo.opcoes = { padrao: defaults, ler: loadSet, resumos: resumos, logoCurto: logoCurto, noPadrao: grupoNoPadrao, padraoTxt: padraoTxt,

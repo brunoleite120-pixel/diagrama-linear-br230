@@ -11228,6 +11228,9 @@
     window.addEventListener('offline', function () { banco.online = false; syncStatus(); });
     // trocar de app ou fechar a aba: o último toque grava já, sem esperar os 300 ms (o sistema pode encerrar o app)
     window.addEventListener('pagehide', flushSave);
+    // v412: o GPS aquecido da foto (FotoCarimbo.gpsQuente): lê ao abrir, ao voltar e a cada 1 min, só para quem tira fotos e com a
+    // localização já liberada neste aparelho (não pergunta nada ao abrir o app)
+    if (window.FotoCarimbo && window.FotoCarimbo.gpsQuente) window.FotoCarimbo.gpsQuente.liga(function () { return !isPublico() && podeFotos(); });
     document.addEventListener('visibilitychange', function () {
       if (document.visibilityState !== 'visible') { flushSave(); return; }
       poll();
