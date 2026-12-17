@@ -6469,7 +6469,8 @@
     if (!ncMiniT && document.querySelector('.nc-ft:not(.sem) img:not([src])')) ncMiniT = setTimeout(ncMinis, 60);
     if (window.NcCroqui && document.querySelector('.ncq[data-cid]:not([data-ok])')) window.NcCroqui.monta();   // v415 (2B)
   }).observe(document.documentElement, { childList: true, subtree: true });
-  function abreFoto(pid, fotos, nc) {
+  function fotoSobre() { var f = document.querySelector('.ft.ft-sobre'); return f && f.isConnected ? f : null; }
+  function abreFoto(pid, fotos, nc, aoFechar) {
     if (!foto && window.FotoCarimbo) {
       foto = window.FotoCarimbo({
         snv: window.SNV_BR230, logoSrc: window.UNIFILAR_LOGO && window.UNIFILAR_LOGO.src, nomes: NOMES,
@@ -6511,7 +6512,7 @@
         clearTeamLogo: function () { return saveTeamLogo({ t: 'apagar_config', chave: 'fotoLogo' }); }
       });
     }
-    if (foto) foto.open({ pointId: pid || '', fotos: fotos || null, nc: nc || null });
+    if (foto) foto.open({ pointId: pid || '', fotos: fotos || null, nc: nc || null, aoFechar: aoFechar || null });
   }
   // o nosso trecho da rodovia, para o mapa esconder o resto do eixo do SNV (o arquivo começa no km 280,2, na ponte do Rio
   // Pucuruí): do menor km inicial ao maior km final dos contratos no eixo (os de km próprio, como o 731, ficam de fora)
@@ -6942,6 +6943,16 @@
         ncVoltaPoe(ch, volta);   // v423 (O11/F8): o cartão da NC leva de volta à inspeção
         closeModal(function () { rascAbre({ c: c, p: p, ch: ch }); });
         return Promise.resolve(ja ? 'ja' : 'nova');
+      },
+      // v424 (F7): tirar foto de dentro da inspeção ou do croqui: a tela Foto abre por cima, já no contrato e na OAE;
+      // a janela da Medição da supervisora fica como estava (o que se digita não se perde). Devolve false se não deu
+      oaeFoto: function (cid, pid, aoFechar) {
+        var c = contractById(cid), p = c && (c.pontos || []).find(function (q) { return q.id === pid; });
+        if (!c || !p || !isOae(c) || !window.FotoCarimbo) return false;
+        if (!podeFotos(c)) { toast(banco.login ? 'Seu acesso não inclui fotos.' : 'Entre com o seu código para tirar fotos.'); return false; }
+        if (ctsFoto().indexOf(c) < 0) return false;
+        fotoCid = c.id; abreFoto(p.id, null, null, aoFechar);
+        return true;
       },
       // v381: as NCs de uma OAE (para o croqui e a inspeção): grupo, estado, elementos, desde
       oaeElLimpa: function (k) { delete oaeEl[k]; delete ncqCad[k]; ncqEsquece(k); if (window.NcCroqui) window.NcCroqui.monta(true); },   // v415 (Neon): o croqui das NCs também   // v381: o cadastro mudou
@@ -10316,6 +10327,7 @@
   function modalTecla(e) {
     var m = $('modal');
     if (!m) return;
+    if (fotoSobre()) return;   // v424 (F7): a tela Foto aberta por cima da janela cuida das próprias teclas (o Esc fecha só ela)
     // v410: uma janela dentro da janela (o croqui em tela cheia) cuida do Esc e do Tab; com o foco fora dela (ex.: depois de um redesenho),
     // o Esc fecha só ela e o Tab volta para dentro dela
     var prs = m.querySelectorAll('[data-esc-proprio]'), pr = prs.length ? prs[prs.length - 1] : null;   // v411 (Astra): a de cima (a janela do croqui por cima da tela cheia)
@@ -11538,6 +11550,7 @@
       if (mapa && mapa.voltar && mapa.voltar()) return;   // o cartão das fotos no mapa (v170)
       if (mapaG && mapaG.voltar && mapaG.voltar()) return;   // o mesmo cartão no mapa de todos os contratos (v174)
       if (medicoes && medicoes.voltar()) return;   // a folha de escolher a medição no celular
+      if ($('modal') && fotoSobre()) { modalHist = false; modalPoeHist(); var fx = fotoSobre().querySelector('.ft-x'); if (fx) fx.click(); return; }   // v424 (F7): o Voltar fecha só a Foto aberta por cima da janela
       if ($('modal')) { modalHist = false; if ($('modal').dataset.ocupado) modalPoeHist(); else if (modalCancela && modalCancela() === false) modalPoeHist(); return; }   // v336: barrou (não salvo): a entrada volta
       if (folhaCt) { folhaCtFecha(true); return; }   // v277: a folha de contratos do celular
       if (escolha) { fechaEsc(true); return; }

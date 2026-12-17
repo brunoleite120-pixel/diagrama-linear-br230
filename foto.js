@@ -485,6 +485,7 @@
     '.ft{--ft-bg:var(--bg,var(--ground,#F1F3F1));--ft-panel:var(--panel,#FFFFFF);--ft-ink:var(--ink,#17201C);--ft-ink-2:var(--ink-2,#3B4540);--ft-ink-3:var(--ink-3,#5C6661);--ft-line:var(--line,#D5DAD6);--ft-accent:var(--accent,#1D4F91);--ft-accent-ink:var(--accent-ink,#FFFFFF);',
     '  --ft-line-2:#C9D0CC;--ft-soft:var(--accent-soft,#E7EEF7);--ft-ok:#17663A;--ft-ok-bg:#E5F2EA;--ft-off:#8C9690;',
     '  position:fixed;inset:0;z-index:3000;display:flex;flex-direction:column;background:var(--ft-bg);color:var(--ft-ink);font-size:14px;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}',
+    '.ft.ft-sobre{z-index:3600}',
     '.ft-head{display:flex;align-items:center;gap:10px;padding:10px 16px;background:var(--ft-panel);border-bottom:1px solid var(--ft-line)}',
     '.ft-head h2{margin:0;font-size:16px;font-weight:650;white-space:nowrap}',
     /* celular: o contrato desce para baixo do título, com até 2 linhas, em vez de sair cortado */
@@ -3713,7 +3714,9 @@
       opts.initialKm = null; onde = { sig: '', aberta: false, busca: '', meu: false, kmRuim: false };   // v213
       // foto da não conformidade: { cid, pid, svc, nome, ponto, desc } (a foto fica no contrato e no ponto da NC e entra na lista dela)
       opts.nc = o.nc || null;
+      opts.aoFechar = typeof o.aoFechar === 'function' ? o.aoFechar : null;   // v424 (F7): quem abriu (a inspeção da OAE) sabe que fechou
       if (!root) build();
+      root.classList.toggle('ft-sobre', !!document.querySelector('.modal'));   // v424 (F7): aberta de dentro de uma janela (a inspeção da OAE), fica por cima dela
       (document.fullscreenElement || document.body).appendChild(root);
       document.documentElement.style.overflow = 'hidden';
       refreshLogo();
@@ -3734,6 +3737,7 @@
       if (st && st.url) URL.revokeObjectURL(st.url);
       st = null;
       clearBatch();
+      if (opts.aoFechar) { var af = opts.aoFechar; opts.aoFechar = null; try { af(); } catch (e) { /* quem abriu já saiu */ } }
     }
 
     // o padrão da equipe mudou no banco

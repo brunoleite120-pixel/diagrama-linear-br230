@@ -984,7 +984,7 @@
     } else h += '<section class="sup-pcard"><p class="sup-nota">' + (pode ? 'Toque numa parte do desenho e escolha a foto, ou escolha a foto e depois a parte. O número da figura entra no lugar do toque; arraste o número ou a bolinha da ponta da seta para ajustar.' : 'Escolha uma foto para ver onde ela fica.') + '</p></section>';
     var nNo = fotos.filter(function (z) { return z.lugar && !cf[z.n]; }).length, nCf = fotos.filter(function (z) { return cf[z.n]; }).length, nSug = pins.filter(function (p) { return p.sug; }).length, st = S.fp[k] || {};
     h += '<section class="sup-pcard"><div class="sup-oa-h"><b>Fotos desta inspeção</b><small>' + fotos.length + ' · ' + nNo + ' no croqui' + (nSug ? ' · ' + nSug + ' sugeridas' : '') + (nCf ? ' · ' + nCf + ' a conferir' : '') + '</small>' +
-      (pode && nSug ? '<button type="button" class="btn small" data-s="oa-cq-confall"' + (S.grav ? ' disabled' : '') + '>Confirmar as ' + nSug + ' sugeridas</button>' : '') + '</div>' +
+      (x.api.oaeFoto && x.api.pode() ? '<button type="button" class="btn small" data-s="oa-ftirar">Tirar foto</button>' : '') + (pode && nSug ? '<button type="button" class="btn small" data-s="oa-cq-confall"' + (S.grav ? ' disabled' : '') + '>Confirmar as ' + nSug + ' sugeridas</button>' : '') + '</div>' +
       (fotos.length ? '<ul class="sup-oa-fl">' + fotos.map(function (z) {
         var id = fidDe(z, arr), p = pins.filter(function (q) { return q.n === z.n; })[0] || {};
         var pill = cf[z.n] ? '<span class="sup-sel lar">a conferir: ' + x.esc(lugarTxt(z.lugar)) + '</span>' : z.lugar ? '<span class="sup-sel ok">' + x.esc(lugarTxt(z.lugar)) + '</span>' : p.sug ? '<span class="sup-sel az">sugerido: ' + x.esc(lugarTxt(p.sug)) + '</span>' : '<span class="sup-sel lar">sem lugar</span>';
@@ -1247,7 +1247,7 @@
     }).join('');
     var gal = dia.filter(function (z) { return !usados[z.id]; });
     return h + '<section class="sup-pcard"><div class="sup-oa-h"><b>Fotos desta inspeção</b><small>' + (s.fotos || []).length + '</small></div>' + (lst || '<p class="sup-nota"><em class="sup-falta">Nenhuma foto ainda.</em></p>') + '</section>' +
-      '<section class="sup-pcard"><div class="sup-oa-h"><b>Na Galeria, desta OAE em ' + x.esc(campoTxt(s) || '—') + '</b><small>' + gal.length + ' sem uso</small> <button type="button" class="btn small" data-s="oa-fatual"' + (st.lendo ? ' disabled' : '') + '>Atualizar fotos</button></div>' +
+      '<section class="sup-pcard"><div class="sup-oa-h"><b>Na Galeria, desta OAE em ' + x.esc(campoTxt(s) || '—') + '</b><small>' + gal.length + ' sem uso</small> ' + (x.api.oaeFoto && x.api.pode() ? '<button type="button" class="btn small" data-s="oa-ftirar">Tirar foto</button>' : '') + '<button type="button" class="btn small" data-s="oa-fatual"' + (st.lendo ? ' disabled' : '') + '>Atualizar fotos</button></div>' +
       (st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : st.sem ? '<p class="sup-nota sup-cinza">Este acesso não vê a Galeria da equipe.</p>' :
         gal.length ? '<div class="sup-oa-gal">' + gal.map(function (z, n) { return '<button type="button" data-s="oa-fadd" data-v="' + x.esc(z.id) + '"' + dis + '><span class="nc-ft" data-foto="' + x.esc(z.id) + '"><img alt=""></span><span>' + x.esc(diaRot(z, s) + hLoc(z.em) + (z.km != null ? ' · km ' + nBr(z.km, 2) : '')) + '</span><b>+ Fig. ' + prox + '</b></button>'; }).join('') + '</div>'
           : '<p class="sup-nota">Nenhuma foto desta OAE ' + (ateDe(s) !== s.data ? 'nesse período' : 'nesse dia') + ' na Galeria. Tire as fotos pelo botão Foto do site, na OAE: elas aparecem aqui com o km e a hora.</p>') + '</section>';
@@ -2787,6 +2787,15 @@
     else if (a === 'oa-cq-cheia') { S.cq.cheia = !S.cq.cheia; x.redesenha(); cqVeSel(false); refoca('[data-s="oa-cq-cheia"]'); }
     else if (a === 'oa-cq-solta') { S.cq.parte = null; x.redesenha(); focoFaixa(S.cq.sel); }
     else if (a === 'oa-frele') { delete S.fp[S.vista]; carregaFotos(x, S.vista); x.redesenha(); }
+    else if (a === 'oa-ftirar') {   // v424 (F7): a tela Foto por cima, já nesta OAE; ao fechar, a lista da Galeria é lida de novo
+      var kt = (S.ie && S.ieOae) || S.vista, ot = acha(x, kt), se7 = S.ses; if (!ot) return;
+      var ok7 = x.api.oaeFoto(ot.cid, ot.pid, function () {
+        if (se7 !== S.ses) return;
+        delete S.fp[kt]; carregaFotos(x, kt, true); x.redesenha();
+        x.api.toast('As fotos novas aparecem aqui quando terminam de subir ao Drive. Se faltar alguma, toque em "Atualizar fotos" daqui a pouco.', 8000);
+      });
+      if (!ok7) x.api.toast('Não deu para abrir a tela Foto nesta OAE.', 5000);
+    }
     else if (a === 'oa-fatual') { var kf = (S.ie && S.ieOae) || S.vista; delete S.fp[kf]; carregaFotos(x, kf, true); x.redesenha(); }   // v399 (O7)
     else if (a === 'oa-cq-ir' && S.ie && (S.ieNova || S.ieId !== v)) { x.api.toast('Salve ou descarte a inspeção em edição' + (S.ie.data ? ' (' + dBr(S.ie.data) + ')' : '') + ' antes de marcar as fotos de outra.', 6000); }
     else if (a === 'oa-cq-ir' && b.hasAttribute('data-ver') && Number(b.getAttribute('data-ver')) !== verTela(v)) { x.api.toast('A inspeção mudou (salva ou refeita em outro aparelho): a tela foi atualizada. Escolha a foto de novo.', 6000); x.redesenha(); }   // (7ª, 66.1)
