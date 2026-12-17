@@ -1108,10 +1108,10 @@
     return acc;
   }
 
-  function listarFotos(Banco, cod, escopo) {
+  function listarFotos(Banco, cod, escopo, filtro) {   // v425 (O19): filtro = { cid, pid } lê só as fotos desse ponto
     var tudo = [], vistos = {};
     function pag(antes, antesId, n) {
-      return Banco.fotosListar(cod, escopo, 1000, antes, antesId).then(function (arr) {
+      return Banco.fotosListar(cod, escopo, 1000, antes, antesId, filtro).then(function (arr) {
         var novos = 0;
         arr.forEach(function (f) { if (!vistos[f.id]) { vistos[f.id] = 1; tudo.push(f); novos++; } });
         // a seguinte começa depois da última (hora e id, migração 25): fotos com a mesma hora na emenda não ficam de fora

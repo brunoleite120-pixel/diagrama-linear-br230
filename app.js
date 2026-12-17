@@ -6905,9 +6905,10 @@
       // v377: as fotos da Galeria tiradas nesta OAE (a leitura das fotos da equipe, que serve 5 minutos) e abrir uma delas
       oaeFotos: function (cid, pid, forca) {   // v381: forca = lê a Galeria agora (a NC não aceita foto apagada há pouco); a falha rejeita
         if (!fotosEqPode()) return Promise.resolve(null);
-        var pr = forca || fotosEqVelha() ? fotosEqLer() : fotosEq.p;
+        // v425 (O19): a lista da equipe inteira só se já está lida e nova; senão, lê só as fotos desta OAE (no iPhone, a lista toda pesava)
+        var pr = !forca && fotosEq.arr && !fotosEqVelha() ? Promise.resolve(fotosEq.arr) : fotosPtLer(cid, pid, forca);
         return Promise.resolve(pr).then(function (lida) {
-          var base = forca ? lida : fotosEq.arr;   // a leitura forçada usa a própria resposta (outra leitura pode ter trocado fotosEq no meio)
+          var base = lida;
           // as apagadas vêm marcadas (del): contam na ordem dos nomes repetidos da carga, mas não aparecem nem se ligam
           return (base || []).filter(function (f) { return f && f.contrato_id === cid && f.ponto_id === pid; })
             .map(function (f) { return { id: f.id, nome: f.nome_arquivo || '', em: f.tirada_em || f.enviada_em || '', km: f.km != null && isFinite(Number(f.km)) ? Number(f.km) : null, autor: f.autor_nome || '', del: f.situacao === 'deletada' || !!f.deletada_em }; });
@@ -6915,7 +6916,7 @@
       },
       // v379: a foto inteira (o relatório da OAE), pela mesma busca da Galeria
       oaeFotoArquivo: function (id) {
-        var f = (fotosEq.arr || []).filter(function (z) { return z && z.id === id; })[0];
+        var f = fotoAchaId(id);   // v425 (O19): na lista da equipe ou na de uma OAE
         return f ? galeriaInst().arquivoDe(f) : Promise.reject(new Error('a foto não está na Galeria'));
       },
       // v381 (Sup 48): a NC do dano da inspeção. Leva à OAE no contrato com a NC em rascunho, já preenchida; quem salva é a pessoa
@@ -10154,6 +10155,7 @@
     if (limpou) undoFecha();   // o Desfazer de quem saiu não fica para quem entra (antes só a barra da Corrigida fechava)
     if (limpou) ui.ncVolta = null;   // v423: o caminho de volta à inspeção é de quem saiu
     if (!inicio) fotosEq = { em: 0, p: null, arr: null, erro: null, falhou: 0 };   // v213: as fotos lidas são de quem estava
+    if (!inicio) fotosPt = {};   // v425 (O19): as de cada OAE também
     if (limpou) limparDadosAparelho();
     banco.login = l;
     lsPut(LOGIN_KEY, l);
@@ -11197,6 +11199,28 @@
       function (e) { eu.erro = e || {}; eu.falhou = Date.now(); throw e; });
     return eu.p;
   }
+  // v425 (O19): as fotos de uma OAE, lidas só dela (cid|pid → { em, p, arr, erro, falhou }); vale 5 minutos, como a da equipe.
+  // Banco sem a migração 45 (o filtro não existe): lê a da equipe, como antes
+  var fotosPt = {};
+  function fotosPtLer(cid, pid, forca) {
+    var k = cid + '|' + pid, o = fotosPt[k];
+    if (!forca && o && o.p && (o.erro ? Date.now() - o.falhou <= 60000 : !o.arr || Date.now() - o.em < 300000)) return o.erro ? Promise.reject(o.erro) : o.p;
+    var eu = fotosPt[k] = { em: Date.now(), p: null, arr: o ? o.arr : null, erro: null, falhou: 0 };
+    eu.p = window.Galeria.listarTodas(window.Banco, banco.login.codigo, 'todas', { cid: cid, pid: pid }).then(function (arr) {
+      arr = (arr || []).filter(function (f) { return f && f.contrato_id === cid && f.ponto_id === pid; });   // o banco antigo ignora o filtro: fica só o ponto
+      eu.arr = arr; eu.em = Date.now(); return arr;
+    }, function (e) {
+      if (e && (e.pg === 'PGRST202' || e.status === 404)) { delete fotosPt[k]; return fotosEqLer(); }   // função sem os parâmetros novos
+      eu.erro = e || {}; eu.falhou = Date.now(); throw e;
+    });
+    return eu.p;
+  }
+  function fotoAchaId(id) {
+    var f = (fotosEq.arr || []).filter(function (z) { return z && z.id === id; })[0];
+    if (f) return f;
+    Object.keys(fotosPt).some(function (k) { f = (fotosPt[k].arr || []).filter(function (z) { return z && z.id === id; })[0]; return !!f; });
+    return f || null;
+  }
   function fotosDoPonto(c, p) {
     return (fotosEq.arr || []).filter(function (f) { return f.contrato_id === c.id && f.ponto_id === p.id && f.situacao !== 'deletada' && !f.deletada_em; })
       .sort(function (x, y) { return String(x.tirada_em || x.enviada_em || '').localeCompare(String(y.tirada_em || y.enviada_em || '')); });
@@ -11273,7 +11297,7 @@
     // (Neon) a lista guardada serve só se tem todas as fotos pedidas (uma foto recém-enviada ainda não está nela)
     var pedidas = [], tem = {};
     cfg.ncs.forEach(function (x) { pedidas = pedidas.concat(x.ids); });
-    (fotosEq.arr || []).forEach(function (f) { tem[f.id] = 1; });
+    (fotosEq.arr || []).forEach(function (f) { tem[f.id] = 1; });   // (as listas de uma OAE ficam de fora: o relatório usa a da equipe, nova)
     var pr = fotosEq.arr && !fotosEqVelha() && pedidas.every(function (id) { return tem[id]; }) ? Promise.resolve(fotosEq.arr) : fotosEqLer();
     return pr.then(function (arr) {
       var por = {};

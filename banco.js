@@ -164,8 +164,9 @@
     restaurarCopia: function (cred, id) { return rpc('restaurar_copia', { p_cred: cred, p_id: id }).then(Number); },
 
     fotoRegistrar: function (cred, foto, mini) { return rpc('foto_registrar', { p_cred: cred, p_foto: foto, p_mini: mini || null }); },
-    fotosListar: function (cred, escopo, limite, antes, antesId) {
+    fotosListar: function (cred, escopo, limite, antes, antesId, filtro) {
       var p = { p_cred: cred, p_escopo: escopo, p_limite: limite || 300, p_antes: antes || null };
+      if (filtro && filtro.cid) { p.p_contrato = filtro.cid; if (filtro.pid) p.p_ponto = filtro.pid; }   // v425 (O19, migração 45): só as fotos de um ponto
       if (antes && antesId) p.p_antes_id = antesId;
       return rpc('fotos_listar', p).then(function (r) { return r || []; }, function (e) {
         // banco sem a migração 25: pede como antes (antes de 1 ms depois da última; as repetidas saem pelo id)
