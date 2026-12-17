@@ -377,6 +377,11 @@
     h += '<nav class="sup-seg sup-oa-abas" aria-label="Partes da OAE">' + ABAS.map(function (a) { return '<button type="button" data-s="oa-aba" data-v="' + a[0] + '" aria-pressed="' + (S.aba === a[0]) + '">' + x.esc(a[1]) + '</button>'; }).join('') + '</nav>';
     var orfa = !!(S.ie && S.ieOae === k && !S.ieNova && !ins.some(function (r) { return r.id === S.ieId; }));
     if (orfa && S.aba !== 'insp') h += '<p class="sup-nota sup-falta" role="alert">A inspeção de ' + x.esc(dBr(S.ie.data)) + ' que você editava foi tirada por outra pessoa. O rascunho (com as marcações do croqui) continua com você: abra para salvar como uma inspeção nova, ou descarte. <button type="button" class="btn small" data-s="oa-aba" data-v="insp">Abrir o rascunho</button> <button type="button" class="btn small" data-s="oa-icancela">Descartar</button></p>';
+    // v422 (O16): marcações (ou mudanças) da inspeção não salvas, vistas de outra aba: salvar ou descartar dali, sem voltar ao croqui
+    if (S.ie && S.ieOae === k && !S.ieNova && !orfa && S.ieSujo && (S.aba === 'cad' || (S.aba === 'insp' && S.insp !== S.ieId)))
+      h += '<div class="sup-oa-ieb sup-oa-pend"><span><b>Mudanças não salvas</b> na inspeção de ' + x.esc(campoTxt(S.ie)) + ' (marcações do croqui ou campos da inspeção).</span>' +
+        '<span class="sup-oa-ibt"><button type="button" class="btn small primary" data-s="oa-isalva"' + (S.grav ? ' disabled' : '') + '>' + (S.grav ? 'Salvando…' : 'Salvar') + '</button> <button type="button" class="btn small" data-s="oa-icancela"' + (S.grav ? ' disabled' : '') + '>Descartar</button> <button type="button" class="btn small" data-s="oa-aba" data-v="croqui">Ver no croqui</button> <button type="button" class="btn small" data-s="oa-pend-insp">Abrir a inspeção</button></span>' +
+        '<span class="sup-st" role="status">' + x.esc(S.ieMsg || '') + '</span></div>';
     if (S.aba === 'croqui') return h + (orfa ? '' : abaCroqui(x, o, k, d, edita, cr));
     if (S.aba === 'insp') return h + (S.ie && S.ieOae === k && (S.ieNova || orfa) ? inspEd(x, o, k, orfa) : S.insp ? inspecao(x, o, k, ins.filter(function (r) { return r.id === S.insp; })[0]) : abaInsp(x, o, k, ins));
     return h + abaCad(x, o, k, d, edita, cr, ins, m, nfotos);
@@ -1051,7 +1056,9 @@
   function fotosTodas(k) { var f = S.fp[k]; return f && f.arr ? f.arr : null; }
   // as leituras que chegam depois não redesenham por cima do cadastro em edição nem de um campo da inspeção com o cursor
   function podeRedesenhar() { if (S.ed) return false; var a = document.activeElement; return !(S.ie && a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)); }
-  function ligaFids(k) { if (!S.ie || S.ieOae !== k) return; var arr = fotosTodas(k); if (!arr) return; (S.ie.fotos || []).forEach(function (f) { if (f.fid === undefined || f.fid === null) { var id = fidAuto(f, arr); if (id) f.fid = id; } }); }
+  function ligaFids(k) { if (!S.ie || S.ieOae !== k) return; var arr = fotosTodas(k); if (!arr) return; (S.ie.fotos || []).forEach(function (f) { if (f.fid === undefined || f.fid === null) { var id = fidAuto(f, arr); if (id) { f.fid = id; ligaBase(f.n, id); } } }); }
+  // v422 (O15): a ligação automática da figura à foto não é mudança da pessoa: entra também na fotografia de quando a edição começou
+  function ligaBase(n, id) { var B = S.ieSemLug; if (!B || B.id !== S.ieId) return; (B.d.fotos || []).forEach(function (g) { if (g.n === n && (g.fid === undefined || g.fid === null)) g.fid = id; }); }
   function abaInsp(x, o, k, ins) {
     var nova = '';   /* v409 (M6): "Nova inspeção" fica só no alto da OAE (era repetido aqui: dois azuis) */
     if (!ins.length) return nova + '<p class="sup-nota"><em class="sup-falta">Nenhuma inspeção desta OAE no site.</em></p>';
@@ -1370,7 +1377,10 @@
   document.addEventListener('focusout', function (e) { var t = e.target; if (t && t.id === 'oa-i-ate' && S.ie && t.validity && t.validity.badInput) S.ieAteRuim = true; }, true);   // só marca; quem desmarca é a edição do campo
   // (6ª, achado 54) tirar a OAE do cache: a maior revisão conhecida fica no piso e as leituras já começadas não a repovoam
   function esquece(k) { var st = S.oae[k]; if (st && st.rev != null) sobePiso(k, st.rev); (S.corte || (S.corte = {}))[k] = LSEQ; delete S.oae[k]; }
-  function ieSai() { S.ieTent = null; S.ie = null; S.ieOae = ''; S.ieId = ''; S.ieVer = 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; if (S.cq) { S.cq.recem = null; S.cq.parte = null; } }   // v410: descartar não deixa "Marcada" para trás
+  // v422 (O15): a inspeção sem o lugar das fotos no croqui; igual à de quando a edição começou = só as marcações mudaram
+  function lugMudou(a, b) { var m = {}; ((b || {}).fotos || []).forEach(function (f) { if (f) m[f.n] = estavel(f.lugar || null); }); return ((a || {}).fotos || []).some(function (f) { return f && m[f.n] !== estavel(f.lugar || null); }); }
+  function semLugar(d) { var c = clone(d || {}); (c.fotos || []).forEach(function (f) { if (f && typeof f === 'object') delete f.lugar; }); return c; }
+  function ieSai() { S.ieSemLug = null; S.ieTent = null; S.ie = null; S.ieOae = ''; S.ieId = ''; S.ieVer = 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; if (S.cq) { S.cq.recem = null; S.cq.parte = null; } }   // v410: descartar não deixa "Marcada" para trás
   function ieCampo(x, t, cam) {
     if (!S.ie || S.grav) return;
     var tp = t.getAttribute('data-oat'), v = t.value;
@@ -1432,6 +1442,7 @@
     S.ieNums0 = {}; (S.ie.fotos || []).forEach(function (f) { S.ieNums0[f.n] = 1; });
     S.ieFalta0 = faltasRef(S.ie);   // citações que já vinham sem foto no documento da equipe: toleradas
     S.ieBase = { dr: drSig(S.ie), p: paresSig(S.ie.pares) }; S.ieParesOk = '';   // v380: o resumo 7.0 fica a conferir quando os danos mudam e ele não
+    S.ieSemLug = { id: id, d: semLugar(r.dados), d0: clone(r.dados) }; (S.ie.fotos || []).forEach(function (f) { if (f.fid != null) ligaBase(f.n, f.fid); });   // v422 (O15): mudou só o lugar das fotos? então salva só isso
     return true;
   }
   // o próximo número de figura: depois do maior que já existiu nesta inspeção (um número tirado não volta)
@@ -1525,6 +1536,15 @@
   function salvaInsp(x, k) {
     if (!S.ie || S.grav || S.ieOae !== k) return;
     var d = clone(S.ie), o = acha(x, k), msg = function (m) { S.ieMsg = m; var e = document.querySelector('.sup-oa-ieb .sup-st'); if (e) e.textContent = m; };
+    // v422 (O15): só o lugar e a direção das fotos mudaram (marcações do croqui): grava só isso, sem as regras dos danos e sem refazer a nota.
+    // Na inspeção da carga (família ou região faltando, citação sem foto) as marcações não ficam mais presas; qualquer outra mudança passa por tudo
+    var ateEl0 = document.getElementById('oa-i-ate');
+    if (!S.ieNova && S.ieSemLug && S.ieSemLug.id === S.ieId && !S.ieAteRuim && !(ateEl0 && ateEl0.validity && ateEl0.validity.badInput)
+      && inspsDe(k).some(function (z) { return z.id === S.ieId && (z.versao || 0) === (S.ieVer || 0); }) && estavel(semLugar(S.ie)) === estavel(S.ieSemLug.d)) {
+      // (revisão da v422) nada mudou: sai da edição sem gravar uma versão nova
+      if (!S.ieSujo && !lugMudou(S.ie, S.ieSemLug.d0)) { ieSai(); x.api.toast('Nada mudou na inspeção: nada foi gravado.', 4000); x.redesenha(); return; }
+      gravaInsp(x, k, S.ieId, d, false, o, true); return;
+    }
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.data || '')) return msg('Escolha a data da ida a campo.');
     if (d.data_ate === d.data) d.data_ate = '';   // v399 (O8): "Até" igual ao dia = um dia só
     if (!diaReal(d.data)) return msg('Confira a data da ida a campo.');
@@ -1603,7 +1623,10 @@
       if (rt) { S.ieNova = false; S.ieId = rt.id; S.ieVer = rt.versao || 0; S.ieSig0 = sigDe(rt.dados); S.ieTent = null; id = rt.id; }   // salva como mudança da que já foi criada, nunca como uma segunda
       else if (te.data === d.data) id = te.id;   // não ficou salva: tenta de novo com o mesmo id (com a data trocada vale o id da data nova)
     }
-    var nova = S.ieNova, se = S.ses, croq = S.aba === 'croqui';
+    gravaInsp(x, k, id, d, S.ieNova, o, false);
+  }
+  function gravaInsp(x, k, id, d, nova, o, soLug) {
+    var se = S.ses, croq = S.aba === 'croqui' || soLug;
     S.grav = true; S.ieMsg = ''; x.redesenha();
     x.api.oaeGravar(k, id, d, nova ? 0 : (S.ieVer || 0), nova ? 'inspeção nova pelo site' : croq ? 'fotos marcadas no croqui' : 'inspeção editada pelo site').then(function (r) {
       if (se !== S.ses) return;
@@ -2813,6 +2836,7 @@
       S.ieSujo = true; S.ieMsg = ''; x.redesenha(); if (a === 'oa-cq-conf') cqVeSel(false);
     }
     else if (a === 'oa-isalva') salvaInsp(x, S.ieOae);
+    else if (a === 'oa-pend-insp' && S.ie) { S.aba = 'insp'; S.insp = S.ieId; x.redesenha(); }   // (revisão da v422) a faixa leva à inspeção em edição (onde as regras pedem o que falta)
     else if (a === 'oa-icancela') { if (S.ieSujo && !window.confirm(S.ieNova ? 'Descartar a nova inspeção?' : 'Descartar as mudanças da inspeção?')) return; var nv = S.ieNova; ieSai(); if (nv) S.insp = ''; x.redesenha(); }
     else if (a === 'oa-imais' && S.ie) { (S.ie[v] = S.ie[v] || []).push(v === 'notas' ? { regiao: '', familia: '', individuais: '', nota: null } : {}); S.ieSujo = true; x.redesenha(); }
     else if (a === 'oa-itira' && S.ie) {
