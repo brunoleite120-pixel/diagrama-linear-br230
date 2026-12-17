@@ -3071,7 +3071,7 @@
   // v423 (O11/F8): reabrir na OAE, na inspeção de onde a NC foi aberta
   // a janela da Medição da supervisora zera tudo ao abrir: o pedido fica guardado e vale logo depois desse zera
   var voltaPend = null;
-  function volta(k, insp, aba, iaba) { voltaPend = { k: k, insp: insp || '', aba: aba === 'croqui' ? 'croqui' : 'insp', iaba: iaba ? String(iaba) : '' }; }
+  function volta(k, insp, aba, iaba) { if (!k) { voltaPend = null; return; } voltaPend = { k: k, insp: insp || '', aba: aba === 'croqui' ? 'croqui' : 'insp', iaba: iaba ? String(iaba) : '' }; }
   function voltaAplica() { var v = voltaPend; voltaPend = null; if (!v) return; S.vista = v.k; S.aba = v.aba; S.insp = v.insp; if (v.iaba) S.iaba = v.iaba; S.cq = { insp: '', vista: 'planta', sel: null, parte: null, partes: [] }; }
   window.SupOaes = { volta: volta, candidatos: candidatos, areaP09: areaP09, janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo, croquiCampo: campoCroqui,
     _t: { rele: function (k) { if (TESTE && xUlt) carregaOae(xUlt, k, true); }, nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, cqpPlano: cqpPlano, cqpPdf: cqpPdf, cqpRelA4: cqpRelA4, cqpRelA3: cqpRelA3, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas, grupoDoDano: grupoDoDano, elemDoDano: elemDoDano, ncPre: ncPre, elTxt: elTxt, evVale: evVale, evFoto: evFoto, figsCol: figsCol,

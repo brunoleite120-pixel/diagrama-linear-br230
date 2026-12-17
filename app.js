@@ -7681,8 +7681,13 @@
       case 'nc-volta': {   // v423 (O11/F8): de volta à inspeção da OAE, na Medição da supervisora
         var pV = findPoint(b.dataset.id), nvv = pV && c ? ncVoltaDe(rascChave(c.id, pV.id, b.dataset.svc)) : null; ui.ncVolta = null;
         if (pV) rerenderPoint(pV);   // o botão sai do cartão
-        if (nvv && window.SupOaes && window.SupOaes.volta) closeModal(function () { window.SupOaes.volta(nvv.v.k, nvv.v.insp, nvv.v.aba, nvv.v.iaba); supAbre('oae:' + nvv.v.k); });
-        else renderAll();
+        // (revisão) o pedido só fica guardado se a janela vai mesmo abrir; vencido ou recusado, avisa
+        if (nvv && window.SupOaes && window.SupOaes.volta) closeModal(function () {
+          if (!supVe() || $('modal')) { toast('Não deu para voltar à inspeção agora: abra pela Medição da supervisora › OAEs.', 6000); return; }
+          window.SupOaes.volta(nvv.v.k, nvv.v.insp, nvv.v.aba, nvv.v.iaba); supAbre('oae:' + nvv.v.k);
+          window.SupOaes.volta(null);   // se a janela não abriu, o pedido não fica para a próxima
+        });
+        else { toast('O caminho de volta venceu (vale 2 horas): abra a inspeção pela Medição da supervisora › OAEs.', 6000); renderAll(); }
         return;
       }
       case 'nc-salvar':
@@ -10136,6 +10141,7 @@
   function setLogin(l, inicio) {
     var limpou = banco.on && !inicio && !mesmaPessoa(banco.login, l);
     if (limpou) undoFecha();   // o Desfazer de quem saiu não fica para quem entra (antes só a barra da Corrigida fechava)
+    if (limpou) ui.ncVolta = null;   // v423: o caminho de volta à inspeção é de quem saiu
     if (!inicio) fotosEq = { em: 0, p: null, arr: null, erro: null, falhou: 0 };   // v213: as fotos lidas são de quem estava
     if (limpou) limparDadosAparelho();
     banco.login = l;
