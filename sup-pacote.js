@@ -226,12 +226,12 @@
 
     // ---------------------------------------------------------------- o estado de cada peça
     function relProntos(n) {
-      var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0, marcas = [], semConf = [], okIds = {};
+      var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0, marcas = [], semConf = [], okIds = {}, soAqui = [];
       // v375 (melhoria 2): o PDF com marca "a preencher" que sobrou do Word não conta como pronto
-      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { var vx = X.anxVelho(id, X.relRef(), e); if (vx) { if (vx === 'velho') velhos++; } else if (e.fim.marcas == null) semConf.push('P' + id); else if (e.fim.marcas.length) marcas.push('P' + id + ' (pág. ' + e.fim.marcas.map(function (x) { return x.pg; }).join(', ') + ')'); else { ok++; okIds[id] = 1; } } });
+      ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { var vx = X.anxVelho(id, X.relRef(), e); if (vx) { if (vx === 'velho') velhos++; } else if (e.fim.marcas == null) semConf.push('P' + id); else if (e.fim.marcas.length) marcas.push('P' + id + ' (pág. ' + e.fim.marcas.map(function (x) { return x && x.pg != null ? x.pg : x; }).join(', ') + ')'); else if (!e.banco) soAqui.push('P' + id); else { ok++; okIds[id] = 1; } } });   // (2ª revisão) só conta o que está no banco
       // v391 (N21): os relatórios sem PDF final pronto, pelo nome (o LEIA do .zip parcial e o Painel dizem quais)
-      var fora = ids.filter(function (id) { return !okIds[id]; }).map(function (id) { var e = pdf[id + '|' + n]; return 'P' + id + (!e || !e.fim ? ' (sem PDF final)' : (function (vx) { return vx === 'velho' ? ' (PDF final desatualizado)' : vx === 'lendo' ? ' (conferindo os anexos no Drive)' : vx ? ' (os anexos ainda não conferem: falta, envio pela metade ou o Drive sem resposta; veja Relatórios e anexos)' : ''; })(X.anxVelho(id, X.relRef(), e)) || (e.fim.marcas == null ? ' (PDF final sem conferência das marcas)' : ' (PDF final com marca "a preencher")')); });
-      return { ok: ok, tot: ids.length, velhos: velhos, marcas: marcas, semConf: semConf, ids: ids, fora: fora };
+      var fora = ids.filter(function (id) { return !okIds[id]; }).map(function (id) { var e = pdf[id + '|' + n]; return 'P' + id + (!e || !e.fim ? ' (sem PDF final)' : (function (vx) { return vx === 'velho' ? ' (PDF final desatualizado)' : vx === 'lendo' ? ' (conferindo os anexos no Drive)' : vx ? ' (os anexos ainda não conferem: falta, envio pela metade ou o Drive sem resposta; veja Relatórios e anexos)' : ''; })(X.anxVelho(id, X.relRef(), e)) || (e.fim.marcas && !e.fim.marcas.length && !e.banco ? ' (PDF final guardado só no aparelho de quem montou: falta "Enviar ao Drive")' : e.fim.marcas == null ? ' (PDF final sem conferência das marcas)' : ' (PDF final com marca "a preencher")')); });
+      return { ok: ok, tot: ids.length, velhos: velhos, marcas: marcas, semConf: semConf, soAqui: soAqui, ids: ids, fora: fora };
     }
     function planilha(m) {
       // (Sol, F5 1ª rodada) o Excel montado só vale se saiu da medição fechada, na mesma versão e com o mesmo valor;
@@ -331,6 +331,7 @@
       var bts = '<div class="pac-topo">' + dica +
         (cel ? '' : '<button type="button" class="btn primary" data-s="pac-zip"' + (E.tudo && !ocupa ? '' : ' disabled') + (E.tudo ? '' : ' title="Falta: ' + esc(faltaZip.join('; ')) + '"') + '>Baixar o pacote (.zip)</button>') + '</div>';
       var h = X.tit('4 · Pacote para o SEI · ' + ordinal(m.n), desc + (m.ref ? ' ' + esc(cap(mesNome(m.ref))) + (m.total != null ? ' · ' + esc(dinheiro(m.total)) : '') + '.' : ''), bts);
+      h += X.fimBancoAviso ? X.fimBancoAviso(m.n) : '';   // (2ª revisão) a leitura do banco falhou: a contagem pode estar errada
       // a trilha do mês
       var sMed = m.estado === 'fechada' ? ['ok', 'fechada'] : m.estado === 'rascunho' ? ['', 'rascunho · falta fechar'] : ['', 'não começou'];
       var passo = function (cls, num, tit, sub, v) { return '<li class="' + cls + '"' + (v ? ' data-s="pg" data-v="' + v + '" tabindex="0"' : '') + '><i>' + (cls === 'ok' ? '✓' : num) + '</i><span><b>' + tit + '</b><small>' + esc(sub) + '</small></span></li>'; };
@@ -345,7 +346,7 @@
       // o que vai no pacote
       var l = '';
       var rp = E.rel.rp;
-      l += linha(E.rel.ok ? 'ok' : 'falta', 'PDF final dos ' + rp.tot + ' relatórios', 'do passo 3 (Relatórios e anexos): miolo do Word + anexos. O PDF final pronto vai ao Drive da medição e vale em qualquer aparelho; o que ficou só no aparelho de quem montou aparece lá com "Enviar ao Drive".' + (rp.velhos ? ' ' + rp.velhos + ' ficaram velhos (anexo ou dado mudou depois): refaça.' : '') + (rp.marcas.length ? ' Com marca "a preencher" no PDF (não vão para o SEI): ' + esc(rp.marcas.join('; ')) + '.' : '') + (rp.semConf.length ? ' Sem procurar as marcas "a preencher" (o leitor de PDF não carregou; use "Procurar as marcas" em Relatórios e anexos): ' + esc(rp.semConf.join(', ')) + '.' : '') + ' O P06 ainda não sai pelo site.',
+      l += linha(E.rel.ok ? 'ok' : 'falta', 'PDF final dos ' + rp.tot + ' relatórios', 'do passo 3 (Relatórios e anexos): miolo do Word + anexos. O PDF final pronto vai ao Drive da medição e vale em qualquer aparelho; o que ficou só no aparelho de quem montou aparece lá com "Enviar ao Drive".' + (rp.velhos ? ' ' + rp.velhos + ' ficaram velhos (anexo ou dado mudou depois): refaça.' : '') + (rp.marcas.length ? ' Com marca "a preencher" no PDF (não vão para o SEI): ' + esc(rp.marcas.join('; ')) + '.' : '') + (rp.soAqui.length ? ' Guardado só neste aparelho (falta "Enviar ao Drive"): ' + esc(rp.soAqui.join(', ')) + '.' : '') + (rp.semConf.length ? ' Sem procurar as marcas "a preencher" (o leitor de PDF não carregou; use "Procurar as marcas" em Relatórios e anexos): ' + esc(rp.semConf.join(', ')) + '.' : '') + ' O P06 ainda não sai pelo site.',
         [rp.ok + ' de ' + rp.tot + ' prontos', E.rel.ok ? 'ok' : 'lar'], bt('Relatórios e anexos ›', 'pg', ' data-v="anx"'));
       // v376 (melhoria 15): os produtos feitos fora do site
       var EX = E.ext, exN = EX.l.filter(function (x) { return x.ap !== false; }).length, exOk = EX.l.filter(function (x) { return x.ap === true && x.d.arqs; }).length;
