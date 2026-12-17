@@ -3317,7 +3317,8 @@
     var pgA = medicoesOn ? 'medicoes' : pgAtivo() ? (pg === 'diagrama' ? 'pontos' : pg) : '';
     h += '<div class="fct-cap">Toda a rodovia</div><div class="fct-rod">' +
       (window.VisaoGeral && $('visaoHost') ? '<button type="button" data-f="geral" aria-current="' + (visaoOn && !medicoesOn) + '"><b>Visão geral</b><small>Raias | Mapa</small></button>' : '') +
-      (temMedicoes() ? '<button type="button" data-f="med" aria-current="' + (medicoesOn && !mdAberto()) + '"><b>Medições</b><small>de todos os contratos</small></button>' : '') + '</div>' +
+      (temMedicoes() ? '<button type="button" data-f="med" aria-current="' + (medicoesOn && !mdAberto()) + '"><b>Medições</b><small>de todos os contratos</small></button>' : '') +
+      (colNcConta().ve && window.NcPagina ? '<button type="button" data-f="nc"><b>Não conformidades</b><small>lista e histórico</small></button>' : '') + '</div>' +   // v414 (Neon): sem NC aberta a faixa some; por aqui a página continua à mão
       (supVe() ? '<div class="fct-cap">Supervisão</div><div class="fct-rod"><button type="button" data-f="sup"><b>Supervisão 393</b><small>fichas e cadastros</small></button></div>' : '');   // v305
     GRUPOS_MENU.forEach(function (g) {
       var xs = cs.filter(function (c) { return ctGrupo(c) === g[0]; });
@@ -3982,7 +3983,7 @@
           var tf = svSalvo(x.p, TRAFEG.key, x.c);
           return { k: x.c.id + '|' + x.p.id + '|' + x.s.key, cid: x.c.id, ct: ctNome(x.c), ctNome: ctLoteReal(x.c), conserva: isConserva(x.c), pid: x.p.id, pnome: x.p.nome || x.p.codigo || '?', kmTxt: listaNcKm(x),
             skey: x.s.key, slabel: x.s.label || x.s.short, sshort: x.s.short, st: x.co ? 'EX' : 'DN', desde: x.desde, oque: listaNcOque(x), pri: !!x.sv.pri, ci: !!x.sv.ci,
-            fotos: Array.isArray(x.sv.fotos) ? x.sv.fotos.slice() : [], traf: trafSt(tf), trafN: txtLimpo(tf && tf.n) };
+            fotos: Array.isArray(x.sv.fotos) ? x.sv.fotos.slice() : [], traf: trafSt(tf), trafN: txtLimpo(tf && tf.n), nid: typeof x.sv.nid === 'string' ? x.sv.nid : '' };
         });
       },
       contratos: function () {
@@ -4013,13 +4014,17 @@
         var c = contractById(cid), p = c && (c.pontos || []).find(function (q) { return q.id === pid; });
         if (!c || !p) { toast('Este local não existe mais no contrato.', 5000); return; }
         closeModal(function () {
-          try { history.replaceState(Object.assign({}, history.state || {}, { reabre: 'lnc' }), ''); } catch (e) { /* segue sem histórico */ }
+          if (visaoOn && !medicoesOn) try { history.replaceState(Object.assign({}, history.state || {}, { reabre: 'lnc' }), ''); } catch (e) { /* segue sem histórico */ }   // v414 (Neon): o Voltar só reabre a página na Visão geral
           if (!ui.abaCt || ui.abaCt.cid !== c.id) abaZera(c);
           ui.aba[p.id] = 'vist'; delete ui.abaPad[p.id];
           abrirDaVisao(c, p, false);
         });
       },
-      galeria: function (cid, ids, nome) { closeModal(function () { abrirGaleria({ cid: cid, ids: ids, idsNome: nome || 'Fotos da NC' }); }); },
+      galeria: function (cid, ids, nome) {
+        if (!galeriaOn()) { toast('A Galeria não está disponível neste acesso.', 5000); return; }
+        closeModal(function () { abrirGaleria({ cid: cid, ids: ids, idsNome: nome || 'Fotos da NC' }); });
+      },
+      temGaleria: function () { return galeriaOn(); },
       minis: function () { if (!ncMiniT) ncMiniT = setTimeout(ncMinis, 0); },
       servNome: function (cid, k) { var s = ncServDe(cid, k); return s ? s.label || s.short : k; },
       oque: function (cid, k, sv) {
@@ -4029,6 +4034,10 @@
       },
       ctInfo: function (cid) { var c = contractById(cid); return c ? { ct: ctNome(c), nome: ctLoteReal(c), cor: ctCor(c) } : null; },
       copiar: function (t) { return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t) : Promise.reject(new Error('sem área de transferência')); },
+      // v414: relatório fotográfico das NC (quem gera o da galeria: engenheiro para cima, menos o analista)
+      relPode: function () { return fotosEqPode() && !!window.RelatorioFoto && nivel() >= 2 && !isAnalista(); },
+      relCt: function (cid) { var c = contractById(cid); return c ? { executora: c.executora || '', supervisora: c.supervisora || '', numero: c.numero || '' } : null; },
+      relPdf: relNcPdf,
       aoFechar: function () { colDesenha(); }
     });
     return ncPag;
@@ -9920,7 +9929,7 @@
       }
       keepSync();
       renderAprov();
-      if (ncPag && ncPag.aberta()) { ncPag.eventosVelhos(); ncPag.refaz(); }   // v413: a página das NC acompanha o que chegou do banco
+      if (ncPag) { ncPag.eventosVelhos(); if (ncPag.aberta()) ncPag.refaz(); }   // v413: a página das NC acompanha o que chegou do banco (fechada, o registro recarrega ao abrir)
       if (logoMudou && foto) foto.refreshTeam();
       if (driveQ) { driveQ.pump(); onDriveChange(); }
       checkOld();
@@ -10102,6 +10111,8 @@
     if (galeria) { try { galeria.close(true); } catch (e) { /* já fechada */ } galeria = null; }
     // a Foto com carimbo aberta por quem saiu: grava a última mudança como dela e fecha (não fica para quem entra)
     if (foto && foto.fechar) { try { foto.fechar(); } catch (e) { /* já fechada */ } }
+    // v414 (Neon): a página das NC de quem saiu (o registro carregado e os filtros) não fica para quem entra
+    if (ncPag) { if (ncPag.aberta()) closeModal(); ncPag = null; }
     setVisao(true);
     keepSync();
   }
@@ -10195,7 +10206,7 @@
   // aoCancelar: chamado quando a pessoa fecha sem confirmar (Cancelar, ×, Esc, toque fora ou Voltar)
   function modal(html, onSubmit, cls, aoCancelar) {
     var ant = $('modal');
-    if (!ant) modalVolta = document.activeElement; else ant.remove();
+    if (!ant) modalVolta = document.activeElement; else { ant.remove(); modalAoFechar(ant); }
     var m = document.createElement('div');
     m.className = 'modal';
     m.id = 'modal';
@@ -10221,9 +10232,12 @@
   }
   function closeModal(depois) {
     var m = $('modal'), v = modalVolta;
-    if (m) { m.remove(); modalCancela = null; modalVolta = null; if (v && v.focus && v !== document.body && v.isConnected) try { v.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
+    if (m) { m.remove(); modalCancela = null; modalVolta = null; if (v && v.focus && v !== document.body && v.isConnected) try { v.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } modalAoFechar(m); }
     if (modalHist || depois) modalSolta(depois);
   }
+  // v414 (Neon): quem abriu a janela pode deixar em m._aoFechar o que fazer quando ela sai por qualquer caminho (×, Esc, Voltar,
+  // closeModal direto ou outra janela no lugar), além do aoCancelar, que só vale para a pessoa fechar sem confirmar
+  function modalAoFechar(m) { var af = m && m._aoFechar; if (!af) return; m._aoFechar = null; try { af(); } catch (e) { if (window.console) console.error(e); } }
   // v207: o cartão recém-aberto rola até ficar à vista: com o começo escondido pelo topo ou o fim atrás da barra de baixo, vai para o alto
   function mostraAberto(id) {
     var el = document.querySelector('article.pt[data-id="' + (window.CSS && CSS.escape ? CSS.escape(id) : id) + '"]');
@@ -11096,7 +11110,8 @@
   }
   // ---------------- relatório fotográfico em PDF (relatorio.js), no modelo do DNIT: uma folha por ponto ou ponte
   var relFoto = null;
-  function relatorioPdf(a) {
+  function relatorioPdf(a) { relFotoInst().abrir(a); }
+  function relFotoInst() {
     if (!relFoto) {
       relFoto = window.RelatorioFoto({
         contratos: function () { return state.contracts.concat(supsFoto()); }, ativo: function () { return visaoOn ? null : active(); }, ordem: sortedPoints, descricao: descRelatorio, ehOae: isOae, nomes: NOMES,
@@ -11106,7 +11121,25 @@
         podeEditar: function () { return !readOnly() && !isFiscal(); }, salvarContrato: salvarCamposContrato, logoSupervisora: window.UNIFILAR_LOGO || null
       });
     }
-    relFoto.abrir(a);
+    return relFoto;
+  }
+  // v414: o relatório fotográfico das NC marcadas na página das NC. As fotos da NC são da galeria da equipe (fotosEq): a foto inteira
+  // vem do Drive pela galeria; o km da legenda é o da foto
+  function relNcPdf(cfg) {
+    // (Neon) a lista guardada serve só se tem todas as fotos pedidas (uma foto recém-enviada ainda não está nela)
+    var pedidas = [], tem = {};
+    cfg.ncs.forEach(function (x) { pedidas = pedidas.concat(x.ids); });
+    (fotosEq.arr || []).forEach(function (f) { tem[f.id] = 1; });
+    var pr = fotosEq.arr && !fotosEqVelha() && pedidas.every(function (id) { return tem[id]; }) ? Promise.resolve(fotosEq.arr) : fotosEqLer();
+    return pr.then(function (arr) {
+      var por = {};
+      (arr || []).forEach(function (f) { por[f.id] = f; });
+      var ncs = cfg.ncs.map(function (x) {
+        return { curto: x.curto, titulo: x.titulo, desc: x.desc, fotos: x.ids.map(function (id) { var f = por[id]; return f ? { id: id, km: f.km, row: f } : { id: id, km: null, row: null }; }) };
+      });
+      return relFotoInst().gerarNc({ cid: cfg.cid, ncs: ncs, juntar: cfg.juntar, resumo: cfg.resumo, prog: cfg.prog, vivo: cfg.vivo, pergunta: cfg.pergunta,
+        arquivo: function (it) { return it.row ? galeriaInst().arquivoDe(it.row) : Promise.reject(new Error('a foto não está na galeria')); } });
+    });
   }
   // texto inicial da descrição: situação de cada serviço (lotes) ou estado de cada grupo na vistoria (pontes, conservação) e a observação
   function descRelatorio(c, p) {
@@ -11328,7 +11361,18 @@
       e.preventDefault(); e.stopPropagation();
       if (b.closest(ncp ? '[data-col="nc"]' : '[data-col="sup"]')) return;   // já está nela
       if (!ncp && supv && supv.podeSair && !supv.podeSair()) return;
-      closeModal(function () { b.click(); });
+      if (ncp && ncPag && ncPag.gerando()) { toast('Espere o PDF terminar.', 3000); return; }   // v414 (Neon): o relatório está saindo
+      // v414 (Neon): ao fechar, a coluna se redesenha e o botão tocado pode ter sido trocado por outro igual: toca no novo
+      var at = ['data-col', 'data-k', 'data-pg', 'data-id', 'data-cid'].map(function (a) { return b.hasAttribute(a) ? '[' + a + '="' + (window.CSS && CSS.escape ? CSS.escape(b.getAttribute(a)) : b.getAttribute(a)) + '"]' : ''; }).join('');
+      var txt = b.textContent;
+      closeModal(function () {
+        var alvo = b;
+        if (!b.isConnected) {
+          var cands = at ? [].slice.call($('colNav').querySelectorAll(b.tagName.toLowerCase() + at)) : [];
+          alvo = cands.filter(function (x) { return x.textContent === txt; })[0] || cands[0] || null;
+        }
+        if (alvo) alvo.click();
+      });
     }, true);
     $('colNav').addEventListener('click', colClique);   // v290
     if ($('ctBar')) $('ctBar').addEventListener('click', colClique);   // v303: a barra do contrato

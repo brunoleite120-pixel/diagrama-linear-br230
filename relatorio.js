@@ -163,12 +163,72 @@
       barra(y, 15, P.titulo, X0, W);
       y += 15;
       doc.setFont('helvetica', 'bold');
-      var rt = 'REGISTROS DE ATIVIDADES EM CAMPO' + (P.periodo ? ' – ' + P.periodo : '');
+      var rt = P.rt || 'REGISTROS DE ATIVIDADES EM CAMPO' + (P.periodo ? ' – ' + P.periodo : '');
       caber(rt, W - 12, 8, 6, true);
       doc.text(rt, X0 + W / 2, y + 10.4, { align: 'center' });
       y += 15;
       hline(y);
 
+      var hRod = 48, yRod = PH - 30 - hRod;
+      if (P.resumo) y = resumo(y, yRod, P.resumo);   // v414: a folha de resumo do trecho (NC), no lugar das fotos
+      else y = fotosEDesc(y, yRod);
+      // rodapé
+      cx = y + hRod / 2;
+      img(P.logos.dnitRodape, X0 + W / 4, cx, 150, 28, 'lg-dnit2');
+      img(P.logos.mt, MID + W / 4, cx, 150, 30, 'lg-mt');
+      y += hRod;
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineWidth(0.9);
+      doc.rect(X0, top, W, y - top);
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(6.5);
+      doc.setTextColor(92, 102, 97);
+      doc.text('Folha ' + P.pag + ' de ' + P.tot + '   ·   gerado em ' + P.gerado, X1, PH - 16, { align: 'right' });
+      doc.setTextColor(0, 0, 0);
+
+      // v414: segmentos do contrato com a trafegabilidade (cor da tela) e o número de NC abertas; depois o texto do resumo
+      function resumo(y0, yFim, R) {
+        var cw = [70, 150, 150, W - 370], cxs = [X0, X0 + 70, X0 + 220, X0 + 370], hCab = 14;
+        doc.setFillColor(238, 241, 246);
+        doc.rect(X0, y0, W, hCab, 'F');
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(7.5);
+        ['SEGMENTO', 'KM', 'TRAFEGABILIDADE', 'NC'].forEach(function (t, i) { doc.text(t, cxs[i] + cw[i] / 2, y0 + 9.6, { align: 'center' }); });
+        var y1 = y0 + hCab;
+        hline(y1);
+        doc.setFontSize(8);
+        var tl = doc.splitTextToSize(String(R.texto || ''), W - 16).slice(0, 8), hTxt = tl.length ? tl.length * 10.5 + 14 : 0;
+        var hl = Math.max(9, Math.min(16, (yFim - y1 - hTxt) / Math.max(1, R.linhas.length))), y2 = y1;
+        R.linhas.forEach(function (l) {
+          if (y2 + hl > yFim - hTxt + 0.1) return;
+          var cor = rgb(l.fill), tinta = rgb(l.ink);
+          if (cor) { doc.setFillColor(cor[0], cor[1], cor[2]); doc.rect(cxs[2] + 1, y2 + 1, cw[2] - 2, hl - 2, 'F'); }
+          var fs = Math.min(8, hl * 0.6), by = y2 + hl / 2 + fs * 0.35;
+          doc.setFontSize(fs);
+          doc.setFont('helvetica', 'bold');
+          doc.text(String(l.seg || ''), cxs[0] + cw[0] / 2, by, { align: 'center' });
+          doc.setFont('helvetica', 'normal');
+          doc.text(String(l.km || ''), cxs[1] + cw[1] / 2, by, { align: 'center' });
+          if (tinta) doc.setTextColor(tinta[0], tinta[1], tinta[2]);
+          doc.setFont('helvetica', 'bold');
+          doc.text(String(l.traf || ''), cxs[2] + cw[2] / 2, by, { align: 'center' });
+          doc.setTextColor(0, 0, 0);
+          doc.text(l.n ? String(l.n) : '–', cxs[3] + cw[3] / 2, by, { align: 'center' });
+          y2 += hl;
+          doc.setDrawColor(201, 208, 216); doc.setLineWidth(0.4); doc.line(X0, y2, X1, y2);
+        });
+        [cxs[1], cxs[2], cxs[3]].forEach(function (x) { doc.setDrawColor(0, 0, 0); doc.setLineWidth(0.6); doc.line(x, y0, x, y2); });
+        hline(y2);
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(8);
+        tl.forEach(function (t, i) { doc.text(t, X0 + 8, y2 + 14 + i * 10.5); });
+        hline(yFim);
+        return yFim;
+      }
+      function rgb(h) { var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(String(h || '')); return m ? [parseInt(m[1], 16), parseInt(m[2], 16), parseInt(m[3], 16)] : null; }
+
+      // as fotos e a descrição (a folha de sempre)
+      function fotosEDesc(y, yRod) {
       // descrição: mede antes, para as fotos ocuparem o resto da folha
       doc.setFont('helvetica', 'normal');
       doc.setFontSize(8);
@@ -182,7 +242,7 @@
         String(P.desc || '').split('\n').forEach(function (par) { dl = dl.concat(doc.splitTextToSize(par, W - LBL - 14)); });
       }
       dl = cortar(dl, maxL);
-      var hDesc = Math.max(30, dl.length * 10 + 12), hRod = 48, yRod = PH - 30 - hRod, yDesc = yRod - hDesc - 13;
+      var hDesc = Math.max(30, dl.length * 10 + 12), yDesc = yRod - hDesc - 13;
 
       // fotos: 1 ou 2 na largura toda; 2 × 2 até 4; 2 × 3 com 5 ou 6
       var nF = P.fotos.length, cols = nF <= 2 ? 1 : 2, rows = nF <= 2 ? Math.max(1, nF) : nF > 4 ? 3 : 2;
@@ -220,19 +280,8 @@
       vline(X0 + LBL, y, y + hDesc);
       y += hDesc;
       hline(y);
-      // rodapé
-      cx = y + hRod / 2;
-      img(P.logos.dnitRodape, X0 + W / 4, cx, 150, 28, 'lg-dnit2');
-      img(P.logos.mt, MID + W / 4, cx, 150, 30, 'lg-mt');
-      y += hRod;
-      doc.setDrawColor(0, 0, 0);
-      doc.setLineWidth(0.9);
-      doc.rect(X0, top, W, y - top);
-      doc.setFont('helvetica', 'normal');
-      doc.setFontSize(6.5);
-      doc.setTextColor(92, 102, 97);
-      doc.text('Folha ' + P.pag + ' de ' + P.tot + '   ·   gerado em ' + P.gerado, X1, PH - 16, { align: 'right' });
-      doc.setTextColor(0, 0, 0);
+      return y;
+      }
     };
   }
 
@@ -582,6 +631,84 @@
         });
       }
     }
-    return { abrir: abrir };
+    // v414: relatório fotográfico das NC marcadas na página das NC (nc-pagina.js). O mesmo modelo de folha; a primeira pode ser o
+    // resumo do trecho (segmentos com a trafegabilidade e as NC abertas). Fotos numeradas em sequência no relatório inteiro.
+    //   cfg: { cid, ncs: [{ curto, titulo, fotos: [it], desc }], juntar, resumo: { titulo, linhas, texto } | null,
+    //          arquivo(it) -> Promise<Blob>, prog(texto), vivo() -> bool, pergunta(texto) -> Promise<bool> }
+    function planoNc(cfg) {
+      var plano = [];
+      if (cfg.resumo) plano.push({ resumo: cfg.resumo, n: 0 });
+      cfg.ncs.forEach(function (x) {
+        var nf = Math.max(1, Math.ceil(x.fotos.length / 6)), blocos = [], i = 0;
+        for (var j = 0; j < nf; j++) { var q = Math.ceil((x.fotos.length - i) / (nf - j)); blocos.push(x.fotos.slice(i, i + q)); i += q; }
+        blocos.forEach(function (bl, j) {
+          var pd = { x: x, fotos: bl, parte: j + 1, partes: blocos.length }, ult = plano[plano.length - 1];
+          if (cfg.juntar && blocos.length === 1 && ult && !ult.resumo && !ult.dividida && ult.n + bl.length <= 6) { ult.itens.push(pd); ult.n += bl.length; }
+          else plano.push({ itens: [pd], n: bl.length, dividida: blocos.length > 1 });
+        });
+      });
+      return plano;
+    }
+    function gerarNc(cfg) {
+      var cs = o.contratos(), c = cs.filter(function (k) { return k.id === cfg.cid; })[0];
+      if (!c) return Promise.reject(new Error('contrato'));
+      var plano = planoNc(cfg), nFotos = plano.reduce(function (s, pg) { return s + pg.n; }, 0), feitas = 0, falhas = 0, numF = 0;
+      var hoje = br(iso(new Date())), rt = 'NÃO CONFORMIDADES – SITUAÇÃO EM ' + hoje;
+      function vivo() { if (cfg.vivo && !cfg.vivo()) throw { parou: true }; }
+      function kmFt(it) { return it.km != null && it.km !== '' && isFinite(it.km) ? 'KM ' + Number(it.km).toLocaleString('pt-BR', { minimumFractionDigits: 3, maximumFractionDigits: 3 }) : ''; }
+      cfg.prog('Preparando…');
+      return o.ensureLibs().then(function () {
+        var doc = new window.jspdf.jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4', compress: true });
+        doc.setProperties({ title: 'Relatório fotográfico de não conformidades - ' + [c.lote, c.numero].filter(Boolean).join(' - '), author: c.supervisora || '', creator: 'Diagrama linear' });
+        var folha = Folha(doc), cadeia = Promise.resolve();
+        var base = function (ip) {
+          return { logos: LG, logoSup: o.logoSupervisora, executora: String(c.executora || '-').toUpperCase(), supervisora: String(c.supervisora || '-').toUpperCase(),
+            contrato: c.numero || '', ctSupervisao: c.ctSupervisao || '', objeto: c.objeto || '', local: localPadrao(c), rt: rt, pag: ip + 1, tot: plano.length, gerado: hoje };
+        };
+        plano.forEach(function (pg, ip) {
+          cadeia = cadeia.then(function () {
+            vivo();
+            if (pg.resumo) {
+              if (ip > 0) doc.addPage('a4', 'portrait');
+              folha(Object.assign(base(ip), { titulo: pg.resumo.titulo, resumo: pg.resumo }));
+              return;
+            }
+            pg.fotos = [].concat.apply([], pg.itens.map(function (pd) { return pd.fotos; }));
+            var imgs = pg.fotos.map(function () { return null; }), prox = 0;
+            var vez = function () {
+              vivo();
+              if (prox >= pg.fotos.length) return null;
+              var j = prox++, it = pg.fotos[j];
+              feitas++;
+              cfg.prog('Foto ' + feitas + ' de ' + nFotos + '…');
+              return cfg.arquivo(it).catch(function () { return cfg.arquivo(it); }).then(paraJpeg).then(function (im) { im.alias = 'ft-' + it.id; imgs[j] = im; }, function () { falhas++; }).then(vez);
+            };
+            return Promise.all([0, 1, 2].map(function () { return Promise.resolve().then(vez); })).then(function () {
+              vivo();
+              if (ip > 0) doc.addPage('a4', 'portrait');
+              var um = pg.itens[0], varios = pg.itens.length > 1, ini = numF + 1, leg = [];
+              pg.itens.forEach(function (pd) { pd.fotos.forEach(function (it) { numF++; var km = kmFt(it); leg.push('FOTO ' + pad2(numF) + (varios ? ' – ' + pd.x.curto : '') + (km ? ' – ' + km : '')); }); });
+              folha(Object.assign(base(ip), {
+                titulo: varios ? 'NÃO CONFORMIDADES: ' + pg.itens.map(function (pd) { return pd.x.curto; }).join(' · ') : um.x.titulo + (um.partes > 1 ? ' – FOLHA ' + um.parte + '/' + um.partes : ''),
+                fotos: imgs, numIni: ini, legendas: leg, rotDesc: 'Não conformidade:',
+                desc: varios ? pg.itens.filter(function (pd) { return String(pd.x.desc || '').trim(); }).map(function (pd) { return pd.x.curto + ': ' + String(pd.x.desc).trim().replace(/\s*\n+\s*/g, ' '); }) : um.x.desc
+              }));
+            });
+          });
+        });
+        return cadeia.then(function () {
+          vivo();
+          if (!falhas) return true;
+          return cfg.pergunta(plural(falhas, 'foto não veio', 'fotos não vieram') + ' do Drive (sem conexão?) e ' + (falhas === 1 ? 'ficaria' : 'ficariam') + ' em branco no PDF. Gerar assim mesmo?');
+        }).then(function (sim) {
+          if (!sim) throw { parou: true };
+          vivo();
+          var nome = ('Relatório fotográfico NC - ' + nomes.partesArquivo(c).join(' - ') + ' - ' + iso(new Date()) + '.pdf').replace(/[\\/:*?"<>|]/g, '-');
+          cfg.prog('Salvando…');
+          return Promise.resolve(o.saveBlob(nome, doc.output('blob'), 'PDF gerado: ' + nome)).then(function () { return { nome: nome, falhas: falhas, folhas: plano.length }; });
+        });
+      });
+    }
+    return { abrir: abrir, gerarNc: gerarNc, planoNc: planoNc };
   };
 })();
