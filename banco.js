@@ -84,6 +84,25 @@
     });
   }
   function rpc(fn, args) { return req('rpc/' + fn, args || {}); }
+  // v411 (Astra, 6ª, achados 56 e 57): a leitura com revisão e as confirmações de gravação só valem inteiras; o que vier diferente
+  // (corpo cortado, linha vazia ou de outra OAE, id repetido, revisão que não é inteiro) vira erro antes de chegar ao cache das OAEs
+  function inteiro(n, min) { return typeof n === 'number' && isFinite(n) && Math.floor(n) === n && n >= min && n <= 9007199254740991; }
+  // (7ª, achado 67) o id como a tabela aceita e as listas da inspeção e do cadastro como listas
+  var OAE_ID = /^(cad|i-[0-9]{4}-[0-9]{2}-[0-9]{2}(-[0-9]{1,2})?)$/, OAE_LISTAS = ['fotos', 'notas', 'danos', 'insuf', 'pares', 'evol', 'tramos', 'elementos', 'croquis'];
+  function oaeDadosOk(d) { return !!d && typeof d === 'object' && !Array.isArray(d) && OAE_LISTAS.every(function (c) { return d[c] == null || Array.isArray(d[c]); }); }
+  function oaeLeituraOk(oae, r) {
+    var ok = !!r && typeof r === 'object' && !Array.isArray(r) && inteiro(r.rev, 0) && Array.isArray(r.linhas), vistos = Object.create(null);
+    ok = ok && r.linhas.every(function (z) {
+      if (!z || typeof z !== 'object' || Array.isArray(z) || z.oae !== oae || typeof z.id !== 'string' || !OAE_ID.test(z.id) || vistos[z.id] || !inteiro(z.versao, 1) || !oaeDadosOk(z.dados)) return false;
+      vistos[z.id] = 1; return true;
+    });
+    if (!ok) throw new Error('resposta inválida do banco'); return r;
+  }
+  // (7ª, achado 67) uma gravação feita sobe a revisão (>= 1; o "já não estava" pode vir com 0); a versão gravada é a seguinte à enviada
+  function oaeConfirmaOk(r, grava, vEnv) {
+    if (!r || typeof r !== 'object' || Array.isArray(r) || r.ok !== true || !inteiro(r.rev, !grava && r.ja ? 0 : 1) || (grava && (!inteiro(r.versao, 1) || (vEnv > 0 && r.versao !== vEnv + 1)))) throw new Error('resposta inválida do banco');
+    return r;
+  }
 
   window.Banco = {
     carregar: function (cred) {
@@ -211,8 +230,10 @@
     supHistLer: function (cred, alvo, chave, limite) { return rpc('sup_hist_ler', { p_cred: cred, p_alvo: alvo, p_chave: chave, p_limite: limite || 20 }); },
     // v376 (migração 37): OAEs · P09 e P14A (cadastro e inspeções de cada OAE, tabela sup_oae)
     supOaeLer: function (cred, oae) { return rpc('sup_oae_ler', { p_cred: cred, p_oae: oae || null }).then(function (r) { return r || []; }); },
-    supOaeGravar: function (cred, oae, id, dados, versao, resumo) { return rpc('sup_oae_gravar', { p_cred: cred, p_oae: oae, p_id: id, p_dados: dados, p_versao: versao || 0, p_resumo: resumo || null }); },
-    supOaeApagar: function (cred, oae, id, versao) { return rpc('sup_oae_apagar', { p_cred: cred, p_oae: oae, p_id: id, p_versao: versao || 0 }); },
+    // v411 (migração 39): {rev, linhas} da OAE numa fotografia só; resposta sem esse formato (vazia, cortada, inválida) é erro, nunca "a OAE ficou vazia"
+    supOaeLerRev: function (cred, oae) { return rpc('sup_oae_ler_rev', { p_cred: cred, p_oae: oae }).then(function (r) { return oaeLeituraOk(oae, r); }); },
+    supOaeGravar: function (cred, oae, id, dados, versao, resumo) { return rpc('sup_oae_gravar', { p_cred: cred, p_oae: oae, p_id: id, p_dados: dados, p_versao: versao || 0, p_resumo: resumo || null }).then(function (r) { return oaeConfirmaOk(r, true, versao || 0); }); },
+    supOaeApagar: function (cred, oae, id, versao) { return rpc('sup_oae_apagar', { p_cred: cred, p_oae: oae, p_id: id, p_versao: versao || 0 }).then(function (r) { return oaeConfirmaOk(r, false); }); },
     medSupDescartar: function (cred, n, versao) { return rpc('med_sup_descartar', { p_cred: cred, p_n: n, p_versao: versao }); }
   };
 })();

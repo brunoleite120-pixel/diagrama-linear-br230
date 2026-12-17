@@ -6802,6 +6802,7 @@
       medSupEntrega: function (n, processo, data, desfazer, motivo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupEntrega ? window.Banco.medSupEntrega(banco.login.codigo, n, processo, data, desfazer, motivo) : Promise.reject(new Error('atualize o app')); },
       // v376 (migração 37): OAEs · P09 e P14A; os pontos das OAEs vêm de state.contracts (ct-424 e ct-oaesp)
       oaeLer: function (oae) { return window.Banco.supOaeLer(banco.login.codigo, oae); },
+      oaeLerRev: function (oae) { return window.Banco.supOaeLerRev ? window.Banco.supOaeLerRev(banco.login.codigo, oae) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); },   // v411 (39; 6ª, achado 60)
       oaeGravar: function (oae, id, dados, versao, resumo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supOaeGravar(banco.login.codigo, oae, id, dados, versao, resumo); },
       oaeApagar: function (oae, id, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supOaeApagar(banco.login.codigo, oae, id, versao); },
       oaeApaga: function () { return nivel() >= 3 && !readOnly(); },
@@ -10193,9 +10194,9 @@
     if (!m) return;
     // v410: uma janela dentro da janela (o croqui em tela cheia) cuida do Esc e do Tab; com o foco fora dela (ex.: depois de um redesenho),
     // o Esc fecha só ela e o Tab volta para dentro dela
-    var pr = m.querySelector('[data-esc-proprio]');
+    var prs = m.querySelectorAll('[data-esc-proprio]'), pr = prs.length ? prs[prs.length - 1] : null;   // v411 (Astra): a de cima (a janela do croqui por cima da tela cheia)
     if (pr) {
-      if (e.target && e.target.closest && e.target.closest('[data-esc-proprio]')) return;
+      if (e.target && e.target.nodeType === 1 && pr.contains(e.target)) return;   // v411 (Astra, 3ª): só a de cima cuida das teclas dela; com o foco na de baixo, Esc e Tab vão para a de cima
       if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); var bx = pr.querySelector('[data-esc-fecha]'); if (bx) bx.click(); return; }
       if (e.key === 'Tab') { e.preventDefault(); e.stopPropagation(); var l0 = Array.prototype.filter.call(pr.querySelectorAll('button:not([disabled]), select:not([disabled]), a[href], input:not([disabled])'), function (z) { return z.getClientRects().length; }); if (l0.length) l0[e.shiftKey ? l0.length - 1 : 0].focus(); return; }
     }

@@ -40,7 +40,7 @@
   var ELEM = [['familia', 'Família de elementos'], ['detalhe', 'Detalhe'], ['individuais', 'Elementos']];
 
   var S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: 0, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } };
-  function zera() { S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: S.ses + 1, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } }; }
+  function zera() { tiraAdiado(); if (cqpEl) { cqpEl.remove(); cqpEl = null; } S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: S.ses + 1, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } }; }
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function nBr(v, d) { if (v === null || v === undefined || v === '' || !isFinite(Number(v))) return ''; return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d }); }
@@ -104,11 +104,137 @@
   // a inspeção em edição sumiu do banco (outra pessoa tirou)
   function ieOrfa(k) { var l = linhas(k); return !!(S.ie && S.ieOae === k && !S.ieNova && l && !l.some(function (r) { return r.id === S.ieId; })); }
   function carregaOae(x, k, forca) {
-    var o = S.oae[k]; if (o && !forca && (o.lendo || o.rows || o.erro)) return;
-    var se = S.ses, rq = (o && o.rq || 0) + 1, vale = function () { return se === S.ses && S.oae[k] && S.oae[k].rq === rq; };
-    S.oae[k] = { lendo: true, rows: o && o.rows, rq: rq };
-    x.api.oaeLer(k).then(function (r) { if (vale()) S.oae[k] = { rows: normRows(r), rq: rq }; }, function (e) { if (vale()) S.oae[k] = { erro: x.erroTxt(e), rows: o && o.rows, rq: rq }; })
-      .then(function () { if (vale() && (podeRedesenhar() || ieOrfa(k))) x.redesenha(); });   // com o cadastro em edição não redesenha (a tela nova aparece ao salvar ou cancelar)
+    var o = S.oae[k]; if (o && !forca && (o.lendo || (o.rows && o.rev != null && o.rev >= pisoDe(k) && !o.duvida) || o.erro)) return;   // (7ª) a fotografia incompleta é relida ao entrar
+    // (Astra, v411, 5ª) o número da leitura só diz se esta é a que a tela espera (o "Lendo…" e o aviso de erro); os dados entram pela
+    // revisão da OAE (poeLeitura), venha a resposta de onde vier
+    var se = S.ses, lq = novaLeit(), st = S.oae[k] || (S.oae[k] = {});
+    st.lendo = lq; delete st.erro;
+    lerRev(x, k).then(function (r) {
+      if (se !== S.ses) return;
+      poeLeitura(x, k, r, lq);
+      var s2 = S.oae[k]; if (s2 && s2.lendo === lq) delete s2.lendo;
+    }, function (e) {
+      // (Astra, v411, 5ª) o erro não põe de volta as linhas de quando a leitura começou: fica o que está no cache agora
+      if (se !== S.ses) return; var s2 = S.oae[k]; if (!s2 || s2.lendo !== lq) return;
+      delete s2.lendo; s2.erro = x.erroTxt(e); s2.erroLq = lq;
+    }).then(function () { if (se !== S.ses) return; if (podeRedesenhar() || ieOrfa(k)) x.redesenha(); else depoisDoCampo(x, se); });   // com o cadastro em edição ou o cursor num campo, redesenha quando o campo perde o foco
+  }
+  // (Astra, v411, 3ª a 6ª rodadas; migração 39) o cache de cada OAE é uma fotografia inteira do banco com o número de revisão da OAE
+  // (sup_oae_rev, que sobe a cada gravação ou exclusão de qualquer linha dela). A ordem em que os pedidos começam não diz em que ordem
+  // o banco os atendeu, e a falta de uma linha não diz se ela saiu ou se ainda não existia; a revisão diz. Então:
+  //  - uma leitura entra inteira, no lugar do que havia, só se a revisão dela é maior que a do cache e não é menor que o piso da OAE;
+  //  - o piso (S.piso) é a revisão da última gravação deste aparelho (ou da carga) que o cache não pôde encaixar em ordem: uma leitura
+  //    de antes dela não volta a tela para trás (nem repovoa o cache apagado no fim da carga);
+  //  - a gravação deste aparelho entra no cache se a revisão dela é maior que a do cache; se é a seguinte, o cache continua em ordem;
+  //    se pulou alguma (outra pessoa gravou no meio), a linha entra, o piso sobe e a OAE é relida.
+  // A edição aberta sem mudança local, de uma inspeção cuja versão mudou (ou que sumiu), fecha junto e a tela passa a mostrar o banco.
+  // Com mudança local ela fica (o "Salvar" avisa do conflito); a edição de outra inspeção não é tocada.
+  // (Astra, v411, 6ª rodada) e ainda:
+  //  - a fotografia só serve para conferir uma exportação (PDF, Word, Excel) se está COMPLETA: revisão conhecida, não abaixo do piso e
+  //    sem dúvida (achado 53). Uma gravação que pulou revisões deixa a linha nova à vista, mas a fotografia fica incompleta até a releitura;
+  //  - uma gravação sem confirmação válida, ou um "já não estava" (ja: true), não mexe nas linhas: a OAE fica "em dúvida" e é relida; a
+  //    leitura da mesma revisão passa a valer (achados 57 e 59);
+  //  - o fim da carga guarda a maior revisão conhecida no piso e corta as leituras começadas antes dele (achado 54);
+  //  - além da versão, o conteúdo (a assinatura do JSON) entra nas comparações: uma mudança feita por SQL à mão não passa (achado 58;
+  //    a migração 40 também sobe a versão nesse caso).
+  // (Astra, v411, 7ª rodada) e mais:
+  //  - a dúvida guarda o número da última leitura já pedida quando ela surgiu: só uma leitura pedida DEPOIS a encerra (achado 61);
+  //  - todo resultado desconhecido de uma gravação (sem rede, resposta cortada, prazo, erro do servidor) e todo conflito deixam a OAE em
+  //    dúvida, e a fotografia não serve para exportar até a releitura (achado 62);
+  //  - uma leitura começada antes do fim da carga não entra, mas se trouxer revisão maior que tudo o que se sabe, sobe o piso e a OAE é
+  //    relida (achado 63);
+  //  - e a trava final: logo antes de entregar o PDF, o Word ou o Excel, uma leitura nova do banco precisa trazer a inspeção e o cadastro
+  //    exatamente como na conferência; senão o arquivo não sai (achados 61 a 63, por qualquer caminho).
+  // (8ª, Neon, achado 69) o número das leituras é do módulo: fechar e reabrir a Supervisão (zera) não o faz voltar
+  var LSEQ = 0;
+  function novaLeit() { return ++LSEQ; }
+  // a releitura agendada só vale na sessão em que foi pedida
+  function releLogo(x, k) { var se = S.ses; setTimeout(function () { if (se === S.ses) carregaOae(x, k, true); }, 0); }
+  function pisoDe(k) { return (S.piso && S.piso[k]) || 0; }
+  function sobePiso(k, rev) { var p = S.piso || (S.piso = {}); p[k] = Math.max(p[k] || 0, rev); }
+  function corteDe(k) { return (S.corte && S.corte[k]) || 0; }
+  function fotoCompleta(k) { var st = S.oae[k]; return !!(st && st.rows && st.rev != null && st.rev >= pisoDe(k) && !st.duvida); }
+  var SIG = typeof WeakMap === 'function' ? new WeakMap() : null;
+  function sigDe(o) { if (!o || typeof o !== 'object' || !SIG) return estavel(o); var s = SIG.get(o); if (s == null) { s = estavel(o); SIG.set(o, s); } return s; }
+  function assin(rows) { return (rows || []).map(function (z) { return z.id + ':' + (z.versao || 0) + ':' + sigDe(z.dados); }).sort().join(','); }
+  // (achado 60) a aba aberta antes da atualização pode ter o app.js velho, sem a leitura com revisão
+  function lerRev(x, k) { return typeof x.api.oaeLerRev === 'function' ? x.api.oaeLerRev(k) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); }
+  function emDuvida(x, k) { var st = S.oae[k]; if (st) { st.duvida = true; st.duvidaLq = LSEQ; } releLogo(x, k); }
+  function semConfirmar(e) { return /resposta inválida/.test(e && e.message || ''); }
+  // (7ª, achado 62) o banco pode ter gravado: sem rede, resposta que não chegou inteira, prazo, erro do servidor ou resposta inválida.
+  // Um 4xx do banco (conflito, sem acesso) e o "só consulta" da aba não chegaram a gravar.
+  function incerto(e) { return !!e && (e.status === 0 || e.status >= 500 || semConfirmar(e)); }
+  // devolve true se a leitura entrou no cache; a tela é redesenhada quando o que ela mostra mudou
+  function poeLeitura(x, k, r, lq) {
+    var st = S.oae[k] || (S.oae[k] = {}), rev = r.rev, fecha = !st.duvida || lq > (st.duvidaLq || 0);   // (7ª, 61) só uma leitura pedida depois da dúvida a encerra
+    if (rev < pisoDe(k)) return false;   // de antes de uma gravação deste aparelho
+    if (lq <= corteDe(k)) {   // começada antes do fim da carga: não entra; (7ª, 63) mas, se é mais nova que tudo o que se sabe, o piso sobe e relê
+      if (rev > Math.max(pisoDe(k), st.rev == null ? -1 : st.rev)) { sobePiso(k, rev); releLogo(x, k); }
+      return false;
+    }
+    if (st.rows && st.rev != null && (st.duvida && fecha ? rev < st.rev : rev <= st.rev)) {   // velha: o cache já tem uma fotografia igual ou mais nova
+      if (rev === st.rev && !st.duvida && lq >= (st.erroLq || 0)) { delete st.erro; delete st.erroLq; }   // (6ª, achado 56) a mesma revisão, lida depois do erro: o aviso sai
+      return false;
+    }
+    var antes = st.rows ? assin(st.rows) : null, tinha = !!S.ie;
+    st.rows = normRows(r.linhas); st.rev = rev; if (fecha) { delete st.duvida; delete st.duvidaLq; }
+    if (lq >= (st.erroLq || 0)) { delete st.erro; delete st.erroLq; }   // (Astra, v411, 5ª, achado 51) o aviso de uma leitura mais nova que falhou fica
+    ieConfere(k);
+    if (antes !== null && antes !== assin(st.rows)) {   // (Astra, v411, 5ª, achado 46) o que a tela mostra mudou: redesenha já (ou quando o campo perde o foco)
+      var se = S.ses;
+      setTimeout(function () { if (se !== S.ses) return; if (podeRedesenhar() || (tinha && !S.ie)) x.redesenha(); else depoisDoCampo(x, se); }, 0);
+    }
+    return true;
+  }
+  // a gravação deste aparelho (salvar a inspeção ou o cadastro; row = null: tirar a inspeção id)
+  function gravouRow(x, k, id, row, resp) {
+    var st = S.oae[k] || (S.oae[k] = {}), cur = st.rev == null ? -1 : st.rev, rev = resp && typeof resp === 'object' ? resp.rev : null;
+    // (6ª, achado 57) sem a revisão válida, o resultado é desconhecido: as linhas não mudam, a OAE fica em dúvida e é relida
+    if (typeof rev !== 'number' || !isFinite(rev) || rev < 0 || Math.floor(rev) !== rev) { emDuvida(x, k); return; }
+    // (6ª, achado 59) "já não estava": esta operação não mudou nada; a revisão devolvida pode ser de outra gravação (uma recriação)
+    if (resp.ja) { sobePiso(k, rev); emDuvida(x, k); return; }
+    if (!st.rows) { sobePiso(k, rev); releLogo(x, k); return; }   // sem a OAE no cache: relê
+    if (rev <= cur) return;   // (Astra, v411, 5ª, achado 47) a confirmação atrasada: o cache já tem uma fotografia desta gravação ou mais nova
+    st.rows = st.rows.filter(function (z) { return z.id !== id; }).concat(row ? [row] : []);
+    if (rev === cur + 1) st.rev = rev;
+    else { sobePiso(k, rev); releLogo(x, k); }   // outra gravação no meio: o cache relê a OAE inteira
+    ieConfere(k);   // (7ª, achado 68) a edição limpa de uma inspeção tirada (ou mudada) daqui também fecha
+  }
+  function ieConfere(k) {
+    if (S.ie && S.ieOae === k && !S.ieNova && !S.ieSujo) { var ri = (linhas(k) || []).filter(function (r) { return r.id === S.ieId; })[0]; if (!ri || (ri.versao || 0) !== (S.ieVer || 0) || (S.ieSig0 != null && sigDe(ri.dados) !== S.ieSig0)) ieSai(); }
+  }
+  // a leitura da conferência do PDF e do Relatório entra no cache primeiro (mesmo que a montagem tenha parado: achado 52); devolve as linhas
+  function lida(x, k, r, lq) { poeLeitura(x, k, r, lq); var nr = normRows(r.linhas); nr.rev = r.rev; return nr; }
+  // as versões, no cache, da inspeção e do cadastro (null: a inspeção não está mais): a montagem do PDF e a do Relatório guardam
+  // essas versões quando conferem o banco e param se elas mudarem (salvar ou tirar aqui, ou uma leitura trazendo versão nova)
+  // (Astra, v411, 4ª a 6ª) a montagem só segue se a inspeção e o cadastro da resposta são os da janela E são os que o cache tem agora
+  // (se o cache já tem uma revisão mais nova, com outra versão, esta resposta é velha: para). Devolve os dados copiados da própria resposta.
+  function confere(x, k, id, nr, vI, vC, dI, dC) {
+    var ri = nr.filter(function (z) { return z.id === id; })[0], rc = nr.filter(function (z) { return z.id === 'cad'; })[0];
+    if (!ri || !ri.dados || ri.dados.tipo === 'antiga') { if (versoesDe(k, id) === null) { carregaLista(x, true); throw new Error('sumiu'); } throw new Error('mudou'); }
+    if ((ri.versao || 0) !== vI || (rc ? rc.versao || 0 : -1) !== vC || estavel(ri.dados) !== dI || (rc ? estavel(rc.dados) : '') !== dC) { carregaLista(x, true); throw new Error('mudou'); }
+    // (6ª, achado 53) a resposta só vale se o cache ficou com uma fotografia completa da MESMA revisão dela; senão relê e para
+    if (!fotoCompleta(k)) { carregaOae(x, k, true); throw new Error('mudou'); }
+    if (S.oae[k].rev !== nr.rev || fotoDe(k, id) !== vI + '|' + vC + '#' + dI + '#' + dC) throw new Error('mudou');
+    return { ins: clone(ri.dados), cad: rc && rc.dados ? clone(rc.dados) : {} };
+  }
+  // (6ª, achado 58) versões e conteúdo da inspeção e do cadastro no cache (null: a inspeção não está)
+  function fotoDe(k, id) { return fotoDeRows(linhas(k) || [], id); }
+  function fotoDeRows(l, id) {
+    var ri = l.filter(function (r) { return r.id === id; })[0], rc = l.filter(function (r) { return r.id === 'cad'; })[0];
+    return ri ? (ri.versao || 0) + '|' + (rc ? rc.versao || 0 : -1) + '#' + sigDe(ri.dados) + '#' + (rc ? sigDe(rc.dados) : '') : null;
+  }
+  // (7ª, achados 61 a 63) a trava final: uma leitura nova (pedida agora, depois da montagem) precisa trazer a inspeção e o cadastro
+  // exatamente como na conferência (v = fotoDe da conferência); senão o arquivo não sai. A leitura também entra no cache.
+  function selo(x, k, id, v) {
+    var lq = novaLeit(), se = S.ses;
+    return lerRev(x, k).then(function (rv) { if (se !== S.ses) throw new Error('parado');   // (8ª, Neon, 69) a resposta de antes de fechar a Supervisão não entra no cache novo
+      var nr = lida(x, k, rv, lq); if (v == null || fotoDeRows(nr, id) !== v) { var e = new Error('mudou'); e.selo = true; throw e; } });
+  }
+  function confereVale(k, id, v) { return v == null || (fotoCompleta(k) && fotoDe(k, id) === v); }
+  function versoesDe(k, id) {
+    var l = linhas(k) || [], ri = l.filter(function (r) { return r.id === id; })[0], rc = l.filter(function (r) { return r.id === 'cad'; })[0];
+    return ri ? (ri.versao || 0) + '|' + (rc ? rc.versao || 0 : -1) : null;
   }
   function linhas(k) { var o = S.oae[k]; return o && o.rows ? o.rows : null; }
   // v377: o número da figura vira inteiro positivo e único (ele entra no HTML e no desenho); o resto do que vem do banco passa por x.esc
@@ -118,6 +244,8 @@
     d.fotos = d.fotos.filter(function (f) { return f && typeof f === 'object'; });
     d.fotos.forEach(function (f) { var n = parseInt(f.n, 10); f.n = isFinite(n) && n > 0 && n < 100000 && !vistos[n] ? n : 0; if (f.n) { vistos[f.n] = 1; mx = Math.max(mx, f.n); } });
     d.fotos.forEach(function (f) { if (!f.n) { f.n = ++mx; vistos[f.n] = 1; } });
+    // v411 (Astra, 3ª): o vão do lugar vira número (um "1" em texto passava na conferência do PDF e não se desenhava)
+    d.fotos.forEach(function (f) { var l = f.lugar; if (l && typeof l === 'object' && l.vao != null && typeof l.vao !== 'number') { var v = l.vao === '' ? NaN : Number(l.vao); l.vao = isFinite(v) && v > 0 ? v : null; } });
     return d;
   }
   function normRows(r) { return (Array.isArray(r) ? r : []).map(function (z) { if (z && z.dados) normFotos(z.dados); return z; }); }
@@ -325,6 +453,10 @@
     // v410 (4ª e 5ª revisões): as setas ficam embaixo de todos os números e seguram o toque (sem ação): o toque na seta não atravessa
     // para a parte de baixo, que mudaria a foto de lugar
     var out = [], cham = [], setas = [], postos = [], K = op.k || 1, R = 11 * K;   // cham: as linhas de chamada, desenhadas antes (embaixo) de todos os números
+    // (Astra, v411, 4ª) o número e a seta não cobrem o título nem os quadros de texto do desenho (op.reserva, em unidades do desenho);
+    // e o número posto em cima de outro (sem lugar livre) fica registrado em op.sobre, com o mesmo critério do desenho (círculos que se cruzam)
+    var rsv = op.reserva || [], longe = function (px, py, m) { return rsv.every(function (r) { var dx = Math.max(r[0] - px, 0, px - r[2]), dy = Math.max(r[1] - py, 0, py - r[3]); return dx * dx + dy * dy > m * m; }); };
+    op.sobre = {}; op.nSobre = 0;
     op.pins.forEach(function (q) {
       var l = q.lugar || q.sug; if (!l || l.vista !== op.vista) return;
       var pt = P.filter(function (p) { return p.el === l.el && (p.vao || null) === (l.vao || null); })[0];
@@ -333,7 +465,23 @@
       // ganha uma linha fina até o lugar de verdade
       // v410 (3ª revisão): o número (e a ponta da seta) não sai do desenho; nas beiradas o lugar livre fica para dentro
       var a0 = semDir(l) ? null : (Number(l.ang) || 0) * Math.PI / 180, bx = op.box || [Infinity, Infinity], mg = R + 2 * K + 2;
-      var cabe = function (px, py) { if (px < mg || py < mg || px > bx[0] - mg || py > bx[1] - mg) return false; if (a0 == null) return true; var tx = px + 30 * K * Math.cos(a0), ty = py + 30 * K * Math.sin(a0); return tx >= 2 && ty >= 2 && tx <= bx[0] - 2 && ty <= bx[1] - 2; };
+      var cabe = function (px, py) {
+        if (px < mg || py < mg || px > bx[0] - mg || py > bx[1] - mg || !longe(px, py, R + 2 * K)) return false; if (a0 == null) return true;
+        var tx = px + 30 * K * Math.cos(a0), ty = py + 30 * K * Math.sin(a0);
+        return tx >= 2 && ty >= 2 && tx <= bx[0] - 2 && ty <= bx[1] - 2 && !triToca(tri(px, py, a0));
+      };
+      // (Astra, v411, 5ª, achado 49) a seta inteira (o triângulo, não só o eixo) fica fora do título e dos quadros: alguma aresta cruza
+      // o retângulo (com 1 de folga), ou um canto do retângulo está dentro do triângulo
+      var segRet = function (a, b, r) {
+        var t0 = 0, t1 = 1, dx = b[0] - a[0], dy = b[1] - a[1], pp = [-dx, dx, -dy, dy], qq = [a[0] - r[0], r[2] - a[0], a[1] - r[1], r[3] - a[1]];
+        for (var i = 0; i < 4; i++) {
+          if (pp[i] === 0) { if (qq[i] < 0) return false; continue; }
+          var u = qq[i] / pp[i];
+          if (pp[i] < 0) { if (u > t1) return false; if (u > t0) t0 = u; } else { if (u < t0) return false; if (u < t1) t1 = u; }
+        }
+        return true;
+      };
+      var triToca = function (t) { return rsv.some(function (r0) { var r = [r0[0] - 1, r0[1] - 1, r0[2] + 1, r0[3] + 1]; return segRet(t[0], t[1], r) || segRet(t[1], t[2], r) || segRet(t[2], t[0], r) || dentroTri([r[0], r[1]], t); }); };
       // v410 (5ª revisão): a seta também não pode sumir embaixo de outro número (nem a de um número já posto embaixo deste)
       var RR = R + 2 * K, pontos = function (px, py, an) { return an == null ? [] : [14, 22, 30].map(function (d) { return [px + d * K * Math.cos(an), py + d * K * Math.sin(an)]; }); };
       var d2 = function (a, b) { return Math.pow(a[0] - b[0], 2) + Math.pow(a[1] - b[1], 2); };
@@ -365,8 +513,14 @@
         var ax0 = mg, ax1 = bx[0] - mg, ay0 = mg, ay1 = bx[1] - mg;
         if (a0 != null) { var dx = 30 * K * Math.cos(a0), dy = 30 * K * Math.sin(a0); ax0 = Math.max(ax0, 2 - dx); ax1 = Math.min(ax1, bx[0] - 2 - dx); ay0 = Math.max(ay0, 2 - dy); ay1 = Math.min(ay1, bx[1] - 2 - dy); }
         cx = r1(Math.min(Math.max(cx, ax0), ax1)); cy = r1(Math.min(Math.max(cy, ay0), ay1));
+        if (!cabe(cx, cy)) {   // (Astra, v411, 4ª) nem assim em cima do título ou de um quadro: o ponto mais perto, numa grade, que só encosta em número
+          var mel = null;
+          for (var gy = ay0; gy <= ay1; gy += 13 * K) for (var gx = ax0; gx <= ax1; gx += 13 * K) if (cabe(gx, gy)) { var dd = Math.pow(gx - ox, 2) + Math.pow(gy - oy, 2); if (!mel || dd < mel[2]) mel = [r1(gx), r1(gy), dd]; }
+          if (mel) { cx = mel[0]; cy = mel[1]; }
+        }
       }
-      var tf = tri(cx, cy, a0); postos.push([cx, cy, pontos(cx, cy, a0), tf, tf ? amostra(cx, cy, a0, tf) : []]);
+      postos.forEach(function (z) { if (Math.hypot(z[0] - cx, z[1] - cy) < 2 * R) { if (!op.sobre[q.n]) op.nSobre++; op.sobre[q.n] = 1; op.sobre[z[5]] = 1; } });
+      var tf = tri(cx, cy, a0); postos.push([cx, cy, pontos(cx, cy, a0), tf, tf ? amostra(cx, cy, a0, tf) : [], q.n]);
       var sel = op.sel === q.n, sug = !q.lugar, cor = sel ? LARP : AZP, temDir = !semDir(l), a = (Number(l.ang) || 0) * Math.PI / 180;
       if (cx !== ox || cy !== oy) cham.push('<path d="M' + r1(ox) + ' ' + r1(oy) + 'L' + cx + ' ' + cy + '" stroke="' + cor + '" stroke-width="' + r1(1.2 * K) + '"/><circle cx="' + r1(ox) + '" cy="' + r1(oy) + '" r="' + r1(2.2 * K) + '" fill="' + cor + '"/>');
       var t = [cx + 30 * K * Math.cos(a), cy + 30 * K * Math.sin(a)], b1 = [cx + 10 * K * Math.cos(a + 0.55), cy + 10 * K * Math.sin(a + 0.55)], b2 = [cx + 10 * K * Math.cos(a - 0.55), cy + 10 * K * Math.sin(a - 0.55)];
@@ -383,14 +537,22 @@
       '<rect width="' + w + '" height="' + h + '" fill="url(#oaq)"/><rect x="1" y="1" width="' + (w - 2) + '" height="' + (h - 2) + '" fill="none" stroke="#111" stroke-width="2"/>',
       '<rect x="1" y="1" width="' + (w - 2) + '" height="34" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="' + (w / 2) + '" y="24" text-anchor="middle" font-size="16" font-weight="700">' + e(String(i.nome || o.nome).toUpperCase()) + '   km: ' + (o.km != null ? nBr(o.km, 2) : '—') + (titulo ? '   ·   ' + e(titulo) : '') + '</text>'].join('');
   }
+  // (Astra, v411, 5ª) o quadro INFORMAÇÕES: com uma inspeção no desenho (tela do croqui, PDF, Relatório), a data e o tipo dela, como
+  // na prancha (as do site são rotineiras); só o cadastro, o levantamento cadastral
+  function tiTxt(ti) {
+    if (!ti) return 'Rotineira:   ·   Cadastral: X';
+    var t = String(ti.tipo || 'rotineira').toLowerCase();   // as inspeções do site são rotineiras
+    if (t === 'rotineira' || t === 'cadastral') return 'Rotineira: ' + (t === 'rotineira' ? 'X' : '  ') + '   ·   Cadastral: ' + (t === 'cadastral' ? 'X' : '');
+    return 'Inspeção: ' + (ti.tipo || '—');
+  }
   function croquiSvg(x, o, d, mini, op) {
     if (op && (op.vista === 'elev_le' || op.vista === 'elev_ld')) return elevSvg(x, o, d, op);
     if (op && op.vista === 'secao') return secaoSvg(x, o, d, op);
-    var G = geo(o, d), c = G.c, i = d.ident || {}, w = 860, h = 520, e = x.esc, inv = !!(op && op.vista === 'inferior');
+    var G = geo(o, d), c = G.c, i = d.ident || {}, w = 860, h = 520, e = x.esc, inv = !!(op && op.vista === 'inferior'), ti = op && op.insp;
     var comp = G.comp, larg = G.larg, ap = G.ap, vg = G.vg, pl = G.pl;
     var falta = []; if (!c.apoios) falta.push('linhas de apoio'); if (!c.vigas) falta.push('longarinas'); if (!c.pilares) falta.push('pilares por linha');
     var s = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + w + ' ' + h + '" class="sup-oa-svg" role="img" aria-label="Croqui cadastral (' + (inv ? 'vista inferior' : 'planta') + ') de ' + e(i.nome || o.nome) + '" font-family="Arial, Helvetica, sans-serif">',
-      moldura(x, o, d, inv ? 'VISTA INFERIOR' : '', w, h)];
+      moldura(x, o, d, inv ? 'VISTA INFERIOR' : op && op.tituloPlanta ? 'PLANTA (DE CIMA)' : '', w, h)];   // v411: no PDF do croqui a planta tem título (prancha 1B)
     if (c.de || c.para) s.push('<g font-size="12" font-weight="700"><rect x="30" y="50" width="150" height="22" fill="#fff" stroke="#111"/><text x="105" y="65" text-anchor="middle">← ' + e(String(c.de || '').toUpperCase()) + '</text>' +
       '<rect x="' + (w - 180) + '" y="50" width="150" height="22" fill="#fff" stroke="#111"/><text x="' + (w - 105) + '" y="65" text-anchor="middle">' + e(String(c.para || '').toUpperCase()) + ' →</text></g>');
     [[70, c.c1], [w - 250, c.c2]].forEach(function (p) { if (p[1] && (p[1][0] || p[1][1])) s.push('<g font-size="11.5"><rect x="' + p[0] + '" y="84" width="180" height="38" fill="#fff" stroke="#111"/><text x="' + (p[0] + 8) + '" y="99">S: ' + e(p[1][0] || '') + '</text><text x="' + (p[0] + 8) + '" y="116">W: ' + e(p[1][1] || '') + '</text></g>'); });
@@ -414,7 +576,7 @@
     var ob1 = comp && larg ? 'Comprimento ' + nBr(comp) + ' m; largura ' + nBr(larg) + ' m' + (pos(o.ext) && pos(o.larg) ? ' (cadastro do site: ' + nBr(o.ext) + ' × ' + nBr(o.larg) + ').' : '.') : 'Faltam o comprimento e a largura.';
     var ob2 = 'Desenho do site a partir do cadastro: ' + (ap ? ap + ' linhas de apoio, ' : '') + (vg ? vg + ' longarinas, ' : '') + (pl ? pl + ' pilares por linha.' : '');
     s.push('<g font-size="11.5"><rect x="60" y="' + (h - 92) + '" width="250" height="76" fill="#fff" stroke="#111"/><text x="185" y="' + (h - 77) + '" text-anchor="middle" font-weight="700">INFORMAÇÕES</text>' +
-      '<text x="70" y="' + (h - 60) + '">Data do levantamento: ' + e(dBr(c.data) || '—') + '</text>' + (op && op.exporta ? '' : '<text x="70" y="' + (h - 44) + '">Precisão do GPS: 3 m</text>') + '<text x="70" y="' + (h - 28) + '">Rotineira:   ·   Cadastral: X</text>' +
+      '<text x="70" y="' + (h - 60) + '">Data do levantamento: ' + e(dBr(ti ? ti.data : c.data) || '—') + '</text>' + (op && op.exporta ? '' : '<text x="70" y="' + (h - 44) + '">Precisão do GPS: 3 m</text>') + '<text x="70" y="' + (h - 28) + '">' + e(tiTxt(ti)) + '</text>' +
       '<rect x="330" y="' + (h - 92) + '" width="' + (w - 390) + '" height="76" fill="#fff" stroke="#111"/><text x="' + (330 + (w - 390) / 2) + '" y="' + (h - 77) + '" text-anchor="middle" font-weight="700">OBSERVAÇÕES</text>' +
       '<text x="340" y="' + (h - 60) + '">' + e(ob1) + '</text><text x="340" y="' + (h - 44) + '">' + e(ob2.replace(/, $/, '.')) + '</text>' +
       (falta.length ? '<text x="340" y="' + (h - 28) + '" fill="#B45309">Faltam: ' + e(falta.join(', ')) + '.</text>' : (op && op.exporta ? '' : '<text x="340" y="' + (h - 28) + '">Muda o número e o desenho acompanha.</text>')) + '</g>');
@@ -430,6 +592,8 @@
       XA.forEach(function (xa, n) { parte(P, 'VT-' + dois(n + 1), null, xa - mv, Y0 + 4, 2 * mv, Y1 - Y0 - 8); });
       PIL.forEach(function (p) { parte(P, 'P' + p[0], null, p[1] - mp, p[2] - 9, 2 * mp, 18); });
       parte(P, 'Junta E1', null, X0 + 1, Y0, 8, Y1 - Y0); parte(P, 'Junta E2', null, X1 - 9, Y0, 8, Y1 - Y0);
+      op.reserva = [[0, 0, w, 36], [60, h - 92, 310, h - 16], [330, h - 92, w - 60, h - 16]].concat(c.de || c.para ? [[30, 50, 180, 72], [w - 180, 50, w - 30, 72]] : [])
+        .concat([[70, c.c1], [w - 250, c.c2]].filter(function (p) { return p[1] && (p[1][0] || p[1][1]); }).map(function (p) { return [p[0], 84, p[0] + 180, 122]; }));
       op.box = [w, h]; s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op)); op.partes = P;
     }
     s.push('</svg>');
@@ -471,6 +635,7 @@
       if (pl) parte(P, 'P' + (ld ? j * pl + pl : j * pl + 1), null, rx(XA[j] - mc, 2 * mc), YB + 12, 2 * mc, YG - YB - 12);
     }
     parte(P, 'Junta E1', null, rx(X0 + 1, 8), YT - 4, 8, YB - YT + 8); parte(P, 'Junta E2', null, rx(X1 - 9, 8), YT - 4, 8, YB - YT + 8);
+    op.reserva = [[0, 0, w, 36], [w / 2 - 340, h - 54, w / 2 + 340, h - 34]].concat(esq || dir ? [[30, 50, 180, 72], [w - 180, 50, w - 30, 72]] : []);   // (Astra, v411, 5ª)
     op.box = [w, h]; s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
     return s.join('');
   }
@@ -495,6 +660,7 @@
     XV.forEach(function (xx, n) { parte(P, 'VL-' + dois(n + 1), null, xx - 14, 200, 28, 62); });
     parte(P, 'Travessa', null, XL + 20, 290, XR - XL - 40, 20);
     XP.forEach(function (xx, n) { parte(P, 'Coluna ' + (n + 1), null, xx - 10, 310, 20, 100); });
+    op.reserva = [[0, 0, w, 36], [w / 2 - 340, h - 54, w / 2 + 340, h - 34]];
     op.box = [w, h]; s.push(camadaToque(x, P, op), camadaNc(x, P, op), camadaFotos(x, P, op), '</svg>'); op.partes = P;
     return s.join('');
   }
@@ -544,26 +710,32 @@
   function abaCroqui(x, o, k, d, edita, cr) {
     if (edita) return '<div class="sup-oa-cq"><section class="sup-pcard sup-oa-par">' + parNumeros(x, k, d, edita, cr) + '</section><section class="sup-pcard sup-oa-desenho"><div class="sup-oa-h"><b>Croqui cadastral · planta</b><small>QD-01</small></div>' + croquiSvg(x, o, d, false) + '</section></div>';
     var ns = inspsDe(k).filter(function (r) { return r.dados && r.dados.tipo !== 'antiga'; }), C = S.cq, emIe = !!(S.ie && S.ieOae === k && !S.ieNova);
+    var ins0 = C.insp;
     if (emIe) C.insp = S.ieId;
     if (!ns.some(function (r) { return r.id === C.insp; })) C.insp = ns[0] ? ns[0].id : '';
+    if (C.insp !== ins0 || (C.sel != null && C.selDe != null && C.selDe !== cqTag())) { if (C.insp !== ins0) cqpPara(); C.sel = null; C.parte = null; C.recem = null; }   // v411 (Astra, 3ª e 5ª): trocou a inspeção do croqui: a montagem do PDF da outra para e a foto escolhida nela solta
     var r = ns.filter(function (z) { return z.id === C.insp; })[0] || null, s = r ? (emIe ? S.ie : r.dados) : null;
     var pode = x.api.pode() && !!r && !(S.ie && S.ieNova) && !S.ed;
     if (r) carregaFotos(x, k);
     var arr = fotosDe(k), fotos = s ? (s.fotos || []) : [];
     if (C.sel != null && !fotos.some(function (f) { return f.n === C.sel; })) C.sel = null;
-    var pins = fotos.map(function (f) { return { n: f.n, lugar: f.lugar || null, sug: f.lugar ? null : sugere(f.legenda, d) }; });
+    // v411 (Astra, 3ª): a marcação cuja parte não existe no desenho de hoje (o cadastro mudou depois) fica "a conferir", como no PDF:
+    // não se desenha e a faixa e a lista dizem onde ela estava
+    var ptS = fotos.some(function (f) { return f.lugar; }) ? cqpPartesM(x, o, d) : null, cfS = {};
+    fotos.forEach(function (f) { if (f.lugar && !cqpVale(ptS, f.lugar)) cfS[f.n] = 1; });
+    var pins = fotos.map(function (f) { return { n: f.n, lugar: f.lugar && !cfS[f.n] ? f.lugar : null, sug: f.lugar ? null : sugere(f.legenda, d) }; });
     var cel = !!(window.matchMedia && window.matchMedia('(max-width: 700px)').matches);   // v410 (O9): no celular o pino e o número saem 1,5 vez maiores
     var Z = ZOOM.indexOf(C.zoom) >= 0 ? C.zoom : 1, zi = ZOOM.indexOf(Z);
-    var ncs = ncsDe(x, o), op = { vista: C.vista, marca: pode, toca: !!r, pins: pins, sel: C.sel, parte: C.parte, ncs: ncs, k: cel ? 1.5 : 1, hit: Math.min(30, 24 * 860 / ((cqLargUsada = cqLarg() || (cel ? 340 : 600)) * Z)) }, svg = croquiSvg(x, o, d, false, op);   // v381: os losangos das NCs
+    var ncs = ncsDe(x, o), op = { cf: cfS, insp: s ? { data: s.data, tipo: s.tipo } : null, vista: C.vista, marca: pode, toca: !!r, pins: pins, sel: C.sel, parte: C.parte, ncs: ncs, k: cel ? 1.5 : 1, hit: Math.min(30, 24 * 860 / ((cqLargUsada = cqLarg() || (cel ? 340 : 600)) * Z)) }, svg = croquiSvg(x, o, d, false, op);   // v381: os losangos das NCs
     C.partes = op.partes || [];
     if (pode) cqVigia(x);   // v410 (3ª revisão): com a largura nova do quadro (tela cheia, girar o aparelho), as áreas de toque se refazem
     var vis = '<nav class="sup-seg sup-oa-vis" aria-label="Vista do croqui">' + VISTAS.map(function (v) { return '<button type="button" data-s="oa-cq-vista" data-v="' + v[0] + '" aria-pressed="' + (C.vista === v[0]) + '">' + x.esc(v[1]) + '</button>'; }).join('') + '</nav>';
-    var selI = ns.length > 1 ? '<label class="sup-oa-cqi">Inspeção <select data-oa="cq:insp"' + (emIe && S.ieSujo ? ' disabled' : '') + '>' + ns.map(function (z) { return '<option value="' + x.esc(z.id) + '"' + (z.id === C.insp ? ' selected' : '') + '>' + x.esc(dBr(z.dados.data)) + '</option>'; }).join('') + '</select></label>' : '';
+    var selI = ns.length > 1 ? '<label class="sup-oa-cqi">Inspeção <select data-oa="cq:insp"' + (emIe && S.ieSujo ? ' disabled' : '') + '>' + ns.map(function (z) { return '<option value="' + x.esc(z.id) + '"' + (z.id === C.insp ? ' selected' : '') + '>' + x.esc(dBr(z.dados.data) + cqpDoDia(z.id)) + '</option>'; }).join('') + '</select></label>' : '';
     var leg = r ? '<div class="sup-oa-leg"><span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="' + AZP + '"/></svg>foto da inspeção (nº = Fig.)</span><span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="8" fill="' + LARP + '"/></svg>a foto escolhida</span>' +
       '<span><svg width="18" height="18" aria-hidden="true"><circle cx="9" cy="9" r="7.5" fill="#fff" stroke="' + AZP + '" stroke-width="1.6" stroke-dasharray="3 2"/></svg>lugar sugerido pela legenda (confirme)</span><span>a ponta mostra para onde a câmera olhava</span>' +
       (ncs.length ? '<span><svg width="18" height="18" aria-hidden="true"><path d="M9 1L17 9L9 17L1 9Z" fill="#C62828"/></svg>não conformidade (azul: em correção)</span>' : '') + '</div>' : '';
     var barra = emIe ? '<div class="sup-oa-ieb"><button type="button" class="btn small primary" data-s="oa-isalva"' + (S.grav || !S.ieSujo ? ' disabled' : '') + '>' + (S.grav ? 'Salvando…' : 'Salvar as marcações') + '</button> <button type="button" class="btn small" data-s="oa-icancela"' + (S.grav ? ' disabled' : '') + '>Descartar</button> <span class="sup-st" role="status">' + x.esc(S.ieMsg || (S.ieSujo ? 'Marcações não salvas' : '')) + '</span></div>' : '';
-    var tit = r ? 'Croqui · inspeção de ' + dBr(s.data) : 'Croqui cadastral';
+    var tit = r ? 'Croqui · inspeção de ' + dBr(s.data) + cqpDoDia(r.id) : 'Croqui cadastral';
     /* v410 (O9, O10, F13): ampliar (100% a 400%, o desenho rola de lado com o dedo), tela cheia e, no celular e na tela cheia, a faixa
        das fotos logo abaixo do desenho, com a foto escolhida e os botões de marcar à mão (antes ficavam lá embaixo, longe do desenho) */
     var zb = '<div class="sup-oa-zb" role="group" aria-label="Tamanho do croqui"><button type="button" class="btn small" data-s="oa-cq-zoom" data-v="-1" aria-label="Diminuir o croqui"' + (zi === 0 ? ' disabled' : '') + '>−</button>' +
@@ -573,15 +745,15 @@
     var tira = '', linha = '';
     if (r) {
       tira = fotos.length ? '<div class="sup-oa-tira" data-k="' + x.esc(k + '|' + C.insp) + '" role="group" aria-label="Fotos desta inspeção">' + fotos.map(function (z) {
-        var id = fidDe(z, arr), p = pins.filter(function (q) { return q.n === z.n; })[0] || {}, st = z.lugar ? 'ok' : p.sug ? 'az' : 'lar';
-        var tt = z.lugar ? lugarTxt(z.lugar) : p.sug ? 'sugerido: ' + lugarTxt(p.sug) : 'sem lugar';
+        var id = fidDe(z, arr), p = pins.filter(function (q) { return q.n === z.n; })[0] || {}, st = cfS[z.n] ? 'cf' : z.lugar ? 'ok' : p.sug ? 'az' : 'lar';
+        var tt = cfS[z.n] ? 'a conferir: ' + lugarTxt(z.lugar) : z.lugar ? lugarTxt(z.lugar) : p.sug ? 'sugerido: ' + lugarTxt(p.sug) : 'sem lugar';
         return '<button type="button" class="sup-oa-tb" data-s="oa-cq-sel" data-v="' + z.n + '" aria-pressed="' + (C.sel === z.n) + '" aria-label="Fig. ' + z.n + ' · ' + x.esc(tt) + '">' + (id ? '<span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span>' : '<span class="nc-ft sem"></span>') +
           '<span class="sup-oa-tbn"><i class="sup-oa-tbd ' + st + '" aria-hidden="true"></i>Fig. ' + z.n + '</span></button>';
       }).join('') + '</div>' : '';
       var fS = fotos.filter(function (z) { return z.n === C.sel; })[0], tst, tac = '';
       if (fS) {
         var lS = fS.lugar || null, sgS = lS ? null : sugere(fS.legenda, d);
-        tst = '<b>Fig. ' + fS.n + '</b> · ' + (lS ? x.esc(lugarTxt(lS)) + (lS.vista !== C.vista ? ' (na ' + x.esc(vistaTxt(lS.vista).toLowerCase()) + ')' : '') : sgS ? 'sugerido: ' + x.esc(lugarTxt(sgS)) : 'sem lugar') +
+        tst = '<b>Fig. ' + fS.n + '</b> · ' + (lS && cfS[fS.n] ? 'a conferir: marcada em ' + x.esc(lugarTxt(lS)) + ', que não está no desenho de hoje' : lS ? x.esc(lugarTxt(lS)) + (lS.vista !== C.vista ? ' (na ' + x.esc(vistaTxt(lS.vista).toLowerCase()) + ')' : '') : sgS ? 'sugerido: ' + x.esc(lugarTxt(sgS)) : 'sem lugar') +
           (pode ? (C.recem === fS.n ? '. Marcada.' : '. Toque no lugar dela no desenho.') : '');
         var vv2 = {}, opt2 = (C.partes || []).filter(function (p) { var kk = chave(p); if (vv2[kk]) return false; vv2[kk] = 1; return true; })
           .map(function (p) { return '<option value="' + x.esc(chave(p)) + '"' + (lS && lS.vista === C.vista && chave(lS) === chave(p) ? ' selected' : '') + '>' + x.esc(lugarTxt(p)) + '</option>'; }).join('');
@@ -593,10 +765,10 @@
       linha = '<div class="sup-oa-tl"><p class="sup-oa-tst" role="status">' + tst + '</p>' + (tac ? '<div class="sup-oa-tac">' + tac + '</div>' : '') + '</div>';
     }
     var esq = '<section class="sup-pcard sup-oa-desenho sup-oa-cqd' + (C.cheia ? ' sup-oa-cheia' : '') + '" data-k="' + x.esc(k + '|' + C.insp) + '"' + (C.cheia ? ' role="dialog" aria-modal="true" data-esc-proprio="1" aria-label="' + x.esc(tit) + ' em tela cheia"' : '') + '><div class="sup-oa-h"><b>' + x.esc(tit) + '</b><small>' + (pode ? 'toque numa parte da ponte' : r ? (x.api.pode() ? 'salve a outra edição para marcar' : 'só consulta') : 'as fotos entram pela inspeção na Norma 010/2024') + '</small>' + selI + '</div>' +
-      vis + zb + '<div class="sup-oa-svgw' + (Z > 1 ? ' sup-oa-zoom' : '') + '" data-k="' + x.esc(k + '|' + C.insp + '|' + C.vista) + '"><div class="sup-oa-svgz sup-oa-z' + Math.round(Z * 100) + '">' + svg + '</div></div>' +
+      '<div class="sup-oa-visr">' + vis + (r ? cqpBarra(x, k, r) : '') + '</div>' + zb + '<div class="sup-oa-svgw' + (Z > 1 ? ' sup-oa-zoom' : '') + '" data-k="' + x.esc(k + '|' + C.insp + '|' + C.vista) + '"><div class="sup-oa-svgz sup-oa-z' + Math.round(Z * 100) + '">' + svg + '</div></div>' +
       (tira || linha || barra ? '<div class="sup-oa-tw">' + tira + linha + barra + '</div>' : '') + leg + ncLista(x, ncs, k) + '</section>';
     var dir = r ? painelFoto(x, o, k, d, s, fotos, pins, op, arr) : '<section class="sup-pcard"><p class="sup-nota">Esta OAE ainda não tem inspeção na Norma 010/2024 no site. ' + (x.api.pode() ? 'Comece por "Nova inspeção"; as fotos dela entram aqui.' : '') + '</p></section>';
-    return '<div class="sup-oa-cq2"><div>' + esq + '</div><div>' + dir + '<details class="sup-pcard sup-oa-numd"' + (!r ? ' open' : '') + '><summary>Os números que desenham</summary>' + parNumeros(x, k, d, false, cr) + '</details></div></div>';
+    return '<div class="sup-oa-cq2" data-cqtag="' + x.esc(cqTag()) + '" data-cqcad="' + cadTag() + '"><div>' + esq + '</div><div>' + dir + '<details class="sup-pcard sup-oa-numd"' + (!r ? ' open' : '') + '><summary>Os números que desenham</summary>' + parNumeros(x, k, d, false, cr) + '</details></div></div>';
   }
   var ZOOM = [1, 1.5, 2, 3, 4];
   // v410 (O10): a foto escolhida fica à vista: o desenho volta para a tela (quando a escolha veio da lista lá embaixo) e, ampliado,
@@ -679,7 +851,7 @@
     return m ? { cat: m[2], tx: m[3] } : { cat: '', tx: String(leg || '').replace(/^(?:Fig\.?|Foto)\s*\d+\s*[-–]?\s*/i, '') };
   }
   function painelFoto(x, o, k, d, s, fotos, pins, op, arr) {
-    var C = S.cq, pode = op.marca, c = d.croqui || {}, h = '', f = fotos.filter(function (z) { return z.n === C.sel; })[0];
+    var C = S.cq, pode = op.marca, c = d.croqui || {}, h = '', f = fotos.filter(function (z) { return z.n === C.sel; })[0], cf = op.cf || {};
     if (f) {
       var fid = fidDe(f, arr), l = f.lugar || null, sg = l ? null : sugere(f.legenda, d), ll = l || sg, lp = legPartes(f.legenda), vv = {};
       var opts = (C.partes || []).filter(function (p) { var kk = chave(p); if (vv[kk]) return false; vv[kk] = 1; return true; })
@@ -687,8 +859,8 @@
       var entre = ll && ll.vao && /^(VL-|Laje|Pista|Guarda)/.test(ll.el) && geo(o, d).ap >= 2 ? ' (entre VT-' + dois(ll.vao) + ' e VT-' + dois(ll.vao + 1) + ')' : '';
       h += '<section class="sup-pcard sup-oa-fsel"><div class="sup-oa-fsel-t">' + (fid ? '<button type="button" class="sup-oa-fbig" data-s="oa-fver" data-v="' + x.esc(fid) + '" aria-label="Ver a Fig. ' + f.n + ' na Galeria"><span class="nc-ft" data-foto="' + x.esc(fid) + '"><img alt=""></span></button>' : '<span class="nc-ft sem sup-oa-fbig" title="Esta foto não está na Galeria do site"></span>') +
         '<div><b>Fig. ' + f.n + (lp.cat ? ' · ' + x.esc(lp.cat) : '') + '</b><small>' + x.esc(lp.tx) + '</small>' +
-        '<div class="sup-f ro"><span>Onde</span><b>' + (ll ? x.esc(lugarTxt(ll) + entre) + '<small class="sup-orig">' + x.esc(vistaTxt(ll.vista)) + (sg ? ' · sugerido pela legenda' : '') + '</small>' : '<em class="sup-falta">sem lugar no croqui</em>') + '</b></div>' +
-        (ll ? '<div class="sup-f ro"><span>Para onde olha</span><b>' + x.esc(olhaTxt(ll, c)) + '</b></div>' : '') + '</div></div>';
+        '<div class="sup-f ro"><span>Onde</span><b>' + (cf[f.n] ? '<em class="sup-falta">a conferir: marcada em ' + x.esc(lugarTxt(ll) + entre) + ', que não está no desenho de hoje (o cadastro mudou). Marque de novo.</em>' : ll ? x.esc(lugarTxt(ll) + entre) + '<small class="sup-orig">' + x.esc(vistaTxt(ll.vista)) + (sg ? ' · sugerido pela legenda' : '') + '</small>' : '<em class="sup-falta">sem lugar no croqui</em>') + '</b></div>' +
+        (ll && !cf[f.n] ? '<div class="sup-f ro"><span>Para onde olha</span><b>' + x.esc(olhaTxt(ll, c)) + '</b></div>' : '') + '</div></div>';
       if (pode) h += '<div class="sup-f"><label for="oa-cq-onde">' + (l ? 'Mudar o lugar' : 'Lugar') + ' na ' + x.esc(vistaTxt(C.vista).toLowerCase()) + '</label><select id="oa-cq-onde" data-oa="cq:onde"' + (S.grav ? ' disabled' : '') + '><option value="">' + (l && l.vista === C.vista ? '' : 'escolha a parte (ou toque no desenho)') + '</option>' + opts + '</select></div>' +
         '<div class="sup-oa-fbt">' + (sg ? '<button type="button" class="btn small" data-s="oa-cq-conf"' + (S.grav ? ' disabled' : '') + '>Confirmar o lugar sugerido</button>' : '') +
         (l ? '<button type="button" class="btn small" data-s="oa-cq-gira" data-v="-45"' + (S.grav ? ' disabled' : '') + ' aria-label="Girar a seta para a esquerda">↺</button><button type="button" class="btn small" data-s="oa-cq-gira" data-v="45"' + (S.grav ? ' disabled' : '') + '>' + (semDir(l) ? 'Pôr a seta' : 'Girar a seta ↻') + '</button><button type="button" class="btn small" data-s="oa-cq-tira"' + (S.grav ? ' disabled' : '') + '>Tirar do croqui</button>' : '') +
@@ -700,12 +872,12 @@
       var pp = C.parte.split('|');
       h += '<section class="sup-pcard"><p class="sup-nota" role="status">Você tocou em <b>' + x.esc(lugarTxt({ el: pp[0], vao: pp[1] ? Number(pp[1]) : null })) + '</b>. Agora escolha a foto na lista abaixo. <button type="button" class="btn small" data-s="oa-cq-solta">Trocar</button></p></section>';
     } else h += '<section class="sup-pcard"><p class="sup-nota">' + (pode ? 'Toque numa parte do desenho e escolha a foto, ou escolha a foto e depois a parte. O número da figura entra sozinho; a seta gira pelo botão.' : 'Escolha uma foto para ver onde ela fica.') + '</p></section>';
-    var nNo = fotos.filter(function (z) { return z.lugar; }).length, nSug = pins.filter(function (p) { return p.sug; }).length, st = S.fp[k] || {};
-    h += '<section class="sup-pcard"><div class="sup-oa-h"><b>Fotos desta inspeção</b><small>' + fotos.length + ' · ' + nNo + ' no croqui' + (nSug ? ' · ' + nSug + ' sugeridas' : '') + '</small>' +
+    var nNo = fotos.filter(function (z) { return z.lugar && !cf[z.n]; }).length, nCf = fotos.filter(function (z) { return cf[z.n]; }).length, nSug = pins.filter(function (p) { return p.sug; }).length, st = S.fp[k] || {};
+    h += '<section class="sup-pcard"><div class="sup-oa-h"><b>Fotos desta inspeção</b><small>' + fotos.length + ' · ' + nNo + ' no croqui' + (nSug ? ' · ' + nSug + ' sugeridas' : '') + (nCf ? ' · ' + nCf + ' a conferir' : '') + '</small>' +
       (pode && nSug ? '<button type="button" class="btn small" data-s="oa-cq-confall"' + (S.grav ? ' disabled' : '') + '>Confirmar as ' + nSug + ' sugeridas</button>' : '') + '</div>' +
       (fotos.length ? '<ul class="sup-oa-fl">' + fotos.map(function (z) {
         var id = fidDe(z, arr), p = pins.filter(function (q) { return q.n === z.n; })[0] || {};
-        var pill = z.lugar ? '<span class="sup-sel ok">' + x.esc(lugarTxt(z.lugar)) + '</span>' : p.sug ? '<span class="sup-sel az">sugerido: ' + x.esc(lugarTxt(p.sug)) + '</span>' : '<span class="sup-sel lar">sem lugar</span>';
+        var pill = cf[z.n] ? '<span class="sup-sel lar">a conferir: ' + x.esc(lugarTxt(z.lugar)) + '</span>' : z.lugar ? '<span class="sup-sel ok">' + x.esc(lugarTxt(z.lugar)) + '</span>' : p.sug ? '<span class="sup-sel az">sugerido: ' + x.esc(lugarTxt(p.sug)) + '</span>' : '<span class="sup-sel lar">sem lugar</span>';
         return '<li><button type="button" class="sup-oa-fi" data-s="oa-cq-sel" data-v="' + z.n + '" aria-pressed="' + (C.sel === z.n) + '">' + (id ? '<span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span>' : '<span class="nc-ft sem"></span>') +
           '<span class="sup-oa-fit"><b>Fig. ' + z.n + '</b> · ' + x.esc(curta(z.legenda)) + '</span>' + pill + '</button></li>';
       }).join('') + '</ul>' : '<p class="sup-nota"><em class="sup-falta">Esta inspeção não tem fotos.</em>' + (x.api.pode() ? ' Elas entram pela aba Fotos da inspeção ("Editar a inspeção").' : '') + '</p>') +
@@ -752,16 +924,24 @@
       .then(function () { if (se !== S.ses) return; if (podeRedesenhar()) x.redesenha(); else depoisDoCampo(x, se); });
   }
   // (Astra, v399) a leitura terminou com alguém digitando: redesenha quando o campo perder o foco (antes ficava "Lendo…")
+  // (Astra, v411, 5ª) um tratador só, com o estado em que foi pedido: zera() o retira, e dois focusout seguidos dão um redesenho
   function depoisDoCampo(x, se) {
-    if (S.fpAdiado) return; S.fpAdiado = true;
-    document.addEventListener('focusout', function vai() {
-      setTimeout(function () {
+    S.fpSe = se;   // (v411, 4ª) vale o pedido mais novo: um pedido de antes (outra sessão) não engole o de agora
+    if (fpVai && fpVai.S === S) return;
+    tiraAdiado();
+    var meu = S, vai = function () {
+      clearTimeout(fpTimer);
+      fpTimer = setTimeout(function () {
+        fpTimer = 0;
+        if (S !== meu) { tiraAdiado(); return; }
         if (!podeRedesenhar()) return;   // foi para outro campo: espera o próximo
-        document.removeEventListener('focusout', vai); S.fpAdiado = false;
-        if (se === S.ses) x.redesenha();
+        tiraAdiado();
+        if (S.fpSe === S.ses) x.redesenha();
       }, 0);
-    });
+    };
+    fpVai = { fn: vai, S: meu }; document.addEventListener('focusout', vai);
   }
+  function tiraAdiado() { if (fpVai) document.removeEventListener('focusout', fpVai.fn); fpVai = null; clearTimeout(fpTimer); fpTimer = 0; }
   function fotosDe(k) { var f = S.fp[k]; return f && f.arr ? f.arr.filter(function (z) { return !z.del; }) : null; }
   function fotosTodas(k) { var f = S.fp[k]; return f && f.arr ? f.arr : null; }
   // as leituras que chegam depois não redesenham por cima do cadastro em edição nem de um campo da inspeção com o cursor
@@ -794,7 +974,7 @@
   }
   // v398 (O5): sem acesso à Galeria, as figuras em lista (legenda, lugar e o croqui), sem quadros riscados
   function fotosVerLista(x, r, l) {
-    return '<ol class="sup-oa-flist">' + l.map(function (f) { var lp = legPartes(f.legenda); return '<li><b>Fig. ' + f.n + (lp.cat ? ' · ' + x.esc(lp.cat) : '') + '</b> ' + x.esc(lp.tx) + ' <small class="sup-cinza">' + (f.lugar ? 'Local: ' + x.esc(lugarTxt(f.lugar)) : 'sem lugar no croqui') + '</small> <button type="button" class="btn small" data-s="oa-cq-ir" data-v="' + x.esc(r.id) + '" data-n="' + f.n + '">' + (f.lugar ? 'Ver no croqui' : 'Abrir o croqui') + '</button></li>'; }).join('') + '</ol>';
+    return '<ol class="sup-oa-flist">' + l.map(function (f) { var lp = legPartes(f.legenda); return '<li><b>Fig. ' + f.n + (lp.cat ? ' · ' + x.esc(lp.cat) : '') + '</b> ' + x.esc(lp.tx) + ' <small class="sup-cinza">' + (f.lugar ? 'Local: ' + x.esc(lugarTxt(f.lugar)) : 'sem lugar no croqui') + '</small> <button type="button" class="btn small" data-s="oa-cq-ir" data-v="' + x.esc(r.id) + '" data-ver="' + verTela(r.id) + '" data-n="' + f.n + '">' + (f.lugar ? 'Ver no croqui' : 'Abrir o croqui') + '</button></li>'; }).join('') + '</ol>';
   }
   function fotosVer(x, k, r, s, antiga) {
     carregaFotos(x, k);
@@ -812,13 +992,14 @@
       var id = antiga ? null : fidDe(f, arr), lp = legPartes(f.legenda);
       return '<figure class="sup-oa-fc">' + (id ? '<button type="button" class="sup-oa-fbig" data-s="oa-fver" data-v="' + x.esc(id) + '" aria-label="Ver a Fig. ' + f.n + ' na Galeria"><span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span></button>' : '<span class="nc-ft sem sup-oa-fbig"></span>') +
         '<figcaption><b>Fig. ' + f.n + (lp.cat ? ' · ' + x.esc(lp.cat) : '') + '</b>' + x.esc(lp.tx) + '<small>' + (fotoApagada(f) ? '<span class="sup-falta">foto apagada da Galeria</span> · ' : '') + (f.lugar ? 'Local: ' + x.esc(lugarTxt(f.lugar)) + ' (' + x.esc(vistaTxt(f.lugar.vista).toLowerCase()) + ')' : antiga ? x.esc(f.arquivo || '') : 'sem lugar no croqui') + (f.km ? ' · km ' + x.esc(f.km) : '') + '</small>' +
-        (!antiga ? '<button type="button" class="btn small" data-s="oa-cq-ir" data-v="' + x.esc(r.id) + '" data-n="' + f.n + '">' + (f.lugar ? 'Ver no croqui' : x.api.pode() ? 'Marcar no croqui' : 'Abrir o croqui') + '</button>' : '') + '</figcaption></figure>';
+        (!antiga ? '<button type="button" class="btn small" data-s="oa-cq-ir" data-v="' + x.esc(r.id) + '" data-ver="' + verTela(r.id) + '" data-n="' + f.n + '">' + (f.lugar ? 'Ver no croqui' : x.api.pode() ? 'Marcar no croqui' : 'Abrir o croqui') + '</button>' : '') + '</figcaption></figure>';
     }).join('') + '</div>' + (antiga ? '<p class="sup-nota sup-cinza">As fotos das fichas antigas estão só nas pastas da equipe (não foram tiradas pelo site).</p>' : st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : '');
   }
   // v392 (N29): a mensagem final espera o salvamento: salvo, baixado, compartilhar oferecido, cancelado ou erro
   function salvou(x, nm, blob, toastTxt, oque, fim, txt) {
     var a = /^(Ficha|Planilha)/.test(oque) ? 'a' : 'o';   // (Neon, v392) Ficha e Planilha no feminino
     var p = x.api.salvarArq(nm, blob, toastTxt);
+    if (TESTE && window.__salvaPausa) p = window.__salvaPausa(p);   // só o teste liga: segura o fim do salvamento (o app nativo demora no compartilhar)
     return Promise.resolve(p).then(function (st) {
       if (st === 'cancelado') { fim(oque + ' montad' + a + ', mas o salvamento foi cancelado: monte de novo para salvar.', true); return; }
       if (st === 'erro') { fim(oque + ' montad' + a + ', mas não foi possível salvar o arquivo.', true); return; }
@@ -831,7 +1012,7 @@
     if (S.ie && S.ieOae === k && S.ieId === r.id && !S.ieNova) return inspEd(x, o, k);
     var s = r.dados || {}, f = s.ficha || {}, antiga = s.tipo === 'antiga';
     var bt = (!antiga && x.api.pode() && !S.ed && !S.ie ? '<button type="button" class="btn small" data-s="oa-ied" data-v="' + x.esc(r.id) + '">Editar a inspeção</button>' : '') +
-      (!antiga && x.api.oaeApaga && x.api.oaeApaga() && !S.ed && !S.ie ? ' <button type="button" class="btn small" data-s="oa-iapaga" data-v="' + x.esc(r.id) + '">Tirar esta inspeção</button>' : '');   // v388 (N09): a ficha antiga é só consulta
+      (!antiga && x.api.oaeApaga && x.api.oaeApaga() && !S.ed && !S.ie ? ' <button type="button" class="btn small" data-s="oa-iapaga" data-v="' + x.esc(r.id) + '" data-ver="' + (r.versao || 0) + '">Tirar esta inspeção</button>' : '');   // v388 (N09): a ficha antiga é só consulta
     var h = '<div class="sup-oa-volta"><button type="button" class="btn small" data-s="oa-insp" data-v="">‹ Inspeções</button></div>' +
       '<div class="sup-h"><div><h4 class="sup-oa-h4">Inspeção de ' + x.esc(campoTxt(s)) + '</h4><p>' + (antiga ? 'Ficha "Inspeção Rotineira" no modelo antigo · só consulta (a Norma pede ver a evolução das anomalias)' : 'Rotineira expedita · Norma DNIT 010/2024 · Anexo B') +
       (f.consultor ? ' · consultor: ' + x.esc(f.consultor) : '') + (s.equipe ? ' · equipe: ' + x.esc(s.equipe) : '') + '</p></div>' + (bt ? '<div class="sup-oa-ibt">' + bt + '</div>' : '') + '</div>' +
@@ -1030,10 +1211,12 @@
       if (i >= fila.length) {
         var oas = Object.keys(v.oas);
         C.fim = { erros: v.erros, txt: 'Carga gravada: ' + v.ok + ' registros de ' + oas.length + ' OAEs' + (v.ja ? '; ' + v.ja + ' já estavam no site (não trocados)' : '') + (v.erros.length ? '; ' + v.erros.length + ' com erro: ' + v.erros.slice(0, 3).join('; ') + (v.erros.length > 3 ? '…' : '') : '') + '.' };
-        S.cVai = null; fila.forEach(function (l) { delete S.oae[l.oae]; }); S.cMarca = {}; carregaLista(x, true); x.api.toast(C.fim.txt, 8000); x.redesenha(); return;
+        S.cVai = null; fila.forEach(function (l) { esquece(l.oae); }); S.cMarca = {}; carregaLista(x, true); x.api.toast(C.fim.txt, 8000); x.redesenha(); return;
       }
       var l = fila[i++];
-      x.api.oaeGravar(l.oae, l.id, l.dados, 0, C.origem || ORIG_CARGA).then(function () { v.feitas++; v.ok++; v.oas[l.oae] = 1; }, function (e) {
+      x.api.oaeGravar(l.oae, l.id, l.dados, 0, C.origem || ORIG_CARGA).then(function (rg) { v.feitas++; v.ok++; v.oas[l.oae] = 1; if (rg && typeof rg.rev === 'number') { sobePiso(l.oae, rg.rev); var s2 = S.oae[l.oae]; if (se === S.ses && s2 && s2.rows && !s2.lendo && (s2.rev == null || s2.rev < rg.rev)) releLogo(x, l.oae); } }, function (e) {
+        // (8ª, Neon) carga interrompida e a OAE já aberta de novo: sem saber se gravou, a fotografia dela fica em dúvida (é relida ao precisar)
+        if (se !== S.ses && incerto(e)) { var s3 = S.oae[l.oae]; if (s3) { s3.duvida = true; s3.duvidaLq = LSEQ; } }
         v.feitas++; if (/conflito/.test(e && e.message || '')) v.ja++; else v.erros.push(l.oae + ' ' + l.id + ': ' + x.erroTxt(e));
       }).then(function () { if (se === S.ses) { if (v.feitas % 5 === 0 || v.feitas === v.tot) x.redesenha(); vai(); } });
     })();
@@ -1044,7 +1227,7 @@
     if (S.grav) { if (S.api) S.api.toast('Espere terminar de salvar.', 4000); return false; }
     if (S.cVai) {
       if (!window.confirm('A carga ainda está gravando (' + S.cVai.feitas + ' de ' + S.cVai.tot + '). Sair agora para a gravação no meio? O que já foi gravado fica; o resto você grava depois, pela mesma tela.')) return false;
-      S.ses++; S.cVai = null; S.lendo = false; S.lista = null; S.listaErr = ''; S.cMarca = {}; S.oae = {}; if (S.carga) S.carga.fim = null;   // relê tudo ao voltar
+      S.ses++; cqpPara(); if (S.rel && S.rel.ocupado) S.rel = null; volPara(); S.cVai = null; S.lendo = false; S.lista = null; S.listaErr = ''; S.cMarca = {}; Object.keys(S.oae).forEach(esquece); S.oae = {}; if (S.carga) S.carga.fim = null;   // relê tudo ao voltar
     }
     if (S.ed && S.edSujo && !window.confirm('O cadastro da OAE tem mudanças não salvas. Sair sem salvar?')) return false;
     return !(S.ie && S.ieSujo) || window.confirm(S.ieNova ? 'A nova inspeção não foi salva. Sair sem salvar?' : 'A inspeção tem mudanças não salvas (ou marcações do croqui). Sair sem salvar?');
@@ -1052,8 +1235,9 @@
   function campoMuda(x, t) {
     var cam = t.getAttribute('data-oa') || '';
     if (cam === 'vol:capa') { if (S.vol) S.vol.capa = t.value; return; }   // v380
-    if (cam === 'cq:insp') { if (S.ie && S.ieSujo) return; if (S.ie && !S.ieNova) ieSai(); if (S.cq.insp !== t.value) { S.cq.insp = t.value; S.cq.sel = null; S.cq.parte = null; x.redesenha(); } return; }
-    if (cam === 'cq:onde') { if (t.value && S.cq.sel != null && !S.grav) { cqPoe(x, S.cq.sel, t.value); x.redesenha(); cqVeSel(false); refoca('select[data-oa="cq:onde"]', t.closest('.sup-oa-tw') ? '.sup-oa-tw' : '.sup-oa-fsel'); } return; }
+    if (cam === 'cq:insp') { if (S.ie && S.ieSujo) return; if (S.ie && !S.ieNova) ieSai(); if (S.cq.insp !== t.value) { cqpPara(); S.cq.insp = t.value; S.cq.sel = null; S.cq.parte = null; x.redesenha(); } return; }
+    if (cam === 'cq:onde') { if (t.value && S.cq.sel != null && !S.grav && cqVelho(t)) { S.cq.sel = null; S.cq.recem = null; S.cq.parte = null; x.api.toast('A inspeção ou o cadastro da OAE mudou (em outro aparelho): o croqui foi atualizado. Escolha a foto de novo.', 6000); x.redesenha(); return; }   // (8ª, Neon, achado 70)
+      if (t.value && S.cq.sel != null && !S.grav) { cqPoe(x, S.cq.sel, t.value); x.redesenha(); cqVeSel(false); refoca('select[data-oa="cq:onde"]', t.closest('.sup-oa-tw') ? '.sup-oa-tw' : '.sup-oa-fsel'); } return; }
     if (cam.indexOf('i:') === 0) { ieCampo(x, t, cam.slice(2)); return; }
     if (!S.ed || S.grav) return;
     var tp = t.getAttribute('data-oat'), v = t.value;
@@ -1079,7 +1263,9 @@
   function paresSig(l) { return JSON.stringify((l || []).map(function (p) { return [String((p || {}).patologia || '').replace(/\s+/g, ' ').trim(), String((p || {}).intervencao || '').replace(/\s+/g, ' ').trim()]; })); }   // v380: só o texto conta
   // (Astra, v399) a data pela metade no "Até" nem sempre avisa o site: ao sair do campo (trocar de aba, tocar em Salvar), guarda que está errada
   document.addEventListener('focusout', function (e) { var t = e.target; if (t && t.id === 'oa-i-ate' && S.ie && t.validity && t.validity.badInput) S.ieAteRuim = true; }, true);   // só marca; quem desmarca é a edição do campo
-  function ieSai() { S.ie = null; S.ieOae = ''; S.ieId = ''; S.ieVer = 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; if (S.cq) { S.cq.recem = null; S.cq.parte = null; } }   // v410: descartar não deixa "Marcada" para trás
+  // (6ª, achado 54) tirar a OAE do cache: a maior revisão conhecida fica no piso e as leituras já começadas não a repovoam
+  function esquece(k) { var st = S.oae[k]; if (st && st.rev != null) sobePiso(k, st.rev); (S.corte || (S.corte = {}))[k] = LSEQ; delete S.oae[k]; }
+  function ieSai() { S.ieTent = null; S.ie = null; S.ieOae = ''; S.ieId = ''; S.ieVer = 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; if (S.cq) { S.cq.recem = null; S.cq.parte = null; } }   // v410: descartar não deixa "Marcada" para trás
   function ieCampo(x, t, cam) {
     if (!S.ie || S.grav) return;
     var tp = t.getAttribute('data-oat'), v = t.value;
@@ -1133,10 +1319,11 @@
     }
   }
   function comecaIe(x, k, id) {
+    if (S.cqp && S.cqp.id !== id) cqpPara();   // (Astra, v411, 5ª) editar outra inspeção cancela de vez o PDF em montagem
     if (S.ed) { x.api.toast('Salve ou cancele o cadastro da OAE antes.', 5000); return false; }
     if (S.ie) { if (S.ieOae === k && S.ieId === id && !S.ieNova) return true; x.api.toast('Salve ou cancele a outra inspeção antes.', 5000); return false; }
     var r = inspsDe(k).filter(function (z) { return z.id === id; })[0]; if (!r || !r.dados || r.dados.tipo === 'antiga') return false;
-    S.ie = clone(r.dados); S.ieOae = k; S.ieId = id; S.ieVer = r.versao || 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; S.ieOrfaOk = ''; ligaFids(k);
+    S.ie = clone(r.dados); S.ieSig0 = sigDe(r.dados); S.ieOae = k; S.ieId = id; S.ieVer = r.versao || 0; S.ieNova = false; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; S.ieOrfaOk = ''; ligaFids(k);
     S.ieNums0 = {}; (S.ie.fotos || []).forEach(function (f) { S.ieNums0[f.n] = 1; });
     S.ieFalta0 = faltasRef(S.ie);   // citações que já vinham sem foto no documento da equipe: toleradas
     S.ieBase = { dr: drSig(S.ie), p: paresSig(S.ie.pares) }; S.ieParesOk = '';   // v380: o resumo 7.0 fica a conferir quando os danos mudam e ele não
@@ -1204,13 +1391,27 @@
     var cd = cadDe(S.vista); return f.lugar || sugere(f.legenda, cd ? cd.dados : {});
   }
   function cqFoto(n) { return S.ie ? (S.ie.fotos || []).filter(function (f) { return f.n === n; })[0] || null : null; }
+  // (Astra, v411, 5ª, achados 31 e 45) a foto escolhida vale para a inspeção E a versão em que foi escolhida (a tirada e criada de
+  // novo com o mesmo id, ou mudada em outro aparelho, solta a escolha)
+  function cqTag() { var C = S.cq, r = C.insp ? inspsDe(S.vista).filter(function (z) { return z.id === C.insp; })[0] : null; return C.insp + '|' + (S.ie && S.ieOae === S.vista && S.ieId === C.insp && !S.ieNova ? S.ieVer || 0 : r ? r.versao || 0 : 0); }
+  // (7ª, achado 66) o cadastro desenhado (as partes e as sugestões dependem dele) e a versão da inspeção em cada botão "Ver no croqui"
+  function cadTag() { var c = cadDe(S.vista); return c ? String(c.versao || 0) : '-1'; }
+  function verTela(id) { if (S.ie && S.ieOae === S.vista && S.ieId === id && !S.ieNova) return S.ieVer || 0; var r = inspsDe(S.vista).filter(function (z) { return z.id === id; })[0]; return r ? r.versao || 0 : -1; }
+  function cqVelho(b) {
+    var c = b && b.closest ? b.closest('[data-cqtag]') : null, t = cqTag(), a = b && b.getAttribute ? b.getAttribute('data-s') : '';
+    if (c && c.getAttribute('data-cqtag') !== t) return true;
+    if (c && c.hasAttribute('data-cqcad') && c.getAttribute('data-cqcad') !== cadTag()) return true;
+    return /^oa-cq-(gira|tira|conf)$/.test(a) && S.cq.selDe != null && S.cq.selDe !== t;
+  }
   function cqPoe(x, n, kk) {
-    var k = S.vista, C = S.cq; if (!x.api.pode() || !C.insp || !comecaIe(x, k, C.insp)) return;
+    var k = S.vista, C = S.cq;
+    if (C.sel === n && C.selDe != null && C.selDe !== cqTag()) { C.sel = null; C.recem = null; C.parte = null; return; }
+    if (!x.api.pode() || !C.insp || !comecaIe(x, k, C.insp)) return;
     var f = cqFoto(n), pp = String(kk).split('|'), el = pp[0], vao = pp[1] ? Number(pp[1]) : null;
     var pt = (C.partes || []).filter(function (p) { return p.el === el && (p.vao || null) === vao; })[0];
     if (!f || !pt) return;
     f.lugar = { vista: C.vista, el: el, vao: vao, x: pt.x, y: pt.y, ang: f.lugar && f.lugar.vista === C.vista && !semDir(f.lugar) ? Number(f.lugar.ang) || 0 : null };
-    S.ieSujo = true; S.ieMsg = ''; C.sel = n; C.parte = null; C.recem = n;
+    S.ieSujo = true; S.ieMsg = ''; C.sel = n; C.selDe = cqTag(); C.parte = null; C.recem = n;
   }
   function salvaInsp(x, k) {
     if (!S.ie || S.grav || S.ieOae !== k) return;
@@ -1283,34 +1484,53 @@
     d.fig_max = Math.max(Number(d.fig_max) || 0, d.fotos.reduce(function (m, f) { return Math.max(m, f.n); }, 0));
     d.nota_final = notaFinal(d.notas);
     d.resumo = { data: d.data, tipo: 'rotineira', nota: d.nota_final, nfotos: d.fotos.length };
+    if (S.ieNova && S.ieTent && S.ieTent.oae === k) {   // (7ª, achado 65) a criação anterior ficou sem resposta: confere antes de criar de novo
+      if (!fotoCompleta(k)) { carregaOae(x, k, true); return msg('Conferindo no banco se a inspeção de antes ficou salva. Toque em Salvar de novo em instantes.'); }
+      // (8ª) a que está no banco só é a desta tela se for igual à que foi mandada (te.sig); outra pessoa pode ter mudado ou criado a do mesmo dia
+      var te = S.ieTent, rt = inspsDe(k).filter(function (z) { return z.id === te.id; })[0];
+      if (rt && estavel(rt.dados) !== te.sig) return msg('A inspeção de ' + dBr(te.data) + ' que está no banco é diferente da que você mandou: outra pessoa mudou ou criou essa inspeção. Nada foi gravado por cima, e o que está na tela continua com você: copie o que precisar, cancele e abra a que está no banco.');
+      if (rt && te.data !== d.data) return msg('A inspeção de ' + dBr(te.data) + ' ficou salva no banco (a confirmação tinha se perdido). Cancele e abra essa inspeção para mudar a data.');
+      if (rt && te.sig === estavel(d)) { var dt = rt.id; ieSai(); S.aba = 'insp'; S.insp = dt; x.api.toast('A inspeção de ' + dBr(d.data) + ' já estava salva (o banco não tinha confirmado).', 6000); x.redesenha(); return; }
+      if (rt) { S.ieNova = false; S.ieId = rt.id; S.ieVer = rt.versao || 0; S.ieSig0 = sigDe(rt.dados); S.ieTent = null; id = rt.id; }   // salva como mudança da que já foi criada, nunca como uma segunda
+      else if (te.data === d.data) id = te.id;   // não ficou salva: tenta de novo com o mesmo id (com a data trocada vale o id da data nova)
+    }
     var nova = S.ieNova, se = S.ses, croq = S.aba === 'croqui';
     S.grav = true; S.ieMsg = ''; x.redesenha();
     x.api.oaeGravar(k, id, d, nova ? 0 : (S.ieVer || 0), nova ? 'inspeção nova pelo site' : croq ? 'fotos marcadas no croqui' : 'inspeção editada pelo site').then(function (r) {
       if (se !== S.ses) return;
-      var st = S.oae[k] = S.oae[k] || { rows: [] }, rows = (st.rows || []).filter(function (z) { return z.id !== id; });
-      rows.push({ oae: k, id: id, dados: d, versao: r && r.versao ? r.versao : (nova ? 1 : (S.ieVer || 0) + 1), em: new Date().toISOString(), por: x.api.nome() }); st.rows = rows;
+      var vNova = r && r.versao ? r.versao : (nova ? 1 : (S.ieVer || 0) + 1);
+      if (S.cq.selDe === id + '|' + (S.ieVer || 0)) S.cq.selDe = id + '|' + vNova;   // a foto escolhida continua escolhida depois de salvar aqui
+      gravouRow(x, k, id, { oae: k, id: id, dados: d, versao: vNova, em: new Date().toISOString(), por: x.api.nome() }, r);
       ieSai(); x.histLimpa('sup_oae', k + '|' + id);
       if (!croq) { S.aba = 'insp'; S.insp = id; }
       x.api.toast((croq ? 'Marcações do croqui salvas' : nova ? 'Inspeção de ' + dBr(d.data) + ' criada' : 'Inspeção salva') + (o ? ' · ' + o.nome : '') + '.', 4000); carregaLista(x, true);
     }, function (e) {
       if (se !== S.ses) return;
-      var cf = /conflito/.test(e && e.message || '');
-      S.ieMsg = 'Não deu para salvar (' + x.erroOae(e) + ').' + (cf ? ' O que está na tela continua com você: copie o que precisar, cancele e edite de novo sobre o que a outra pessoa salvou.' : '');
-      if (cf) { carregaOae(x, k, true); carregaLista(x, true); }
+      var cf = /conflito/.test(e && e.message || ''), nc = incerto(e);
+      S.ieMsg = nc ? 'O banco não confirmou o salvamento (' + x.erroOae(e) + '): a OAE foi relida. Confira se ficou salvo; o que está na tela continua com você.' :
+        'Não deu para salvar (' + x.erroOae(e) + ').' + (cf ? ' O que está na tela continua com você: copie o que precisar, cancele e edite de novo sobre o que a outra pessoa salvou.' : '');
+      if (nc && nova && S.ie) S.ieTent = { oae: k, id: id, data: d.data, sig: estavel(d) };   // (7ª, 65) o próximo Salvar confere esta antes de criar
+      if (nc || cf) { emDuvida(x, k); carregaLista(x, true); }   // (7ª, 62) resultado desconhecido ou conflito: a fotografia não serve até a releitura
       x.api.toast(S.ieMsg, 9000);
     }).then(function () { if (se === S.ses) { S.grav = false; x.redesenha(); } });
   }
-  function apagaInsp(x, k, id) {
+  function apagaInsp(x, k, id, vTela) {
     var r = inspsDe(k).filter(function (z) { return z.id === id; })[0];
     if (!r || (r.dados && r.dados.tipo === 'antiga') || !x.api.oaeApaga || !x.api.oaeApaga() || S.grav || S.ed || S.ie) return;   // v388 (N09)
+    // (Astra, v411, 5ª, achado 46) tira a versão que a tela mostrou; se o cache já tem outra, a tela é atualizada e nada sai
+    if (vTela != null && (r.versao || 0) !== vTela) { x.api.toast('Esta inspeção mudou em outro aparelho: a tela foi atualizada. Confira antes de tirar.', 7000); x.redesenha(); return; }
     if (!window.confirm('Tirar a inspeção de ' + dBr(r.dados && r.dados.data) + '? O conteúdo fica no histórico da OAE.')) return;
     var se = S.ses; S.grav = true; x.redesenha();
-    x.api.oaeApagar(k, id, r.versao).then(function () {
+    x.api.oaeApagar(k, id, r.versao).then(function (rr) {
       if (id === 'cad' && x.api.oaeElLimpa) x.api.oaeElLimpa(k);
       if (se !== S.ses) return;
-      var st = S.oae[k]; if (st && st.rows) st.rows = st.rows.filter(function (z) { return z.id !== id; });
-      S.insp = ''; x.api.toast('Inspeção tirada (fica no histórico).', 5000); carregaLista(x, true);
-    }, function (e) { if (se !== S.ses) return; x.api.toast('Não deu para tirar (' + x.erroOae(e) + ').', 8000); if (/conflito/.test(e && e.message || '')) carregaOae(x, k, true); })
+      gravouRow(x, k, id, null, rr);
+      S.insp = ''; x.api.toast(rr && rr.ja ? 'Esta inspeção já tinha saído do banco: a OAE foi relida.' : 'Inspeção tirada (fica no histórico).', 5000); carregaLista(x, true);
+    }, function (e) {
+      if (se !== S.ses) return;
+      if (incerto(e)) { x.api.toast('O banco não confirmou (' + x.erroOae(e) + '): a OAE foi relida. Confira se a inspeção saiu.', 9000); emDuvida(x, k); carregaLista(x, true); return; }   // (7ª, 62)
+      x.api.toast('Não deu para tirar (' + x.erroOae(e) + ').', 8000); if (/conflito/.test(e && e.message || '')) emDuvida(x, k);
+    })
       .then(function () { if (se === S.ses) { S.grav = false; x.redesenha(); } });
   }
   function salva(x, k) {
@@ -1329,15 +1549,15 @@
       if (x.api.oaeElLimpa) x.api.oaeElLimpa(k);   // v381: o "Onde" das NCs passa a usar o cadastro novo
       if (se !== S.ses) return;
       // o que foi gravado já vale na tela (sem esperar a releitura)
-      var st = S.oae[k] = S.oae[k] || { rows: [] }, rows = (st.rows || []).filter(function (z) { return z.id !== 'cad'; });
-      rows.push({ oae: k, id: 'cad', dados: d, versao: r && r.versao ? r.versao : (S.edVer || 0) + 1, em: new Date().toISOString(), por: x.api.nome() }); st.rows = rows;
+      gravouRow(x, k, 'cad', { oae: k, id: 'cad', dados: d, versao: r && r.versao ? r.versao : (S.edVer || 0) + 1, em: new Date().toISOString(), por: x.api.nome() }, r);
       S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; x.histLimpa('sup_oae', k + '|cad');
       x.api.toast('Cadastro de ' + (o ? o.nome : k) + ' salvo.', 4000); carregaLista(x, true);
     }, function (e) {
       if (se !== S.ses) return;
-      var cf = /conflito/.test(e && e.message || '');
-      S.edMsg = 'Não deu para salvar (' + x.erroOae(e) + ').' + (cf ? ' O que está na tela continua com você: copie o que precisar, cancele e edite de novo sobre o que a outra pessoa salvou.' : '');
-      if (cf) { carregaOae(x, k, true); carregaLista(x, true); }
+      var cf = /conflito/.test(e && e.message || ''), nc = incerto(e);
+      S.edMsg = nc ? 'O banco não confirmou o salvamento (' + x.erroOae(e) + '): a OAE foi relida. Confira se ficou salvo; o que está na tela continua com você.' :
+        'Não deu para salvar (' + x.erroOae(e) + ').' + (cf ? ' O que está na tela continua com você: copie o que precisar, cancele e edite de novo sobre o que a outra pessoa salvou.' : '');
+      if (nc || cf) { emDuvida(x, k); carregaLista(x, true); }   // (7ª, 62)
       x.api.toast(S.edMsg, 9000);
     })
       .then(function () { if (se === S.ses) { S.grav = false; x.redesenha(); } });
@@ -1345,14 +1565,15 @@
 
   // v410 (3ª revisão): depois de "Próxima foto" ou "Cancelar", o foco vai para uma miniatura que se vê (a seguinte à que estava
   // escolhida, se estiver à vista), senão para a lista ao lado, senão para o tamanho
-  function focoFaixa(n0) {
+  function focoFaixa(n0, mesma) {   // mesma (v411, "Marcar agora"): o foco vai para a própria foto, não para a seguinte
     var ti = [].filter.call(document.querySelectorAll('.sup-pg .sup-oa-tira'), function (z) { return z.getClientRects().length; })[0], alvo = null;
     if (ti) {
       var tr = ti.getBoundingClientRect(), l = [].slice.call(ti.querySelectorAll('.sup-oa-tb')), ve = function (z) { var q = z.getBoundingClientRect(); return q.left >= tr.left - 1 && q.right <= tr.right + 1; };
-      var i = l.map(function (z) { return Number(z.getAttribute('data-v')); }).indexOf(n0), nx = i >= 0 ? l[i + 1] || l[i] : null;
+      var i = l.map(function (z) { return Number(z.getAttribute('data-v')); }).indexOf(n0), nx = i >= 0 ? (mesma ? l[i] : l[i + 1] || l[i]) : null;
+      if (mesma && nx && !ve(nx)) { ti.scrollLeft += nx.getBoundingClientRect().left - tr.left - 12; }
       alvo = nx && ve(nx) ? nx : l.filter(ve)[0] || null;
     }
-    if (!alvo) { var fl = [].filter.call(document.querySelectorAll('.sup-pg .sup-oa-fl [data-s="oa-cq-sel"]'), function (z) { return z.getClientRects().length; }), j = fl.map(function (z) { return Number(z.getAttribute('data-v')); }).indexOf(n0); alvo = j >= 0 ? fl[j + 1] || fl[j] : null; }
+    if (!alvo) { var fl = [].filter.call(document.querySelectorAll('.sup-pg .sup-oa-fl [data-s="oa-cq-sel"]'), function (z) { return z.getClientRects().length; }), j = fl.map(function (z) { return Number(z.getAttribute('data-v')); }).indexOf(n0); alvo = j >= 0 ? (mesma ? fl[j] : fl[j + 1] || fl[j]) : null; }
     if (!alvo) alvo = [].filter.call(document.querySelectorAll('.sup-pg [data-s="oa-cq-zoom"]:not([disabled])'), function (z) { return z.getClientRects().length; })[0] || null;
     if (alvo) {
       alvo.focus({ preventScroll: true });
@@ -1430,7 +1651,8 @@
   function localTxt(o, cad, f) {
     var l = f.lugar || sugere(f.legenda, cad); if (!l) return { t: '', sug: false, l: null };
     var c = cad.croqui || {}, entre = l.vao && /^(VL-|Laje|Pista|Guarda)/.test(l.el) && geo(o, cad).ap >= 2 ? ' (entre VT-' + dois(l.vao) + ' e VT-' + dois(l.vao + 1) + ')' : '';
-    return { t: lugarTxt(l) + entre + ', ' + vistaTxt(l.vista).toLowerCase() + (semDir(l) ? '' : ', olhando ' + olhaTxt(l, c)), sug: !f.lugar, l: l };
+    var lug = lugarTxt(l) + entre, olha = semDir(l) ? '' : olhaTxt(l, c);   // v411: as partes, para a relação do croqui em PDF
+    return { t: lug + ', ' + vistaTxt(l.vista).toLowerCase() + (olha ? ', olhando ' + olha : ''), sug: !f.lugar, l: l, lug: lug, olha: olha };
   }
   // a nota da inspeção, uma regra só para o relatório inteiro; teto = as famílias estruturais têm 5 e a final ficou 4 (Anexo C, como a equipe)
   function notaRel(s) {
@@ -1482,12 +1704,12 @@
     var cad = R.cad, pins = R.fotos.filter(function (f) { return f.lugar && !f.sug; }).map(function (f) { return { n: f.n, lugar: f.lugar }; }), fila = Promise.resolve();   // v388 (N10): só o lugar confirmado
     VISTAS.forEach(function (v) {
       var pv = pins.filter(function (p) { return p.lugar.vista === v[0]; }); if (!pv.length) return;
-      fila = fila.then(function () { if (!vale()) throw new Error('parado'); msg('Desenhando o croqui: ' + v[1].toLowerCase() + '…'); return svgPng(croquiSvg(x, o, cad, false, { vista: v[0], pins: pv, k: 1.5, exporta: true }), 1720); })
+      fila = fila.then(function () { if (!vale()) throw new Error('parado'); msg('Desenhando o croqui: ' + v[1].toLowerCase() + '…'); return svgPng(croquiSvg(x, o, cad, false, { vista: v[0], pins: pv, k: 1.5, exporta: true, insp: { data: R.s.data, tipo: R.s.tipo } }), 1720); })
         .then(function (img) { R.croquis.push({ titulo: 'Croqui com as fotos · ' + v[1], img: img }); });
     });
     R.fotos.forEach(function (f) {
       if (!f.lugar || f.sug) return;   // v388 (N10)
-      fila = fila.then(function () { if (!vale()) throw new Error('parado'); return svgPng(croquiSvg(x, o, cad, false, { vista: f.lugar.vista, pins: [{ n: f.n, lugar: f.lugar }], sel: f.n, k: 2.6, exporta: true }), 900); }).then(function (img) { f.mini = img; });
+      fila = fila.then(function () { if (!vale()) throw new Error('parado'); return svgPng(croquiSvg(x, o, cad, false, { vista: f.lugar.vista, pins: [{ n: f.n, lugar: f.lugar }], sel: f.n, k: 2.6, exporta: true, insp: { data: R.s.data, tipo: R.s.tipo } }), 900); }).then(function (img) { f.mini = img; });
     });
     return fila.then(function () {
       if (!vale()) throw new Error('parado');
@@ -1520,24 +1742,24 @@
     var o = acha(x, k), r = inspsDe(k).filter(function (z) { return z.id === id; })[0], cr = cadDe(k);
     if (!o || !r || !r.dados || r.dados.tipo === 'antiga') return;
     var s = clone(r.dados), cad = cr && cr.dados ? clone(cr.dados) : {}, se = S.ses, eu = S.rel = { k: k, id: id, ocupado: true, msg: 'Preparando…' };
-    var vale = function () { return se === S.ses && S.rel === eu; };
+    // (Astra, v411, 4ª e 5ª) vivo = esta montagem ainda é a corrente; vale = e as versões da inspeção e do cadastro no cache são as
+    // da conferência no banco (eu.v)
+    var vivo = function () { return se === S.ses && S.rel === eu; }, vale = function () { return vivo() && confereVale(k, id, eu.v); };
     var msg = function (t) { if (!vale()) return; eu.msg = t; var el = document.getElementById('oa-rel-st'); if (el) el.textContent = t; };
-    var fim = function (t, erro) { if (!vale()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro; if (podeRedesenhar()) x.redesenha(); };
+    var fim = function (t, erro) { if (!vivo()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro; if (podeRedesenhar()) x.redesenha(); else depoisDoCampo(x, se); };
     x.redesenha();
     // v393 (N18): relê a OAE no banco antes de montar; se a inspeção ou o cadastro mudou em outro aparelho, a tela é atualizada e o relatório não sai com a versão velha
     // (Neon, v393) versão e conteúdo (o mesmo id recriado com a versão 1); sem cadastro = -1; a montagem usa o que veio do banco
-    var vI = r.versao || 0, vC = cr ? cr.versao || 0 : -1, dI = estavel(r.dados), dC = cr ? estavel(cr.dados) : '';
-    x.api.oaeLer(k).then(function (rows) {
+    var vI = r.versao || 0, vC = cr ? cr.versao || 0 : -1, dI = estavel(r.dados), dC = cr ? estavel(cr.dados) : '', lq = novaLeit();
+    lerRev(x, k).then(function (rv) {
+      if (se !== S.ses) throw new Error('parado');
+      var nr = lida(x, k, rv, lq);   // (Astra, v411, 5ª, achado 52) a leitura entra no cache mesmo com a montagem parada
       if (!vale()) throw new Error('parado');
-      var nr = normRows(rows), ri = nr.filter(function (z) { return z.id === id; })[0], rc = nr.filter(function (z) { return z.id === 'cad'; })[0];
-      var muda = function () { S.oae[k] = { rows: nr, rq: ((S.oae[k] && S.oae[k].rq) || 0) + 1 }; carregaLista(x, true); };
-      if (!ri || !ri.dados || ri.dados.tipo === 'antiga') { muda(); throw new Error('sumiu'); }
-      if ((ri.versao || 0) !== vI || (rc ? rc.versao || 0 : -1) !== vC || estavel(ri.dados) !== dI || (rc ? estavel(rc.dados) : '') !== dC) { muda(); throw new Error('mudou'); }
-      s = clone(ri.dados); cad = rc && rc.dados ? clone(rc.dados) : {};
+      s = confere(x, k, id, nr, vI, vC, dI, dC); cad = s.cad; s = s.ins; eu.v = fotoDe(k, id);
     }).then(function () { return S.lista ? null : x.api.oaeLer(null).then(function (l) { if (se === S.ses) S.lista = Array.isArray(l) ? l : []; }); })
       .then(function () { return carregaJs('Planilha'); }).then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_LOGOS'); }).then(function () { return carregaJs('SupOaeRel'); })
       .then(function () {
-        if (!vale()) return;
+        if (!vale()) throw new Error('parado');
         var R = relDados(x, o, k, s, cad), nSug = R.fotos.filter(function (f) { return f.sug; }).length, nSem = R.fotos.filter(function (f) { return !f.lugar; }).length;
         var fl = faltasRef(s), ca = cad.anexoA || {};   // as citadas que não estão nas fotos (danos, laudo e textos; e o Anexo A)
         [].concat(ca.aspectos_especiais || [], ca.deficiencias_funcionais || []).forEach(function (t) { figsCitadas(t).forEach(function (n) { if (!(s.fotos || []).some(function (f) { return f.n === n; })) fl[n] = 1; }); });
@@ -1545,18 +1767,381 @@
         var flT = fl.length ? ' Há referências a figuras que não estão nas fotos da inspeção (' + (fl.length > 1 ? fl.slice(0, -1).join(', ') + ' e ' + fl[fl.length - 1] : fl[0]) + '): confira a relação fotográfica.' : '';
         var lug = (nSug ? nSug + (nSug === 1 ? ' foto com o lugar só sugerido pela legenda' : ' fotos com o lugar só sugerido pela legenda') + ' (confirme no Croqui)' : '') + (nSem ? (nSug ? '; ' : '') + nSem + (nSem === 1 ? ' foto sem lugar no croqui' : ' fotos sem lugar no croqui') : '');
         if (tipo === 'xlsx') {
-          var nm = relNome(R, 'xlsx').replace('RELATÓRIO_INSPEÇÃO', 'FICHA_ANEXOS_A_B');
-          return salvou(x, nm, window.SupOaeRel.excel(R), 'Ficha dos Anexos A e B salva: ' + nm, 'Ficha em Excel', fim, function (q) { return q + ': ' + nm + '.' + flT; });
+          var nm = relNome(R, 'xlsx').replace('RELATÓRIO_INSPEÇÃO', 'FICHA_ANEXOS_A_B'), bx = window.SupOaeRel.excel(R);
+          return selo(x, k, id, eu.v).then(function () {   // (7ª) a trava final
+            if (!vale()) throw new Error('parado');
+            return salvou(x, nm, bx, 'Ficha dos Anexos A e B salva: ' + nm, 'Ficha em Excel', fim, function (q) { return q + ': ' + nm + '.' + flT; });
+          });
         }
         return relImagens(x, o, k, R, msg, vale).then(function () { msg('Montando o Word…'); return window.SupOaeRel.word(R); }).then(function (res) {
-          if (!vale()) return;
+          if (!vale()) throw new Error('parado');
+          return selo(x, k, id, eu.v).then(function () { if (!vale()) throw new Error('parado'); return res; });   // (7ª) a trava final
+        }).then(function (res) {
           var nm = relNome(R, 'docx'), semF = R.fotos.filter(function (f) { return !f.img; }).length, outros = res.avisos.filter(function (a) { return !/^Fig\./.test(a); });
           return salvou(x, nm, res.blob, 'Relatório salvo: ' + nm, 'Word', fim, function (q) { return q + ': ' + nm + ' (' + R.fotos.length + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + ', ' + R.croquis.length + (R.croquis.length === 1 ? ' croqui' : ' croquis') + ').' +
             (lug ? ' Atenção: ' + lug + '.' : '') + flT + (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Para o PDF, abra no Word e salve como PDF.'; });
         });
       })
       .catch(function (e) {   // (Neon, v393) sumiu: aviso fora da inspeção; mudou: aviso também fora dela
-        if (e && e.message === 'parado') return; if (e && e.message === 'sumiu') { fim('', false); x.api.toast('Esta inspeção foi tirada em outro aparelho: a lista foi atualizada.', 7000); return; } if (e && e.message === 'mudou') { var aviso = 'A inspeção ou o cadastro desta OAE mudou em outro aparelho: a tela foi atualizada com a versão do banco. Confira e monte de novo.'; fim(aviso, true); if (S.vista !== k || S.aba !== 'insp' || S.insp !== id || !document.getElementById('oa-rel-st')) x.api.toast(aviso, 8000); return; } fim('Não deu para montar: ' + x.erroTxt(e), true); });
+        if (e && e.selo) { if (vivo()) fim('O relatório não saiu: a inspeção ou o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Toque de novo.', true); return; }
+        if (e && e.message === 'parado') { if (vivo()) fim('O relatório não saiu: a inspeção ou o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Toque de novo.', true); return; }
+        if (e && e.message === 'sumiu') { fim('', false); x.api.toast('Esta inspeção foi tirada em outro aparelho: a lista foi atualizada.', 7000); return; } if (e && e.message === 'mudou') { var aviso = 'A inspeção ou o cadastro desta OAE mudou em outro aparelho: a tela foi atualizada com a versão do banco. Confira e monte de novo.'; fim(aviso, true); if (S.vista !== k || S.aba !== 'insp' || S.insp !== id || !document.getElementById('oa-rel-st')) x.api.toast(aviso, 8000); return; } fim('Não deu para montar: ' + x.erroTxt(e), true); });
+  }
+  // ---------------- v411 (canvas "Croqui das fotos", pranchas 1, 1A e 1B): baixar o croqui com as fotos da inspeção num PDF só, no
+  // desenho de hoje (o mesmo do Excel e do Relatório Word): uma vista por página (A4 paisagem) ou todas as vistas numa folha (A3),
+  // com a relação das fotos. No desenho entram só as fotos com o lugar marcado (a regra do Relatório Word, v388); as outras ficam
+  // só na relação, com o lugar sugerido pela legenda ou "sem lugar".
+  var CQP = { pag: 'a4', pular: true, rel: true };   // as escolhas da janela valem para a próxima vez
+  var cqpEl = null, cqpMed = null, fpVai = null, fpTimer = 0, xUlt = null;
+  // (Astra, v411, 4ª) os ganchos de teste (__cqpEspia, __cqpPausa, _t.estado) só valem no servidor de teste do computador
+  var TESTE = typeof location !== 'undefined' && /^(127\.0\.0\.1|localhost)$/.test(location.hostname);
+  var ICO_BX = '<svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-3px;margin-right:6px"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>';
+  function cqpCurto(o, cad) { return String((o && o.nome) || ((cad || {}).ident || {}).nome || 'OAE').replace(/^\s*ponte sobre (o|a|os|as)\s+/i, '').trim(); }
+  // o jsPDF (Helvetica sem arquivo de fonte) escreve só o Latin-1: travessões e reticências viram os simples
+  function cqpLatin(t) { return String(t == null ? '' : t).replace(/[\u2013\u2014]/g, '-').replace(/\u2026/g, '...').replace(/[\u2018\u2019]/g, "'").replace(/[\u201C\u201D]/g, '"').replace(/[^\u0000-\u00FF]/g, ''); }
+  function cqpDoDia(id) { var m = /^i-\d{4}-\d{2}-\d{2}-(\d+)$/.exec(id || ''); return m ? ' (' + m[1] + 'ª do dia)' : ''; }   // (Astra, v411) duas inspeções no mesmo dia
+  function cqpNome(o, cad, s, a3, id) { return ('Croqui das fotos · ' + cqpCurto(o, cad) + ' · ' + dBr(s.data).replace(/\//g, '-') + cqpDoDia(id) + (a3 ? ' (A3)' : '') + '.pdf').replace(/[\/\\:*?"<>|\u0000-\u001F]/g, '-'); }
+  // a inspeção escolhida no croqui, como está gravada (a mesma da aba Croqui)
+  function cqpInsp(x) {
+    var k = S.vista, o = acha(x, k); if (!o) return null;
+    var r = inspsDe(k).filter(function (z) { return z.id === S.cq.insp && z.dados && z.dados.tipo !== 'antiga'; })[0]; if (!r) return null;
+    var cr = cadDe(k), fotos = (r.dados.fotos || []).filter(Boolean).slice().sort(function (a, b) { return a.n - b.n; }), pt = cqpPartesM(x, o, cr && cr.dados ? cr.dados : {});
+    return { k: k, o: o, r: r, cr: cr, snap: cqpSnap(r, cr), fotos: fotos, sem: fotos.filter(function (f) { return !f.lugar; }).map(function (f) { return f.n; }),
+      conf: fotos.filter(function (f) { return f.lugar && !cqpVale(pt, f.lugar); }).map(function (f) { return f.n; }), sujo: !!(S.ie && S.ieOae === k && S.ieSujo) };
+  }
+  function cqpSnap(r, cr) { return { vI: r.versao || 0, vC: cr ? cr.versao || 0 : -1, dI: estavel(r.dados), dC: cr ? estavel(cr.dados) : '' }; }
+  function cqpBarra(x, k, r) {
+    var P = S.cqp && S.cqp.k === k && S.cqp.id === r.id ? S.cqp : null, oc = !!(S.cqp && S.cqp.ocupado);
+    return '<div class="sup-oa-cqp"><button type="button" class="btn small primary" data-s="oa-cqp"' + (oc || S.ed || (S.ie && S.ieNova) ? ' disabled' : '') + '>' + ICO_BX + 'Baixar o croqui</button>' +
+      (P && P.msg ? '<span id="oa-cqp-st" class="sup-st' + (P.erro ? ' sup-falta' : '') + '" role="status">' + x.esc(P.msg) + '</span>' : '') + '</div>';
+  }
+  function cqpAberta() { if (!cqpEl || !cqpEl.isConnected) return false; cqpFecha(); return true; }   // (Astra, v411) Voltar e Esc do app fecham só a janela
+  function cqpFecha(foca) {
+    if (cqpEl) { cqpEl.remove(); cqpEl = null; }
+    if (foca === false) return;
+    var b = [].filter.call(document.querySelectorAll('.sup-pg [data-s="oa-cqp"]'), function (z) { return z.getClientRects().length; })[0];
+    if (b) b.focus({ preventScroll: true });
+  }
+  // a janela das escolhas (prancha 1): fica fora da página da Supervisão, que se redesenha sozinha (fotos chegando) sem mexer nela
+  function cqpAbre(x) {
+    var D = cqpInsp(x); if (!D) return;
+    cqpFecha(false);
+    var e = x.esc, s = D.r.dados, cad = D.cr && D.cr.dados ? D.cr.dados : {}, nF = D.fotos.length, nM = nF - D.sem.length - D.conf.length, fora = D.sem.concat(D.conf).sort(function (a, b) { return a - b; });
+    var pode = x.api.pode() && !S.ed && !(S.ie && S.ieNova);
+    var lst = function (l) { var t = l.slice(0, 10).map(function (n) { return 'Fig. ' + n; }); return l.length > 10 ? t.join(', ') + ' e mais ' + (l.length - 10) : t.length > 1 ? t.slice(0, -1).join(', ') + ' e ' + t[t.length - 1] : t[0]; };
+    var rad = function (v, t, sub) { return '<label class="sup-oa-bxo"><input type="radio" name="cqp-pag" value="' + v + '"' + (CQP.pag === v ? ' checked' : '') + '><span><b>' + e(t) + '</b><small>' + e(sub) + '</small></span></label>'; };
+    var chk = function (c, t) { return '<label class="sup-oa-bxk"><input type="checkbox" data-cqp="' + c + '"' + (CQP[c] ? ' checked' : '') + '>' + e(t) + '</label>'; };
+    // (Astra, v411, 3ª) os avisos seguem as escolhas (sem a relação, as fotos fora do desenho não entram no PDF) e "a conferir" aparece
+    // mesmo quando nenhuma foto ficou no desenho
+    var av = function () {
+      var rel = CQP.rel, mk = pode ? '<button type="button" class="btn small" data-bx="marca">Marcar agora</button>' : '';
+      var cf = D.conf.length ? '<b>' + D.conf.length + (D.conf.length === 1 ? ' foto com o lugar a conferir' : ' fotos com o lugar a conferir') + '</b> (a parte marcada não está no desenho de hoje): ' + e(lst(D.conf)) + '.' : '';
+      if (D.sujo) return '<div class="sup-oa-bxa"><span><b>Há marcações não salvas.</b> Toque em "Salvar as marcações", embaixo do desenho, para que entrem no PDF.</span></div>';
+      if (!nF) return '<div class="sup-oa-bxa"><span>Esta inspeção não tem fotos: o PDF sai só com o croqui.</span></div>';
+      if (!nM) return '<div class="sup-oa-bxa"><span><b>Nenhuma foto marcada no croqui:</b> o PDF sai com todas as vistas, sem números, ' + (rel ? 'e as fotos só na relação.' : 'e, sem a relação, as fotos não aparecem no PDF. Marque "Relação das fotos no fim" para listá-las.') + (cf ? ' ' + cf : '') + '</span>' + mk + '</div>';
+      if (!fora.length) return '';
+      return '<div class="sup-oa-bxa"><span>' + (D.sem.length ? '<b>' + D.sem.length + (D.sem.length === 1 ? ' foto sem lugar</b> fica' : ' fotos sem lugar</b> ficam') + (rel ? ' só na relação: ' : ' fora do PDF (a relação está desmarcada): ') + e(lst(D.sem)) + '.' : '') +
+        (cf ? (D.sem.length ? ' ' : '') + cf + (rel ? '' : ' Sem a relação, ela' + (D.conf.length === 1 ? ' fica' : 's ficam') + ' fora do PDF.') : '') + '</span>' + mk + '</div>';
+    };
+    var h = '<div class="sup-oa-bxf" data-bx="x"></div><div class="sup-oa-bxc" role="dialog" aria-modal="true" aria-labelledby="oa-bx-t" data-esc-proprio="1">' +
+      '<div class="sup-oa-bxh"><b id="oa-bx-t">Baixar o croqui das fotos</b><button type="button" class="sup-oa-bxx" data-bx="x" data-esc-fecha="1" aria-label="Fechar">×</button></div>' +
+      '<p class="sup-oa-bxs">' + e(cqpCurto(D.o, cad)) + (D.o.km != null ? ' · km ' + e(nBr(D.o.km, 2)) : '') + ' · inspeção de ' + e(dBr(s.data) + cqpDoDia(D.r.id)) + '</p>' +
+      '<fieldset class="sup-oa-bxg"><legend>Páginas</legend>' + rad('a4', 'Uma vista por página (A4 paisagem)', 'O croqui de hoje em cada página: planta, inferior, elevações e seção.') + rad('a3', 'Todas as vistas numa folha (A3)', 'As vistas lado a lado, como no exemplo.') + '</fieldset>' +
+      '<div class="sup-oa-bxg"><div class="sup-oa-bxl">Fotos</div><p class="sup-oa-bxi"><b>Desta inspeção</b> · ' + nF + (nF === 1 ? ' foto' : ' fotos') + ' · ' + nM + (nM === 1 ? ' marcada' : ' marcadas') + ' no croqui</p></div>' +
+      '<div class="sup-oa-bxg">' + (nM ? chk('pular', 'Pular as vistas sem foto') : '<label class="sup-oa-bxk sup-oa-bxk0"><input type="checkbox" data-cqp="pular" disabled>Pular as vistas sem foto <small>(nenhuma vista tem foto marcada: saem todas)</small></label>') + chk('rel', 'Relação das fotos no fim') + '</div><div class="sup-oa-bxw">' + av() + '</div>' +
+      '<div class="sup-oa-bxb"><button type="button" class="btn" data-bx="x">Cancelar</button><button type="button" class="btn primary" data-bx="ok"' + (D.sujo ? ' disabled' : '') + '>' + ICO_BX + 'Baixar o PDF</button></div></div>';
+    var el = document.createElement('div'); el.className = 'sup-oa-bx'; el.innerHTML = h;
+    // dentro da janela da Supervisão (o Esc e o Tab do app deixam a janela de dentro cuidar deles: data-esc-proprio)
+    (document.getElementById('modal') || document.body).appendChild(el); cqpEl = el;
+    el.addEventListener('click', function (ev) {
+      var b = ev.target.closest && ev.target.closest('[data-bx]'); if (!b || b.disabled) return;
+      var a = b.getAttribute('data-bx');
+      if (a === 'x') cqpFecha();
+      else if (a === 'marca') {   // (Astra, v411, 4ª) só na mesma inspeção, como a janela mostrou, e com a figura ainda fora do desenho
+        var D1 = cqpInsp(x), n1 = fora[0];
+        if (!D1 || D1.k !== D.k || D1.r.id !== D.r.id || estavel(D1.snap) !== estavel(D.snap) || (D1.sem.indexOf(n1) < 0 && D1.conf.indexOf(n1) < 0)) {
+          cqpFecha(); x.api.toast('A inspeção mudou desde que a janela abriu (salva ou tirada em outro lugar). Confira o croqui e abra a janela de novo.', 7000); return;
+        }
+        cqpFecha(false); cqpMarca(x, n1);
+      }
+      else if (a === 'ok') {
+        var D2 = cqpInsp(x);
+        if (!D2 || D2.k !== D.k || D2.r.id !== D.r.id || D2.sujo) { cqpFecha(); return; }
+        cqpFecha(); cqpMonta(x, D.k, D.r.id, { pag: CQP.pag, pular: CQP.pular, rel: CQP.rel }, D.snap);   // (Astra, v411, 3ª) confere o banco contra o que a janela mostrou
+      }
+    });
+    el.addEventListener('change', function (ev) {
+      var t = ev.target; if (t.name === 'cqp-pag') CQP.pag = t.value === 'a3' ? 'a3' : 'a4'; else if (t.getAttribute('data-cqp')) CQP[t.getAttribute('data-cqp')] = !!t.checked;
+      var w = el.querySelector('.sup-oa-bxw'); if (w) w.innerHTML = av();
+    });
+    el.addEventListener('keydown', function (ev) {
+      if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cqpFecha(); return; }
+      if (ev.key !== 'Tab') return;
+      var l = [].filter.call(el.querySelectorAll('button:not([disabled]), input:not([disabled])'), function (z) { return !(z.type === 'radio' && !z.checked) && z.getClientRects().length; });
+      var i = l.indexOf(document.activeElement);
+      if (!l.length) { ev.preventDefault(); return; }
+      if (ev.shiftKey ? i <= 0 : i < 0 || i === l.length - 1) { ev.preventDefault(); l[ev.shiftKey ? l.length - 1 : 0].focus(); }
+    });
+    var q = el.querySelector('input[name="cqp-pag"]:checked'); if (q) q.focus({ preventScroll: true });
+  }
+  // "Marcar agora": a primeira foto sem lugar fica escolhida no croqui, pronta para o toque no lugar dela
+  function cqpMarca(x, n) {
+    if (n == null) return;
+    S.cq.sel = n; S.cq.selDe = cqTag(); S.cq.parte = null; S.cq.recem = null;
+    var lv = cqLugarVer(n); if (lv && lv.vista && lv.vista !== S.cq.vista) S.cq.vista = lv.vista;
+    x.redesenha(); cqVeSel(false); focoFaixa(n, true);
+  }
+  // as larguras do texto (Arial, como o croqui), para quebrar as linhas da relação
+  function cqpLarg(t, px, b) {
+    if (!cqpMed) { try { cqpMed = document.createElement('canvas').getContext('2d'); } catch (er) { cqpMed = null; } }
+    if (!cqpMed) return String(t).length * px * 0.56;
+    cqpMed.font = (b ? '700 ' : '') + px + 'px Arial, Helvetica, sans-serif'; return cqpMed.measureText(String(t)).width;
+  }
+  function cqpCorta(t, w, px, b) { t = String(t); if (cqpLarg(t, px, b) <= w) return t; while (t.length > 1 && cqpLarg(t + '…', px, b) > w) t = t.slice(0, -1); return t.replace(/\s+$/, '') + '…'; }
+  function cqpQuebra(t, w, px, max) {
+    var ps = String(t == null ? '' : t).replace(/\s+/g, ' ').trim().split(' '), ls = [], cur = '';
+    if (!ps[0]) return [''];
+    ps.forEach(function (p) { var tt = cur ? cur + ' ' + p : p; if (!cur || cqpLarg(tt, px) <= w) cur = tt; else { ls.push(cur); cur = p; } });
+    ls.push(cur);
+    if (ls.length > max) ls = ls.slice(0, max - 1).concat([ls.slice(max - 1).join(' ')]);   // o resto vai para a última linha, que termina em "…"
+    return ls.map(function (l) { return cqpCorta(l, w, px); });
+  }
+  // o número da figura na relação: cheio = marcado no croqui; tracejado = lugar só sugerido; cinza = sem lugar
+  function cqpBola(f, cx, cy, r) {
+    var cor = f.conf ? LARP : f.ok || f.sug ? AZP : '#6B7280', fs = r1(r * (f.n >= 100 ? 0.95 : 1.15));
+    return '<circle cx="' + cx + '" cy="' + cy + '" r="' + r + '" fill="' + (f.ok ? AZP : '#fff') + '" stroke="' + cor + '" stroke-width="' + r1(r / 6) + '"' + (f.sug ? ' stroke-dasharray="' + r1(r / 3) + ' ' + r1(r / 4.5) + '"' : '') + '/>' +
+      '<text x="' + cx + '" y="' + r1(cy + fs * 0.36) + '" text-anchor="middle" font-size="' + fs + '" font-weight="800" fill="' + (f.ok ? '#fff' : cor) + '">' + f.n + '</text>';
+  }
+  // a relação no quadro do croqui (A4): cada página é um SVG de 860 × 520, como as vistas
+  function cqpRelA4(x, o, cad, F) {
+    var temC = F.some(function (f) { return f.conf; });
+    var e = x.esc, px = 10.5, LH = 13, C = [[30, 50], [80, 110], [190, 300], [490, 340]], pgs = [], cur, y;
+    var abre = function () {
+      cur = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 520" font-family="Arial, Helvetica, sans-serif">', moldura(x, o, cad, 'RELAÇÃO DAS FOTOS', 860, 520),
+        '<rect x="30" y="48" width="800" height="24" fill="#EEF1F4" stroke="#111" stroke-width=".8"/><g font-size="11" font-weight="700"><text x="55" y="64" text-anchor="middle">FIG.</text><text x="88" y="64">VISTA</text><text x="198" y="64">ONDE</text><text x="498" y="64">O QUE MOSTRA (legenda da foto)</text></g>'];
+      y = 72;
+    };
+    var fecha = function () {
+      cur.push('<g font-size="10" fill="#374151">' + cqpBola({ n: '', ok: true }, 38, 504, 5) + '<text x="48" y="508">marcada no croqui (no desenho)</text>' + cqpBola({ n: '', sug: true }, 238, 504, 5) + '<text x="248" y="508">lugar só sugerido pela legenda (confirme no croqui)</text>' +
+        cqpBola({ n: '' }, 538, 504, 5) + '<text x="548" y="508">sem lugar no croqui</text>' + (temC ? cqpBola({ n: '', conf: true }, 678, 504, 5) + '<text x="688" y="508">lugar a conferir</text>' : '') + '</g></svg>');
+      pgs.push(cur.join(''));
+    };
+    abre();
+    F.forEach(function (f) {
+      var lv = cqpQuebra(f.vista, C[1][1] - 14, px, 2), lo = cqpQuebra(f.onde, C[2][1] - 14, px, 3), lm = cqpQuebra(f.mostra, C[3][1] - 14, px, 3);
+      var n = Math.max(lv.length, lo.length, lm.length, 1), h = Math.max(24, 9 + n * LH);
+      if (y + h > 492 && y > 72) { fecha(); abre(); }
+      var t = function (ls, cx) { return ls.map(function (l, i) { return '<text x="' + (cx + 8) + '" y="' + r1(y + 16 + i * LH) + '">' + e(l) + '</text>'; }).join(''); };
+      cur.push('<rect x="30" y="' + y + '" width="800" height="' + h + '" fill="#fff" stroke="#111" stroke-width=".6"/><path d="M80 ' + y + 'v' + h + 'M190 ' + y + 'v' + h + 'M490 ' + y + 'v' + h + '" stroke="#111" stroke-width=".6"/>' +
+        cqpBola(f, 55, y + 12, 9) + '<g font-size="' + px + '">' + t(lv, C[1][0]) + t(lo, C[2][0]) + t(lm, C[3][0]) + '</g>');
+      y += h;
+    });
+    fecha();
+    return pgs;
+  }
+  // a relação na folha A3: quatro colunas, uma linha por foto (Fig., vista, onde); W e H em pontos da folha
+  function cqpRelA3(x, F, W, H) {
+    var e = x.esc, px = 8.5, LH = 13, cw = (W - 20) / 4, s = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + r1(W) + ' ' + r1(H) + '" font-family="Arial, Helvetica, sans-serif">',
+      '<rect x=".75" y=".75" width="' + r1(W - 1.5) + '" height="' + r1(H - 1.5) + '" fill="#fff" stroke="#111" stroke-width="1.5"/><text x="10" y="16" font-size="9.5" font-weight="700">RELAÇÃO DAS FOTOS</text>',
+      '<g font-size="8" fill="#374151">' + cqpBola({ n: '', ok: true }, r1(W - 400), 12.5, 4) + '<text x="' + r1(W - 392) + '" y="15.5">no desenho</text>' + cqpBola({ n: '', sug: true }, r1(W - 320), 12.5, 4) + '<text x="' + r1(W - 312) + '" y="15.5">lugar só sugerido (confirme no croqui)</text>' + cqpBola({ n: '' }, r1(W - 150), 12.5, 4) + '<text x="' + r1(W - 142) + '" y="15.5">sem lugar no croqui</text>' + (F.some(function (f) { return f.conf; }) ? cqpBola({ n: '', conf: true }, r1(W - 500), 12.5, 4) + '<text x="' + r1(W - 492) + '" y="15.5">lugar a conferir</text>' : '') + '</g>'];
+    F.forEach(function (f, i) {
+      var cx = 10 + (i % 4) * cw, cy = 26 + Math.floor(i / 4) * LH;
+      s.push('<path d="M' + r1(cx) + ' ' + r1(cy + LH) + 'h' + r1(cw - 12) + '" stroke="#E1E5EA" stroke-width=".6"/>' + cqpBola(f, r1(cx + 7), r1(cy + LH / 2), 5.5) +
+        '<g font-size="' + px + '"><text x="' + r1(cx + 17) + '" y="' + r1(cy + 9.5) + '">' + e(cqpCorta(f.vistaC, 66, px)) + '</text><text x="' + r1(cx + 86) + '" y="' + r1(cy + 9.5) + '">' + e(cqpCorta(f.ondeC, cw - 100, px)) + '</text></g>');
+    });
+    s.push('</svg>');
+    return s.join('');
+  }
+  function cqpVistaSigla(v) { return v === 'planta' ? 'Pl.' : v === 'inferior' ? 'Inf.' : v === 'elev_le' ? 'LE' : v === 'elev_ld' ? 'LD' : v === 'secao' ? 'Seç.' : '?'; }
+  function cqpVistaCurta(v) { return v === 'planta' ? 'Planta' : v === 'inferior' ? 'Inferior' : v === 'elev_le' ? 'Elevação LE' : v === 'elev_ld' ? 'Elevação LD' : v === 'secao' ? 'Seção' : '—'; }
+  // monta o PDF: as vistas (com só as fotos marcadas), na folha escolhida, e a relação das fotos
+  // (Astra, v411) o plano do PDF: as fotos da relação e, por vista, o SVG. Só vai para o desenho a marcação cuja parte existe no
+  // desenho de hoje (o cadastro pode ter mudado depois: menos vãos, outro número de pilares); a outra fica "a conferir" na relação.
+  // sobre = números que caíram em cima de outro (muitas fotos no mesmo lugar)
+  function cqpPartes(x, o, cad) {   // as partes de cada vista no desenho de hoje (as chaves "elemento|vão")
+    var partes = {};
+    VISTAS.forEach(function (v) { var o1 = { vista: v[0], pins: [], k: 1.5, exporta: true }; croquiSvg(x, o, cad, false, o1); partes[v[0]] = {}; (o1.partes || []).forEach(function (p) { partes[v[0]][chave(p)] = 1; }); });
+    return partes;
+  }
+  // as partes no desenho de hoje, guardadas enquanto a OAE e o cadastro não mudam (a tela, a janela e o PDF usam a mesma conta)
+  var cqpPtC = null;
+  function cqpPartesM(x, o, cad) {
+    var ch = String(o && o.k) + '|' + (o && o.ext) + '|' + (o && o.larg) + '|' + estavel(cad || {});
+    if (!cqpPtC || cqpPtC.ch !== ch) cqpPtC = { ch: ch, v: cqpPartes(x, o, cad || {}) };
+    return cqpPtC.v;
+  }
+  function cqpVale(partes, l) { return !!(l && partes[l.vista] && partes[l.vista][chave(l)]); }
+  function cqpPlano(x, o, s, cad, op) {
+    var partes = cqpPartesM(x, o, cad);
+    var F = (s.fotos || []).filter(Boolean).slice().sort(function (a, b) { return a.n - b.n; }).map(function (f) {
+      var lt = localTxt(o, cad, f), lp = legPartes(f.legenda), tem = !!f.lugar, ok = tem && cqpVale(partes, f.lugar), sug = !tem && !!lt.l, conf = tem && !ok;
+      var onde = ok ? lt.lug + (lt.olha ? ', olhando ' + lt.olha : '') : conf ? 'a conferir: marcada em ' + lt.lug + ', que não está no desenho de hoje (confira no croqui)' : sug ? 'sugerido: ' + lt.lug + ' (confirme no croqui)' : 'sem lugar no croqui';
+      return { n: f.n, ok: ok, sug: sug, conf: conf, lugar: ok ? f.lugar : null, vista: lt.l ? vistaTxt(lt.l.vista) : '—', vistaC: lt.l ? cqpVistaCurta(lt.l.vista) : '—', onde: onde, ondeC: ok ? lt.lug : conf ? 'a conferir: ' + lt.lug : sug ? 'sugerido: ' + lt.lug : 'sem lugar', mostra: (lp.cat ? lp.cat + ' – ' : '') + lp.tx };
+    });
+    var vs = VISTAS.map(function (v) { return { v: v[0], rot: v[1], pins: F.filter(function (f) { return f.ok && f.lugar.vista === v[0]; }).map(function (f) { return { n: f.n, lugar: f.lugar }; }) }; });
+    var nenhuma = !vs.some(function (v) { return v.pins.length; }), sobre = 0;
+    if (op.pular && !nenhuma) vs = vs.filter(function (v) { return v.pins.length; });
+    vs.forEach(function (v) {
+      var vo = { vista: v.v, pins: v.pins, k: 1.5, exporta: true, tituloPlanta: true, insp: { data: s.data, tipo: s.tipo } };
+      v.svg = croquiSvg(x, o, cad, false, vo);
+      // (Astra, v411, 3ª e 4ª) os números que ficaram em cima de outro, registrados pelo próprio espalhamento, vão para o aviso impresso na vista
+      sobre += vo.nSobre || 0; v.sobre = Object.keys(vo.sobre || {}).map(Number).sort(function (a, b) { return a - b; });
+    });
+    return { F: F, vs: vs, nenhuma: nenhuma, sobre: sobre };
+  }
+  function cqpPdf(x, o, s, cad, op, msg, vale) {
+    var PL = cqpPlano(x, o, s, cad, op), F = PL.F, vs = PL.vs, nenhuma = PL.nenhuma;
+    var a3 = op.pag === 'a3', imgs = [], fila = Promise.resolve(), rel = op.rel && F.length;
+    // window.__cqpEspia (só o teste liga): os desenhos na ordem em que viram imagem do PDF
+    // (Astra, v411, 4ª) e a imagem que saiu de cada um, para o teste comparar com as imagens de cada página do PDF entregue
+    var png = function (sv, w) { var es = TESTE ? window.__cqpEspia : null, it = es ? { svg: sv } : null; if (it) es.push(it); return svgPng(sv, w).then(function (r) { if (it) it.png = r.bytes; return r; }); };
+    var lstF = function (l, mx) { mx = mx == null ? 8 : mx; var t = l.slice(0, mx).map(function (n) { return 'Fig. ' + n; }); return l.length > mx ? (t.length ? t.join(', ') + ' e mais ' + (l.length - mx) : l.length + ' figuras') : t.length > 1 ? t.slice(0, -1).join(', ') + ' e ' + t[t.length - 1] : t[0]; };
+    // (Astra, v411, 4ª) o aviso dos números sobrepostos manda para a relação só quando ela está no PDF; e cabe na linha sem cortar a frase
+    var sobFim = op.rel ? ' Veja a relação.' : ' A relação não está neste PDF: para identificar cada foto, baixe de novo com "Relação das fotos no fim".';
+    var cabeLinha = function (dd, ops, mw) { for (var i = 0; i < ops.length; i++) if (dd.getTextWidth(cqpLatin(ops[i])) <= mw) return ops[i]; return ops[ops.length - 1]; };
+    vs.forEach(function (v, i) {
+      fila = fila.then(function () { if (!vale()) throw new Error('parado'); msg('Desenhando o croqui: ' + v.rot.toLowerCase() + ' (' + (i + 1) + ' de ' + vs.length + ')…'); return png(v.svg, 2400); })
+        .then(function (img) { imgs.push(img); });
+    });
+    var J = window.jspdf.jsPDF, rod = cqpLatin(cqpCurto(o, cad) + (o.km != null ? ' · km ' + nBr(o.km, 2) : '') + ' · Croqui das fotos · inspeção de ' + dBr(s.data) + cqpDoDia(op.id));
+    var cinza = function (d) { d.setFont('helvetica', 'normal'); d.setFontSize(8); d.setTextColor(92, 102, 97); };
+    return fila.then(function () {
+      if (!vale()) throw new Error('parado');
+      if (!a3) {
+        var relP = rel ? cqpRelA4(x, o, cad, F) : [], rimg = [], f2 = Promise.resolve();
+        relP.forEach(function (sv, i) { f2 = f2.then(function () { if (!vale()) throw new Error('parado'); msg('Montando a relação das fotos…'); return png(sv, 2400); }).then(function (img) { rimg.push(img); }); });
+        return f2.then(function () {
+          if (!vale()) throw new Error('parado');
+          msg('Montando o PDF…');
+          var d = new J({ orientation: 'landscape', unit: 'pt', format: 'a4', compress: true }), W = d.internal.pageSize.getWidth(), H = d.internal.pageSize.getHeight(), todas = imgs.concat(rimg);
+          todas.forEach(function (img, i) {
+            if (i) d.addPage('a4', 'landscape');
+            var mw = W - 56, mh = H - 74, iw = mw, ih = iw * img.h / img.w; if (ih > mh) { ih = mh; iw = ih * img.w / img.h; }
+            d.addImage(img.bytes, 'PNG', (W - iw) / 2, 28 + (mh - ih) / 2, iw, ih, undefined, 'FAST');
+            cinza(d); d.text(rod, 28, H - 22); d.text('Página ' + (i + 1) + ' de ' + todas.length, W - 28, H - 22, { align: 'right' });
+            if (i < vs.length && vs[i].sobre.length) {
+              var sb = vs[i].sobre, ini = 'Atenção: ' + sb.length + ' números sobrepostos nesta vista (muitas fotos no mesmo lugar): ';
+              d.setTextColor(194, 65, 12); d.text(cqpLatin(cabeLinha(d, [ini + lstF(sb) + '.' + sobFim, ini + lstF(sb, 3) + '.' + sobFim, ini.replace(/: $/, '.') + sobFim], W - 56)), 28, H - 34);
+            }
+          });
+          return { blob: d.output('blob'), pags: todas.length };
+        });
+      }
+      // A3: as duas primeiras vistas grandes em cima, as outras embaixo; a relação no pé (ou numa folha a mais, se não couber)
+      var d3 = new J({ orientation: 'landscape', unit: 'pt', format: 'a3', compress: true }), W3 = d3.internal.pageSize.getWidth(), H3 = d3.internal.pageSize.getHeight();
+      var M = 24, T = 60, A = H3 - 34 - T, g = 12, CW = W3 - 2 * M, RAZ = 520 / 860, bw = (CW - g) / 2, sw = (CW - 2 * g) / 3;
+      var r1v = imgs.slice(0, 2), r2v = imgs.slice(2), G = (r1v.length ? bw * RAZ : 0) + (r2v.length ? g + sw * RAZ : 0);
+      var LH3 = 13, relH = rel ? 26 + Math.ceil(F.length / 4) * LH3 + 6 : 0, sep = false, esc = Math.min(1, A / G);
+      if (relH) { if (G + g + relH <= A) esc = 1; else if ((A - g - relH) / G >= 0.7) esc = (A - g - relH) / G; else sep = true; }
+      var porF = Math.max(4, Math.floor((A - 32) / LH3) * 4), grupos = [];
+      if (sep) for (var i0 = 0; i0 < F.length; i0 += porF) grupos.push(F.slice(i0, i0 + porF));
+      var sobV = vs.filter(function (v) { return v.sobre.length; }), nSob = sobV.reduce(function (m, v) { return m + v.sobre.length; }, 0);
+      var sobOps = !sobV.length ? [] : [3, 0].map(function (mx) { return 'Atenção: números sobrepostos (muitas fotos no mesmo lugar): ' + sobV.map(function (v) { return cqpVistaCurta(v.v) + ', ' + v.sobre.length + (mx ? ' (' + lstF(v.sobre, mx) + ')' : ''); }).join('; ') + '.' + sobFim; });
+      // (Astra, v411, 5ª) quando nem a contagem por vista cabe numa linha, o aviso vai em duas (a de cima com a contagem de cada vista,
+      // em nomes curtos), sem perder qual vista tem números encobertos
+      var sobCurto = sobV.map(function (v) { return cqpVistaSigla(v.v) + ' ' + v.sobre.length; }).join(' · ');
+      var sob2 = !sobV.length ? null : ['Atenção: números sobrepostos (muitas fotos no mesmo lugar): ' + sobCurto + '.', sobFim.trim()];
+      var nF = 1 + grupos.length, cab = function (n) {
+        d3.setFont('helvetica', 'bold'); d3.setFontSize(14); d3.setTextColor(17, 17, 17);
+        d3.text(cqpLatin(String((o && o.nome) || ((cad.ident || {}).nome) || 'OAE') + (o.km != null ? ' · km ' + nBr(o.km, 2) : '')), M, 40);
+        d3.setFont('helvetica', 'normal'); d3.setFontSize(9.5); d3.text(cqpLatin('Croqui das fotos · inspeção de ' + dBr(s.data) + cqpDoDia(op.id) + ' · folha ' + n + '/' + nF), W3 - M, 40, { align: 'right' });
+        d3.setDrawColor(17, 17, 17); d3.setLineWidth(1.6); d3.line(M, 48, W3 - M, 48);
+        cinza(d3); d3.text('Consórcio Magna-Enecon · UL Altamira/PA', M, H3 - 16); d3.text('Desenho do site a partir do cadastro', W3 - M, H3 - 16, { align: 'right' });
+        if (n === 1 && sobOps.length) {   // entre os dois textos do rodapé, sem encostar neles
+          var lado = Math.max(d3.getTextWidth(cqpLatin('Consórcio Magna-Enecon · UL Altamira/PA')), d3.getTextWidth('Desenho do site a partir do cadastro'));
+          var mw3 = W3 - 2 * M - 2 * lado - 40, uma = sobOps.filter(function (t) { return d3.getTextWidth(cqpLatin(t)) <= mw3; })[0];
+          d3.setTextColor(194, 65, 12);
+          if (uma) d3.text(cqpLatin(uma), W3 / 2, H3 - 16, { align: 'center' });
+          else { d3.text(cqpLatin(cabeLinha(d3, [sob2[0], 'Atenção: ' + sobCurto + '.'], mw3)), W3 / 2, H3 - 25, { align: 'center' }); d3.text(cqpLatin(cabeLinha(d3, [sob2[1], 'Veja a relação no fim ou baixe com ela.'], mw3)), W3 / 2, H3 - 16, { align: 'center' }); }
+        }
+      };
+      var poe = function (l, w, y) {
+        var ww = w * esc, hh = ww * RAZ, x0 = (W3 - (l.length * ww + (l.length - 1) * g)) / 2;
+        l.forEach(function (img, i) { d3.addImage(img.bytes, 'PNG', x0 + i * (ww + g), y, ww, hh, undefined, 'FAST'); });
+        return y + hh;
+      };
+      cab(1);
+      var y = T; if (r1v.length) y = poe(r1v, bw, y); if (r2v.length) y = poe(r2v, sw, y + (r1v.length ? g : 0));
+      var rels = [];
+      if (rel && !sep) rels.push({ svg: cqpRelA3(x, F, CW, relH), y: H3 - 34 - relH, h: relH, f: 1 });
+      grupos.forEach(function (l, i) { var hh = 26 + Math.ceil(l.length / 4) * LH3 + 6; rels.push({ svg: cqpRelA3(x, l, CW, hh), y: T, h: hh, f: i + 2 }); });
+      var f3 = Promise.resolve();
+      rels.forEach(function (rr) {
+        f3 = f3.then(function () { if (!vale()) throw new Error('parado'); msg('Montando a relação das fotos…'); return png(rr.svg, 3000); }).then(function (img) {
+          if (rr.f > 1) { d3.addPage('a3', 'landscape'); cab(rr.f); }
+          d3.addImage(img.bytes, 'PNG', M, rr.y, CW, rr.h, undefined, 'FAST');
+        });
+      });
+      return f3.then(function () { if (!vale()) throw new Error('parado'); msg('Montando o PDF…'); return { blob: d3.output('blob'), pags: nF }; });
+    }).then(function (res) {
+      var semL = F.filter(function (f) { return !f.ok; }).length, nConf = F.filter(function (f) { return f.conf; }).length;
+      res.resumo = (a3 ? res.pags + (res.pags === 1 ? ' folha A3' : ' folhas A3') + ', ' : res.pags + (res.pags === 1 ? ' página, ' : ' páginas, ')) + vs.length + (vs.length === 1 ? ' vista' : ' vistas') + ', ' + F.length + (F.length === 1 ? ' foto' : ' fotos') +
+        (semL ? ', ' + semL + (rel ? ' só na relação' : ' fora do desenho') : '') + (nenhuma && F.length ? '; nenhuma foto marcada no croqui' : '') +
+        (nConf ? '; ' + nConf + (nConf === 1 ? ' com o lugar a conferir (a parte não está no desenho de hoje)' : ' com o lugar a conferir (as partes não estão no desenho de hoje)') : '') +
+        (PL.sobre ? '; atenção: ' + PL.sobre + (PL.sobre === 1 ? ' número ficou' : ' números ficaram') + ' em cima de outro (muitas fotos no mesmo lugar)' : '');
+      return res;
+    });
+  }
+  // (Astra, v411, 3ª) a montagem em andamento para (o botão volta) ao sair da OAE, trocar a inspeção do croqui ou ao recomeçar a sessão
+  // (Astra, v411, 5ª) a montagem cancelada pela tela (outra inspeção, edição, saída) acaba de vez, mesmo que a pessoa volte antes da
+  // próxima etapa: S.cqp passa a ser outro objeto (a montagem velha deixa de ser a corrente) e guarda o aviso de por que não saiu
+  function cqpPara() { if (S.cqp && S.cqp.ocupado && !S.cqp.entregue) S.cqp = { k: S.cqp.k, id: S.cqp.id, ocupado: false, erro: true, msg: 'O PDF não saiu: a tela mudou enquanto ele era montado (outra inspeção, edição ou marcação). Baixe de novo.' }; }
+  // snap = a inspeção e o cadastro como a janela mostrou (versão e conteúdo): o banco é conferido contra eles, não contra o que o cache tiver
+  // virado depois (o Relatório Word, lendo ao mesmo tempo, pode ter trocado o cache enquanto a janela estava aberta)
+  function cqpMonta(x, k, id, op, snap) {
+    if (S.cqp && S.cqp.ocupado) return;
+    var o = acha(x, k), r = inspsDe(k).filter(function (z) { return z.id === id; })[0], cr = cadDe(k);
+    if (!o || !r || !r.dados || r.dados.tipo === 'antiga') return;
+    var se = S.ses, eu = S.cqp = { k: k, id: id, ocupado: true, msg: 'Conferindo a inspeção no banco…' }, s, cad;
+    // (Astra, v411) a montagem para se a OAE ou a inspeção do croqui mudou, se o cadastro entrou em edição ou se há marcação não salva
+    // (Astra, v411, 4ª e 5ª) também para se a inspeção ou o cadastro mudou no cache depois da conferência no banco (eu.v: salvar aqui, tirar, ou outra
+    // leitura trazendo coisa nova) e se outra inspeção desta OAE foi aberta ou entrou em edição
+    var vale = function () { return se === S.ses && S.cqp === eu && S.vista === k && S.cq.insp === id && (!x.pg || x.pg() === 'oae:' + k) && !S.ed && !(S.ie && S.ieOae === k && (S.ieSujo || S.ieNova || S.ieId !== id)) &&
+      !(S.aba === 'insp' && S.insp && S.insp !== id) && confereVale(k, id, eu.v); };
+    var msg = function (t) { if (!vale()) return; eu.msg = t; var el = document.getElementById('oa-cqp-st'); if (el) el.textContent = t; };
+    var fim = function (t, erro) {
+      if (S.cqp !== eu) return;
+      if (se !== S.ses) { S.cqp = null; return; }   // (Astra, v411, 3ª) a sessão recomeçou (carga interrompida) e a leitura deu erro: o botão não fica preso
+      eu.ocupado = false; eu.msg = t; eu.erro = !!erro;
+      if (podeRedesenhar()) x.redesenha();
+      else { var el = document.getElementById('oa-cqp-st'), b = document.querySelector('.sup-pg [data-s="oa-cqp"]'); if (el) { el.textContent = t; el.classList.toggle('sup-falta', !!erro); } if (b) b.disabled = !!(S.ed || (S.ie && S.ieNova)); depoisDoCampo(x, se); }   // (Astra, v411, 4ª) com o cursor num campo, o desenho novo vem quando ele perde o foco
+    };
+    x.redesenha();
+    // como no Relatório Word (v393): relê no banco; se a inspeção ou o cadastro mudou em outro aparelho, a tela é atualizada e o PDF não sai
+    var sn = snap || cqpSnap(r, cr), vI = sn.vI, vC = sn.vC, dI = sn.dI, dC = sn.dC, lq = novaLeit();
+    op.id = id;
+    lerRev(x, k).then(function (rv) {
+      if (se !== S.ses) throw new Error('parado');
+      var nr = lida(x, k, rv, lq);   // (Astra, v411, 5ª, achado 52) a leitura entra no cache mesmo com a montagem parada
+      if (!vale()) throw new Error('parado');
+      s = confere(x, k, id, nr, vI, vC, dI, dC); cad = s.cad; s = s.ins; eu.v = fotoDe(k, id);
+      msg('Carregando o gerador de PDF…');
+      return x.api.libsPdf ? x.api.libsPdf() : null;
+    }).then(function () { return TESTE && window.__cqpPausa ? window.__cqpPausa() : null; })   // só o teste liga: segura a montagem depois da conferência no banco
+      .then(function () {
+      if (!vale()) throw new Error('parado');
+      if (!(window.jspdf && window.jspdf.jsPDF)) throw new Error('o gerador de PDF não carregou (sem sinal?)');
+      return cqpPdf(x, o, s, cad, op, msg, vale);
+    }).then(function (res) {
+      if (!vale()) throw new Error('parado');   // (Astra, v411, 4ª) conferido de novo logo antes de salvar
+      return selo(x, k, id, eu.v).then(function () { if (!vale()) throw new Error('parado'); return res; });   // (7ª) a trava final
+    }).then(function (res) {
+      var nm = cqpNome(o, cad, s, op.pag === 'a3', id);
+      eu.entregue = true;   // (Astra, v411, 5ª, achado 50) o arquivo já foi entregue para salvar: a troca de tela não diz mais que ele não saiu
+      return salvou(x, nm, res.blob, 'Croqui salvo: ' + nm, 'Croqui das fotos', fim, function (q) { return q + ': ' + nm + ' (' + res.resumo + ').'; });
+    }).catch(function (e) {
+      if (e && e.selo) { if (S.cqp !== eu) return; if (se !== S.ses) { S.cqp = null; return; } fim('O PDF não saiu: a inspeção ou o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Confira e baixe de novo.', true); return; }
+      if (e && e.message === 'parado') {   // (Astra, v411) o botão não fica preso; (4ª) e diz por que o PDF não saiu
+        if (S.cqp !== eu) return;
+        if (se !== S.ses) { S.cqp = null; return; }
+        if (eu.v != null && !confereVale(k, id, eu.v)) fim('O PDF não saiu: a inspeção ou o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Confira e baixe de novo.', true);
+        else fim('O PDF não saiu: a tela mudou enquanto ele era montado (outra inspeção, edição ou marcação). Baixe de novo.', true);
+        return;
+      }
+      if (e && e.message === 'sumiu') { x.api.toast('Esta inspeção foi tirada em outro aparelho: a lista foi atualizada.', 7000); fim('Esta inspeção foi tirada em outro aparelho: a lista foi atualizada.', true); return; }
+      if (e && e.message === 'mudou') { fim('A inspeção ou o cadastro desta OAE mudou em outro aparelho: a tela foi atualizada. Confira e baixe de novo.', true); return; }
+      fim('Não deu para montar o PDF: ' + x.erroTxt(e), true);
+    });
   }
   function relBarra(x, k, r) {
     var R0 = S.rel && S.rel.k === k && S.rel.id === r.id ? S.rel : null, oc = !!(S.rel && S.rel.ocupado);
@@ -2039,7 +2624,7 @@
     else if (a === 'oa-rele') { S.listaErr = ''; carregaLista(x, true); x.redesenha(); }
     else if (a === 'oa-rele-oae') { carregaOae(x, v, true); x.redesenha(); }
     else if (a === 'oa-aba') { if (S.aba !== v) { S.aba = v; S.insp = ''; S.cq.cheia = false; } x.redesenha(); }
-    else if (a === 'oa-insp') { S.aba = 'insp'; S.insp = v || ''; S.iaba = 'notas'; x.redesenha(); }
+    else if (a === 'oa-insp') { if (v && S.cqp && S.cqp.id !== v) cqpPara(); S.aba = 'insp'; S.insp = v || ''; S.iaba = 'notas'; x.redesenha(); }
     else if (a === 'oa-iaba') { S.iaba = v; x.redesenha(); }
     else if (a === 'oa-ed' && S.ie) { x.api.toast('Salve ou cancele a inspeção antes de editar o cadastro.', 5000); }
     else if (a === 'oa-ed') { if (!x.api.pode()) return; var cr = cadDe(v); S.ed = clone(cr ? cr.dados : { origem: 'cadastro pelo site', ident: {}, tramos: [], elementos: [], croqui: {} }); S.ed.croqui = S.ed.croqui || {}; S.edOae = v; S.edVer = cr ? cr.versao : 0; S.edSujo = false; S.edBad = {}; S.edMsg = ''; x.redesenha(); }
@@ -2050,9 +2635,10 @@
     else if (a === 'oa-tira' && S.ed) { (S.ed[v] || []).splice(Number(b.getAttribute('data-i')), 1); S.edSujo = true; x.redesenha(); }
     else if (a === 'oa-cfil') { S.cFil = v; x.redesenha(); }
     // v377: a inspeção pelo site e as fotos no croqui
-    else if (a === 'oa-inova') { if (!x.api.pode()) return; if (S.ed || S.ie) { x.api.toast('Salve ou cancele o que está em edição antes.', 5000); return; } S.ie = novaInsp(x, S.vista); S.ieNums0 = {}; S.ieFalta0 = {}; S.ieOrfaOk = ''; S.ieOae = S.vista; S.ieId = ''; S.ieVer = 0; S.ieNova = true; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; S.aba = 'insp'; S.insp = ''; S.iaba = 'notas'; x.redesenha(); }
-    else if (a === 'oa-ied') { if (!x.api.pode()) return; if (comecaIe(x, S.vista, v)) { S.insp = v; S.aba = 'insp'; x.redesenha(); } }
-    else if (a === 'oa-iapaga') apagaInsp(x, S.vista, v);
+    else if (a === 'oa-inova') { if (!x.api.pode()) return; if (S.ed || S.ie) { x.api.toast('Salve ou cancele o que está em edição antes.', 5000); return; } cqpPara(); S.ie = novaInsp(x, S.vista); S.ieNums0 = {}; S.ieFalta0 = {}; S.ieOrfaOk = ''; S.ieOae = S.vista; S.ieId = ''; S.ieVer = 0; S.ieNova = true; S.ieSujo = false; S.ieMsg = ''; S.ieAteRuim = false; S.aba = 'insp'; S.insp = ''; S.iaba = 'notas'; x.redesenha(); }
+    else if (a === 'oa-ied') { if (!x.api.pode() || S.grav) return;   // (7ª, 68) não abre a edição com uma gravação (ou a saída) em andamento
+      if (comecaIe(x, S.vista, v)) { S.insp = v; S.aba = 'insp'; x.redesenha(); } }
+    else if (a === 'oa-iapaga') apagaInsp(x, S.vista, v, b.hasAttribute('data-ver') ? Number(b.getAttribute('data-ver')) : null);
     else if (a === 'oa-rel' || a === 'oa-ficha') relMonta(x, S.vista, v, a === 'oa-rel' ? 'docx' : 'xlsx');
     else if (a === 'oa-pares-ok' && S.ie && !S.grav) { S.ieParesOk = drSig(S.ie); S.ie.pares_conferir = false; S.ieSujo = true; x.redesenha(); }   // v380
     else if (a === 'oa-ncdano') ncDoDanoAcao(x, S.vista, v);   // v381
@@ -2080,19 +2666,25 @@
       var mz = '[data-s="oa-cq-zoom"][data-v="' + v + '"]:not([disabled])';   // v410 (2ª revisão): no limite (400% ou 100%) o foco vai para o outro botão
       refoca([].some.call(document.querySelectorAll('.sup-pg ' + mz), function (z) { return z.getClientRects().length; }) ? mz : '[data-s="oa-cq-zoom"]:not([disabled])');
     }
+    else if (a === 'oa-cqp') cqpAbre(x);   // v411
     else if (a === 'oa-cq-cheia') { S.cq.cheia = !S.cq.cheia; x.redesenha(); cqVeSel(false); refoca('[data-s="oa-cq-cheia"]'); }
     else if (a === 'oa-cq-solta') { S.cq.parte = null; x.redesenha(); focoFaixa(S.cq.sel); }
     else if (a === 'oa-frele') { delete S.fp[S.vista]; carregaFotos(x, S.vista); x.redesenha(); }
     else if (a === 'oa-fatual') { var kf = (S.ie && S.ieOae) || S.vista; delete S.fp[kf]; carregaFotos(x, kf, true); x.redesenha(); }   // v399 (O7)
     else if (a === 'oa-cq-ir' && S.ie && (S.ieNova || S.ieId !== v)) { x.api.toast('Salve ou descarte a inspeção em edição' + (S.ie.data ? ' (' + dBr(S.ie.data) + ')' : '') + ' antes de marcar as fotos de outra.', 6000); }
+    else if (a === 'oa-cq-ir' && b.hasAttribute('data-ver') && Number(b.getAttribute('data-ver')) !== verTela(v)) { x.api.toast('A inspeção mudou (salva ou refeita em outro aparelho): a tela foi atualizada. Escolha a foto de novo.', 6000); x.redesenha(); }   // (7ª, 66.1)
     else if (a === 'oa-cq-ir') {
       var rr = inspsDe(S.vista).filter(function (z) { return z.id === v; })[0], nn = Number(b.getAttribute('data-n')), src = S.ie && S.ieId === v ? S.ie : rr && rr.dados, ff = src ? (src.fotos || []).filter(function (f) { return f.n === nn; })[0] : null;
-      S.aba = 'croqui'; S.cq.insp = v; S.cq.sel = nn; S.cq.parte = null; S.cq.recem = null; if (ff && ff.lugar && ff.lugar.vista) S.cq.vista = ff.lugar.vista; x.redesenha(); cqVeSel(true);
+      if (S.cq.insp !== v) cqpPara(); S.aba = 'croqui'; S.cq.insp = v; S.cq.sel = nn; S.cq.selDe = cqTag(); S.cq.parte = null; S.cq.recem = null; if (ff && ff.lugar && ff.lugar.vista) S.cq.vista = ff.lugar.vista; x.redesenha(); cqVeSel(true);
     }
     else if (S.grav && /^oa-(i(cancela|mais|tira)|fadd|cq-(sel|p|gira|tira|conf|confall))$/.test(a)) return;
+    // (Astra, v411, 6ª, achado 55) o toque num croqui desenhado com outra inspeção ou versão (a tela ainda não foi refeita), ou com a foto
+    // escolhida em outra versão, não muda nada: a escolha sai e a tela é refeita
+    else if (/^oa-cq-(sel|p|gira|tira|conf|confall)$/.test(a) && cqVelho(b)) { S.cq.sel = null; S.cq.recem = null; S.cq.parte = null; x.api.toast('A inspeção mudou (salva ou refeita em outro aparelho): o croqui foi atualizado. Escolha a foto de novo.', 6000); x.redesenha(); }
     else if (a === 'oa-cq-sel') {
       var n = Number(v);
       var doPino = !!(b.closest && b.closest('svg'));   // v410 (2ª revisão): o pino já no desenho só escolhe a foto, não a muda de lugar
+      S.cq.selDe = cqTag();   // a foto tocada é da inspeção do croqui, nesta versão
       if (S.cq.parte && x.api.pode() && !doPino) { cqPoe(x, n, S.cq.parte); S.cq.sel = n; }
       else if (doPino && S.cq.parte) { S.cq.parte = null; S.cq.sel = n; S.cq.recem = null; }
       else if (S.cq.sel === n) { S.cq.sel = null; S.cq.recem = null; }   // tocar de novo na foto escolhida solta a escolha (o lugar fica)
@@ -2163,7 +2755,7 @@
     if (t.hasAttribute('data-oa')) campoMuda(x, t);
   }
   function pagina(x) {
-    var p = x.pg(); S.api = x.api;
+    var p = x.pg(); S.api = x.api; xUlt = x;
     if (p !== 'oaes-vol') volPara();   // v380: fora da página do volume, a montagem para
     if (p !== 'oae:' + S.vista) S.ncVai = null;   // v381: outra página (lista, carga, volume, outra OAE) cancela a abertura pendente da NC
     if (p === 'oaes-carga') return pagCarga(x);
@@ -2174,8 +2766,14 @@
   }
   function sujo() { return !!((S.ed && S.edSujo) || (S.ie && S.ieSujo)); }
   function editando() { return !!(S.ed || S.ie || S.cVai); }
-  function sai() { volPara(); S.ncVai = null; S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; ieSai(); }
+  function sai() { volPara(); cqpPara(); S.ncVai = null; S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; ieSai(); }
 
-  window.SupOaes = { kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo,
-    _t: { nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas, grupoDoDano: grupoDoDano, elemDoDano: elemDoDano, ncPre: ncPre, elTxt: elTxt, evVale: evVale, evFoto: evFoto, figsCol: figsCol } };
+  window.SupOaes = { janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo,
+    _t: { rele: function (k) { if (TESTE && xUlt) carregaOae(xUlt, k, true); }, nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, cqpPlano: cqpPlano, cqpPdf: cqpPdf, cqpRelA4: cqpRelA4, cqpRelA3: cqpRelA3, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas, grupoDoDano: grupoDoDano, elemDoDano: elemDoDano, ncPre: ncPre, elTxt: elTxt, evVale: evVale, evFoto: evFoto, figsCol: figsCol,
+      // (v411, 4ª) só para os testes: um retrato do estado (nada aqui muda o estado)
+      estado: function (k) { if (!TESTE) return null; var st = S.oae[k] || {}, P2 = function (o) { return JSON.parse(JSON.stringify(o || {})); }, P = function (z) { return z ? { k: z.k, id: z.id, ocupado: !!z.ocupado, msg: z.msg || '' } : null; };
+        var cr = cadDe(k);
+        return { ses: S.ses, aba: S.aba, insp: S.insp, cqInsp: S.cq.insp, cqSel: S.cq.sel, ie: !!S.ie, ieId: S.ieId, ieSujo: !!S.ieSujo, cqp: P(S.cqp), rel: P(S.rel), vv: k && S.cq.insp ? versoesDe(k, S.cq.insp) : null, lendo: st.lendo || 0, erro: st.erro || '', rev: st.rev == null ? null : st.rev, piso: pisoDe(k), duvida: !!st.duvida, completa: fotoCompleta(k), cqSelDe: S.cq.selDe || null, entregue: !!(S.cqp && S.cqp.entregue),
+          adiado: !!(fpVai && fpVai.S === S), cadDe: cr && cr.dados && cr.dados.croqui ? cr.dados.croqui.de || '' : '', relMsg: S.rel ? S.rel.msg || '' : '',
+          vers: (st.rows || []).reduce(function (m, r) { m[r.id] = r.versao || 0; return m; }, {}) }; } } };
 })();
