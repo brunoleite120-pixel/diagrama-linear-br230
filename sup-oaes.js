@@ -40,7 +40,7 @@
   var ELEM = [['familia', 'Família de elementos'], ['detalhe', 'Detalhe'], ['individuais', 'Elementos']];
 
   var S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: 0, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } };
-  function zera() { tiraAdiado(); if (cqpEl) { cqpEl.remove(); cqpEl = null; } S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: S.ses + 1, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } }; }
+  function zera() { if (ARR) arrLimpa(true); tiraAdiado(); if (cqpEl) { cqpEl.remove(); cqpEl = null; } S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: S.ses + 1, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } }; }
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function nBr(v, d) { if (v === null || v === undefined || v === '' || !isFinite(Number(v))) return ''; return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d }); }
@@ -2743,7 +2743,7 @@
       var n = Number(v);
       var doPino = !!(b.closest && b.closest('svg'));   // v410 (2ª revisão): o pino já no desenho só escolhe a foto, não a muda de lugar
       S.cq.selDe = cqTag();   // a foto tocada é da inspeção do croqui, nesta versão
-      if (S.cq.parte && x.api.pode() && !doPino) { cqPoe(x, n, S.cq.parte); S.cq.sel = n; }
+      if (S.cq.parte && x.api.pode() && !doPino) { var pp0 = S.cq.partePt && S.cq.partePt[2] === S.cq.vista && S.cq.partePt[3] === S.cq.parte ? S.cq.partePt : null; cqPoe(x, n, S.cq.parte, pp0); S.cq.sel = n; S.cq.partePt = null; }
       else if (doPino && S.cq.parte) { S.cq.parte = null; S.cq.sel = n; S.cq.recem = null; }
       else if (S.cq.sel === n) { S.cq.sel = null; S.cq.recem = null; }   // tocar de novo na foto escolhida solta a escolha (o lugar fica)
       else {
@@ -2761,6 +2761,7 @@
       // a foto escolhida acabou de ser marcada: o toque noutra parte começa a próxima (para mudar o lugar dela, escolha a foto de novo)
       if (S.cq.sel != null && S.cq.recem === S.cq.sel) { S.cq.sel = null; S.cq.recem = null; S.cq.parte = v; }
       else S.cq.parte = v;
+      S.cq.partePt = sp0 ? [sp0[0], sp0[1], S.cq.vista, v] : null;   // (Neon) parte primeiro, foto depois: o número também fica no toque
       x.redesenha();
     }
     else if (/^oa-cq-(gira|tira|conf|confall)$/.test(a)) {
@@ -2837,7 +2838,11 @@
   var ARR = null, ARR_FIM = 0, cqUlt = null;
   function arrPt(svg, cx, cy) { try { var m = svg.getScreenCTM && svg.getScreenCTM(); if (!m) return null; var p = svg.createSVGPoint(); p.x = cx; p.y = cy; p = p.matrixTransform(m.inverse()); return isFinite(p.x) && isFinite(p.y) ? [p.x, p.y] : null; } catch (e) { return null; } }
   // (Neon) o mesmo limite do desenho (camadaFotos): o número fica a 13K + 2 da beirada da área do croqui
-  function arrPrende(p, box, K) { var mg = 13 * K + 2; return [r1(Math.min(Math.max(p[0], box[0] + mg), box[2] - mg)), r1(Math.min(Math.max(p[1], box[1] + mg), box[3] - mg))]; }
+  function arrPrende(p, box, K, ang) {
+    var mg = 13 * K + 2, x = Math.min(Math.max(p[0], box[0] + mg), box[2] - mg), y = Math.min(Math.max(p[1], box[1] + mg), box[3] - mg);
+    if (ang != null && isFinite(ang)) { var a = ang * Math.PI / 180, dx = 30 * K * Math.cos(a), dy = 30 * K * Math.sin(a); x = Math.min(Math.max(x, box[0] + 2 - dx), box[2] - 2 - dx); y = Math.min(Math.max(y, box[1] + 2 - dy), box[3] - 2 - dy); }   // como em camadaFotos
+    return [r1(x), r1(y)];
+  }
   function arrBox(svg) { var vb = svg && svg.viewBox && svg.viewBox.baseVal; return vb && vb.width ? [vb.x, vb.y, vb.x + vb.width, vb.y + vb.height] : [0, 0, 860, 520]; }
   function arrInfo(svg) {
     var g = svg && svg.querySelector('[data-cqarr]'); if (!g) return null;
@@ -2899,7 +2904,7 @@
       var a = (Math.atan2(p[1] - I.y, p[0] - I.x) * 180 / Math.PI + 360) % 360, sn = Math.round(a / 15) * 15;
       if (Math.abs(sn - a) <= 4) a = sn % 360;
       ARR.ang = Math.round(a) % 360;
-      var hx = I.x + 42 * I.K * Math.cos(ARR.ang * Math.PI / 180), hy = I.y + 42 * I.K * Math.sin(ARR.ang * Math.PI / 180);
+      var bxx = I.box, hx = Math.min(Math.max(I.x + 42 * I.K * Math.cos(ARR.ang * Math.PI / 180), bxx[0] + 9 * I.K), bxx[2] - 9 * I.K), hy = Math.min(Math.max(I.y + 42 * I.K * Math.sin(ARR.ang * Math.PI / 180), bxx[1] + 9 * I.K), bxx[3] - 9 * I.K);
       ARR.alvo.setAttribute('transform', 'translate(' + r1(hx) + ' ' + r1(hy) + ')');
       var tr = ARR.alvo.querySelector('path'); if (tr && I.ang == null && !ARR.tr) { ARR.tr = tr; tr.style.display = 'none'; }   // a linha tracejada some: a seta apareceu (volta se cancelar)
       if (!ARR.seta) {
@@ -2910,11 +2915,12 @@
       }
       ARR.seta.setAttribute('d', arrSeta(I, ARR.ang));
       if (!ARR.rot) { ARR.rot = document.createElementNS('http://www.w3.org/2000/svg', 'text'); ARR.rot.setAttribute('font-size', r1(11 * I.K)); ARR.rot.setAttribute('font-weight', '700'); ARR.rot.setAttribute('fill', I.cor); ARR.rot.setAttribute('stroke', '#fff'); ARR.rot.setAttribute('stroke-width', '3'); ARR.rot.setAttribute('paint-order', 'stroke'); ARR.svg.appendChild(ARR.rot); }
-      var rx = hx + 12 * I.K, ry = hy - 10 * I.K, bxx = I.box;
+      var rx = hx + 12 * I.K, ry = hy - 10 * I.K;
       if (rx + 34 * I.K > bxx[2]) rx = hx - 46 * I.K; if (ry - 11 * I.K < bxx[1]) ry = hy + 22 * I.K;   // (Neon) o ângulo não sai do desenho
+      rx = Math.min(Math.max(rx, bxx[0] + 4), bxx[2] - 34 * I.K); ry = Math.min(Math.max(ry, bxx[1] + 13 * I.K), bxx[3] - 4);
       ARR.rot.setAttribute('x', r1(rx)); ARR.rot.setAttribute('y', r1(ry)); ARR.rot.textContent = ARR.ang + '°';
     } else {
-      ARR.pt = arrPrende(p, I.box, I.K);
+      ARR.pt = arrPrende(p, I.box, I.K, I.ang);
       var dx = r1(ARR.pt[0] - I.x), dy = r1(ARR.pt[1] - I.y);
       ARR.mexe.forEach(function (z) { z.el.setAttribute('transform', (z.t0 ? z.t0 + ' ' : '') + 'translate(' + dx + ' ' + dy + ')'); });
       arrLupa(e);
@@ -2943,14 +2949,14 @@
   // o click que vem depois do arrasto não escolhe nem solta a foto
   document.addEventListener('click', function (e) {
     if (!ARR_FIM || Date.now() - ARR_FIM >= 450) { ARR_FIM = 0; return; }
-    var t = e.target; if (t && t.closest && !t.closest('svg, .ncq-svg, .sup-oa-svgw')) return;   // (Neon) o resto da tela continua respondendo
+    var t = e.target; if (t && t.closest && !t.closest('.sup-oa-svg, .ncq-svg, .sup-oa-svgw')) return;   // (Neon) o resto da tela continua respondendo
     ARR_FIM = 0; e.preventDefault(); e.stopPropagation();
   }, true);
   document.addEventListener('keydown', function (e) {
     var w = document.activeElement; if (!w || !w.getAttribute || !w.getAttribute('data-cqtec') || e.altKey || e.ctrlKey || e.metaKey) return;
     var svg = w.querySelector('svg'), I = svg ? arrInfo(svg) : null; if (!I) return;
     var k = e.key, d = null, mx = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[k];
-    if (mx) { var pk = arrPrende([I.x + mx[0] * 0.5 * I.sx, I.y + mx[1] * 0.5 * I.sy], I.box, I.K); d = { n: I.n, tipo: 'move', tecla: true, x: pk[0], y: pk[1] }; }
+    if (mx) { var pk = arrPrende([I.x + mx[0] * 0.5 * I.sx, I.y + mx[1] * 0.5 * I.sy], I.box, I.K, I.ang); d = { n: I.n, tipo: 'move', tecla: true, x: pk[0], y: pk[1] }; }
     else if (k === '[' || k === ']') d = { n: I.n, tipo: 'gira', tecla: true, ang: I.ang == null ? 0 : ((I.ang + (k === ']' ? 15 : -15)) % 360 + 360) % 360 };
     if (!d) return;
     e.preventDefault(); e.stopPropagation();
@@ -2961,12 +2967,13 @@
   // a Supervisão › OAEs recebe o arrasto da foto escolhida
   document.addEventListener('cq-arrasta', function (ev) {
     var svg = ev.target, d = ev.detail || {}, x = xUlt, C = S.cq;
-    if (!x || !svg || !svg.closest || !svg.closest('.sup-oa-cqd') || C.sel == null || d.n !== C.sel || S.grav || !x.api.pode()) return;
+    if (!x || !svg || !svg.closest || !svg.closest('.sup-oa-cqd')) return;
+    if (C.sel == null || d.n !== C.sel || S.grav || !x.api.pode()) { x.redesenha(); return; }   // (Neon) sem gravar, o desenho volta ao lugar de verdade
     if (cqVelho(svg)) { C.sel = null; C.recem = null; C.parte = null; x.api.toast('A inspeção mudou (salva ou refeita em outro aparelho): o croqui foi atualizado. Escolha a foto de novo.', 6000); x.redesenha(); return; }
-    if (!comecaIe(x, S.vista, C.insp)) return;
-    var f = cqFoto(C.sel); if (!f || !f.lugar) return;
+    if (!comecaIe(x, S.vista, C.insp)) { x.redesenha(); return; }
+    var f = cqFoto(C.sel); if (!f || !f.lugar) { x.redesenha(); return; }
     if (d.tipo === 'gira') { f.lugar = JSON.parse(JSON.stringify(f.lugar)); f.lugar.ang = ((Math.round(Number(d.ang) || 0) % 360) + 360) % 360; }
-    else { var lv = lugarLivre(C.partes || [], C.vista, Number(d.x), Number(d.y), C.esc || [16, 16], null, f.lugar); if (!lv) return; f.lugar = lv; }
+    else { var lv = lugarLivre(C.partes || [], C.vista, Number(d.x), Number(d.y), C.esc || [16, 16], null, f.lugar); if (!lv) { x.redesenha(); return; } f.lugar = lv; }
     S.ieSujo = true; S.ieMsg = ''; C.selDe = cqTag(); C.recem = null;
     x.redesenha();
     if (d.tecla) refoca('.sup-pg .sup-oa-cqd [data-cqtec]', '.sup-oa-cqd');
