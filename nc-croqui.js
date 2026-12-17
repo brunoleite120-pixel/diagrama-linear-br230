@@ -66,11 +66,11 @@
   function lugarDoToque(host, ev, kk, vista, ant) {
     var svg = ev && ev.target && ev.target.closest ? ev.target.closest('svg') : null, cq = CQ();
     if (!svg || !ev.detail || !cq.livre || !cq.toquePt) return kk ? lugarDaParte(host._partes || [], kk, vista, ant) : null;
-    var p = cq.toquePt(svg, ev.clientX, ev.clientY);
+    var p = cq.toquePt(svg, ev.clientX, ev.clientY, cel() ? 1.7 : 1.25);   // (Neon) o mesmo limite da beirada do desenho
     return p ? cq.livre(host._partes || [], vista, p[0], p[1], host._esc || [16, 16], kk || null, ant) : null;
   }
   // o croqui em foco pelo teclado: setas e [ ] (o motor em sup-oaes.js)
-  function svgTec(dd, n) { return dd.tecla ? ' tabindex="0" data-cqtec="1" aria-label="' + esc('Croqui: arraste o número da Fig. ' + n + ' ou a bolinha da ponta. Pelo teclado, as setas movem 0,5 m e [ ] giram 15 graus.') + '"' : ''; }
+  function svgTec(dd, n) { return dd.tecla ? ' tabindex="0" data-cqtec="1" role="application" aria-roledescription="croqui" aria-label="' + esc('Croqui: arraste o número da Fig. ' + n + ' ou a bolinha da ponta. Pelo teclado, as setas movem 0,5 m e [ ] giram 15 graus.') + '"' : ''; }
   function gira(l, passo) { var cq = CQ(), n = copia(l); n.ang = cq.semDir(l) ? 0 : ((Number(l.ang) || 0) + passo + 360) % 360; return n; }
   // grava o lugar de uma foto na NC (pelo app: rascunho, aprovação do fiscal, cópia local); l = null tira
   function poe(cid, pid, svc, fid, l) {
@@ -450,9 +450,10 @@
       var cx = fh._ncq, x = A.acha(cx.cid, cx.pid, cx.svc);
       if (!x || !x.sv || !A.pode(x.c) || figDe(x.sv, cx.fid) !== d.n) return;
       var z = FT[cx.fid] || (FT[cx.fid] = {}), l0 = lugDe(x.sv, cx.fid), novo = doArrasto(cq, d, l0, fh._partes, z.vista, fh._esc);
-      if (!novo) return;
+      var refaz2 = function () { cartaoFoto(fh, { cid: cx.cid, pid: cx.pid, svc: cx.svc }, cx.fid); };   // (Neon) sem gravar, o desenho volta ao lugar de verdade
+      if (!novo) { refaz2(); return; }
       var ant0 = z.antes; if (z.antes === undefined) z.antes = copia(l0);
-      if (!poe(cx.cid, cx.pid, cx.svc, cx.fid, novo)) { z.antes = ant0; return; }
+      if (!poe(cx.cid, cx.pid, cx.svc, cx.fid, novo)) { z.antes = ant0; refaz2(); return; }
       cartaoFoto(fh, { cid: cx.cid, pid: cx.pid, svc: cx.svc }, cx.fid);
       if (fh._volta && fh._volta._ncq) cartaoFoto(fh._volta, { cid: cx.cid, pid: cx.pid, svc: cx.svc }, cx.fid);
       if (d.tecla) { var w = fh.querySelector('[data-cqtec]'); if (w) try { w.focus({ preventScroll: true }); } catch (e) { /* sem foco */ } }
@@ -462,7 +463,7 @@
     var ncid = nh.getAttribute('data-cid'), npid = nh.getAttribute('data-pid'), nsvc = nh.getAttribute('data-svc'), ne = E[chNc(ncid, npid, nsvc)] || {}, nx = A.acha(ncid, npid, nsvc);
     if (!nx || !nx.sv || !ne.sel || !A.pode(nx.c) || figDe(nx.sv, ne.sel) !== d.n) return;
     var nnovo = doArrasto(cq, d, lugDe(nx.sv, ne.sel), nh._partes, nh._vista || ne.vista, nh._esc);
-    if (!nnovo || !poe(ncid, npid, nsvc, ne.sel, nnovo)) return;
+    if (!nnovo || !poe(ncid, npid, nsvc, ne.sel, nnovo)) { montaNc(nh); return; }   // (Neon) sem gravar, o desenho volta ao lugar de verdade
     setTimeout(function () {   // o app redesenha o cartão (e o .ncq novo é montado)
       var hn = [].filter.call(document.querySelectorAll('.ncq[data-cid]'), function (q) { return q.getAttribute('data-cid') === ncid && q.getAttribute('data-pid') === npid && q.getAttribute('data-svc') === nsvc; })[0];
       if (hn && !hn.getAttribute('data-ok')) montaNc(hn);

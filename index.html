@@ -2058,9 +2058,9 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .ncq-svg .sup-oa-pin{cursor:pointer}
 /* v416 (3A): o lugar livre, o arrasto do número (com a lupa) e a bolinha da ponta da seta */
 .sup-oa-hit rect.cq-fundo{cursor:crosshair}.sup-oa-hit rect.cq-fundo:hover{fill:transparent}
-[data-cqpin],[data-cqh]{-webkit-user-select:none;user-select:none}[data-cqpin]{cursor:move;touch-action:none}[data-cqh]{cursor:grab;touch-action:none}[data-cqh]:active{cursor:grabbing}
-[data-cqtec]:focus-visible{outline:3px solid #1E4E9C;outline-offset:2px}
-.cq-lupa{position:fixed;z-index:3200;width:104px;height:104px;border-radius:50%;overflow:hidden;border:3px solid #223264;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none;line-height:0}
+[data-cqpin],[data-cqh]{-webkit-user-select:none;user-select:none}.sup-oa-pin[data-cqpin],.ncq-svg .sup-oa-pin[data-cqpin]{cursor:move;touch-action:none}[data-cqh]{cursor:grab;touch-action:none}[data-cqh]:active{cursor:grabbing}
+[data-cqtec]:focus-visible{outline:3px solid #1E4E9C;outline-offset:-3px}
+.cq-lupa{position:fixed;z-index:3800;width:104px;height:104px;border-radius:50%;overflow:hidden;border:3px solid #223264;background:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none;line-height:0}
 .cq-lupa svg{display:block;width:100%;height:100%}
 .cq-lupa::after{content:'';position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px 0 0 -9px;border:2px solid #C2410C;border-radius:50%;box-shadow:0 0 0 2px #fff}
 .ncq-nota,.ncq-ou{margin:0;font-size:12.5px;line-height:1.4;color:var(--ink-2)}
