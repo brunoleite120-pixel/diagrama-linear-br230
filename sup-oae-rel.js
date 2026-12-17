@@ -349,8 +349,8 @@
     // v417 (prancha B): o mapa do gerador é uma A4 deitada; vai numa página deitada inteira
     b.push(par('', { depois: 0, sect: sect(false) }), H('3.0 - MAPA DE SITUAÇÃO', 1));
     if (V.mapa) b.push(par('', { al: 'c', depois: 2, keep: true, runs: M.poe(V.mapa, 25.4, 15.0, 'Mapa de situação') }));   // 15 cm (conferido no Word, 17/12): cabe com o cabeçalho de logos, o título e a legenda
-    else b.push(par('[mapa não montado: ' + (V.mapaMotivo || 'as OAEs não têm km no cadastro') + ']', { sz: 9, al: 'c' }));
-    b.push(par('Figura 1 – Localização das OAEs inspecionadas pelo km do cadastro (SNV 202607A); o número é o do item 4.0, na cor da nota.', { sz: 8.5, i: true, al: 'c', sect: sect(true) }));
+    else b.push(par('[mapa não montado: ' + (V.mapaMotivo || 'as OAEs não têm km no cadastro') + ']', { sz: 9, al: 'c', sect: sect(true) }));   // (Neon) sem a legenda da figura
+    if (V.mapa) b.push(par('Figura 1 – Localização das OAEs inspecionadas pelo km do cadastro (SNV 202607A); o número é o do item 4.0, na cor da nota.', { sz: 8.5, i: true, al: 'c', sect: sect(true) }));
     // 4.0 (paisagem)
     b.push(H('4.0 - OAEs', 1));
     var q = [cabTab(['Item', 'Código SGE', 'Nome', 'Rodovia', 'km', 'SNV', 'Versão SNV', 'Extensão (m)', 'Largura (m)', 'Área (m²)', 'Nota sugerida', 'Data da inspeção', 'Tipo de estrutura', 'Tipo de inspeção'])];

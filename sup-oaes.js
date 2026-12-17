@@ -2261,19 +2261,18 @@
   }
   // v417 (prancha B de 15/12): o mapa de situação (Figura 1) pelo gerador do site (sup-mapa.js), as OAEs pelo km do cadastro,
   //   com o número do item 4.0 na cor da nota, a legenda das notas e a nota na relação; null se nenhuma tem km
-  var NOME_NOTA = { 1: 'Crítica', 2: 'Ruim', 3: 'Regular', 4: 'Boa', 5: 'Excelente' };
   function volMapaCt(Rs, mesesTxt) {
     var pts = [], vistas = {};
     Rs.forEach(function (R, i) {
-      var o = R.oae || {}, km = o.km == null || o.km === '' ? NaN : Number(String(o.km).replace(',', '.')), n = Number(R.nota);
-      if (!isFinite(km)) return;
+      var o = R.oae || {}, km = kmNum(o.km), n = Number(R.nota);   // (Neon) a regra única do km: espaços = sem km
+      if (km == null) return;
       var tem = NCOR[n]; if (tem) vistas[n] = 1;
-      pts.push({ nome: String(o.nome || 'OAE').replace(/^Ponte sobre (o|a) /i, ''), kmIni: km, kmFim: km, num: i + 1, desc: tem ? 'Nota ' + n + ' – ' + NOME_NOTA[n] : '', cor: tem || '', corTxt: n === 3 ? '#111' : '#fff' });
+      pts.push({ nome: String(o.nome || 'OAE').replace(/^Ponte sobre (o|a) /i, ''), kmIni: km, kmFim: km, num: i + 1, desc: tem ? 'Nota ' + n + ' – ' + NOTA[n] : '', cor: tem || '', corTxt: n === 3 ? '#111' : '#fff' });
     });
     if (!pts.length) return null;
     return { id: 'p14a', tipo: 'pontos', rotulo: 'OAE', relNome: true, rotuloPino: 'OAE (nº do item 4.0)', numero: '02 00393/2022', executora: 'Consórcio Magna-Enecon',
       objeto: 'Inspeção rotineira de OAEs – P14A' + (mesesTxt ? ' (' + mesesTxt + ')' : ''), lote: 'OAEs', origem: 'Novo Repartimento', destino: 'Rurópolis', pontos: pts,
-      legenda: Object.keys(vistas).map(Number).sort().map(function (n) { return [NCOR[n], 'Nota ' + n + ' – ' + NOME_NOTA[n]]; }) };
+      legenda: Object.keys(vistas).map(Number).sort().map(function (n) { return [NCOR[n], 'Nota ' + n + ' – ' + NOTA[n]]; }) };
   }
   // o resumo 7.0: o da inspeção (pares escritos pela equipe); sem ele, os danos e as recomendações da inspeção, em uma linha
   function volResumo(R, o) {
@@ -2331,7 +2330,7 @@
         var avRes = (semRes.length ? ' Sem o resumo 7.0 da equipe (' + semRes.length + '): ' + eLista(semRes) + '; saiu com os danos e as recomendações da inspeção.' : '') +
           (aConf.length ? ' Resumo 7.0 a conferir (os danos mudaram depois dele): ' + eLista(aConf) + '.' : '') +
           (faltaFig.length ? ' Referências a figuras que não estão nas fotos da inspeção: ' + eLista(faltaFig) + '; confira a relação fotográfica.' : '');
-        var semXY = Rs.filter(function (R) { var o = R.oae || {}; return o.km == null || o.km === '' || !isFinite(Number(String(o.km).replace(',', '.'))); }).map(function (R) { return R.oae.nome; });   // v417: o mapa vai pelo km
+        var semXY = Rs.filter(function (R) { return kmNum((R.oae || {}).km) == null; }).map(function (R) { return R.oae.nome; });   // v417: o mapa vai pelo km
         var V = { oaes: Rs, resumo: res, hoje: hoje, capa: String(V0.capa || '').trim() ? String(V0.capa).split(/\n/).filter(function (t) { return t.trim(); }) : volCapa(esc),
           fatos: volFatos(esc, Rs), mesesTxt: eLista(ms), tituloPlanilha: 'PLANILHA RESUMO DE PATOLOGIAS E INTERVENÇÕES DE MANUTENÇÃO SUGERIDAS – UL ALTAMIRA/PA – BR-230/PA – INSPEÇÃO ' + eLista(ms).toUpperCase() };
         if (tipo === 'xlsx') return salvou(x, nm, window.SupOaeRel.resumoXlsx(V), 'Planilha resumo salva: ' + nm, 'Planilha resumo', fim, function (q) { return q + ': ' + nm + '.' + avRes; });
@@ -2341,7 +2340,7 @@
         var mct = volMapaCt(Rs, eLista(ms));
         V.mapaMotivo = mct ? '' : 'as OAEs não têm km no cadastro';
         return (mct ? carregaJs('SupMapa').then(function () { if (!vale()) throw new Error('parado'); return window.SupMapa.desenhar(mct, { dpi: 200 }); })
-          .then(function (r) { V.mapa = { bytes: r.png, w: r.w, h: r.h, tipo: 'png' }; }, function (e) { if (e && e.message === 'parado') throw e; V.mapa = null; V.mapaMotivo = 'não foi possível desenhar o mapa neste aparelho'; }) : Promise.resolve())
+          .then(function (r) { V.mapa = { bytes: r.png, w: r.w, h: r.h, tipo: 'png' }; try { r.canvas.width = r.canvas.height = 0; } catch (e) { } }, function (e) { if (e && e.message === 'parado') throw e; V.mapa = null; V.mapaMotivo = 'não foi possível desenhar o mapa neste aparelho'; }) : Promise.resolve())
           .then(function () { if (!vale()) throw new Error('parado'); var fa = x.assin ? x.assin() : null; return fa ? fa().then(function (a) { V.assin = { bytes: a.bytes, w: a.w, h: a.h, tipo: 'png' }; }, function () { V.assin = null; }) : null; })
           .then(function () {
             var feitas = 0;
