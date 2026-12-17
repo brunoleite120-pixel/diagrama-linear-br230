@@ -4359,16 +4359,18 @@
         var rc = rascChave(active().id, p.id, s.key), nova = rascNova(active(), p, s.key), rb = '<div class="nc-rasc" data-rasc="' + esc(rc) + '"' + (rascLer()[rc] ? '' : ' hidden') + '><span><b>Rascunho</b> · ainda não ' + (isFiscal() ? 'enviado' : 'salvo') + (rascLer()[rc] && 'a0' in rascLer()[rc] ? '. Outra pessoa alterou esta NC. Se ' + (isFiscal() ? 'enviar' : 'salvar') + ', a sua fica por cima e o aviso mostra o que saiu' : '') + '</span>' +
           '<button type="button" data-act="nc-descartar" data-id="' + id + '" data-svc="' + s.key + '">Descartar</button>' +
           '<button type="button" class="pri" data-act="nc-salvar" data-id="' + id + '" data-svc="' + s.key + '">' + (isFiscal() ? 'Enviar para aprovação' : 'Salvar') + '</button></div>';
+        // v423 (O11/F8): a NC aberta pela inspeção da OAE tem o caminho de volta
+        var vb = ncVoltaDe(rc) && supVe() ? '<div class="nc-volta"><button type="button" class="btn small" data-act="nc-volta" data-id="' + id + '" data-svc="' + s.key + '">‹ Voltar à ' + esc(ncVoltaDe(rc).v.rot) + '</button>' + (rascLer()[rc] ? '<small>O rascunho fica guardado neste aparelho.</small>' : '') + '</div>' : '';
         var cab = '<div class="svc-name">' + esc(s.short) + (on && s.q ? ' <small class="svc-un">' + esc(s.q.replace(/ com (dano|defeito)$/, ' na NC') + ' (estimativa)') + '</small>' : '') + (extra ? extra(s) : '') + '</div>';
         if (!on) {
           h += '<div class="svc oae nc-sem' + (cur === 'NA' ? '' : ' nc-um') + '">' + cab + '<div class="nc-l">' + (cur === 'NA'
             ? '<span>Não se aplica aqui</span>' + bt('NA', 'nc-na', 'Desfazer N/A')
             : '<span>Sem não conformidade</span>' + bt('DN', 'nc-add', '+ Não conformidade') + bt('NA', 'nc-na', 'N/A')) + '</div>' +
-            rb + pend + (mx ? '<div class="svc-marcas">' + mx + '</div>' : '') + '</div>';
+            vb + rb + pend + (mx ? '<div class="svc-marcas">' + mx + '</div>' : '') + '</div>';
           return;
         }
         var ncFotoAntes = !!(mmCel && mmCel.matches) && !mdOn();
-        h += '<div class="svc oae nc-on">' + cab + '<div class="nc-card' + (cur === 'EX' ? ' co' : '') + (!ncFotoAntes && isOae(ownerOf(p)) && window.NcCroqui && ((Array.isArray(sv.fotos) && sv.fotos.length) || (podeFotos(active()) && !readOnly())) ? ' ncq-2c' : '') + '">' +   // v415 (2B): no computador, fotos e croqui à direita
+        h += '<div class="svc oae nc-on">' + cab + vb + '<div class="nc-card' + (cur === 'EX' ? ' co' : '') + (!ncFotoAntes && isOae(ownerOf(p)) && window.NcCroqui && ((Array.isArray(sv.fotos) && sv.fotos.length) || (podeFotos(active()) && !readOnly())) ? ' ncq-2c' : '') + '">' +   // v415 (2B): no computador, fotos e croqui à direita
           '<div class="nc-l1"><span class="nc-chip ' + (nova ? 'ra">Rascunho' : cur === 'EX' ? 'co">Em correção' : 'ab">Aberta') + '</span>' + (sv.ci ? '<span class="nc-chip in">Correção informada</span>' : '') +
             '<span class="nc-tipo">' + esc(nova ? 'só neste aparelho' : cur === 'EX' ? 'em execução pela contratada' : 'aguarda a correção') + '</span>' +
             (sv.orig && sv.orig.data ? '<span class="nc-orig">veio da inspeção de ' + esc(fmtDate(sv.orig.data)) + (sv.orig.ec ? ' (dano com estado ' + esc(sv.orig.ec) + ')' : '') + '</span>' : '') + '</div>' +   // v381
@@ -6917,7 +6919,7 @@
       },
       // v381 (Sup 48): a NC do dano da inspeção. Leva à OAE no contrato com a NC em rascunho, já preenchida; quem salva é a pessoa
       // (o fluxo de sempre). Com NC aberta no grupo, só leva até ela. Devolve 'nova' ou 'ja'
-      ncDoDano: function (cid, pid, key, pre) {
+      ncDoDano: function (cid, pid, key, pre, volta) {
         var c = contractById(cid), p = c && (c.pontos || []).find(function (q) { return q.id === pid; }), s = c && servicesOf(c).find(function (x) { return x.key === key; });
         if (!c || !p || !p.serv || !s || !isOae(c) || (banco.sup || []).indexOf(c) >= 0) return Promise.reject(new Error('a OAE não está nos contratos'));
         if (readOnly() || !rascDono() || isFiscal()) return Promise.reject(new Error('só consulta nesta aba'));
@@ -6937,6 +6939,7 @@
           afterEdit('set-st', c, true);
         }
         var ch = rascChave(c.id, p.id, key);
+        ncVoltaPoe(ch, volta);   // v423 (O11/F8): o cartão da NC leva de volta à inspeção
         closeModal(function () { rascAbre({ c: c, p: p, ch: ch }); });
         return Promise.resolve(ja ? 'ja' : 'nova');
       },
@@ -6954,12 +6957,13 @@
       // v382 (Sup 48): leva à NC da OAE no contrato (a evolução "corrigida": quem fecha é a pessoa, com o Corrigida ✓ de sempre)
       // id: a ocorrência avaliada (nid, ou grupo|desde nas NCs antigas). Devolve 'ok', 'rasc' (há rascunho desta NC no aparelho: leva até ela,
       // mas a pessoa confere antes de fechar), 'outra' (a NC do grupo não é mais a avaliada) ou false
-      ncIr: function (cid, pid, key, id) {
+      ncIr: function (cid, pid, key, id, volta) {
         var c = contractById(cid), p = c && (c.pontos || []).find(function (q) { return q.id === pid; }), s = c && servicesOf(c).find(function (x) { return x.key === key; });
         if (!c || !p || !s || !isOae(c) || (banco.sup || []).indexOf(c) >= 0) return false;
         var sv = svSalvo(p, key, c) || {};
         if (id && (!comQtd(oaeSt(sv)) || (sv.nid ? sv.nid !== id : key + '|' + (sv.desde || '') !== id))) return 'outra';
         var ch = rascChave(c.id, p.id, key), r = rascLer()[ch] ? 'rasc' : 'ok';
+        ncVoltaPoe(ch, volta);   // v423 (O11/F8)
         closeModal(function () { rascAbre({ c: c, p: p, ch: ch }); });
         return r;
       },
@@ -7674,6 +7678,13 @@
         rerenderPoint(p);
         toast('A foto saiu desta não conformidade (continua na galeria).', 4000);
         break;
+      case 'nc-volta': {   // v423 (O11/F8): de volta à inspeção da OAE, na Medição da supervisora
+        var pV = findPoint(b.dataset.id), nvv = pV && c ? ncVoltaDe(rascChave(c.id, pV.id, b.dataset.svc)) : null; ui.ncVolta = null;
+        if (pV) rerenderPoint(pV);   // o botão sai do cartão
+        if (nvv && window.SupOaes && window.SupOaes.volta) closeModal(function () { window.SupOaes.volta(nvv.v.k, nvv.v.insp, nvv.v.aba, nvv.v.iaba); supAbre('oae:' + nvv.v.k); });
+        else renderAll();
+        return;
+      }
       case 'nc-salvar':
       case 'nc-descartar':
         if (aba.ro) { toast('Só consulta: o app está aberto em outra aba, e o rascunho fica lá.', 5000); return; }
@@ -9610,6 +9621,9 @@
     }).join('') + '</div><div class="modal-foot"><button type="button" class="btn" data-close>Fechar</button></div>');
     f.querySelector('.rasc-l').addEventListener('click', function (e) { var b = e.target.closest('[data-i]'); if (b) closeModal(function () { rascAbre(l[Number(b.dataset.i)]); }); });
   }
+  // v423 (O11/F8): de onde a NC foi aberta (a inspeção da OAE na Medição da supervisora); vale 2 horas, para a NC daquele grupo
+  function ncVoltaPoe(ch, v) { ui.ncVolta = v && v.k ? { ch: ch, v: { k: String(v.k), insp: String(v.insp || ''), aba: v.aba === 'croqui' ? 'croqui' : 'insp', iaba: /^[a-z]{1,12}$/.test(v.iaba || '') ? v.iaba : '', rot: String(v.rot || 'inspeção').slice(0, 120) }, em: Date.now() } : null; }
+  function ncVoltaDe(ch) { var v = ui.ncVolta; return v && v.ch === ch && Date.now() - v.em < 2 * 3600e3 ? v : null; }
   function rascAbre(x) {
     if (!ui.abaCt || ui.abaCt.cid !== x.c.id) abaZera(x.c);
     ui.aba[x.p.id] = 'vist';

@@ -40,7 +40,7 @@
   var ELEM = [['familia', 'Família de elementos'], ['detalhe', 'Detalhe'], ['individuais', 'Elementos']];
 
   var S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: 0, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } };
-  function zera() { if (ARR) arrLimpa(true); tiraAdiado(); if (cqpEl) { cqpEl.remove(); cqpEl = null; } S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: S.ses + 1, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } }; }
+  function zera() { if (ARR) arrLimpa(true); tiraAdiado(); if (cqpEl) { cqpEl.remove(); cqpEl = null; } S = { lista: null, listaErr: '', lendo: false, fil: 'todas', aba: 'cad', oae: {}, ed: null, edOae: '', grav: false, insp: '', iaba: 'notas', carga: null, cFil: 'todas', cMarca: {}, cVai: null, ses: S.ses + 1, ie: null, ieOae: '', ieId: '', ieVer: 0, ieNova: false, ieSujo: false, ieMsg: '', fp: {}, cq: { insp: '', vista: 'planta', sel: null, parte: null, partes: [] } };  voltaAplica(); }
 
   function clone(o) { return JSON.parse(JSON.stringify(o)); }
   function nBr(v, d) { if (v === null || v === undefined || v === '' || !isFinite(Number(v))) return ''; return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d == null ? 2 : d, maximumFractionDigits: d == null ? 2 : d }); }
@@ -2722,7 +2722,7 @@
       .then(function (arr) {
         if (!vale()) return;   // trocou a pessoa, a OAE ou a inspeção no meio: não abre nada
         var pre = ncPre(o, k, r.dados, Number(i), cr && cr.dados ? cr.dados : {}, arr); if (!pre) return;
-        return x.api.ncDoDano(o.cid, o.pid, pre.key, pre).then(function (ja) {
+        return x.api.ncDoDano(o.cid, o.pid, pre.key, pre, { k: k, insp: ins, aba: 'insp', iaba: S.iaba, rot: 'inspeção de ' + dBr(r.dados.data) + ' · ' + (o.nome || '') }).then(function (ja) {   // v423 (O11/F8): o cartão da NC volta aqui
           if (se !== S.ses) return;
           if (ja === 'ja') x.api.toast('Já há NC ' + NC_NOME[pre.key] + ' aberta nesta OAE: ela está aberta na tela.', 6000);
           else x.api.toast('NC em rascunho, preenchida com o dano' + (semFotos ? ' (não deu para conferir as fotos da Galeria: ponha na NC se precisar)' : figs.length && !pre.fotos.length ? ' (as fotos do dano não estão na Galeria)' : '') + '. Confira e toque em Salvar.', 8000);
@@ -2766,7 +2766,7 @@
     }
     else if (a === 'oa-ncir') {   // v382: leva até a NC no contrato (fechar é com o Corrigida ✓ de lá)
       if (S.ed || S.ie) { x.api.toast('Salve ou cancele o que está em edição antes.', 5000); return; }
-      var oi = acha(x, S.vista), ne = evAbertas(x, oi)[v], rr = ne && x.api.ncIr ? x.api.ncIr(oi.cid, oi.pid, ne.key, v) : false;
+      var oi = acha(x, S.vista), ne = evAbertas(x, oi)[v], rr = ne && x.api.ncIr ? x.api.ncIr(oi.cid, oi.pid, ne.key, v, { k: S.vista, insp: S.insp, aba: 'insp', iaba: S.iaba, rot: 'inspeção' + (S.insp ? ' de ' + dBr((inspsDe(S.vista).filter(function (z) { return z.id === S.insp; })[0] || { dados: {} }).dados.data) : '') + ' · ' + (oi ? oi.nome || '' : '') }) : false;
       if (rr === 'outra') { x.api.toast('A NC deste grupo não é mais a avaliada nesta inspeção (foi fechada ou trocada).', 7000); x.redesenha(); return; }
       if (!rr) { x.api.toast('Não deu para abrir a NC no contrato.', 5000); return; }
       x.api.toast(rr === 'rasc' ? 'A NC está aberta na tela, com mudanças em rascunho neste aparelho: salve ou descarte o rascunho antes de marcar Corrigida ✓.' : b.getAttribute('data-i') === 'fecha' ? 'A NC está aberta na tela: toque em Corrigida ✓ para fechar.' : 'A NC está aberta na tela.', 9000);
@@ -3068,7 +3068,12 @@
       return cqpPdf(CQX, o, s, d || {}, { pag: 'a4', rel: true, pular: true, rod: op.rod || 'Croqui das fotos das NCs' }, op.msg || function () {}, vale);
     }
   };
-  window.SupOaes = { candidatos: candidatos, areaP09: areaP09, janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo, croquiCampo: campoCroqui,
+  // v423 (O11/F8): reabrir na OAE, na inspeção de onde a NC foi aberta
+  // a janela da Medição da supervisora zera tudo ao abrir: o pedido fica guardado e vale logo depois desse zera
+  var voltaPend = null;
+  function volta(k, insp, aba, iaba) { voltaPend = { k: k, insp: insp || '', aba: aba === 'croqui' ? 'croqui' : 'insp', iaba: iaba ? String(iaba) : '' }; }
+  function voltaAplica() { var v = voltaPend; voltaPend = null; if (!v) return; S.vista = v.k; S.aba = v.aba; S.insp = v.insp; if (v.iaba) S.iaba = v.iaba; S.cq = { insp: '', vista: 'planta', sel: null, parte: null, partes: [] }; }
+  window.SupOaes = { volta: volta, candidatos: candidatos, areaP09: areaP09, janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo, croquiCampo: campoCroqui,
     _t: { rele: function (k) { if (TESTE && xUlt) carregaOae(xUlt, k, true); }, nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, cqpPlano: cqpPlano, cqpPdf: cqpPdf, cqpRelA4: cqpRelA4, cqpRelA3: cqpRelA3, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas, grupoDoDano: grupoDoDano, elemDoDano: elemDoDano, ncPre: ncPre, elTxt: elTxt, evVale: evVale, evFoto: evFoto, figsCol: figsCol,
       // (v411, 4ª) só para os testes: um retrato do estado (nada aqui muda o estado)
       estado: function (k) { if (!TESTE) return null; var st = S.oae[k] || {}, P2 = function (o) { return JSON.parse(JSON.stringify(o || {})); }, P = function (z) { return z ? { k: z.k, id: z.id, ocupado: !!z.ocupado, msg: z.msg || '' } : null; };
