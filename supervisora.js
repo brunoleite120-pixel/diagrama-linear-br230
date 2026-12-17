@@ -5959,7 +5959,7 @@
       if (a === 'ms-todos') { msTodos = !msTodos; desenha('manter'); return; }
       if (a === 'ms-oae-ir') {   // v419: da lista das OAEs (T12), na medição de trabalho (o seletor vai junto)
         ir('medsup'); if (pg !== 'medsup') return;
-        var aW = artRef(); if (aW && aW.ref) selMed(String(aW.ref).slice(0, 7) + '-01');
+        var aW = artRef(); if (aW && aW.ref && !relOcupado()) selMed(String(aW.ref).slice(0, 7) + '-01');   // (revisão da v419) com algo sendo montado, o seletor espera, como nos outros lugares
         msOaeAb = api.pode(); desenha('manter');
         setTimeout(function () { var s0 = f && f.querySelector('#supMsOae'); if (s0) s0.scrollIntoView({ block: 'start' }); }, 60); return;
       }
