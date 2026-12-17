@@ -412,7 +412,7 @@
             var total = 0;
             lista.forEach(function (o, i) {
               var nm = String(o.nome || '').toUpperCase().trim(), r2 = R0 + i;
-              if (!/^(PONTE|VIADUTO|PASSAGEM|PASSARELA|BUEIRO|GALERIA)\b/.test(nm)) nm = 'PONTE ' + nm;
+              if (!/^(PONTE|PONTILH[AÃ]O|VIADUTO|PASSAGEM|PASSARELA|BUEIRO|GALERIA)\b/.test(nm)) nm = 'PONTE ' + nm;
               if (cf.t === 'p14' && lista.filter(function (z) { return z.nome === o.nome; }).length > 1 && o.data) nm += ' (' + dBr(o.data) + ')';
               var qn = cf.t === 'p09' ? Number(o.area) || 0 : 1; total += qn;
               xm = poe(xm, 'E' + r2, nm); xm = poe(xm, 'F' + r2, qn);
@@ -442,12 +442,12 @@
             if (cf.soma && Math.abs(total - kB) <= 1e-6) { bx = poeFv(bx, 'K' + rowB, "'" + cf.aba + "'!G" + R0, kB); mudouBol = true; }   // (revisão da v420, sug. 1) somas diferentes: o Boletim fica com o número da medição
             wbx = wbx.replace(new RegExp('<sheet [^>]*name="' + escRe(esc(cf.aba)) + '"[^>]*/>'), function (t0) { return t0.replace(/ state="(hidden|veryHidden)"/, ''); });
             trocas.push(cf.aba + ': ' + n + (cf.t === 'p09' ? ' OAE(s), ' + total + ' m²' : ' inspeção(ões)') + ' no bloco da ' + N + 'ª (linhas ' + R0 + ' a ' + R1 + '); a aba aparece');
-          } else if (historico && cf.soma) {   // sem medição: a soma do mês começa depois do último bloco (o histórico não entra duas vezes)
+          } else if (cf.soma) {   // sem medição: a soma do mês começa depois do último bloco (o histórico não entra duas vezes); (2ª revisão da v420) também sem histórico novo
             var fimH = blocos.reduce(function (a, b) { return Math.max(a, b.e); }, 0), ini = modelo ? modelo.h : fimH + 1, ga2 = valor(xm, 'G' + tot, ss);
-            if (ga2.f && /SUM\(G\d+:G\d+\)/.test(ga2.ftxt || '')) xm = poeFv(xm, 'G' + tot, 'G' + tAnt + '+SUM(G' + Math.min(ini, tot - 1) + ':G' + (tot - 1) + ')', 0);
+            if (ga2.f && /SUM\(G\d+:G\d+\)/.test(ga2.ftxt || '')) xm = poeFv(xm, 'G' + tot, ini >= tot ? 'G' + tAnt : 'G' + tAnt + '+SUM(G' + ini + ':G' + (tot - 1) + ')', 0);   // (2ª revisão) sem linha depois do histórico: só o anterior
             if (rowsP.length && valor(xm, 'G' + tAnt, ss).f) xm = poeFv(xm, 'G' + tAnt, antF(), antV());   // (revisão da v420) o anterior soma todas as linhas do P09
           }
-          if (mede || historico) xm = peGuardado(xm, tot, tAnt, tMed);
+          if (mede || historico || cf.soma) xm = peGuardado(xm, tot, tAnt, tMed);
           if (!mede && historico) {
             wbx = wbx.replace(new RegExp('<sheet [^>]*name="' + escRe(esc(cf.aba)) + '"[^>]*/>'), function (t0) { return /state=/.test(t0) ? t0 : t0.replace('<sheet ', '<sheet state="hidden" '); });
             trocas.push(cf.aba + ': sem medição na ' + N + 'ª, a aba volta a ficar escondida');
