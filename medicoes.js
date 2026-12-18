@@ -13,6 +13,8 @@
     // v202: o contrato aberto tem as partes Medições e Pagamentos; na tabela dos pagamentos, todas as linhas ou só as não pagas
     var secao = 'med', pagTodas = false, pagAbertas = false, ordSit = 'prazo', servAte = null, servTodos = false;
     var etapas = {}, grupo = null, busca = '', ordem = 'km', mesSel = null, janela = null, fila = false, geracao = 0, resumoCel = false, resDet = false, matrizScroll = null, tipoMes = '', folha = false, folhaHist = false, folhaPula = false;
+    // v430 (item 8): Cartões | Compactos, lembrado neste aparelho; abertos: os contratos com o cartão inteiro aberto no lugar
+    var VISTA_KEY = 'diagrama-linear.medicoes-vista', vista = vistaLer(), abertos = {};
     var mqCel = window.matchMedia ? window.matchMedia('(max-width:700px)') : null;
     var meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 
@@ -120,10 +122,6 @@
       return n ? 'Sem medição no SIAC desde ' + mesTxt(d.ultima) + ' (' + n + (n === 1 ? ' mês)' : ' meses)') : 'Em dia: medição de ' + mesTxt(d.ultima) + ' no SIAC';
     }
     function reajHtml(d) { return d.reaj == null ? '' : '<small title="' + esc('Com reajuste ' + dinheiro(d.reaj) + ' · totais de ' + nMed(d.nReaj) + ' no SIAC') + '">com reajuste ' + moeda(d.reaj) + ' (SIAC)</small>'; }
-    function barra(d) {
-      if (!(d.pi > 0)) return '';
-      return '<span class="md-bar" role="img" aria-label="' + esc(baseTxt(d) + '; projeção: ' + projTxt(d)) + '"><i class="md-proj" style="width:' + largura(d.proje / d.pi * 100) + '%"></i><i style="width:' + largura(d.total / d.pi * 100) + '%"></i></span>';
-    }
     // v202: o que a consulta ao SIAC gravou de cada medição (med_mp.dados.siac): PI, reajuste, total, datas, processo e pagamento
     var IC_OK = '<svg class="md-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
     var IC_REL = '<svg class="md-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
@@ -213,31 +211,114 @@
           return '<button type="button" data-md="modo" data-v="' + x[0] + '" aria-pressed="' + (modo === x[0]) + '">' + x[1] + '</button>';
         }).join('') + '</div></div>';
     }
+    // v430 (item 8, pranchas Melhora 1, 3, 4 e 5): o cartão do contrato em ordem (nome, selos, números), a barra que se explica
+    // (previsão no ritmo atual, traço onde ela para e rótulos embaixo), a parte do contrato a PI separada da caixa do SIAC e o
+    // modo compacto (Cartões | Compactos; no celular, Cartões | Lista). Tocar no compacto, ou no cartão curto do celular, abre
+    // o cartão inteiro no lugar (abertos[cid]); a escolha do modo fica guardada neste aparelho
+    function vistaLer() { try { return localStorage.getItem(VISTA_KEY) === 'compactos' ? 'compactos' : 'cartoes'; } catch (e) { return 'cartoes'; } }
+    function vistaGravar(v) { try { localStorage.setItem(VISTA_KEY, v); } catch (e) { } }
+    // onde a previsão no ritmo atual para: o mês em que o PI acaba (antes do fim do prazo) ou o % no fim do prazo
+    function prevInfo(d) {
+      if (!d.ult || !(d.pi > 0) || d.fim == null || d.proje == null) return null;
+      if (d.proje > d.pi && d.ritmo > 0) return { mes: d.ultima + Math.ceil(Math.max(0, d.pi - d.total) / d.ritmo), pct: 100, acaba: true, larg: 100 };
+      return { mes: d.fim, pct: Math.round(d.proje / d.pi * 100), acaba: false, larg: Number(largura(d.proje / d.pi * 100)) };
+    }
+    function prevRot(d) { var pv = prevInfo(d); return pv ? 'previsão: ' + mesTxt(pv.mes) + ' → ' + pv.pct + '%' : projTxt(d); }
+    function prevFrase(d) {
+      var pv = prevInfo(d);
+      if (!pv) return (d.ritmo != null ? 'Ritmo das 6 últimas medições: ' + moeda(d.ritmo, '/mês') + '. ' : '') + esc(projTxt(d)) + '.';
+      var r = d.ritmo != null ? ' (' + moeda(d.ritmo, '/mês') + ')' : '';
+      if (pv.acaba) return 'No ritmo atual' + r + ', o PI acaba em <b>' + esc(mesTxt(pv.mes)) + '</b>' + (pv.mes < d.fim ? ', antes do fim (' + esc(mesTxt(d.fim)) + ').' : ', no fim do prazo (' + esc(mesTxt(d.fim)) + ').');
+      return 'No ritmo atual' + r + ', chega a <b>' + pv.pct + '% em ' + esc(mesTxt(pv.mes)) + '</b>, o fim do prazo.';
+    }
+    function barraPrev(d, rot) {
+      if (!(d.pi > 0)) return '';
+      var pv = prevInfo(d), hj = pctCurto(d.total / d.pi * 100);
+      var b = '<span class="md-barra"><span class="md-bar" role="img" aria-label="' + esc('Medido hoje ' + hj + ' (' + baseTxt(d) + '); ' + (pv ? prevRot(d) + ' no ritmo atual' : projTxt(d))) + '">' +
+        (pv ? '<i class="md-proj" style="width:' + pv.larg.toFixed(2) + '%"></i>' : '') + '<i style="width:' + largura(d.total / d.pi * 100) + '%"></i></span>' +
+        (pv ? '<i class="md-traco" style="left:min(calc(' + pv.larg.toFixed(2) + '% - 1px),calc(100% - 2px))" aria-hidden="true"></i>' : '') + '</span>';
+      if (!rot) return b;
+      return b + '<span class="md-bar-rot" aria-hidden="true"><span>hoje <b>' + esc(hj) + '</b></span><span>' + (pv ? 'previsão: <b>' + esc(mesTxt(pv.mes) + ' → ' + pv.pct + '%') + '</b>' : esc(projTxt(d))) + '</span></span>';
+    }
+    // os selos do alto: fim do prazo (vermelho até 90 dias ou vencido, âmbar até 120), 3+ meses sem medição no SIAC e o que está a pagar
+    function selosLista(c, d) {
+      var p = prazosCt(c, d), ne = dias(p.exe), ms = mesesSem(d), r = [];
+      if (ne != null && ne < 0) r.push({ t: 'Fim já passou', k: 'Fim passou', tom: 'dg', x: 'O prazo de execução terminou em ' + dataTxt(p.exe) + '.' });
+      else if (ne != null && ne <= 120) r.push({ t: ne === 0 ? 'Fim hoje' : 'Fim em ' + ne + (ne === 1 ? ' dia' : ' dias'), k: ne === 0 ? 'Fim hoje' : 'Fim em ' + ne + ' d', tom: ne <= 90 ? 'dg' : 'at', x: 'O prazo de execução termina em ' + dataTxt(p.exe) + '.' });
+      if (ms != null && ms >= 3) r.push({ t: ms + ' meses sem medição no SIAC', k: ms + ' m sem SIAC', tom: 'at', x: 'A última medição no SIAC é de ' + mesTxt(d.ultima) + '.' });
+      pags(d).abertas.forEach(function (m) { r.push({ t: m.n + 'ª a pagar', k: m.n + 'ª a pagar', tom: 'at', ic: IC_REL, x: 'A ' + m.n + 'ª medição tem a autorização de pagamento (AES) emitida no SIAC e espera o pagamento.' }); });
+      return { l: r, borda: ne != null && ne <= 90 ? 'dg' : ms != null && ms >= 3 ? 'at' : '' };
+    }
+    function selosHtml(c, d, curto) {
+      var s = selosLista(c, d).l;
+      if (!s.length) return '<span class="md-selos"><span class="md-selo-ok">' + (curto ? 'em dia' : 'Em dia no SIAC e no prazo') + '</span></span>';
+      return '<span class="md-selos">' + s.map(function (x) { return '<span class="md-chip-ct ' + x.tom + '" title="' + esc(x.x) + '">' + (x.ic || '') + esc(curto ? x.k : x.t) + '</span>'; }).join('') + '</span>';
+    }
+    function selosTxt(c, d) { var s = selosLista(c, d).l; return s.length ? s.map(function (x) { return x.t; }).join(', ') : 'em dia no SIAC e no prazo'; }
+    function pctSaldo(d, tag) {
+      return '<' + tag + ' class="md-saldo"><b class="md-accent">' + esc(d.pi > 0 ? pctCurto(d.total / d.pi * 100) + ' do valor medido (PI)' : 'falta o PI') + '</b><span>Saldo <b>' + (d.pi != null ? moeda(d.pi - d.total) : 'falta o PI') + '</b></span></' + tag + '>';
+    }
+    // a parte de cima: o contrato a preços iniciais
+    function parteContrato(c, d) {
+      var p = prazosCt(c, d), ne = dias(p.exe), tn = tomDias(ne, 45, 120);
+      return '<div class="md-parte-pi"><span class="md-parte">Contrato · a preços iniciais (PI)</span>' + pctSaldo(d, 'div') + barraPrev(d, true) +
+        '<div class="md-medido"><span><b>' + moeda(d.total) + '</b> medido</span><span title="' + esc(d.base) + '">' + (d.pi != null ? 'de ' + moeda(d.pi) + ' (' + esc(d.base.replace(/ \(.+\)$/, '')) + ')' : 'falta o PI') + '</span></div>' +
+        '<p class="md-prev" title="' + esc('Ritmo: ' + ritmoTxt(d)) + '">' + prevFrase(d) + '</p>' +
+        (p.exe ? '<p class="md-fim">Fim da execução <b' + (tn && tn !== 'ok' ? ' class="md-tom-' + tn + '"' : '') + '>' + esc(dataTxt(p.exe) + ' · ' + diasTxt(ne)) + '</b></p>' : '') + '</div>';
+    }
+    // a caixa de baixo: o que o SIAC diz (com reajuste); sem leitura do SIAC, as medições carregadas
+    function caixaSiac(c, d) {
+      var ult = d.ult.n + 'ª · ' + mesTxt(d.ultima), atr = mesesSem(d) >= 3 ? ' md-aviso' : '';
+      if (!d.an.siac) return '<div class="md-caixa"><span class="md-parte">Medições · sem leitura do SIAC</span>' +
+        '<div class="md-cx-l"><span>Última <b>' + esc(ult) + '</b></span><b>' + moeda(d.ult.total) + '</b></div>' +
+        '<div class="md-cx-s">' + esc(nMed(d.ms.length) + ' (' + d.comValor + ' com valor)') + ' · avisos da leitura: <b>' + avisos(d).length + '</b></div>' +
+        '<small class="md-cx-falta' + atr + '">' + esc(falta(d)) + '</small></div>';
+      var st = pagSit(d, d.ult), pt = pagTxt(d, d.ult), e = empMed(d), tu = totalMed(d, d.ult);
+      var h = '<div class="md-caixa"><span class="md-parte">No SIAC · com reajuste</span>' +
+        '<div class="md-cx-l"><span>Última <b>' + esc(ult) + '</b></span><b>' + moeda(tu) + '</b></div>' +
+        '<div class="md-cx-s"><span' + (st === 'apagar' ? ' class="md-tom-at"' : '') + '>' + esc(pt || 'Pagamento da última: —') + '</span>' +
+        (d.reaj != null ? ' · <span class="md-nw" title="' + esc('Com reajuste ' + dinheiro(d.reaj) + ' · totais de ' + nMed(d.nReaj) + ' no SIAC') + '">medido com reajuste <b>' + moeda(d.reaj) + '</b></span>' : '') + '</div>' +
+        '<small class="md-cx-falta' + atr + '">' + esc(falta(d)) + '</small>';
+      h += '<div class="md-cx-emp"><span>Saldo de empenho <b>' + (e ? moeda(e.saldo) : '—') + '</b></span>' +
+        (e ? '<small class="' + (e.saldo < tu ? 'md-tom-at' : '') + '">' + esc((e.saldo < tu ? 'não cobre' : 'cobre') + ' uma medição como a última (' + compacto(tu) + ')') + '</small>' : '') + '</div>';
+      return h + '</div>';
+    }
     function cartao(c) {
-      var d = dado(c), attrs = ' data-cid="' + esc(c.id) + '"';
+      var d = dado(c), attrs = ' data-cid="' + esc(c.id) + '"', aberto = !!abertos[c.id];
       // v266 (P12): com medições, o cartão inteiro abre as medições; o nome é o link (teclado e leitor de tela)
       var abre = !!(d && d.ms.length);
-      var h = '<article class="card md-card md-card-desktop' + (abre ? ' md-card-abre" data-md="abrir"' + attrs : '"') + '><div class="md-top"><div><h2>' +
+      var h = '<article class="card md-card md-card-desktop' + (aberto ? ' md-card-aberto' : '') + (abre ? ' md-card-abre" data-md="abrir"' + attrs : '"') + (aberto ? ' id="mdCt-' + esc(c.id) + '"' : '') + '><div class="md-top"><div><h2>' +
         (abre ? '<button type="button" class="md-ct-link" data-md="abrir"' + attrs + ' title="Abrir as medições de ' + esc(nome(c)) + '">' + esc(nome(c)) + ' <span aria-hidden="true">›</span></button>' : esc(nome(c))) +
-        '</h2><small>' + esc(tipo(c)) + '</small><small>' + esc(faixa(c)) + '</small></div>';
-      if (d && d.ult) h += '<div class="md-direita"><span class="md-label">Última medição</span><b>' + esc(d.ult.n + 'ª · ' + mesTxt(d.ultima)) + '</b><span>' + esc(dinheiro(d.ult.total)) + '</span></div>';
-      h += '</div>';
+        '</h2><small>' + esc(tipo(c)) + '</small><small>' + esc(faixa(c)) + '</small></div>' +
+        (aberto ? botao('expande', 'Recolher <span aria-hidden="true">▴</span>', attrs + ' aria-expanded="true"', 'ghost md-recolher' + (vista === 'compactos' ? '' : ' md-so-cel')) : '') + '</div>';
       if (!d || !d.ms.length) h += d && !d.ms.length && op.estado(c) === 'ok' ? vazio('Ainda sem medições carregadas.') : estadoHtml(c);
       else {
-        h += '<div><div class="md-medido"><span><b>' + moeda(d.total) + '</b> medido</span><span title="' + esc(d.base) + '">' + (d.pi != null ? 'de ' + moeda(d.pi) + ' (' + esc(d.base.replace(/ \(.+\)$/, '')) + ')' : 'falta o PI') + '</span></div>' + reajHtml(d) + barra(d) +
-          '<div class="md-saldo"><b class="md-accent">' + esc(d.pi > 0 ? pctCurto(d.total / d.pi * 100) + ' do valor medido (PI)' : 'falta o PI') + '</b><span>Saldo <b>' + (d.pi != null ? moeda(d.pi - d.total) : 'falta o PI') + '</b></span></div></div>';
-        var sdl = siacDl(c, d);
-        if (sdl) h += '<dl class="md-dl">' + sdl + '</dl>';
-        else h += '<dl class="md-dl"><div><dt>Ritmo (últimos 6 meses)</dt><dd title="' + esc(ritmoTxt(d)) + '">' + (d.ritmo == null ? 'Sem base' : moeda(d.ritmo, '/mês')) + '</dd></div><div><dt>No ritmo atual</dt><dd title="' + esc(projTxt(d)) + '">' + esc(projTxt(d, true)) + '</dd></div>' +
-          '<div><dt>Medições</dt><dd>' + d.ms.length + ' (' + d.comValor + ' com valor)</dd></div><div><dt>Avisos da leitura</dt><dd>' + avisos(d).length + '</dd></div></dl>';
-        h += '<div class="md-acoes"><small class="' + (d.ultima < hoje() - 1 ? 'md-aviso' : '') + '">' + esc(falta(d)) + '</small>' + botao('abrir', 'Abrir medições →', attrs) + '</div>';
+        var fs = foraSiac(c);
+        h += selosHtml(c, d) + parteContrato(c, d) + caixaSiac(c, d);
+        h += '<div class="md-acoes">' + (fs.length ? '<small class="md-nota"><svg class="md-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Fora do SIAC: ' + esc(fs.map(function (x) { return x.t; }).join('; ')) + '</span></small>' : '<span></span>') +
+          botao('abrir', 'Abrir medições →', attrs) + '</div>';
         if (op.estado(c) === 'carregando') h += '<small role="status">Atualizando a análise…</small>';
         if (op.estado(c) === 'erro') h += estadoHtml(c);
       }
       h += '</article>';
       if (!d || !d.ms.length) return h.replace('md-card-desktop', 'md-card-estado');
-      return h + '<button type="button" class="card md-card md-card-cel" data-md="abrir"' + attrs + ' aria-label="' + esc('Abrir medições de ' + nome(c) + '; última: ' + d.ult.n + 'ª · ' + mesTxt(d.ultima) + '; ' + baseTxt(d) + '; saldo: ' + (d.pi != null ? dinheiro(d.pi - d.total) : 'falta o PI') + '; ' + falta(d)) + '"><span class="md-cel-top"><b>' + esc(nome(c)) + '</b><span>Última: <b>' + esc(d.ult.n + 'ª · ' + mesTxt(d.ultima)) + '</b></span></span>' + barra(d) +
-        '<span class="md-saldo"><b class="md-accent">' + esc(d.pi > 0 ? pctCurto(d.total / d.pi * 100) + ' do valor medido (PI)' : 'falta o PI') + '</b><span>Saldo <b>' + (d.pi != null ? moeda(d.pi - d.total) : 'falta o PI') + '</b></span></span>' + celChips(c, d) + '<span class="md-falta ' + (d.ultima < hoje() - 1 ? 'md-aviso' : '') + '">' + esc(falta(d)) + '</span></button>';
+      var ult = d.ult.n + 'ª · ' + mesTxt(d.ultima), rot = 'Mostrar o cartão inteiro de ' + nome(c) + '; última: ' + ult + '; ' + baseTxt(d) + '; saldo: ' + (d.pi != null ? dinheiro(d.pi - d.total) : 'falta o PI') + '; ' + selosTxt(c, d) + '; ' + prevRot(d);
+      if (vista === 'compactos') return aberto ? h : compacto1(c, d, rot);
+      if (aberto) return h;
+      return h + '<button type="button" class="card md-card md-card-cel" data-md="expande"' + attrs + ' aria-expanded="false" aria-label="' + esc(rot) + '"><span class="md-cel-top"><b>' + esc(nome(c)) + '</b><span>Última: <b>' + esc(ult) + '</b></span></span>' +
+        selosHtml(c, d) + barraPrev(d, true) + pctSaldo(d, 'span') + '</button>';
+    }
+    // o compacto: nome, tipo, selos, %, saldo, barra com a previsão e a linha da última medição
+    function compacto1(c, d, rot) {
+      var s = selosLista(c, d), p = prazosCt(c, d), ne = dias(p.exe), x = sMed(d, d.ult.n), pg = x && x.pagamento, st = pagSit(d, d.ult);
+      var paga = st === 'paga' && pg.data && /^\d{4}-\d{2}-\d{2}/.test(pg.data) ? 'paga ' + dataTxt(pg.data).slice(0, 5) : st === 'apagar' ? 'a pagar' : '';
+      var tp = tipoCurto(c);
+      return '<button type="button" class="card md-comp' + (s.borda ? ' md-borda-' + s.borda : '') + '" data-md="expande" data-cid="' + esc(c.id) + '" aria-expanded="false" aria-label="' + esc(rot) + '">' +
+        '<span class="md-comp-top"><b>' + esc(nome(c)) + ' <span aria-hidden="true">›</span></b><small>' + esc(tp.charAt(0).toUpperCase() + tp.slice(1)) + '</small></span>' +
+        selosHtml(c, d, true) + '<span class="md-comp-num"><b class="md-accent">' + esc(d.pi > 0 ? pctCurto(d.total / d.pi * 100) : 'falta o PI') + '</b><span>Saldo <b>' + (d.pi != null ? moeda(d.pi - d.total) : '—') + '</b></span></span>' +
+        barraPrev(d, false) +
+        '<span class="md-comp-ult">Última <b>' + esc(d.ult.n + 'ª · ' + mesTxt(d.ultima)) + '</b><span class="md-comp-mais">' + (paga ? ' · ' + esc(paga) : '') +
+        (p.exe ? ' · <span class="md-nw">fim <b' + (ne != null && ne <= 90 ? ' class="md-tom-dg"' : '') + '>' + esc(dataTxt(p.exe)) + '</b></span>' : '') + '</span></span></button>';
     }
     function semMedicoes(c) {
       var d = dado(c);
@@ -265,8 +346,15 @@
       // escolha de sempre, invisível por cima da parte
       var ORDENS = [['km', 'pelo km'], ['saldo', 'menor saldo'], ['antiga', 'medição mais antiga'], ['avisos', 'mais avisos']];
       var LUPA = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></svg>';
+      // v430 (8d): Mostrar Cartões | Compactos entre a busca e o Ordenar (no celular, Cartões | Lista numa linha acima da lista)
+      var vistaBts = function (cls) {
+        return '<span class="md-vista' + cls + '" role="group" aria-label="Mostrar os contratos como">' + [['cartoes', 'Cartões', 'Cartões'], ['compactos', 'Compactos', 'Lista']].map(function (x) {
+          return '<button type="button" class="md-vista-b' + (cls ? ' md-vista-bl' : '') + '" data-md="vista" data-v="' + x[0] + '" aria-pressed="' + (vista === x[0]) + '"><span class="md-so-pc">' + x[1] + '</span><span class="md-so-cel">' + x[2] + '</span></button>';
+        }).join('') + '</span>';
+      };
       var h = cabecalho(cs) + '<div class="md-filtros"><div class="bf cheia"><div class="bf-p fl"><span class="bf-i">' + LUPA + '</span><div class="bf-t fl"><label class="bf-r" for="mdBusca">Buscar serviço</label>' +
         '<input type="search" class="bf-in" id="mdBusca" placeholder="Nome ou código: roçada, 50821…" value="' + esc(busca) + '"></div></div>' +
+        '<div class="bf-p md-vista-p"><div class="bf-t"><span class="bf-r">Mostrar</span>' + vistaBts('') + '</div></div>' +
         '<div class="bf-p"><div class="bf-t"><span class="bf-r">Ordenar</span><span class="bf-v" aria-hidden="true">' + esc((ORDENS.filter(function (x) { return x[0] === ordem; })[0] || ORDENS[0])[1]) + '</span></div><i class="bf-s"></i>' +
         '<select id="mdOrdem" class="bf-sel" aria-label="Ordenar os contratos">' + ORDENS.map(function (x) { return '<option value="' + x[0] + '"' + (ordem === x[0] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></div></div></div>' +
         '<div id="mdBuscaRes" aria-live="polite">' + buscaHtml(cs) + '</div>' + resumoHtml();
@@ -297,10 +385,18 @@
         else { va = a.kmIni == null ? Infinity : valor(a.kmIni); vb = b.kmIni == null ? Infinity : valor(b.kmIni); }
         return va - vb || nome(a).localeCompare(nome(b));
       });
-      var obras = list.filter(function (c) { return !ehSup(c); }), sups = list.filter(ehSup);
-      h += '<section class="md-cards" aria-label="Contratos">' + obras.filter(function (c) { return !semMedicoes(c); }).map(cartao).join('') + '</section>' + semMedicoesHtml(obras, true);
-      if (sups.length) h += '<h2 class="md-sec">Supervisão</h2><section class="md-cards" aria-label="Supervisão">' + sups.filter(function (c) { return !semMedicoes(c); }).map(cartao).join('') + '</section>' + semMedicoesHtml(sups, true);
-      return h + '<p class="md-legenda"><i class="md-swatch medido"></i>Medido (acumulado PI ÷ base do contrato) <i class="md-swatch proj"></i>Projeção até o fim da execução. Ritmo: média das últimas 6 competências registradas; zeradas contam, lacunas não contam. <span class="md-leg-at"><i class="md-swatch atencao"></i>Âmbar: pede atenção</span></p>';
+      var obras = list.filter(function (c) { return !ehSup(c); }), sups = list.filter(ehSup), comp = vista === 'compactos' ? ' md-compactos' : '';
+      var nCom = list.filter(function (c) { return !semMedicoes(c); }).length;
+      // v430 (8b): a legenda única da barra, no alto da lista; no celular, curta numa linha
+      h += '<div class="md-leg-topo" aria-label="Como ler a barra dos contratos"><span><i class="md-swatch medido"></i>medido</span>' +
+        '<span><i class="md-swatch proj"></i><span class="md-so-pc">previsão no ritmo atual até o fim do prazo</span><span class="md-so-cel">previsão até o fim</span></span>' +
+        '<span><i class="md-swatch resto"></i><span class="md-so-pc">ficaria sem medir</span><span class="md-so-cel">fica sem medir</span></span>' +
+        '<span class="md-so-pc"><i class="md-swatch traco"></i>onde a previsão para</span>' +
+        '<span class="md-so-pc md-leg-ritmo" title="Média das últimas 6 competências registradas; zeradas contam, lacunas não contam">ritmo = média das 6 últimas medições</span></div>' +
+        '<div class="md-vista-cel"><span>' + esc(nCom + (nCom === 1 ? ' contrato, ' : ' contratos, ') + (ORDENS.filter(function (x) { return x[0] === ordem; })[0] || ORDENS[0])[1]) + '</span>' + vistaBts(' md-vista-l') + '</div>';
+      h += '<section class="md-cards' + comp + '" aria-label="Contratos">' + obras.filter(function (c) { return !semMedicoes(c); }).map(cartao).join('') + '</section>' + semMedicoesHtml(obras, true);
+      if (sups.length) h += '<h2 class="md-sec">Supervisão</h2><section class="md-cards' + comp + '" aria-label="Supervisão">' + sups.filter(function (c) { return !semMedicoes(c); }).map(cartao).join('') + '</section>' + semMedicoesHtml(sups, true);
+      return h;
     }
 
     // a lista completa de serviços por medição: a própria análise (porMedicao) ou, na análise por ponte (424), a do Resumo da
@@ -685,24 +781,6 @@
       h += semMedicoesHtml(cs, true);
       return h + '<p class="md-legenda">Saldo de empenho comparado com a média das 6 últimas medições (PI + reajuste), depois do que está a pagar. Prazos: vermelho até 45 dias ou vencido, amarelo até 120 (garantia: 30 e 90). Os prazos são os do cadastro conferido; quando o SIAC ainda não tem o termo, o item aparece em "Fora do SIAC". Tocar no contrato abre a aba Contrato.</p>';
     }
-    // a linha do cartão de Por contrato com o SIAC; sem os dados do SIAC, o cartão fica como antes
-    function siacDl(c, d) {
-      if (!d.an.siac) return '';
-      var p = prazosCt(c, d), ne = dias(p.exe), e = empMed(d), st = pagSit(d, d.ult), fs = foraSiac(c), tn = tomDias(ne, 45, 120);
-      return '<div><dt>Pagamento da última</dt><dd' + (st === 'apagar' ? ' class="md-dd-at"' : '') + '>' + esc(pagTxt(d, d.ult) || '—') + '</dd></div>' +
-        '<div><dt>Saldo de empenho</dt><dd>' + (e ? moeda(e.saldo) : '—') + '</dd></div>' +
-        '<div><dt>Fim da execução</dt><dd' + (tn && tn !== 'ok' ? ' class="md-dd-' + tn + '"' : '') + '>' + esc(p.exe ? dataTxt(p.exe) + ' · ' + diasTxt(ne) : '—') + '</dd></div>' +
-        '<div><dt>No ritmo atual</dt><dd title="' + esc(projTxt(d)) + '">' + esc(projTxt(d, true)) + '</dd></div>' +
-        (fs.length ? '<div class="md-dl-todo"><dt>Fora do SIAC</dt><dd class="md-dd-az">' + esc(fs.map(function (x) { return x.t; }).join('; ')) + '</dd></div>' : '');
-    }
-    function celChips(c, d) {
-      if (!d.an.siac) return '';
-      var p = prazosCt(c, d), ne = dias(p.exe), e = empMed(d), ch = '';
-      pags(d).abertas.forEach(function (m) { ch += chipTom(m.n + 'ª a pagar', 'at', IC_REL); });
-      if (ne != null && ne < 0) ch += chipTom('execução vencida', 'dg'); else if (ne != null && ne <= 120) ch += chipTom('execução em ' + ne + ' dias', ne <= 45 ? 'dg' : 'at');
-      return ch ? '<span class="md-sit-chips">' + ch + '</span>' : '';
-    }
-
     // v331: Andamento por serviço. Relatórios A (Resumo da Medição) e C (Controle Físico) do SIAC de todas as medições, em
     // med_base.dados.siac.servicos: grupos; itens [código, grupo, descrição, unidade, qtd contratada, valor contratado, preço PI];
     // med[n] = { l: [[item, qtd na medição, valor PI, reajuste, ajuste contratual, acumulado como o SIAC mostra]], ini, fim, tipo,
@@ -2402,6 +2480,16 @@
       if (act === 'sup') { if (op.abreSup) op.abreSup(); return; }   // v336: a medição da 393 volta para a janela da Supervisão
       if (act === 'diagrama') { var c = contrato(b.dataset.cid); if (c) op.diagrama(c); return; }
       if (act === 'abrir') { abrir(b.dataset.cid, b.dataset.n); return; }
+      // v430 (8d): o compacto (ou o cartão curto do celular) abre o cartão inteiro no lugar; Recolher volta. O foco vai para o
+      // botão que faz o caminho de volta, no mesmo contrato
+      if (act === 'expande') {
+        var ce = b.dataset.cid, ab = !abertos[ce];
+        if (ab) abertos[ce] = true; else delete abertos[ce];
+        render();
+        var fe = host.querySelectorAll('[data-md="expande"]');
+        for (var q = 0; q < fe.length; q++) if (fe[q].dataset.cid === ce && fe[q].offsetParent !== null) { fe[q].focus({ preventScroll: !ab }); if (!ab) { var r = fe[q].getBoundingClientRect(); if (r.top < 0 || r.bottom > window.innerHeight) fe[q].scrollIntoView({ block: 'center' }); } break; }
+        return;
+      }
       if (act === 'abrir-ab') { abrir(b.dataset.cid, null, b.dataset.ab); return; }
       if (act === 'copiar') { copiar(b.dataset.txt || '', 'Copiado.'); return; }
       // v299: aba Arquivos
@@ -2469,6 +2557,7 @@
       else if (act === 'semvalor') semValor = !semValor;
       else if (act === 'resumo') resumoCel = !resumoCel;
       else if (act === 'resdet') resDet = !resDet;
+      else if (act === 'vista') { vista = b.dataset.v === 'compactos' ? 'compactos' : 'cartoes'; vistaGravar(vista); abertos = {}; }
       else if (act === 'janela') janela = Number(b.dataset.v);
       else if (act === 'tipomes') tipoMes = b.dataset.v || '';
       else if (act === 'mes' || act === 'celula') {

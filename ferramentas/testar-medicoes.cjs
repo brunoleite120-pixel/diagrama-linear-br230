@@ -93,7 +93,7 @@ function calculos() {
   var t = tela([c], { teste: a }), h = t.host.innerHTML;
   ok(h.includes('R$ 2.100,00'), 'soma PI'); ok(h.includes('21%'), 'percentual PI');
   ok(h.includes('R$ 7.900,00'), 'saldo PI'); ok(h.includes('R$ 333,33/mês'), 'ritmo usa seis competências, incluindo zero e excluindo lacuna');
-  ok(h.includes('61% do PI até ago/27'), 'projeção entre última competência e prazo de execução');
+  ok(h.includes('chega a <b>61% em ago/27</b>') && h.includes('previsão: <b>ago/27 → 61%</b>'), 'projeção entre última competência e prazo de execução (v430: frase inteira e rótulo embaixo da barra)');
   igual(t.calls.teste, 1, 'um cálculo por análise');
   t.click('abrir', { cid: 'teste' }); h = t.host.innerHTML;
   ok(h.includes('+20,0% em relação à 6ª (R$ 500,00)'), 'variação vs anterior com uma casa');
@@ -120,7 +120,7 @@ function calculos() {
   // a análise do banco é substituída, como numa atualização real
   var novo = copia(a), dados = { teste: novo }; t = tela([c], dados);
   ok(t.host.innerHTML.includes('PI vigente (SIAC)'), 'base SIAC vence cadastro');
-  ok(t.host.innerHTML.includes('PI acaba por nov/26 (prazo ago/27)'), 'esgotamento do PI');
+  ok(t.host.innerHTML.includes('o PI acaba em <b>nov/26</b>, antes do fim (ago/27).') && t.host.innerHTML.includes('previsão: <b>nov/26 → 100%</b>'), 'esgotamento do PI (v430: frase inteira e rótulo da barra)');
   t.click('abrir', { cid: 'teste' });
   // v202: com dados do SIAC, a medição aberta mostra a soma (PI + Reajuste = Total da medição) e o andamento no SIAC
   ok(t.host.innerHTML.includes('<span class="md-label">Preços iniciais (PI)</span><b>R$ 600,00</b>') && t.host.innerHTML.includes('<span class="md-label">Total da medição</span><strong class="md-total">R$ 750,00</strong>'), 'total com reajuste separado do PI');
@@ -260,10 +260,22 @@ function desenho() {
   ok(h.includes('<div class="mr-tipo"><span>Conservação</span><b>jun/26</b>') && h.includes('<div class="mr-tipo"><span>OAEs</span><b>set/26</b>'), 'resumo usa competência mais recente por tipo, incluindo 419');
   ok(visivel.includes('R$ 1,81 mi medidode R$ 66,24 mi (PI vigente)'), 'medido e PI compactos na mesma linha');
   ok(h.includes('title="R$ 1.807.571,40" aria-label="R$ 1.807.571,40"'), 'valor compacto guarda valor completo em title e aria-label');
-  ok(h.includes('<span>R$ 650.556,86</span>'), 'última medição mantém valor completo');
-  // v205: o cartão do contrato com dados do SIAC (o 437) troca a linha do ritmo pelas do SIAC; o ritmo fica nos que não têm (o 424)
+  ok(h.includes('Última <b>57ª · mai/26</b></span><b><span title="R$ 650.556,86"'), 'última medição na caixa do SIAC, com o valor completo no title (v430)');
+  // v430 (item 8): o contrato a PI em cima (com o ritmo na frase da previsão, em todos) e a caixa do SIAC embaixo; sem SIAC (o 424), a caixa das medições carregadas
   ok(h.includes('R$ 730,0 mil/mês'), 'ritmo abaixo de milhão em mil com uma casa');
-  ok(!h.includes('R$ 903,8 mil/mês') && h.includes('<dt>Pagamento da última</dt>') && h.includes('<dt>Fim da execução</dt><dd>30/08/2027 · faltam 314 dias</dd>'), 'cartão com SIAC mostra pagamento e fim da execução no lugar do ritmo');
+  ok(h.includes('R$ 903,8 mil/mês') && h.includes('No SIAC · com reajuste') && h.includes('Pagamento da última: —') && h.includes('Fim da execução <b>30/08/2027 · faltam 314 dias</b>'), 'cartão com SIAC: caixa do SIAC, pagamento e fim da execução na parte do contrato');
+  ok(h.includes('Medições · sem leitura do SIAC') && h.includes('1 medição (1 com valor) · avisos da leitura: <b>0</b>'), 'cartão sem SIAC: caixa das medições carregadas');
+  ok(h.includes('md-leg-topo') && h.includes('previsão no ritmo atual até o fim do prazo') && h.includes('onde a previsão para') && !h.includes('<p class="md-legenda">'), 'legenda única no alto da lista (v430)');
+  ok(/<span class="md-selos"><span class="md-chip-ct at"[^>]*>4 meses sem medição no SIAC<\/span>/.test(h), 'selo de 3+ meses sem medição no SIAC no alto do cartão (v430)');
+  ok(h.includes('<span class="md-selo-ok">Em dia no SIAC e no prazo</span>'), 'sem alerta: em dia (v430)');
+  // v430 (8d): Compactos; tocar abre o cartão inteiro no lugar e Recolher volta
+  t.click('vista', { v: 'compactos' }); var hc = t.host.innerHTML;
+  ok(hc.includes('<section class="md-cards md-compactos"') && /<button type="button" class="card md-comp md-borda-at" data-md="expande" data-cid="437" aria-expanded="false"/.test(hc) && hc.includes('4 m sem SIAC') && !hc.includes('md-card-desktop'), 'modo compacto com borda âmbar e selo curto');
+  ok(/data-md="vista" data-v="compactos" aria-pressed="true"/.test(hc), 'botão Compactos marcado');
+  t.click('expande', { cid: '437' }); hc = t.host.innerHTML;
+  ok(hc.includes('md-card-aberto') && hc.includes('id="mdCt-437"') && hc.includes('>Recolher <span') && hc.includes('No SIAC · com reajuste'), 'tocar no compacto abre o cartão inteiro');
+  t.click('expande', { cid: '437' }); ok(!t.host.innerHTML.includes('md-card-aberto'), 'Recolher volta ao compacto');
+  t.click('vista', { v: 'cartoes' }); h = t.host.innerHTML; ok(!h.includes('md-compactos') && h.includes('md-card-desktop'), 'volta aos cartões');
   ok(!cards.includes('Abrir contrato'), 'abrir o contrato só com o contrato aberto');
   ok(visivel.includes('Sem medição no SIAC desde mai/26 (4 meses)'), 'aviso curto de atraso');
   ok(visivel.includes('Em dia: medição de set/26 no SIAC'), 'aviso em dia');
