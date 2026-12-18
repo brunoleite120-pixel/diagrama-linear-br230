@@ -8686,7 +8686,7 @@
     var l = colRgLoc(), a = l.length ? l[0][1] : 300, b = l.length ? l[l.length - 1][1] : 1000;
     return [Math.floor(a / 50) * 50, Math.ceil(b / 50) * 50];
   }
-  function colRgDentro(c, f) { return c.kmIni != null && c.kmFim != null && isFinite(c.kmIni) && isFinite(c.kmFim) && c.kmFim > f[0] && c.kmIni < f[1] && c.kmFim - c.kmIni >= 1; }
+  function colRgDentro(c, f) { return !c.kmLocal && c.kmIni != null && c.kmFim != null && isFinite(c.kmIni) && isFinite(c.kmFim) && c.kmFim > f[0] && c.kmIni < f[1] && c.kmFim - c.kmIni >= 1; }
   // v432: o contrato curto (menos de 1 km) e o do ramal
   function colRgPonto(c, f) { return !c.kmLocal && c.kmIni != null && c.kmFim != null && isFinite(c.kmIni) && isFinite(c.kmFim) && c.kmFim >= c.kmIni && c.kmFim - c.kmIni < 1 && c.kmFim >= f[0] && c.kmIni <= f[1]; }
   function colRgRamal(c, f) { return !!c.kmLocal && typeof c.posEixo === 'number' && isFinite(c.posEixo) && c.posEixo >= f[0] && c.posEixo <= f[1]; }
@@ -8773,20 +8773,26 @@
     var k = document.documentElement.classList, rec = k.contains('col-n'), larga = !rec && k.contains('col-w3'), media = larga || (!rec && k.contains('col-w2'));
     var H = c.clientHeight, ult = -99, lc = c.querySelector('.cn-rg-lc'), W = lc ? lc.clientWidth - 9 : 0;
     var some = function (e, sim) { e.style.display = sim ? 'none' : ''; };
+    // a etiqueta do ramal: a faixa que ela ocupa de verdade (medida na tela, em px a partir do alto da régua)
+    var c0 = c.getBoundingClientRect().top;
     var tags = [].map.call(c.querySelectorAll('.cn-rg-r'), function (t) {
       var rx = t.querySelector('.rx');
       if (rx) { some(rx, !larga); if (larga && t.offsetWidth > W) some(rx, true); }
-      var y = parseFloat(t.style.top) / 100 * H;
-      return [y + 6, y + 8 + t.offsetHeight];
+      var r = t.getBoundingClientRect();
+      return [r.top - c0, r.bottom - c0];
     });
-    if (!rec) [].forEach.call(c.querySelectorAll('.cn-rg-lc > span'), function (x) {
+    // v432 (Neon): primeiro o que fica visível (pela altura: 13 px do nome anterior e sem cruzar a etiqueta; a caixa do nome tem
+    // 12 px, 6 para cada lado do traço), depois o texto de cada nome visível (medir um nome escondido dá 0 e ele voltava inteiro)
+    var locs = [].slice.call(c.querySelectorAll('.cn-rg-lc > span'));
+    locs.forEach(function (x) {
+      var y = parseFloat(x.style.top) / 100 * H, cabe = y - ult >= 13 && !tags.some(function (t) { return y + 6 > t[0] && y - 6 < t[1]; });
+      x.hidden = !cabe; if (cabe) ult = y;
+    });
+    if (!rec) locs.forEach(function (x) {
+      if (x.hidden) return;
       var op = [esc(x.dataset.l), esc(x.dataset.c)];
       if (larga) op.unshift(esc(x.dataset.l) + ' <small>' + esc(x.dataset.km) + '</small>');
       for (var i = 0; i < op.length; i++) { if (x.innerHTML !== op[i]) x.innerHTML = op[i]; if (x.offsetWidth <= W) break; }
-    });
-    [].forEach.call(c.querySelectorAll('.cn-rg-lc > span'), function (x) {
-      var y = parseFloat(x.style.top) / 100 * H, cabe = y - ult >= 13 && !tags.some(function (t) { return y + 6 > t[0] && y - 6 < t[1]; });
-      x.hidden = !cabe; if (cabe) ult = y;
     });
     [].forEach.call(c.querySelectorAll('.cn-rg-b small'), function (s) {
       var b = s.parentNode.parentNode, pt = b.classList.contains('cn-rg-p');
@@ -8806,10 +8812,10 @@
   // o mouse na régua: a linha do km e, ao lado da coluna, quem passa ali
   function colRgMouse(e) {
     var c = e.target.closest && e.target.closest('.cn-rg-c'), dica = $('cnRgDica');
-    if (!c) { colRgSai(); return; }
+    if (!c || colArr || e.target.closest('.cn-rg-r')) { colRgSai(); return; }   // v432 (Neon): na etiqueta do ramal não há km do eixo
     var rg = c.parentNode, A = +rg.dataset.a, B = +rg.dataset.b, r = c.getBoundingClientRect(), t = Math.max(0, Math.min(1, (e.clientY - r.top) / r.height)), km = A + t * (B - A);
     var ln = c.querySelector('.cn-rg-l'); ln.hidden = false; ln.style.top = (t * 100).toFixed(2) + '%';
-    var cs = state.contracts.filter(function (x) { return x.kmIni != null && x.kmFim != null && km >= x.kmIni && km <= x.kmFim && ctGrupo(x) !== 'sup'; });
+    var cs = state.contracts.filter(function (x) { return !x.kmLocal && x.kmIni != null && x.kmFim != null && km >= x.kmIni && km <= x.kmFim && ctGrupo(x) !== 'sup'; });
     cs.sort(function (a, b) { var o = { pc: 0, conserva: 1, oae: 2, oaesp: 2, sinal: 3 }; return (o[ctGrupo(a)] || 0) - (o[ctGrupo(b)] || 0); });
     var l = colRgLoc(), ant = null, dep = null;
     l.forEach(function (x) { if (x[1] <= km) ant = x[0]; else if (!dep) dep = x[0]; });
@@ -8860,21 +8866,29 @@
     }
     return (colN = n);
   }
-  // a alça: arrastar com o mouse (ou o dedo na tela de toque do computador)
+  // a alça: arrastar com o mouse (ou o dedo na tela de toque do computador). v432 (Neon): um ponteiro só (o do começo; outro
+  // ponteiro e um segundo pointerdown são ignorados); sem a captura do ponteiro, o movimento e o soltar vêm da janela; o
+  // pointercancel do sistema desfaz tudo sem gravar
   var colArrRaf = 0;
   function colAlcaIni(e) {
-    if ((e.button != null && e.button !== 0) || !pcOn()) return;
+    if (colArr || (e.button != null && e.button !== 0) || !pcOn()) return;
     e.preventDefault();
-    var a = $('colAlca'), r = document.documentElement;
-    try { a.setPointerCapture(e.pointerId); } catch (x) { /* navegador antigo */ }
+    var a = $('colAlca'), r = document.documentElement, cap = false;
+    colArr = { id: e.pointerId, x: e.clientX, w0: $('colNav').getBoundingClientRect().width, fixa: colFixa, w: colW, mov: false, rec: colN, jan: false };
+    try { a.setPointerCapture(e.pointerId); cap = a.hasPointerCapture ? a.hasPointerCapture(e.pointerId) : true; } catch (x) { cap = false; }
+    if (!cap) {
+      colArr.jan = true;
+      window.addEventListener('pointermove', colAlcaMove);
+      window.addEventListener('pointerup', colAlcaFim);
+      window.addEventListener('pointercancel', colAlcaCancela);
+    }
     try { a.focus({ preventScroll: true }); } catch (x) { /* navegador antigo */ }
-    colArr = { x: e.clientX, w0: $('colNav').getBoundingClientRect().width, fixa: colFixa, w: colW, mov: false, rec: colN };
     r.style.setProperty('--col-pag', Math.round(colArr.w0) + 'px');
     r.classList.add('col-arr');
     colRgSai();
   }
   function colAlcaMove(e) {
-    if (!colArr) return;
+    if (!colArr || e.pointerId !== colArr.id) return;
     var dx = e.clientX - colArr.x;
     if (!colArr.mov && Math.abs(dx) < 3) return;
     colArr.mov = true;
@@ -8889,18 +8903,36 @@
       if (mudou || colN !== colFixa) colDesenha(); else { colLargura(); colRgAjusta(); }
     });
   }
-  function colAlcaFim() {
-    if (!colArr) return;
-    var a = colArr, r = document.documentElement;
+  // termina o arrasto: grava (soltou) ou desfaz (cancelou)
+  function colAlcaSai(e, grava) {
+    if (!colArr || (e && e.pointerId != null && e.pointerId !== colArr.id)) return;
+    var a = colArr, r = document.documentElement, al = $('colAlca');
     colArr = null;
+    if (a.jan) {
+      window.removeEventListener('pointermove', colAlcaMove);
+      window.removeEventListener('pointerup', colAlcaFim);
+      window.removeEventListener('pointercancel', colAlcaCancela);
+    }
+    try { if (al && al.hasPointerCapture && al.hasPointerCapture(a.id)) al.releasePointerCapture(a.id); } catch (x) { /* já soltou */ }
     if (colArrRaf) { cancelAnimationFrame(colArrRaf); colArrRaf = 0; }
-    if (a.mov) { lsPut(COL_KEY, colFixa); if (!colFixa) lsPut(COL_W_KEY, colW === COL_W0 ? null : colW); }
-    else { colFixa = a.fixa; colW = a.w; }
+    var muda = false;
+    if (!grava || !a.mov) { colFixa = a.fixa; colW = a.w; }
+    else if (colFixa) {
+      // terminou recolhida: a largura de antes continua (para reabrir com ela); se já estava recolhida sozinha e sem escolha
+      // gravada, nada mudou e o recolhimento sozinho continua
+      colW = a.w;
+      if (a.rec && a.fixa === null) colFixa = null; else { lsPut(COL_KEY, true); muda = !a.rec; }
+    } else {
+      lsPut(COL_KEY, false); lsPut(COL_W_KEY, colW === COL_W0 ? null : colW);
+      muda = a.rec || colW !== a.w;
+    }
     r.classList.remove('col-arr');
     colDesenha();
     r.style.removeProperty('--col-pag');
-    if (a.mov) window.dispatchEvent(new Event('resize'));   // a página ao lado se mede de novo só agora
+    if (muda) window.dispatchEvent(new Event('resize'));   // a página ao lado se mede de novo só agora
   }
+  function colAlcaFim(e) { colAlcaSai(e, true); }
+  function colAlcaCancela(e) { colAlcaSai(e, false); }
   // duplo clique: volta aos 232 px (e abre, se estava recolhida)
   function colAlcaPadrao() {
     colW = COL_W0; lsPut(COL_W_KEY, null);
@@ -8992,8 +9024,8 @@
       al.addEventListener('pointerdown', colAlcaIni);
       al.addEventListener('pointermove', colAlcaMove);
       al.addEventListener('pointerup', colAlcaFim);
-      al.addEventListener('pointercancel', colAlcaFim);
-      al.addEventListener('lostpointercapture', colAlcaFim);
+      al.addEventListener('pointercancel', colAlcaCancela);
+      al.addEventListener('lostpointercapture', colAlcaCancela);   // a captura perdida sem o soltar (o soltar já terminou o arrasto)
       al.addEventListener('dblclick', colAlcaPadrao);
       al.addEventListener('keydown', colAlcaTecla);
     }

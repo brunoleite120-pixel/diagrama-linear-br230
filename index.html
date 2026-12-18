@@ -3346,6 +3346,11 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   html.col-arr,html.col-arr *{cursor:ew-resize !important;user-select:none !important}
   html.col-arr .cn{z-index:5000;box-shadow:6px 0 18px rgba(15,23,42,.18)}   /* arrastando, a coluna passa por cima da página (que só se mede ao soltar) */
   html.col-arr .cn-rg-dica{display:none}
+  /* com a Supervisão ou a página das NC aberta (páginas ao lado da coluna, na janela .modal de 3500), a coluna fica por cima delas,
+     para a alça (que passa 3 px da borda) não ficar meio coberta; os modais comuns trocam a página e a coluna volta para baixo, e
+     as telas cheias de dentro dessas páginas (croqui, caixa da OAE, foto ampliada da NC) seguem por cima de tudo; o Menu (4000) segue por cima */
+  body:has(.modal > .sup-box, .modal > .ncp-box):not(:has(.sup-oa-cheia, .sup-oa-bx, .ncq-amp, .tc, .mp-full)) .cn{z-index:3501}
+  body:has(.modal > .sup-box, .modal > .ncp-box) .cn-rg-dica{z-index:3502}
   /* abaixo de 232 px: itens e marca um pouco mais justos, para "Não conformidades" e "UL Altamira" caberem inteiros em 216 px */
   html.col-l.col-w0 .cn-i{gap:8px;padding:0 7px}
   html.col-l.col-w0 .cn-i .cn-t{font-size:13.5px}
@@ -3378,11 +3383,14 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .cn .cn-rg-b.cn-rg-p{bottom:auto;height:16px;margin:0;z-index:1;border:1.5px solid #fff;box-sizing:border-box}
   .cn-rg-b.cn-rg-p span{font-size:10px !important;line-height:1;white-space:nowrap}
   .cn-rg-b.cn-rg-p small{display:inline;margin:0;font-size:9px}
-  /* o 731: uma etiqueta de ramal embaixo do nome de Altamira, com um traço até o eixo */
-  .cn .cn-rg-r{position:absolute;right:7px;margin-top:8px;display:flex;align-items:center;gap:2px;height:18px;padding:0 5px 0 3px;border:1px solid rgba(255,255,255,.75);border-radius:9px 3px 3px 9px;
-    box-sizing:border-box;background:var(--c,#F06292);color:#fff;font-size:10px;font-weight:800;line-height:1;white-space:nowrap;transition:opacity .12s,box-shadow .12s}
+  /* o 731: uma etiqueta de ramal embaixo do nome de Altamira, com um traço até o eixo. Fica logo abaixo da caixa do nome (6 px
+     abaixo do traço) e com 13 px de altura, para caber entre Altamira e Brasil Novo também com a régua de uma janela de 900 px;
+     a área do toque passa um pouco da etiqueta (::before), sobre os nomes, que não são clicáveis */
+  .cn .cn-rg-r{position:absolute;right:7px;margin-top:6.5px;display:flex;align-items:center;gap:2px;height:13px;padding:0 4px 0 2px;border:1px solid rgba(255,255,255,.75);border-radius:7px 3px 3px 7px;
+    box-sizing:border-box;background:var(--c,#F06292);color:#fff;font-size:9.5px;font-weight:800;line-height:1;white-space:nowrap;transition:opacity .12s,box-shadow .12s}
+  .cn .cn-rg-r::before{content:"";position:absolute;left:-2px;right:-2px;top:-4px;bottom:-4px}
   .cn .cn-rg-r.es{color:#2A1F00}
-  .cn .cn-rg-r svg{width:12px;height:12px;stroke-width:2.4}
+  .cn .cn-rg-r svg{width:10px;height:10px;stroke-width:2.6}
   .cn .cn-rg-r::after{content:"";position:absolute;right:-8px;top:50%;width:7px;height:1px;background:rgba(255,255,255,.55)}
   .cn .cn-rg-r:hover,.cn .cn-rg-r:focus-visible,.cn .cn-rg-r.on{z-index:1;box-shadow:0 0 0 2px #fff;outline:none}
   .cn-rg.tem .cn-rg-r:not(.on){opacity:.55}
