@@ -434,6 +434,8 @@ function bordas430() {
   ok(h.includes('o PI acaba em <b>set/26</b>, depois do fim do prazo (ago/26).'), 'PI acaba depois do fim: a frase diz "depois do fim"');
   h = cartaoDe('dep2', [med(1, '2026-07', 100), med(2, '2026-09', 100)], 10000, '2026-08-31');
   ok(h.includes('é anterior à última medição (set/26); medido até aqui: <b>2%</b>.'), 'última medição depois do fim: sem prever até um mês que passou');
+  ok(h.includes('prazo <b>ago/26</b> já passou') && !h.includes('previsão: <b>ago/26'), 'última medição depois do fim: o rótulo da barra diz que o prazo passou (Neon, 2ª)');
+  ok(/aria-label="[^"]*prazo ago\/26 já passou"/.test(h), 'última medição depois do fim: o leitor de tela ouve o mesmo');
   // 5b. tudo zerado: o traço fica dentro da barra
   h = cartaoDe('zero', [med(1, '2026-08', 0), med(2, '2026-09', 0)], 1000, '2027-12-31');
   ok(h.includes('class="md-traco" style="left:clamp(0px,calc(0.00% - 1px),calc(100% - 2px))"'), 'previsão zerada: traço preso dentro da barra');

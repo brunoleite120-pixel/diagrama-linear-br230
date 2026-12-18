@@ -223,7 +223,9 @@
       if (d.proje > d.pi && d.ritmo > 0) return { mes: d.ultima + Math.ceil(Math.max(0, d.pi - d.total) / d.ritmo), pct: 100, acaba: true, larg: 100 };
       return { mes: d.fim, pct: Math.max(0, Math.round(d.proje / d.pi * 100)), acaba: false, larg: Number(largura(d.proje / d.pi * 100)) };
     }
-    function prevRot(d) { var pv = prevInfo(d); return pv ? 'previsão: ' + mesTxt(pv.mes) + ' → ' + pv.pct + '%' : projTxt(d); }
+    // (Neon, 2ª) se a última medição já é de depois do fim do prazo, não há previsão: o rótulo diz que o prazo passou
+    function prazoPassou(d, pv) { return pv && !pv.acaba && d.ultima > d.fim; }
+    function prevRot(d) { var pv = prevInfo(d); return pv ? (prazoPassou(d, pv) ? 'prazo ' + mesTxt(d.fim) + ' já passou' : 'previsão: ' + mesTxt(pv.mes) + ' → ' + pv.pct + '%') : projTxt(d); }
     function prevFrase(d) {
       var pv = prevInfo(d);
       if (!pv) return (d.ritmo != null ? 'Ritmo das 6 últimas medições: ' + moeda(d.ritmo, '/mês') + '. ' : '') + esc(projTxt(d)) + '.';
@@ -236,11 +238,11 @@
     function barraPrev(d, rot) {
       if (!(d.pi > 0)) return '';
       var pv = prevInfo(d), hj = pctCurto(d.total / d.pi * 100);
-      var b = '<span class="md-barra"><span class="md-bar" role="img" aria-label="' + esc('Medido hoje ' + hj + ' (' + baseTxt(d) + '); ' + (pv ? prevRot(d) + ' no ritmo atual' : projTxt(d))) + '">' +
+      var b = '<span class="md-barra"><span class="md-bar" role="img" aria-label="' + esc('Medido hoje ' + hj + ' (' + baseTxt(d) + '); ' + (pv ? prevRot(d) + (prazoPassou(d, pv) ? '' : ' no ritmo atual') : projTxt(d))) + '">' +
         (pv ? '<i class="md-proj" style="width:' + pv.larg.toFixed(2) + '%"></i>' : '') + '<i style="width:' + largura(d.total / d.pi * 100) + '%"></i></span>' +
         (pv ? '<i class="md-traco" style="left:clamp(0px,calc(' + pv.larg.toFixed(2) + '% - 1px),calc(100% - 2px))" aria-hidden="true"></i>' : '') + '</span>';
       if (!rot) return b;
-      return b + '<span class="md-bar-rot" aria-hidden="true"><span>hoje <b>' + esc(hj) + '</b></span><span>' + (pv ? 'previsão: <b>' + esc(mesTxt(pv.mes) + ' → ' + pv.pct + '%') + '</b>' : esc(projTxt(d))) + '</span></span>';
+      return b + '<span class="md-bar-rot" aria-hidden="true"><span>hoje <b>' + esc(hj) + '</b></span><span>' + (pv ? (prazoPassou(d, pv) ? 'prazo <b>' + esc(mesTxt(d.fim)) + '</b> já passou' : 'previsão: <b>' + esc(mesTxt(pv.mes) + ' → ' + pv.pct + '%') + '</b>') : esc(projTxt(d))) + '</span></span>';
     }
     // os selos do alto: fim do prazo (vermelho até 90 dias ou vencido, âmbar até 120), 3+ meses sem medição no SIAC e o que está a pagar
     function selosLista(c, d) {
@@ -341,7 +343,7 @@
         var d = dado(c), t = tipoCurto(c);
         if (!d || !d.ms.length) return;
         if (d.pi > 0) { piSoma += d.pi; nPi++; }
-        var e1 = empMed(d); if (e1 && d.ult && e1.saldo < totalMed(d, d.ult)) nBaixo++;
+        var e1 = empMed(d), tu1 = d.ult ? totalMed(d, d.ult) : 0; if (e1 && tu1 > 0 && e1.saldo < tu1) nBaixo++;   // (Neon, 2ª) como na caixa do SIAC: só com a última > 0
         var ms = mesesSem(d), pt = porTipo[t] || (porTipo[t] = { n: 0, atr: 0 });
         pt.n++; if (ms != null && ms >= 3) { pt.atr++; n3++; }
       });
