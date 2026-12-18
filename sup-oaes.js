@@ -517,12 +517,14 @@
         return window.SupOaeRel.cadastro(R, pdf ? { partes: true } : null);
       }).then(function (res) {
         if (!vale()) throw new Error('parado');
-        // (revisão) a trava final: uma leitura nova do banco precisa trazer o cadastro exatamente como na conferência
-        var lq = novaLeit();
-        return lerRev(x, k).then(function (rv) { if (se !== S.ses) throw new Error('parado'); if (cadSig(lida(x, k, rv, lq)) !== v || !vale()) throw new Error('parado'); return res; });
+        if (pdf) soltaImgs(R);
+        return pdf ? pdfDe(res, 'Relatório de Cadastro de OAE (Norma DNIT 010/2024) - ' + R.oae.nome, msg, vale) : res;   // v428 (F6): o PDF desenhado no site, com vale() a cada página
       }).then(function (res) {
         if (!vale()) throw new Error('parado');
-        return pdf ? pdfDe(res, 'Relatório de Cadastro de OAE (Norma DNIT 010/2024) - ' + R.oae.nome, msg, vale) : res;   // v428 (F6): o PDF é desenhado depois da trava, com vale() a cada página
+        // (revisão) a trava final: uma leitura nova do banco precisa trazer o cadastro exatamente como na conferência
+        // v428 (Neon): no PDF ela vem depois do desenho (que demora), logo antes de salvar, como no relatório da inspeção
+        var lq = novaLeit();
+        return lerRev(x, k).then(function (rv) { if (se !== S.ses) throw new Error('parado'); if (cadSig(lida(x, k, rv, lq)) !== v || !vale()) throw new Error('parado'); return res; });
       }).then(function (res) {
         if (!vale()) throw new Error('parado');
         var nm = p09Nome(R, pdf ? 'pdf' : 'docx'), ca = cad.anexoA || {}, vazio = !(cad.tramos || []).some(function (t) { return t && (t.tramo || t.tipo_estrutura || t.extensao); }) && !(cad.elementos || []).some(function (e) { return e && e.familia; });
@@ -1981,10 +1983,23 @@
     });
   }
   // v428 (F6): o PDF direto no site: as partes do mesmo .docx desenhadas pelo sup-docx-pdf.js (com o jsPDF), sem passar pelo Word
-  function pdfCarrega(x) { return Promise.resolve(x.api.libsPdf ? x.api.libsPdf() : null).then(function () { if (!(window.jspdf && window.jspdf.jsPDF)) throw new Error('o gerador de PDF não carregou (sem sinal?)'); return carregaJs('SupDocxPdf'); }); }
+  // (Neon) o erro do carregador (com o endereço do CDN) não chega à tela: sem sinal, a mensagem é clara; o svg2pdf (que vem depois
+  // do jsPDF) não é usado aqui, então a falha só dele não impede o PDF
+  function pdfCarrega(x) {
+    var semSinal = function () { return new Error('sem sinal para carregar o gerador de PDF: confira a internet e toque de novo'); };
+    return Promise.resolve().then(function () { return x.api.libsPdf ? x.api.libsPdf() : null; }).catch(function () { return null; })
+      .then(function () { if (!(window.jspdf && window.jspdf.jsPDF)) throw semSinal(); return carregaJs('SupDocxPdf').catch(function () { throw semSinal(); }); });
+  }
   function pdfDe(res, titulo, msg, vale) {
     msg('Montando o PDF…');
-    return window.SupDocxPdf.pdf(res.partes, { titulo: titulo, msg: msg, vale: vale }).then(function (r) { res.partes = null; return { blob: r.blob, paginas: r.paginas, avisos: res.avisos }; });
+    var partes = res.partes; res.partes = null;   // v428 (Neon): as partes passam para o desenho, que solta cada imagem depois de pô-la no PDF
+    return window.SupDocxPdf.pdf(partes, { titulo: titulo, msg: msg, vale: vale, solta: true }).then(function (r) { return { blob: r.blob, paginas: r.paginas, avisos: res.avisos }; });
+  }
+  // v428 (Neon): depois que o relatório virou partes, as imagens estão nelas: o relatório solta as suas (fotos, miniaturas do
+  // croqui e croquis) para o celular não guardar duas vezes. A foto que havia fica marcada com true (as contas da mensagem seguem certas)
+  function soltaImgs(R) {
+    (R.fotos || []).forEach(function (f) { if (f.img) f.img = true; if (f.mini) f.mini = true; });
+    (R.croquis || []).forEach(function (c) { if (c.img) c.img = true; });
   }
   function relNome(R, ext) { return ('RELATÓRIO_INSPEÇÃO_NORMA_010-2024_' + String(R.oae.nome).toUpperCase().replace(/^PONTE SOBRE O /, 'PONTE ') + ' (' + R.data.replace(/\//g, '-') + ', site).' + ext).replace(/[\/\\:*?"<>|\u0000-\u001F]/g, '-'); }
   function estavel(v) { return JSON.stringify(v, function (k, x) { return x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce(function (o, q) { o[q] = x[q]; return o; }, {}) : x; }); }   // v393: o conteúdo sem depender da ordem das chaves
@@ -1992,14 +2007,23 @@
     if ((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado) || S.ed || S.ie) return;   // com o cadastro ou a inspeção em edição, o relatório sairia com o que está no banco
     var o = acha(x, k), r = inspsDe(k).filter(function (z) { return z.id === id; })[0], cr = cadDe(k);
     if (!o || !r || !r.dados || r.dados.tipo === 'antiga') return;
-    var s = clone(r.dados), cad = cr && cr.dados ? clone(cr.dados) : {}, se = S.ses, eu = S.rel = { k: k, id: id, ocupado: true, msg: 'Preparando…' };
+    var s = clone(r.dados), cad = cr && cr.dados ? clone(cr.dados) : {}, se = S.ses, eu = S.rel = { k: k, id: id, tipo: tipo, ocupado: true, msg: 'Preparando…' };
+    var bSel = '.sup-pg [data-s="' + (tipo === 'pdf' ? 'oa-relpdf' : tipo === 'xlsx' ? 'oa-ficha' : 'oa-rel') + '"][data-v="' + String(id).replace(/["\\]/g, '\\$&') + '"]';   // v428 (Neon): o botão tocado
     avisoCel(x, tipo);   // v426 (O20): só no Word (o Excel não tem foto)
     // (Astra, v411, 4ª e 5ª) vivo = esta montagem ainda é a corrente; vale = e as versões da inspeção e do cadastro no cache são as
     // da conferência no banco (eu.v)
     var vivo = function () { return se === S.ses && S.rel === eu; }, vale = function () { return vivo() && confereVale(k, id, eu.v); };
-    var msg = function (t) { if (!vale()) return; eu.msg = t; var el = document.getElementById('oa-rel-st'); if (el) el.textContent = t; };
-    var fim = function (t, erro) { if (!vivo()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro; if (podeRedesenhar()) x.redesenha(); else depoisDoCampo(x, se); };
+    var naInsp = function () { return S.vista === k && S.aba === 'insp' && S.insp === id && !!document.getElementById('oa-rel-st'); };
+    var msg = function (t) { if (!vale()) return; eu.msg = t; var el = naInsp() ? document.getElementById('oa-rel-st') : null; if (el) el.textContent = t; };
+    // v428 (Neon): no fim, o foco volta ao botão tocado (só nesta inspeção); quem saiu dela fica sabendo pelo aviso
+    var fim = function (t, erro) {
+      if (!vivo()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro; if (podeRedesenhar()) x.redesenha(); else depoisDoCampo(x, se);
+      var naTela = naInsp();
+      if (naTela) refoca(bSel);
+      if (t && !naTela) x.api.toast(t, 9000);
+    };
     x.redesenha();
+    var bt0 = document.querySelector(bSel); if (bt0 && (!document.activeElement || document.activeElement === document.body)) bt0.focus();
     // v393 (N18): relê a OAE no banco antes de montar; se a inspeção ou o cadastro mudou em outro aparelho, a tela é atualizada e o relatório não sai com a versão velha
     // (Neon, v393) versão e conteúdo (o mesmo id recriado com a versão 1); sem cadastro = -1; a montagem usa o que veio do banco
     var vI = r.versao || 0, vC = cr ? cr.versao || 0 : -1, dI = estavel(r.dados), dC = cr ? estavel(cr.dados) : '', lq = novaLeit();
@@ -2028,7 +2052,7 @@
         }
         var pdf = tipo === 'pdf';   // v428 (F6): o mesmo relatório, desenhado em PDF no site
         return relImagens(x, o, k, R, msg, vale).then(function () { msg(pdf ? 'Montando o relatório…' : 'Montando o Word…'); return window.SupOaeRel.word(R, pdf ? { partes: true } : null); })
-          .then(function (res) { if (!vale()) throw new Error('parado'); return pdf ? pdfDe(res, 'Relatório de Inspeção (Norma DNIT 010/2024) - ' + R.oae.nome, msg, vale) : res; }).then(function (res) {
+          .then(function (res) { if (!vale()) throw new Error('parado'); if (pdf) soltaImgs(R); return pdf ? pdfDe(res, 'Relatório de Inspeção (Norma DNIT 010/2024) - ' + R.oae.nome, msg, vale) : res; }).then(function (res) {
           if (!vale()) throw new Error('parado');
           return selo(x, k, id, eu.v).then(function () { if (!vale()) throw new Error('parado'); return res; });   // (7ª) a trava final
         }).then(function (res) {
@@ -2040,7 +2064,7 @@
       .catch(function (e) {   // (Neon, v393) sumiu: aviso fora da inspeção; mudou: aviso também fora dela
         if (e && e.selo) { if (vivo()) fim('O relatório não saiu: a inspeção ou o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Toque de novo.', true); return; }
         if (e && e.message === 'parado') { if (vivo()) fim('O relatório não saiu: a inspeção ou o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Toque de novo.', true); return; }
-        if (e && e.message === 'sumiu') { fim('', false); x.api.toast('Esta inspeção foi tirada em outro aparelho: a lista foi atualizada.', 7000); return; } if (e && e.message === 'mudou') { var aviso = 'A inspeção ou o cadastro desta OAE mudou em outro aparelho: a tela foi atualizada com a versão do banco. Confira e monte de novo.'; fim(aviso, true); if (S.vista !== k || S.aba !== 'insp' || S.insp !== id || !document.getElementById('oa-rel-st')) x.api.toast(aviso, 8000); return; } fim('Não deu para montar: ' + x.erroTxt(e), true); });
+        if (e && e.message === 'sumiu') { fim('', false); x.api.toast('Esta inspeção foi tirada em outro aparelho: a lista foi atualizada.', 7000); return; } if (e && e.message === 'mudou') { var aviso = 'A inspeção ou o cadastro desta OAE mudou em outro aparelho: a tela foi atualizada com a versão do banco. Confira e monte de novo.'; fim(aviso, true); return; } fim('Não deu para montar: ' + x.erroTxt(e), true); });   // v428: o aviso fora da inspeção sai pelo fim
   }
   // ---------------- v411 (canvas "Croqui das fotos", pranchas 1, 1A e 1B): baixar o croqui com as fotos da inspeção num PDF só, no
   // desenho de hoje (o mesmo do Excel e do Relatório Word): uma vista por página (A4 paisagem) ou todas as vistas numa folha (A3),
@@ -2399,11 +2423,13 @@
     });
   }
   function relBarra(x, k, r) {
-    var R0 = S.rel && S.rel.k === k && S.rel.id === r.id ? S.rel : null, oc = !!(S.rel && S.rel.ocupado);
-    return '<div class="sup-oa-rel"><button type="button" class="btn small" data-s="oa-rel" data-v="' + x.esc(r.id) + '"' + (oc ? ' disabled' : '') + '>Relatório (Word)</button> ' +
-      '<button type="button" class="btn small" data-s="oa-relpdf" data-v="' + x.esc(r.id) + '"' + (oc ? ' disabled' : '') + '>Relatório (PDF)</button> ' +   // v428 (F6)
-      '<button type="button" class="btn small" data-s="oa-ficha" data-v="' + x.esc(r.id) + '"' + (oc ? ' disabled' : '') + '>Ficha A e B (Excel)</button>' +
-      (R0 ? ' <span id="oa-rel-st" class="sup-st' + (R0.erro ? ' sup-falta' : '') + '" role="status">' + x.esc(R0.msg) + '</span>' : '') + '</div>';
+    var R0 = S.rel && S.rel.k === k && S.rel.id === r.id ? S.rel : null, oc = !!((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado)), meu = !!(R0 && R0.ocupado);
+    // v428 (Neon): como no P09, o status fica sempre na tela (vazio até montar), o botão que monta fica com aria-disabled (o foco fica
+    // nele) e os outros desligados; desligado por outro motivo, o status diz por quê
+    var porque = !meu && oc ? 'Disponível quando terminar o outro relatório em montagem.' : '';
+    var bR = function (sv, rot, tp) { return '<button type="button" class="btn small" data-s="' + sv + '" data-v="' + x.esc(r.id) + '"' + (meu ? (R0.tipo === tp ? ' aria-disabled="true"' : ' disabled') : oc ? ' disabled' : '') + ' aria-describedby="oa-rel-st">' + rot + '</button>'; };
+    return '<div class="sup-oa-rel">' + bR('oa-rel', 'Relatório (Word)', 'docx') + ' ' + bR('oa-relpdf', 'Relatório (PDF)', 'pdf') + ' ' + bR('oa-ficha', 'Ficha A e B (Excel)', 'xlsx') +   // v428 (F6): o PDF
+      ' <span id="oa-rel-st" class="sup-st' + (R0 && R0.erro ? ' sup-falta' : '') + '" role="status">' + [R0 && R0.msg ? x.esc(R0.msg) : '', porque].filter(Boolean).join(' ') + '</span></div>';
   }
   // ---------------- v380: o volume de várias OAEs e a planilha resumo (Sup 49, etapa 4; modelo do volume enviado em 01/12/2026)
   var EXT = ['zero', 'uma', 'duas', 'três', 'quatro', 'cinco', 'seis', 'sete', 'oito', 'nove', 'dez', 'onze', 'doze', 'treze', 'catorze', 'quinze', 'dezesseis', 'dezessete', 'dezoito', 'dezenove', 'vinte'];
@@ -2498,8 +2524,15 @@
     avisoCel(x, tipo);   // v426 (O20): só no Word (o Excel não tem foto)
     var vale = function () { return se === S.ses && S.vol === V0 && V0.job === eu; };
     var msg = function (t) { if (!vale()) return; V0.msg = t; var el = document.getElementById('oa-vol-st'); if (el) el.textContent = t; };
-    var fim = function (t, erro) { if (!vale()) return; V0.ocupado = false; V0.msg = t; V0.erro = !!erro; x.redesenha(); };
-    V0.ocupado = true; V0.erro = false; V0.msg = 'Preparando…'; x.redesenha();
+    // v428 (Neon): como no P09, o botão tocado fica com aria-disabled durante a montagem e recebe o foco de volta no fim
+    var bSel = '.sup-pg [data-s="oa-vol-' + (tipo === 'pdf' ? 'pdf' : tipo === 'xlsx' ? 'xlsx' : 'word') + '"]';
+    var fim = function (t, erro) {
+      if (!vale()) return; V0.ocupado = false; V0.msg = t; V0.erro = !!erro; x.redesenha();
+      var naTela = !!document.getElementById('oa-vol-st');
+      if (naTela) refoca(bSel); else if (t) x.api.toast(t, 9000);
+    };
+    V0.ocupado = true; V0.erro = false; V0.msg = 'Preparando…'; V0.tipo = tipo; x.redesenha();
+    var bt0 = document.querySelector(bSel); if (bt0 && (!document.activeElement || document.activeElement === document.body)) bt0.focus();
     var Rs = [], res = [], semRes = [], aConf = [], faltaFig = [], lidos = {};
     carregaJs('Planilha').then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_LOGOS'); }).then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_NORMA'); }).then(function () { return carregaJs('SupOaeRel'); })
       .then(function () { return tipo === 'pdf' ? pdfCarrega(x) : null; })   // v428 (F6)
@@ -2554,7 +2587,12 @@
             }, Promise.resolve());
           })
           .then(function () { if (!vale()) throw new Error('parado'); msg(tipo === 'pdf' ? 'Montando o relatório…' : 'Montando o Word…'); return window.SupOaeRel.volume(V, tipo === 'pdf' ? { partes: true } : null); })
-          .then(function (r) { if (!vale()) throw new Error('parado'); return tipo === 'pdf' ? pdfDe(r, 'Relatório de Inspeção de OAEs - UL Altamira/PA', msg, vale) : r; })   // v428 (F6): o índice com as páginas sai pronto
+          .then(function (r) {
+            if (!vale()) throw new Error('parado');
+            if (tipo !== 'pdf') return r;
+            Rs.forEach(soltaImgs); if (V.mapa) V.mapa = true; if (V.assin) V.assin = true;   // v428 (Neon): as imagens ficam só nas partes
+            return pdfDe(r, 'Relatório de Inspeção de OAEs - UL Altamira/PA', msg, vale);
+          })   // v428 (F6): o índice com as páginas sai pronto
           .then(function (r) {
             if (!vale()) return;
             var semF = Rs.reduce(function (t, R) { return t + R.fotos.filter(function (f) { return !f.img; }).length; }, 0), outros = r.avisos.filter(function (a) { return !/^Fig\./.test(a); });
@@ -2588,9 +2626,10 @@
     var nF = esc.reduce(function (t, r) { return t + (r.nfotos || 0); }, 0), dup = {}, rep = esc.filter(function (r) { if (dup[r.k]) return true; dup[r.k] = 1; return false; });
     h += '<div class="sup-tab sup-oa-lista"><table><thead><tr><th><span class="sr-only">No volume</span></th><th>OAE</th><th class="n">km</th><th>Inspeção</th><th>Nota</th><th class="n">Fotos</th></tr></thead><tbody>' + lin + '</tbody></table></div>';
     h += '<div class="sup-f sup-oa-volcapa"><label for="oa-vol-capa">Linhas da capa (uma por linha; em branco = automático)</label><textarea id="oa-vol-capa" rows="2" data-oa="vol:capa"' + (oc ? ' disabled' : '') + ' placeholder="' + x.esc(volCapa(esc).join('\n')) + '">' + x.esc(V.capa || '') + '</textarea></div>';
-    h += '<div class="sup-oa-rel"><button type="button" class="btn small primary" data-s="oa-vol-word"' + (oc || !esc.length ? ' disabled' : '') + '>Volume (Word)</button> ' +
-      '<button type="button" class="btn small" data-s="oa-vol-pdf"' + (oc || !esc.length ? ' disabled' : '') + '>Volume (PDF)</button> ' +   // v428 (F6)
-      '<button type="button" class="btn small" data-s="oa-vol-xlsx"' + (oc || !esc.length ? ' disabled' : '') + '>Planilha resumo (Excel)</button>' +
+    // v428 (Neon): o botão que monta fica com aria-disabled (o foco fica nele) e os outros desligados; o status explica
+    var bV = function (sv, rot, tp, cl) { return '<button type="button" class="btn small' + (cl || '') + '" data-s="' + sv + '"' + (oc ? (V.tipo === tp ? ' aria-disabled="true"' : ' disabled') : !esc.length ? ' disabled' : '') + ' aria-describedby="oa-vol-st">' + rot + '</button>'; };
+    h += '<div class="sup-oa-rel">' + bV('oa-vol-word', 'Volume (Word)', 'docx', ' primary') + ' ' + bV('oa-vol-pdf', 'Volume (PDF)', 'pdf') + ' ' +   // v428 (F6)
+      bV('oa-vol-xlsx', 'Planilha resumo (Excel)', 'xlsx') +
       ' <span id="oa-vol-st" class="sup-st' + (V.erro ? ' sup-falta' : '') + '" role="status">' + x.esc(V.msg || (esc.length + (esc.length === 1 ? ' inspeção escolhida' : ' inspeções escolhidas') + ', ' + nF + ' fotos.' + (rep.length ? ' Atenção: ' + eLista(rep.map(function (r) { return r.o.nome; })) + ' com mais de uma inspeção escolhida.' : '') + (nF > 150 ? ' Com tantas fotos, use o computador: o volume fica grande e demora para baixar as fotos.' : ''))) + '</span></div>';
     return h;
   }

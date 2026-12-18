@@ -19,7 +19,7 @@
   var ARIAL = 1.1499, DESC = 0.212, DESC_X = 0.947;
   var IMG_D = 1.7;      // a linha só com imagem: a imagem senta na linha de base e sobram 1,7 pt embaixo (medido no Word)
   var TAB_TOPO = 0.3;   // a 1ª linha de uma tabela com borda desce mais um pouco que as outras (medido no Word)
-  var EPS = 0.01;
+  var EPS = 0.01, EPS_P = 0.25;   // v428: EPS_P = a sobra no pé da página para a linha do parágrafo (o Word arredonda as posições; conferido com 152 casos)
   // o justificado do Word (2013 em diante) deixa a última palavra ficar na linha encolhendo os espaços: o que passa da margem pode ser
   // até 25% da largura dos espaços da linha e até 38% da largura da palavra (ou 45%, se os espaços encolhem até 10%). Regra tirada de
   // 500 linhas justificadas do Word (revisoes/2026-12-18-f6-pdf/regra.py): separa todas as que ficaram das que foram para a linha seguinte
@@ -63,7 +63,8 @@
     }
     return (MEMO[c] = r);
   }
-  function seguro(t) { var s = ''; for (var i = 0; i < t.length; i++) { var c = t[i]; s += (c.charCodeAt(0) < 128 && c >= ' ') ? c : letra(c); } return s; }
+  // v428 (Neon): o texto vem antes para a forma composta (NFC): o acento separado (NFD, comum em texto colado do Mac) não vira '?'
+  function seguro(t) { t = String(t == null ? '' : t); if (t.normalize) t = t.normalize('NFC'); var s = ''; for (var i = 0; i < t.length; i++) { var c = t[i]; s += (c.charCodeAt(0) < 128 && c >= ' ') ? c : letra(c); } return s; }
 
   // ---------------------------------------------------------------- XML
   function xml(t) {
@@ -384,11 +385,18 @@
     t.R.forEach(function (r, i) { opsLinhaTab(ops, t, r, x, yy, r.h); yy += r.h; });
     return yy;
   }
+  // a célula do começo de uma mescla vertical (de mais de uma linha)
+  function grupoV(c) { return c.C.vm === 'ini' && (c.C.nv || 1) > 1; }
   // fundo, conteúdo e bordas de uma linha da tabela; hRow = altura dela nesta página
-  function opsLinhaTab(ops, t, r, x, y, hRow) {
+  // o = { adia(c, cx, yc, lugar): o fundo e o texto do grupo mesclado ficam para quando se souber a parte dele nesta página;
+  //       topo: a 1ª linha da página (a continuação da mescla ganha a borda de cima) }
+  function opsLinhaTab(ops, t, r, x, y, hRow, o) {
     var T = t.T, cB = T.bd, yc = y + r.topo, hc = hRow - r.topo;
     r.cels.forEach(function (c) {
       var cx = x + c.x;
+      // v428 (Neon): no corpo, o fundo e o texto da mescla vertical vão para um lugar guardado aqui e são postos no fim do grupo
+      // ou da página, com a altura da parte do grupo nesta página (como no Word: o texto fica na 1ª página do grupo)
+      if (o && o.adia && grupoV(c)) { var lugar = { op: 'grupo', ops: [] }; ops.push(lugar); o.adia(c, cx, yc, lugar); return; }
       // a célula mesclada na vertical: o fundo e o texto ocupam o grupo inteiro (o resto do grupo vem nas linhas seguintes)
       var hG = hc;
       if (c.C.vm === 'ini' && c.hGrupo != null) hG = c.hGrupo;
@@ -399,8 +407,8 @@
     var bw = t.bw;
     r.cels.forEach(function (c) {
       var cx = x + c.x, bc = (cB.insideH || cB.top).cor;
-      // em cima (não na continuação da mescla vertical)
-      if (c.C.vm !== 'cont') ops.push({ op: 'lin', x1: cx, y1: y + r.topo - bw / 2, x2: cx + c.w, y2: y + r.topo - bw / 2, w: bw, cor: bc });
+      // em cima (não na continuação da mescla vertical, a não ser no alto da página)
+      if (c.C.vm !== 'cont' || (o && o.topo)) ops.push({ op: 'lin', x1: cx, y1: y + r.topo - bw / 2, x2: cx + c.w, y2: y + r.topo - bw / 2, w: bw, cor: bc });
       // os lados
       ops.push({ op: 'lin', x1: cx, y1: y + r.topo - bw, x2: cx, y2: y + hRow, w: bw, cor: bc });
       ops.push({ op: 'lin', x1: cx + c.w, y1: y + r.topo - bw, x2: cx + c.w, y2: y + hRow, w: bw, cor: bc });
@@ -446,17 +454,17 @@
   // a linha onde o parágrafo vira de página, com o controle de linhas órfãs e viúvas do Word (nunca uma linha sozinha em uma das páginas)
   function viraEm(L, y, fundo, topo, antes) {
     var k = -1;
-    for (var i = 0; i < L.length; i++) { var esp = i === 0 ? antes : 0; if (y + esp + L[i].hF > fundo + EPS && !topo) { k = i; break; } y += esp + L[i].h; topo = false; }
+    for (var i = 0; i < L.length; i++) { var esp = i === 0 ? antes : 0; if (y + esp + L[i].hF > fundo + EPS_P && !topo) { k = i; break; } y += esp + L[i].h; topo = false; }
     if (k < 0 || L.length < 2) return k;
     if (k === 1) return 0;                       // a 1ª linha sozinha embaixo: o parágrafo inteiro vai para a página seguinte
-    if (L.length - k === 1 && k >= 2) return k - 1;   // a última sozinha em cima: leva mais uma junto
+    if (L.length - k === 1 && k >= 2) return k - 1 === 1 ? 0 : k - 1;   // a última sozinha em cima: leva mais uma junto (v428, Neon: no de 3 linhas isso deixaria a 1ª sozinha embaixo, e o Word leva o parágrafo inteiro)
     return k;
   }
   function poePar(F, P, m, aoComecar) {
     var antes = F.espAntes(m.antes), dito = false, vira = viraEm(m.L, F.y, F.fundo, F.topo, antes);
     m.L.forEach(function (ln, i) {
       var esp = i === 0 ? antes : 0;
-      if ((i === vira || F.y + esp + ln.hF > F.fundo + EPS) && !F.topo) { F.nova('nat'); esp = 0; }
+      if ((i === vira || F.y + esp + ln.hF > F.fundo + EPS_P) && !F.topo) { F.nova('nat'); esp = 0; }
       F.y += esp;
       if (!dito) { dito = true; if (aoComecar) aoComecar(); }
       opsLinha(F.pag.ops, ln, P.pp, F.x0, F.y);
@@ -468,39 +476,71 @@
   function poeTab(F, T, Md) {
     var t = T._m && T._mL === F.larg ? T._m : medeTab(T, F.larg, Md); T._m = t; T._mL = F.larg;
     var R = t.R, nCab = 0; while (nCab < R.length && R[nCab].L.cab) nCab++;
-    // a altura do grupo mesclado na vertical (para o fundo e o texto da 1ª célula)
-    R.forEach(function (r, li) { r.cels.forEach(function (c) { if (c.C.vm === 'ini') { var s = 0; for (var q = li; q < li + (c.C.nv || 1) && q < R.length; q++) s += R[q].h; c.hGrupo = s - r.topo; } }); });
-    var poe = function (r) { opsLinhaTab(F.pag.ops, t, r, F.x0, F.y, r.h); F.y += r.h; F.topo = false; };
+    // v428 (Neon): a mescla vertical que passa de página. Os grupos abertos (gr) guardam o lugar do fundo e do texto; no fim do
+    // grupo ou da página eles entram com a altura da parte do grupo nesta página. Na virada, a última linha da página fecha
+    // embaixo também as células mescladas (o Word fecha a borda no pé da página); na página seguinte o grupo continua vazio
+    var gr = [], ult = null, bw = t.bw;
+    var fecha = function (g, yFim) {
+      var c = g.c, hG = yFim - g.yc;
+      if (c.C.fundo) g.lugar.ops.push({ op: 'ret', x: g.cx, y: g.yc, w: c.w, h: hG, cor: c.C.fundo });
+      opsCel(g.lugar.ops, c, g.cx, g.yc, hG, T);
+    };
+    var poe = function (r, i, parte) {
+      var li = i == null ? -1 : i;
+      opsLinhaTab(F.pag.ops, t, r, F.x0, F.y, r.h, { topo: F.topo, adia: function (c, cx, yc, lugar) { gr.push({ c: c, cx: cx, yc: yc, lugar: lugar, ate: li + (c.C.nv || 1) - 1 }); } });
+      ult = { r: r, y: F.y, h: r.h }; F.y += r.h; F.topo = false;
+      gr = gr.filter(function (g) { if (li >= g.ate && !parte) { fecha(g, F.y); return false; } return true; });
+    };
     var cabe = function (r) { return F.y + r.h <= F.fundo + EPS; };
     // página nova no meio da tabela: a 1ª linha (cabeçalho da tabela) se repete
-    var vira = function (i) { F.nova('nat'); if (i >= nCab) for (var j = 0; j < nCab; j++) poe(R[j]); };
+    var vira = function (i) {
+      gr.forEach(function (g) { fecha(g, F.y); }); gr = [];
+      if (ult && t.temB) ult.r.cels.forEach(function (c) {
+        if (grupoV(c) || (c.C.vm === 'cont' && !c.C.fimGrupo)) F.pag.ops.push({ op: 'lin', x1: F.x0 + c.x, y1: ult.y + ult.h + bw / 2, x2: F.x0 + c.x + c.w, y2: ult.y + ult.h + bw / 2, w: bw, cor: (T.bd.insideH || T.bd.top).cor });
+      });
+      ult = null;
+      F.nova('nat'); if (i >= nCab) for (var j = 0; j < nCab; j++) poe(R[j], j);
+    };
     // a linha que se parte: o que cabe fica, o resto vai para a página seguinte
     var partir = function (r, i) {
       var resto = r;
       while (resto) {
         var corte = cortaLinha(resto, F.fundo - F.y - resto.topo);
-        if (!corte.fica) { if (!F.topo) { vira(i); continue; } poe(resto); return; }
-        poe(corte.fica);
+        if (!corte.fica) { if (!F.topo) { vira(i); continue; } poe(resto, i); return; }
+        poe(corte.fica, i, !!corte.vai);
         resto = corte.vai; if (resto) vira(i);
       }
     };
     for (var i = 0; i < R.length; i++) {
       var r = R[i];
-      if (cabe(r)) { poe(r); continue; }
+      if (cabe(r)) { poe(r, i); continue; }
       if (!r.L.inteira && i >= nCab && F.fundo - F.y - r.topo >= 12) { partir(r, i); continue; }
       if (!F.topo) vira(i);
-      if (cabe(r) || r.L.inteira || i < nCab) poe(r); else partir(r, i);
+      if (cabe(r) || r.L.inteira || i < nCab) poe(r, i); else partir(r, i);
     }
+    gr.forEach(function (g) { fecha(g, F.y); });
     F.antD = 0;
   }
   // corta o conteúdo das células de uma linha da tabela na altura livre
   function cortaLinha(r, livre) {
     var fica = [], vai = [], hf = 0, hv = 0, algum = false, sobra = false;
+    // v428 (Neon): a linha que começa uma mescla vertical só se parte se o texto mesclado couber no que sobra da página (senão o
+    // Word leva a linha inteira para a página seguinte)
+    if (r.cels.some(function (c) { return grupoV(c) && c.m.h > livre + EPS; })) return { fica: null, vai: r };
     r.cels.forEach(function (c) {
+      // v428 (Neon): a célula mesclada na vertical não se parte: o texto do grupo fica inteiro na 1ª parte (é posto no fim do
+      // grupo ou da página) e a parte que vai para a página seguinte é a continuação vazia do grupo
+      if (grupoV(c) || c.C.vm === 'cont') {
+        fica.push({ C: c.C, x: c.x, w: c.w, m: c.m });
+        vai.push({ C: mescla(c.C, { vm: 'cont', fimGrupo: c.C.vm === 'cont' ? c.C.fimGrupo : false }), x: c.x, w: c.w, m: { it: [], h: 0 } });
+        return;
+      }
       var it = c.m.it, a = [], b = [], corte = null, ci = it.length;
       for (var j = 0; j < it.length; j++) { var q0 = it[j], alt0 = q0.ln ? q0.ln.h : q0.tab ? q0.tab.h : 0; if (q0.y + alt0 > livre + EPS) { ci = j; break; } }
-      // na célula que se parte o Word não deixa a última linha sozinha na página seguinte (a 1ª sozinha embaixo ele deixa)
-      if (ci < it.length && it[ci].ln && it[ci].n - it[ci].k === 1 && it[ci].k >= 2) ci -= 1;
+      // na célula que se parte o Word não deixa a última linha sozinha na página seguinte nem a 1ª sozinha embaixo
+      // (v428: conferido no Word com o caso do 7.0; o parágrafo de duas ou três linhas vai inteiro)
+      if (ci < it.length && it[ci].ln && it[ci].n - it[ci].k === 1 && it[ci].k >= 1) ci -= 1;
+      if (ci < it.length && it[ci].ln && it[ci].k === 1 && it[ci].n >= 2) ci -= 1;
       it.forEach(function (q, j) {
         if (j < ci) a.push(q);
         else { if (corte == null) corte = q.y; b.push({ ln: q.ln, P: q.P, tab: q.tab, borda: q.borda, y: q.y - corte, k: q.k, n: q.n }); }
@@ -510,7 +550,6 @@
       var hb = b.length ? Math.max.apply(null, b.map(function (q) { return q.y + (q.ln ? q.ln.h : q.tab ? q.tab.h : 0); })) + (c.m.h - (it.length ? Math.max.apply(null, it.map(function (q) { return q.y + (q.ln ? q.ln.h : q.tab ? q.tab.h : 0); })) : 0)) : 0;
       hf = Math.max(hf, ha); hv = Math.max(hv, hb);
       var cA = { C: mescla(c.C, {}), x: c.x, w: c.w, m: { it: a, h: ha } }, cB = { C: mescla(c.C, {}), x: c.x, w: c.w, m: { it: b, h: hb } };   // cada parte segue o alinhamento vertical da célula
-      if (c.C.vm === 'ini') { cA.hGrupo = null; cB.C.vm = null; }
       fica.push(cA); vai.push(cB);
     });
     if (!algum) return { fica: null, vai: r };
@@ -563,10 +602,13 @@
     var J = raiz.jspdf && raiz.jspdf.jsPDF; if (!J) return Promise.reject(new Error('o gerador de PDF não carregou (sem sinal?)'));
     var vale = op.vale || function () { return true; }, msg = op.msg || function () {};
     var A = {}; (arqs || []).forEach(function (a) { A[a[0]] = a[1]; });
+    if (op.solta && arqs) arqs.length = 0;   // v428 (Neon): as partes ficam só aqui (cada imagem sai da memória depois de desenhada)
     var texto = function (k) { var v = A[k]; if (v == null) return null; return typeof v === 'string' ? v : new TextDecoder('utf-8').decode(v); };
     var rels = function (k) { var t = texto(k), m = {}; if (!t) return m; filhos(xml(t), 'Relationship').forEach(function (r) { m[r.getAttribute('Id')] = r.getAttribute('Target'); }); return m; };
-    return Promise.resolve().then(function () {
+    var st0 = {};
+    return pausa().then(function () {
       var E = new Estilos(texto('word/styles.xml')), docEl = xml(texto('word/document.xml')), body = um(docEl, 'body');
+      A['word/document.xml'] = null;   // v428 (Neon): o texto do documento já virou blocos
       var RD = rels('word/_rels/document.xml.rels');
       var blocos = lerBlocos(body, E, 'word/');
       var secs = []; blocos.forEach(function (B) { if (B.sect) secs.push(B.sect); });
@@ -583,20 +625,28 @@
         var larg = s.w - s.esq - s.dir, hh = H ? historia(H.blocos, larg, Md).h : 0, fh = Fo ? historia(Fo.blocos, larg, Md, function () { return '99'; }).h : 0;
         return (gMemo[k] = { topo: Math.max(s.top, s.cab + hh), fundo: s.h - Math.max(s.bot, s.rod + fh) });
       };
+      Object.keys(A).forEach(function (k) { if (/\.(xml|rels)$/i.test(k)) A[k] = null; });   // o resto do XML também (as imagens ficam)
+      st0 = { doc: doc, Md: Md, H: H, Fo: Fo, RD: RD, geo: geo, blocos: blocos, secs: secs, E: E };
+      return pausa();
+    }).then(function () {
+      if (!vale()) throw new Error('parado');
       // 1ª passada; com índice, de novo com as entradas até as páginas pararem de mudar
-      var temToc = blocos.some(function (B) { return B.toc; }), res = paginar(blocos, secs, geo, Md), toc = null;
-      if (temToc) {
-        for (var volta = 0; volta < 4; volta++) {
-          var largT = secs[0].w - secs[0].esq - secs[0].dir;
-          var ent = tocEntradas(res.heads, E, Md, largT);
-          var antes = res.heads.map(function (h) { return h.pag; }).join(',');
-          toc = ent.map(function (P) { var m = medeToc(P, largT, Md); P._m = m; return P; });
-          res = paginarToc(blocos, secs, geo, Md, toc);
-          if (res.heads.map(function (h) { return h.pag; }).join(',') === antes) break;
-        }
-      }
-      return { doc: doc, Md: Md, res: res, H: H, Fo: Fo, RD: RD, geo: geo };
-    }).then(function (st) {
+      // v428 (Neon): uma passada por vez, com uma pausa e a conferência (vale) entre elas: o celular não trava no volume grande
+      var b = st0.blocos, secs = st0.secs, res = paginar(b, secs, st0.geo, st0.Md), volta = 0;
+      if (!b.some(function (B) { return B.toc; })) return res;
+      var largT = secs[0].w - secs[0].esq - secs[0].dir;
+      var outra = function () {
+        if (!vale()) throw new Error('parado');
+        msg('Numerando o índice…');
+        var ent = tocEntradas(res.heads, st0.E, st0.Md, largT), antes = res.heads.map(function (h) { return h.pag; }).join(',');
+        var toc = ent.map(function (P) { var m = medeToc(P, largT, st0.Md); P._m = m; return P; });
+        res = paginarToc(b, secs, st0.geo, st0.Md, toc);
+        if (res.heads.map(function (h) { return h.pag; }).join(',') === antes || ++volta >= 4) return res;
+        return pausa().then(outra);
+      };
+      return pausa().then(outra);
+    }).then(function (res) {
+      var st = st0; st.res = res; st0 = null;
       var doc = st.doc, pags = st.res.pags, N = pags.length;
       var imgDe = function (rid, dir, rl) {
         var alvo = rl[rid]; if (!alvo) return null;
@@ -615,14 +665,19 @@
             if (!cab) A[im.k] = null;   // a imagem do corpo entra uma vez só: a cópia sai da memória
           } else if (o.op === 'ret') { doc.setFillColor(o.cor[0], o.cor[1], o.cor[2]); doc.rect(o.x, o.y, o.w, o.h, 'F'); }
           else if (o.op === 'lin') { doc.setDrawColor(o.cor[0], o.cor[1], o.cor[2]); doc.setLineWidth(o.w); doc.line(o.x1, o.y1, o.x2, o.y2); }
+          else if (o.op === 'grupo') desenha(o.ops, rl, dir, cab);   // v428 (Neon): o fundo e o texto de uma mescla vertical
         });
       };
+      var temImg = function (ops) { return (ops || []).some(function (o) { return o.op === 'img' || (o.op === 'grupo' && temImg(o.ops)); }); };
       var cabMemo = {};
       var i = 0;
       var passo = function () {
         if (!vale()) throw new Error('parado');
-        var fimLote = Math.min(N, i + 4);
-        for (; i < fimLote; i++) {
+        // v428 (Neon): até 4 páginas por vez, ou uma só quando a página tem imagem (o celular respira entre uma foto e outra)
+        var ini = i, fimLote = Math.min(N, i + 4), comImg = false;
+        for (; i < fimLote && !comImg; i++) {
+          comImg = temImg(pags[i].ops);
+          if (comImg && i > ini) break;   // a página com imagem fica para a vez seguinte, sozinha
           var p = pags[i], s = p.sec, larg = s.w - s.esq - s.dir;
           if (i) doc.addPage([s.w, s.h], s.w > s.h ? 'l' : 'p');
           if (st.H) { var kc = larg; if (!cabMemo[kc]) cabMemo[kc] = historia(st.H.blocos, larg, st.Md); desenha(desloca(cabMemo[kc].ops, s.esq, s.cab), st.H.rels, st.H.dir, true); }
