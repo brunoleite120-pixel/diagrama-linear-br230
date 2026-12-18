@@ -1761,9 +1761,14 @@
   }
   // a foto inteira da Galeria, de pé como foi tirada, reduzida a 1280 px (como o gerador da equipe) em JPEG.
   // v426 (O20): no celular, 800 px (o Word com dezenas de fotos inteiras pode faltar memória no iPhone); o aviso sai ao montar
-  function celAparelho() { return /iPhone|iPod|Android/i.test(navigator.userAgent) || (/iPad/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) && !!(window.matchMedia && window.matchMedia('(max-width: 900px)').matches); }
-  function fotoLado() { return celAparelho() ? 800 : 1280; }
-  function avisoCel(x) { if (celAparelho()) x.api.toast('No celular, as fotos do Word saem menores (800 px) para não faltar memória. Para a versão que vai ao SEI, monte no computador.', 9000); }
+  // (revisão) o iPad conta sempre (a memória é a do Safari, não a da tela); o tamanho é decidido uma vez por montagem
+  function celAparelho() { return /iPhone|iPod|iPad|Android/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+  var ladoMont = 1280;
+  function fotoLado() { return ladoMont; }
+  function avisoCel(x, tipo) {
+    ladoMont = celAparelho() ? 800 : 1280;
+    if (tipo !== 'xlsx' && ladoMont < 1280) x.api.toast('Neste aparelho, as fotos do Word saem menores (800 px) para não faltar memória. Para a versão que vai ao SEI, monte no computador.', 9000);
+  }
   function fotoJpg(blob) {
     if (typeof createImageBitmap !== 'function') return Promise.reject(new Error('este aparelho não abre a foto'));
     return createImageBitmap(blob, { imageOrientation: 'from-image' }).catch(function () { return createImageBitmap(blob); }).then(function (bm) {
@@ -1868,7 +1873,7 @@
         return uma(f).then(function () { n++; msg('Baixando as fotos: ' + n + ' de ' + tot + '…'); return vez(); });
       };
       if (tot) msg('Baixando as fotos: 0 de ' + tot + '…');
-      return Promise.all([vez(), vez(), vez()]);
+      return Promise.all(ladoMont < 1280 ? [vez()] : [vez(), vez(), vez()]);   // v426 (revisão): no celular, uma foto por vez (menos memória)
     });
   }
   function relNome(R, ext) { return ('RELATÓRIO_INSPEÇÃO_NORMA_010-2024_' + String(R.oae.nome).toUpperCase().replace(/^PONTE SOBRE O /, 'PONTE ') + ' (' + R.data.replace(/\//g, '-') + ', site).' + ext).replace(/[\/\\:*?"<>|\u0000-\u001F]/g, '-'); }
@@ -1878,7 +1883,7 @@
     var o = acha(x, k), r = inspsDe(k).filter(function (z) { return z.id === id; })[0], cr = cadDe(k);
     if (!o || !r || !r.dados || r.dados.tipo === 'antiga') return;
     var s = clone(r.dados), cad = cr && cr.dados ? clone(cr.dados) : {}, se = S.ses, eu = S.rel = { k: k, id: id, ocupado: true, msg: 'Preparando…' };
-    avisoCel(x);   // v426 (O20)
+    avisoCel(x, tipo);   // v426 (O20): só no Word (o Excel não tem foto)
     // (Astra, v411, 4ª e 5ª) vivo = esta montagem ainda é a corrente; vale = e as versões da inspeção e do cadastro no cache são as
     // da conferência no banco (eu.v)
     var vivo = function () { return se === S.ses && S.rel === eu; }, vale = function () { return vivo() && confereVale(k, id, eu.v); };
@@ -2376,7 +2381,7 @@
     if ((S.rel && S.rel.ocupado) || S.ed || S.ie) { x.api.toast('Termine o relatório ou a edição aberta antes de montar o volume.', 5000); return; }
     var esc = volEscolhidas(x); if (!esc.length) return;
     var se = S.ses, eu = V0.job = {}, hoje = new Date();
-    avisoCel(x);   // v426 (O20)
+    avisoCel(x, tipo);   // v426 (O20): só no Word (o Excel não tem foto)
     var vale = function () { return se === S.ses && S.vol === V0 && V0.job === eu; };
     var msg = function (t) { if (!vale()) return; V0.msg = t; var el = document.getElementById('oa-vol-st'); if (el) el.textContent = t; };
     var fim = function (t, erro) { if (!vale()) return; V0.ocupado = false; V0.msg = t; V0.erro = !!erro; x.redesenha(); };
