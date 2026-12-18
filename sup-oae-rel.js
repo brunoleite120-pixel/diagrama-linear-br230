@@ -244,6 +244,8 @@
   }
 
   // ---------------------------------------------------------------- o .docx: cabeçalho, rodapé, estilos e o zip
+  // v428 (F6): com op.partes, volta as partes sem o zip ({ partes: [[caminho, texto ou bytes]] }) para o PDF do site (sup-docx-pdf.js);
+  // sem, volta { blob } (o .docx de sempre). As partes são as mesmas nos dois casos
   function pacote(corpo, M, titulo, op) {
     var L = raiz.SUP_OAE_LOGOS;
     var doc = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" ' +
@@ -280,8 +282,9 @@
       ['word/_rels/document.xml.rels', rels([['rIdS', 'styles', 'styles.xml'], ['rIdT', 'settings', 'settings.xml'], ['rIdH', 'header', 'header1.xml'], ['rIdF', 'footer', 'footer1.xml']].concat(M.l.map(function (x) { return [x.rid, 'image', x.arq]; })))],
       ['word/_rels/header1.xml.rels', rels(MH.l.map(function (x) { return [x.rid, 'image', x.arq]; }))]]
       .concat(M.l.map(function (x) { return ['word/' + x.arq, x.bytes]; }), MH.l.map(function (x) { return ['word/' + x.arq, x.bytes]; }));
+    if (op && op.partes) return { partes: arqs };
     var z = raiz.Planilha.zip(arqs);
-    return new Blob([z], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+    return { blob: new Blob([z], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }) };
   }
   function prontos() {
     if (!raiz.SUP_OAE_LOGOS) return 'as marcas do relatório não carregaram (sup-oae-logos.js)';
@@ -290,7 +293,8 @@
   }
 
   // ---------------------------------------------------------------- o relatório de uma OAE
-  function word(R) {
+  // v428 (F6): fmt = { partes: true } para o PDF (as partes do .docx, sem o zip)
+  function word(R, fmt) {
     var falta = prontos(); if (falta) return Promise.reject(new Error(falta));
     var L = raiz.SUP_OAE_LOGOS, M = new Midia(), avisos = [], B = base(R), nome = B.nome, kmT = B.kmT, b = [];
     // capa
@@ -322,13 +326,13 @@
       fotos: titulo('5 RELATÓRIO FOTOGRÁFICO'), result: titulo('6 RESULTADOS DA INSPEÇÃO', 12, { quebra: true }), aval: titulo('7 AVALIAÇÃO TÉCNICA'), recs: titulo('7.1 Recomendações', 11), item: 'item 3' });
     var fora = foraLista(P.txts);
     if (fora.length) avisos.push('Fora do padrão de texto da equipe (23/11): ' + fora.join(', ') + ' (o relatório que vai ao DNIT não fala de revisão interna, fiscal, validação nem nota anterior)');
-    return Promise.resolve({ blob: pacote(b.concat(P.b).join(''), M, 'Relatório de Inspeção (Norma DNIT 010/2024) - ' + nome), avisos: avisos });
+    return Promise.resolve(Object.assign(pacote(b.concat(P.b).join(''), M, 'Relatório de Inspeção (Norma DNIT 010/2024) - ' + nome, fmt), { avisos: avisos }));
   }
 
   // ---------------------------------------------------------------- v427 (F5): o relatório do P09 (cadastro: Anexo A + croqui)
   // R = { oae, data (do levantamento, 'dd/mm/aaaa'), hoje, cad, dimTxt, comp, larg, dimDe, area, croquis: [{ titulo, img }] }. Sem inspeção:
   // capa, identificação, a ficha cadastral (Anexo A da Norma DNIT 010/2024) e as vistas do croqui desenhado com os números do cadastro
-  function cadastro(R) {
+  function cadastro(R, fmt) {
     var falta = prontos(); if (falta) return Promise.reject(new Error(falta));
     var L = raiz.SUP_OAE_LOGOS, M = new Midia(), avisos = [], B = base(R), nome = B.nome, kmT = B.kmT, o = B.o, b = [], hoje = R.hoje || new Date();
     b.push(par('', { depois: 40 }), par('', { al: 'c', depois: 30, runs: M.poe({ bytes: b64(L.magna.b64), w: L.magna.w, h: L.magna.h, tipo: 'png' }, 99, 3.2, 'Consórcio Magna-Enecon') }),
@@ -362,14 +366,14 @@
     } else { b.push(par('Croqui não disponível.', { sz: 9, al: 'e' })); avisos.push('o croqui não entrou'); }
     var fora = foraLista([].concat(lista((B.a || {}).aspectos_especiais), lista((B.a || {}).deficiencias_funcionais), R.dimTxt));
     if (fora.length) avisos.push('Fora do padrão de texto da equipe (23/11): ' + fora.join(', '));
-    return Promise.resolve({ blob: pacote(b.join(''), M, 'Relatório de Cadastro de OAE (Norma DNIT 010/2024) - ' + nome), avisos: avisos });
+    return Promise.resolve(Object.assign(pacote(b.join(''), M, 'Relatório de Cadastro de OAE (Norma DNIT 010/2024) - ' + nome, fmt), { avisos: avisos }));
   }
 
   // ---------------------------------------------------------------- v380: o volume de várias OAEs (modelo do volume enviado em 01/12/2026)
   // V = { oaes: [R, ...] (na ordem do km), capa: [linhas], hoje, fatos (texto do 2.0), mesesTxt ('out/2026'), mapa: img|null, assin: img|null,
   //       resumo: [{ sge, nome, municipio, nota, pares: [{ patologia, intervencao }] }] }
   function H(t, nivel, o) { return titulo(t, nivel === 1 ? 12 : 11, Object.assign({ ol: nivel - 1 }, o || {})); }
-  function volume(V) {
+  function volume(V, fmt) {
     var falta = prontos(); if (falta) return Promise.reject(new Error(falta));
     var N = raiz.SUP_OAE_NORMA; if (!N) return Promise.reject(new Error('as tabelas da Norma não carregaram (sup-oae-norma.js)'));
     var L = raiz.SUP_OAE_LOGOS, M = new Midia(), avisos = [], b = [], Rs = V.oaes || [], hoje = V.hoje || new Date(), n = Rs.length;
@@ -452,7 +456,7 @@
     if (V.assin) b.push(par('', { al: 'c', depois: 0, runs: M.poe(V.assin, 6.0, 2.6, 'Assinatura') }));
     else b.push(par('______________________________________________', { al: 'c', antes: 30, depois: 0 }));
     b.push(par('Eng. Bruno Cavalcante Marques', { al: 'c', b: true, depois: 0 }), par('Coordenador Geral do Contrato 02 00393/2022', { al: 'c', depois: 0 }), par('Consórcio Magna-Enecon', { al: 'c', depois: 0 }));
-    return Promise.resolve({ blob: pacote(b.join(''), M, 'Relatório de Inspeção de OAEs - UL Altamira/PA', { campos: true }), avisos: avisos });
+    return Promise.resolve(Object.assign(pacote(b.join(''), M, 'Relatório de Inspeção de OAEs - UL Altamira/PA', Object.assign({ campos: true }, fmt)), { avisos: avisos }));
   }
 
   // a planilha resumo de patologias e intervenções (modelo da enviada em 01/12/2026)

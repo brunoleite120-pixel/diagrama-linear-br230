@@ -437,12 +437,14 @@
     // v427 (F5): o relatório do P09 (Anexo A + croqui), sem inspeção
     var R0 = S.rel && S.rel.k === o.k && S.rel.id === 'p09' ? S.rel : null, oc = !!((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado));
     h += '<div class="sup-oa-rel"><button type="button" class="btn small" data-s="oa-p09rel"' + (oc || S.ed || S.ie ? ' disabled' : '') + '>Relatório do P09 (Word)</button>' +
+      ' <button type="button" class="btn small" data-s="oa-p09pdf"' + (oc || S.ed || S.ie ? ' disabled' : '') + '>Relatório do P09 (PDF)</button>' +   // v428 (F6)
       (R0 ? ' <span id="oa-rel-st" class="sup-st' + (R0.erro ? ' sup-falta' : '') + '" role="status">' + x.esc(R0.msg) + '</span>' : '') + '</div>';
     return h;
   }
   // v427 (F5): monta o relatório do P09 com o cadastro relido no banco: capa, identificação, Anexo A e as cinco vistas do croqui
-  function p09Nome(R) { return ('RELATÓRIO_CADASTRO_P09_' + String(R.oae.nome).toUpperCase().replace(/^PONTE SOBRE O /, 'PONTE ') + ' (' + (R.data ? R.data.replace(/\//g, '-') : 'sem data') + ', site).docx').replace(/[\/\\:*?"<>|\u0000-\u001F]/g, '-'); }
-  function p09Monta(x, k) {
+  function p09Nome(R, ext) { return ('RELATÓRIO_CADASTRO_P09_' + String(R.oae.nome).toUpperCase().replace(/^PONTE SOBRE O /, 'PONTE ') + ' (' + (R.data ? R.data.replace(/\//g, '-') : 'sem data') + ', site).' + (ext || 'docx')).replace(/[\/\\:*?"<>|\u0000-\u001F]/g, '-'); }
+  function p09Monta(x, k, tipo) {   // v428 (F6): tipo 'pdf' = o PDF direto no site
+    var pdf = tipo === 'pdf';
     if ((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado) || S.ed || S.ie) return;
     if (!acha(x, k)) return;
     var se = S.ses, eu = S.rel = { k: k, id: 'p09', ocupado: true, msg: 'Preparando…' }, vC = -1, dC = '';
@@ -467,6 +469,7 @@
         dimTxt: pos(i.ext) && pos(i.larg) ? 'Medidas em campo: comprimento ' + nBr(i.ext) + ' m; largura ' + nBr(i.larg) + ' m.' + (pos(cE) && pos(cL) ? ' Cadastro: ' + nBr(cE) + ' m x ' + nBr(cL) + ' m.' : '')
           : 'Comprimento ' + nBr(m.ext) + ' m; largura ' + nBr(m.larg) + ' m (' + m.de + ').' };
     }).then(function () { return carregaJs('Planilha'); }).then(function () { return carregaJs('SUP_OAE_LOGOS'); }).then(function () { return carregaJs('SupOaeRel'); })
+      .then(function () { return pdf ? pdfCarrega(x) : null; })
       .then(function () {
         var fila = Promise.resolve();
         VISTAS.forEach(function (v) {
@@ -479,14 +482,17 @@
         return fila;
       }).then(function () {
         if (!vale()) throw new Error('parado');
-        msg('Montando o Word…');
-        return window.SupOaeRel.cadastro(R);
+        msg(pdf ? 'Montando o relatório…' : 'Montando o Word…');
+        return window.SupOaeRel.cadastro(R, pdf ? { partes: true } : null);
       }).then(function (res) {
         if (!vale()) throw new Error('parado');
-        var nm = p09Nome(R);
+        return pdf ? pdfDe(res, 'Relatório de Cadastro de OAE (Norma DNIT 010/2024) - ' + R.oae.nome, msg, vale) : res;
+      }).then(function (res) {
+        if (!vale()) throw new Error('parado');
+        var nm = p09Nome(R, pdf ? 'pdf' : 'docx');
         return salvou(x, nm, res.blob, 'Relatório do P09 salvo: ' + nm, 'Relatório do P09', fim, function (q) {
-          return q + ': ' + nm + ' (Anexo A e ' + R.croquis.length + ' vistas do croqui).' + (R.data ? '' : ' Atenção: o cadastro está sem a data do levantamento (aba Croqui).') +
-            (res.avisos.length ? ' ' + res.avisos.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Para o PDF, abra no Word e salve como PDF.';
+          return q + ': ' + nm + ' (' + (pdf ? res.paginas + ' páginas, ' : '') + 'Anexo A e ' + R.croquis.length + ' vistas do croqui).' + (R.data ? '' : ' Atenção: o cadastro está sem a data do levantamento (aba Croqui).') +
+            (res.avisos.length ? ' ' + res.avisos.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + (pdf ? '' : ' Para o PDF, abra no Word e salve como PDF ou use o botão Relatório do P09 (PDF).');
         });
       }).catch(function (e) {
         if (e && e.message === 'parado') { if (vivo()) fim('O relatório do P09 não saiu: o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Toque de novo.', true); return; }
@@ -1792,7 +1798,7 @@
       var sc = document.createElement('script');
       sc.onload = function () { if (window[glob]) ok(); else { JS_P[glob] = null; sc.remove(); no(new Error('arquivo incompleto')); } };
       sc.onerror = function () { JS_P[glob] = null; sc.remove(); no(new Error('sem sinal para carregar o montador do relatório')); };
-      if (glob === 'Planilha') sc.src = 'planilha.js'; else if (glob === 'SUP_OAE_LOGOS') sc.src = 'sup-oae-logos.js'; else if (glob === 'SUP_OAE_NORMA') sc.src = 'sup-oae-norma.js'; else if (glob === 'SupMapa') sc.src = 'sup-mapa.js'; else sc.src = 'sup-oae-rel.js';
+      if (glob === 'Planilha') sc.src = 'planilha.js'; else if (glob === 'SUP_OAE_LOGOS') sc.src = 'sup-oae-logos.js'; else if (glob === 'SUP_OAE_NORMA') sc.src = 'sup-oae-norma.js'; else if (glob === 'SupMapa') sc.src = 'sup-mapa.js'; else if (glob === 'SupDocxPdf') sc.src = 'sup-docx-pdf.js'; else sc.src = 'sup-oae-rel.js';
       document.head.appendChild(sc);
     });
     return JS_P[glob];
@@ -1825,7 +1831,7 @@
   function fotoLado() { return ladoMont; }
   function avisoCel(x, tipo) {
     ladoMont = celAparelho() ? 800 : 1280;
-    if (tipo !== 'xlsx' && ladoMont < 1280) x.api.toast('Neste aparelho, as fotos do Word saem menores (800 px) para não faltar memória. Para a versão que vai ao SEI, monte no computador.', 9000);
+    if (tipo !== 'xlsx' && ladoMont < 1280) x.api.toast('Neste aparelho, as fotos do ' + (tipo === 'pdf' ? 'PDF' : 'Word') + ' saem menores (800 px) para não faltar memória. Para a versão que vai ao SEI, monte no computador.', 9000);
   }
   function fotoJpg(blob) {
     if (typeof createImageBitmap !== 'function') return Promise.reject(new Error('este aparelho não abre a foto'));
@@ -1934,6 +1940,12 @@
       return Promise.all(ladoMont < 1280 ? [vez()] : [vez(), vez(), vez()]);   // v426 (revisão): no celular, uma foto por vez (menos memória)
     });
   }
+  // v428 (F6): o PDF direto no site: as partes do mesmo .docx desenhadas pelo sup-docx-pdf.js (com o jsPDF), sem passar pelo Word
+  function pdfCarrega(x) { return Promise.resolve(x.api.libsPdf ? x.api.libsPdf() : null).then(function () { if (!(window.jspdf && window.jspdf.jsPDF)) throw new Error('o gerador de PDF não carregou (sem sinal?)'); return carregaJs('SupDocxPdf'); }); }
+  function pdfDe(res, titulo, msg, vale) {
+    msg('Montando o PDF…');
+    return window.SupDocxPdf.pdf(res.partes, { titulo: titulo, msg: msg, vale: vale }).then(function (r) { res.partes = null; return { blob: r.blob, paginas: r.paginas, avisos: res.avisos }; });
+  }
   function relNome(R, ext) { return ('RELATÓRIO_INSPEÇÃO_NORMA_010-2024_' + String(R.oae.nome).toUpperCase().replace(/^PONTE SOBRE O /, 'PONTE ') + ' (' + R.data.replace(/\//g, '-') + ', site).' + ext).replace(/[\/\\:*?"<>|\u0000-\u001F]/g, '-'); }
   function estavel(v) { return JSON.stringify(v, function (k, x) { return x && typeof x === 'object' && !Array.isArray(x) ? Object.keys(x).sort().reduce(function (o, q) { o[q] = x[q]; return o; }, {}) : x; }); }   // v393: o conteúdo sem depender da ordem das chaves
   function relMonta(x, k, id, tipo) {
@@ -1958,6 +1970,7 @@
       s = confere(x, k, id, nr, vI, vC, dI, dC); cad = s.cad; s = s.ins; eu.v = fotoDe(k, id);
     }).then(function () { return S.lista ? null : x.api.oaeLer(null).then(function (l) { if (se === S.ses) S.lista = Array.isArray(l) ? l : []; }); })
       .then(function () { return carregaJs('Planilha'); }).then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_LOGOS'); }).then(function () { return carregaJs('SupOaeRel'); })
+      .then(function () { return tipo === 'pdf' ? pdfCarrega(x) : null; })   // v428 (F6)
       .then(function () {
         if (!vale()) throw new Error('parado');
         var R = relDados(x, o, k, s, cad), nSug = R.fotos.filter(function (f) { return f.sug; }).length, nSem = R.fotos.filter(function (f) { return !f.lugar; }).length;
@@ -1973,13 +1986,15 @@
             return salvou(x, nm, bx, 'Ficha dos Anexos A e B salva: ' + nm, 'Ficha em Excel', fim, function (q) { return q + ': ' + nm + '.' + flT; });
           });
         }
-        return relImagens(x, o, k, R, msg, vale).then(function () { msg('Montando o Word…'); return window.SupOaeRel.word(R); }).then(function (res) {
+        var pdf = tipo === 'pdf';   // v428 (F6): o mesmo relatório, desenhado em PDF no site
+        return relImagens(x, o, k, R, msg, vale).then(function () { msg(pdf ? 'Montando o relatório…' : 'Montando o Word…'); return window.SupOaeRel.word(R, pdf ? { partes: true } : null); })
+          .then(function (res) { if (!vale()) throw new Error('parado'); return pdf ? pdfDe(res, 'Relatório de Inspeção (Norma DNIT 010/2024) - ' + R.oae.nome, msg, vale) : res; }).then(function (res) {
           if (!vale()) throw new Error('parado');
           return selo(x, k, id, eu.v).then(function () { if (!vale()) throw new Error('parado'); return res; });   // (7ª) a trava final
         }).then(function (res) {
-          var nm = relNome(R, 'docx'), semF = R.fotos.filter(function (f) { return !f.img; }).length, outros = res.avisos.filter(function (a) { return !/^Fig\./.test(a); });
-          return salvou(x, nm, res.blob, 'Relatório salvo: ' + nm, 'Word', fim, function (q) { return q + ': ' + nm + ' (' + R.fotos.length + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + ', ' + R.croquis.length + (R.croquis.length === 1 ? ' croqui' : ' croquis') + ').' +
-            (lug ? ' Atenção: ' + lug + '.' : '') + flT + (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Para o PDF, abra no Word e salve como PDF.'; });
+          var nm = relNome(R, pdf ? 'pdf' : 'docx'), semF = R.fotos.filter(function (f) { return !f.img; }).length, outros = res.avisos.filter(function (a) { return !/^Fig\./.test(a); });
+          return salvou(x, nm, res.blob, 'Relatório salvo: ' + nm, pdf ? 'PDF' : 'Word', fim, function (q) { return q + ': ' + nm + ' (' + (pdf ? res.paginas + ' páginas, ' : '') + R.fotos.length + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + ', ' + R.croquis.length + (R.croquis.length === 1 ? ' croqui' : ' croquis') + ').' +
+            (lug ? ' Atenção: ' + lug + '.' : '') + flT + (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + (pdf ? '' : ' Para o PDF, abra no Word e salve como PDF ou use o botão Relatório (PDF).'); });
         });
       })
       .catch(function (e) {   // (Neon, v393) sumiu: aviso fora da inspeção; mudou: aviso também fora dela
@@ -2346,6 +2361,7 @@
   function relBarra(x, k, r) {
     var R0 = S.rel && S.rel.k === k && S.rel.id === r.id ? S.rel : null, oc = !!(S.rel && S.rel.ocupado);
     return '<div class="sup-oa-rel"><button type="button" class="btn small" data-s="oa-rel" data-v="' + x.esc(r.id) + '"' + (oc ? ' disabled' : '') + '>Relatório (Word)</button> ' +
+      '<button type="button" class="btn small" data-s="oa-relpdf" data-v="' + x.esc(r.id) + '"' + (oc ? ' disabled' : '') + '>Relatório (PDF)</button> ' +   // v428 (F6)
       '<button type="button" class="btn small" data-s="oa-ficha" data-v="' + x.esc(r.id) + '"' + (oc ? ' disabled' : '') + '>Ficha A e B (Excel)</button>' +
       (R0 ? ' <span id="oa-rel-st" class="sup-st' + (R0.erro ? ' sup-falta' : '') + '" role="status">' + x.esc(R0.msg) + '</span>' : '') + '</div>';
   }
@@ -2430,7 +2446,7 @@
   }
   function volNome(n, ext, hoje) {
     var d = dBr(hoje.toISOString().slice(0, 10)).replace(/\//g, '-');
-    return (ext === 'docx' ? 'RELATÓRIO DE INSPEÇÃO DE OAEs - UL ALTAMIRA-PA - ' : 'PLANILHA RESUMO PATOLOGIAS E INTERVENÇÕES - UL ALTAMIRA - ') + n + (n === 1 ? ' OAE' : ' OAEs') + ' (' + d + ', site).' + ext;
+    return (ext === 'docx' || ext === 'pdf' ? 'RELATÓRIO DE INSPEÇÃO DE OAEs - UL ALTAMIRA-PA - ' : 'PLANILHA RESUMO PATOLOGIAS E INTERVENÇÕES - UL ALTAMIRA - ') + n + (n === 1 ? ' OAE' : ' OAEs') + ' (' + d + ', site).' + ext;
   }
   // fora da página do volume, a montagem para (e o botão volta)
   function volPara() { var V = S.vol; if (V && V.ocupado) { V.job = null; V.ocupado = false; V.erro = true; V.msg = 'Parou: a página foi trocada antes de terminar. Toque de novo para montar.'; } }
@@ -2446,6 +2462,7 @@
     V0.ocupado = true; V0.erro = false; V0.msg = 'Preparando…'; x.redesenha();
     var Rs = [], res = [], semRes = [], aConf = [], faltaFig = [], lidos = {};
     carregaJs('Planilha').then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_LOGOS'); }).then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_NORMA'); }).then(function () { return carregaJs('SupOaeRel'); })
+      .then(function () { return tipo === 'pdf' ? pdfCarrega(x) : null; })   // v428 (F6)
       .then(function () {
         // lê cada OAE (cadastro e inspeção inteiros), uma por vez
         return esc.reduce(function (p, r, i) {
@@ -2496,12 +2513,14 @@
               });
             }, Promise.resolve());
           })
-          .then(function () { if (!vale()) throw new Error('parado'); msg('Montando o Word…'); return window.SupOaeRel.volume(V); })
+          .then(function () { if (!vale()) throw new Error('parado'); msg(tipo === 'pdf' ? 'Montando o relatório…' : 'Montando o Word…'); return window.SupOaeRel.volume(V, tipo === 'pdf' ? { partes: true } : null); })
+          .then(function (r) { if (!vale()) throw new Error('parado'); return tipo === 'pdf' ? pdfDe(r, 'Relatório de Inspeção de OAEs - UL Altamira/PA', msg, vale) : r; })   // v428 (F6): o índice com as páginas sai pronto
           .then(function (r) {
             if (!vale()) return;
             var semF = Rs.reduce(function (t, R) { return t + R.fotos.filter(function (f) { return !f.img; }).length; }, 0), outros = r.avisos.filter(function (a) { return !/^Fig\./.test(a); });
-            return salvou(x, nm, r.blob, 'Volume salvo: ' + nm, 'Word', fim, function (q) { return q + ': ' + nm + ' (' + Rs.length + ' OAEs, ' + nFotos + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + (V.mapa ? (semXY.length ? ', fora do mapa por falta do km: ' + eLista(semXY) : '') : semXY.length === Rs.length ? ', sem o mapa: falta o km das OAEs' : ', sem o mapa: não deu para desenhar') + (V.assin ? '' : ', assinatura em branco') + ').' + avRes +
-              (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Ao abrir, o Word pergunta se atualiza os campos: responda Sim (é o índice). Para o PDF, salve como PDF no Word.'; });
+            var pdf = tipo === 'pdf';
+            return salvou(x, nm, r.blob, 'Volume salvo: ' + nm, pdf ? 'PDF' : 'Word', fim, function (q) { return q + ': ' + nm + ' (' + (pdf ? r.paginas + ' páginas, ' : '') + Rs.length + ' OAEs, ' + nFotos + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + (V.mapa ? (semXY.length ? ', fora do mapa por falta do km: ' + eLista(semXY) : '') : semXY.length === Rs.length ? ', sem o mapa: falta o km das OAEs' : ', sem o mapa: não deu para desenhar') + (V.assin ? '' : ', assinatura em branco') + ').' + avRes +
+              (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + (pdf ? '' : ' Ao abrir, o Word pergunta se atualiza os campos: responda Sim (é o índice). Para o PDF, salve como PDF no Word ou use o botão Volume (PDF).'); });
           });
       })
       .catch(function (e) { if (e && e.message === 'parado') return; fim('Não deu para montar: ' + x.erroTxt(e), true); });
@@ -2530,6 +2549,7 @@
     h += '<div class="sup-tab sup-oa-lista"><table><thead><tr><th><span class="sr-only">No volume</span></th><th>OAE</th><th class="n">km</th><th>Inspeção</th><th>Nota</th><th class="n">Fotos</th></tr></thead><tbody>' + lin + '</tbody></table></div>';
     h += '<div class="sup-f sup-oa-volcapa"><label for="oa-vol-capa">Linhas da capa (uma por linha; em branco = automático)</label><textarea id="oa-vol-capa" rows="2" data-oa="vol:capa"' + (oc ? ' disabled' : '') + ' placeholder="' + x.esc(volCapa(esc).join('\n')) + '">' + x.esc(V.capa || '') + '</textarea></div>';
     h += '<div class="sup-oa-rel"><button type="button" class="btn small primary" data-s="oa-vol-word"' + (oc || !esc.length ? ' disabled' : '') + '>Volume (Word)</button> ' +
+      '<button type="button" class="btn small" data-s="oa-vol-pdf"' + (oc || !esc.length ? ' disabled' : '') + '>Volume (PDF)</button> ' +   // v428 (F6)
       '<button type="button" class="btn small" data-s="oa-vol-xlsx"' + (oc || !esc.length ? ' disabled' : '') + '>Planilha resumo (Excel)</button>' +
       ' <span id="oa-vol-st" class="sup-st' + (V.erro ? ' sup-falta' : '') + '" role="status">' + x.esc(V.msg || (esc.length + (esc.length === 1 ? ' inspeção escolhida' : ' inspeções escolhidas') + ', ' + nF + ' fotos.' + (rep.length ? ' Atenção: ' + eLista(rep.map(function (r) { return r.o.nome; })) + ' com mais de uma inspeção escolhida.' : '') + (nF > 150 ? ' Com tantas fotos, use o computador: o volume fica grande e demora para baixar as fotos.' : ''))) + '</span></div>';
     return h;
@@ -2825,8 +2845,8 @@
     else if (a === 'oa-ied') { if (!x.api.pode() || S.grav) return;   // (7ª, 68) não abre a edição com uma gravação (ou a saída) em andamento
       if (comecaIe(x, S.vista, v)) { S.insp = v; S.aba = 'insp'; x.redesenha(); } }
     else if (a === 'oa-iapaga') apagaInsp(x, S.vista, v, b.hasAttribute('data-ver') ? Number(b.getAttribute('data-ver')) : null);
-    else if (a === 'oa-rel' || a === 'oa-ficha') relMonta(x, S.vista, v, a === 'oa-rel' ? 'docx' : 'xlsx');
-    else if (a === 'oa-p09rel') p09Monta(x, S.vista);   // v427 (F5)
+    else if (a === 'oa-rel' || a === 'oa-ficha' || a === 'oa-relpdf') relMonta(x, S.vista, v, a === 'oa-rel' ? 'docx' : a === 'oa-relpdf' ? 'pdf' : 'xlsx');   // v428 (F6): oa-relpdf
+    else if (a === 'oa-p09rel' || a === 'oa-p09pdf') p09Monta(x, S.vista, a === 'oa-p09pdf' ? 'pdf' : 'docx');   // v427 (F5); v428 (F6): o PDF
     else if (a === 'oa-pares-ok' && S.ie && !S.grav) { S.ieParesOk = drSig(S.ie); S.ie.pares_conferir = false; S.ieSujo = true; x.redesenha(); }   // v380
     else if (a === 'oa-ncdano') ncDoDanoAcao(x, S.vista, v);   // v381
     else if (a === 'oa-ev') {   // v382: a evolução da NC já conhecida (tocar de novo na marcada tira a resposta)
@@ -2841,7 +2861,7 @@
       if (!rr) { x.api.toast('Não deu para abrir a NC no contrato.', 5000); return; }
       x.api.toast(rr === 'rasc' ? 'A NC está aberta na tela, com mudanças em rascunho neste aparelho: salve ou descarte o rascunho antes de marcar Corrigida ✓.' : b.getAttribute('data-i') === 'fecha' ? 'A NC está aberta na tela: toque em Corrigida ✓ para fechar.' : 'A NC está aberta na tela.', 9000);
     }
-    else if (a === 'oa-vol-word' || a === 'oa-vol-xlsx') volMonta(x, a === 'oa-vol-word' ? 'docx' : 'xlsx');   // v380
+    else if (a === 'oa-vol-word' || a === 'oa-vol-xlsx' || a === 'oa-vol-pdf') volMonta(x, a === 'oa-vol-word' ? 'docx' : a === 'oa-vol-pdf' ? 'pdf' : 'xlsx');   // v380; v428 (F6): o PDF
     else if (a === 'oa-vol-mes') { if (S.vol && !S.vol.ocupado) { var l0 = volInsp(x), sel = {}, vi = {}; if (v) l0.filter(function (r) { return r.data.slice(0, 7) === v; }).sort(function (p, q) { return p.data < q.data ? 1 : -1; }).forEach(function (r) { if (!vi[r.k]) { vi[r.k] = 1; sel[r.k + '|' + r.id] = 1; } }); S.vol.sel = sel; S.vol.msg = ''; S.vol.erro = false; x.redesenha(); } }
     else if (a === 'oa-fver') { var fl = (fotosDe(S.vista) || []).map(function (z) { return z.id; }), oo = acha(x, S.vista); if (fl.indexOf(v) < 0) { x.api.toast('Esta foto não está mais na Galeria.', 5000); return; } if (x.api.oaeVerFoto) x.api.oaeVerFoto(fl, v, 'Fotos de ' + (oo ? oo.nome : 'OAE')); }
     else if (a === 'oa-cq-vista') { S.cq.vista = v; S.cq.parte = null; x.redesenha(); cqVeSel(false); }
