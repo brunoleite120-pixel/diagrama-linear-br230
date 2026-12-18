@@ -3548,13 +3548,18 @@
       a2Ler(true);
       var espL = function () { var o = a2Lista; if (!o || !o.p) return Promise.resolve(o); return o.p.then(function () { return a2Lista === o ? o : espL(); }); };
       var ms = api.medSupLer ? api.medSupLer().then(function (r) { if (r && anxSess() === se) msD = r; }, function (e) { throw um('a Nossa medição', e); }) : null;
-      return Promise.all([espL(), fimBancoAgora(n), ms]).then(function () {
+      // (Neon, 2ª) outra leitura pode começar depois de uma das duas já ter chegado (o "‹ Voltar" lê as duas de novo): espera as duas
+      // ficarem paradas (a mais nova de cada) antes de conferir
+      var parado = function () {
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
         var o = a2Lista, b = fimBco[n];
+        if (o && o.se === se && o.estado === 'lendo' && o.p) return o.p.then(parado);
+        if (b && b.estado === 'lendo' && b.p) return b.p.then(parado);
         if (!o || o.se !== se || o.estado !== 'ok') throw um('as OAEs', o && o.erro);
         if (!b || b.estado !== 'ok') throw um('os PDFs finais', b && b.erro);
         return null;
-      });
+      };
+      return Promise.all([espL(), fimBancoAgora(n), ms]).then(parado);
     }
     function a2Oae(n) { var m = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0]; return m && m.dados ? msOaeLimpa(m.dados.oae) : null; }
     function a2Km(k) { var q = String(k).split(':'), c = (api.contratos() || []).filter(function (z) { return z.id === q[0]; })[0], pt = c && (c.pontos || []).filter(function (z) { return z.id === q[1]; })[0]; return pt && window.SupKm ? window.SupKm.ponto(pt).km : null; }
@@ -3658,7 +3663,7 @@
         if (a2Ped !== ped) return;
         // (Neon, v429) enquanto o arquivo das OAEs chegava, a pessoa fechou, saiu da página, trocou a medição ou quem entra: nada abre
         var r2 = relRef();
-        if (!(f && f.isConnected && anxNaTela() && anxSess() === se0 && r2 && r2.n === ped.n)) { a2Ped = null; return; }
+        if (!(f && f.isConnected && (pg === 'anx' || pg === 'rel') && anxSess() === se0 && r2 && r2.n === ped.n)) { a2Ped = null; return; }   // (Neon, 2ª) só de Relatórios e anexos (no Pacote, não abre por cima)
         if (!SO.pede) throw new Error('o site foi atualizado: recarregue a página');
         SO.pede(ped); ir(alvo);
         if (pg !== alvo) { SO.pede(null); a2Ped = null; }   // a troca de página foi recusada (mudanças não salvas): o pedido não fica para depois
@@ -3677,7 +3682,9 @@
       if (!res || !res.blob || !res.blob.size) para('O PDF saiu vazio.');
       var semI = ped.tipo === 'vol' ? !Array.isArray(res.vers) || res.vers.some(function (v) { return v.vI == null; }) : ped.tipo === 'p14' && (!res.vers || res.vers.vI == null);
       if (semI || a2Sig(ped.tipo, res.vers) !== ped.sig) para('A OAE mudou depois de você tocar em "Montar o PDF ›": volte a Relatórios e anexos e monte de novo.');
-      var vivo = function () { return anxSess() === se; }, nome = fimNome(res.nome, '.pdf'), pags = fimNum(res.paginas), antes = null;
+      var vivo = function () { return anxSess() === se; }, nome = fimNome(res.nome, '.pdf'), pags = fimNum(res.paginas), antes = null, subiu = false;
+      // (Neon, 2ª) o arquivo que já chegou ao Drive e não foi registrado fica na pasta sem valer (o site não apaga arquivo do Drive): o aviso diz isso
+      var naoVale = ' O arquivo que já tinha ido ao Drive da medição fica lá sem valer: não foi registrado e não entra no pacote.';
       var confere = function (quando) {
         return a2Frescos(n).then(null, function (e) {
           if (!vivo()) throw new Error('a pessoa entrando mudou');
@@ -3701,6 +3708,7 @@
         return fimArq('fim-' + ped.prod, res.blob, a2NomeDrive(ped), 'PDF', rf, se, function (t) { msg('Enviando ao Drive da medição · ' + t); }, vivo);
       }).then(function (did) {
         msg('Conferindo a OAE no banco…');
+        subiu = true;
         return confere('enquanto o PDF ia para o Drive').then(function () { return did; });
       }).then(function (did) {
         var dados = { nome: nome, drive: did, tam: res.blob.size, total: pags, miolo: pags, anexo: 0, fps: '', dfp: ped.sig, marcas: [], word: null,
@@ -3711,8 +3719,8 @@
         if (vivo()) fimBancoLer(n, true);
         return 'PDF final da ' + n + 'ª: pronto';
       }, function (e) {
-        if (e && e.a2) throw e;
-        throw new Error('Não foi para o Drive da medição: ' + fimErrTxt(e) + '.' + so);
+        if (e && e.a2) { if (subiu) e.message += naoVale; throw e; }
+        throw new Error((subiu ? 'Não foi registrado no banco: ' : 'Não foi para o Drive da medição: ') + fimErrTxt(e) + '.' + so + (subiu ? naoVale : ''));
       });
     }
     // os eventos do mês de um contrato (aditivo, suspensão, reinício, CAT…): sup_mes.dados.eventos da linha do contrato; entram na Prévia como "conferir"

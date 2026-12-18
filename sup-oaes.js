@@ -373,7 +373,7 @@
     if (!st.rows) return h + (st.erro ? '' : '<p class="sup-nota sup-cinza">Lendo o cadastro e as inspeções…</p>');   // sem ler, não mostra cadastro vazio nem "Editar"
     var nf = ins.length, nfotos = ins[0] && ins[0].dados && ins[0].dados.fotos ? ins[0].dados.fotos.length : 0;
     var ABAS = [['cad', 'Cadastro (Anexo A)'], ['croqui', 'Croqui'], ['insp', 'Inspeções (' + nf + ')']];
-    if (S.insp && !ins.some(function (r) { return r.id === S.insp; })) S.insp = '';
+    if (S.insp && !st.lendo && !ins.some(function (r) { return r.id === S.insp; })) S.insp = '';   // v429 (Neon, 2ª): com a OAE sendo lida (a inspeção pode ser nova), espera a leitura
     h += '<nav class="sup-seg sup-oa-abas" aria-label="Partes da OAE">' + ABAS.map(function (a) { return '<button type="button" data-s="oa-aba" data-v="' + a[0] + '" aria-pressed="' + (S.aba === a[0]) + '">' + x.esc(a[1]) + '</button>'; }).join('') + '</nav>';
     var orfa = !!(S.ie && S.ieOae === k && !S.ieNova && !ins.some(function (r) { return r.id === S.ieId; }));
     if (orfa && S.aba !== 'insp') h += '<p class="sup-nota sup-falta" role="alert">A inspeção de ' + x.esc(dBr(S.ie.data)) + ' que você editava foi tirada por outra pessoa. O rascunho (com as marcações do croqui) continua com você: abra para salvar como uma inspeção nova, ou descarte. <button type="button" class="btn small" data-s="oa-aba" data-v="insp">Abrir o rascunho</button> <button type="button" class="btn small" data-s="oa-icancela">Descartar</button></p>';
@@ -3278,7 +3278,7 @@
   function pedVista(x, p) {
     var P = pedDe(); if (!P) return;
     if (!PED_VIVO[P.fase] && p !== pedPg(P)) { PED = null; return; }   // terminou e a pessoa saiu: a barra some
-    if (p === pedPg(P)) P.fora = false;
+    if (p === pedPg(P)) P.fora = false; else if (PED_VIVO[P.fase]) P.fora = true;   // (Neon, 2ª) saiu pela própria página das OAEs ("‹ OAEs", outra OAE): some ao terminar
     if (P.fase !== 'abrir' || p !== pedPg(P)) return;
     if (P.tipo === 'p14') { S.aba = 'insp'; S.insp = P.id; S.iaba = 'notas'; } else if (P.tipo === 'p09') { S.aba = 'cad'; S.insp = ''; }
     P.fase = 'espera'; P.msg = 'Lendo ' + (P.tipo === 'vol' ? 'as OAEs' : 'a OAE') + ' no banco…';
@@ -3317,6 +3317,7 @@
       if (!st.rows || !fotoCompleta(P.k)) return;   // espera a leitura (carregaOae redesenha)
       if (!acha(x, P.k)) return pedErro(x, P, 'Esta OAE não está mais no site.');
       if (P.tipo === 'p14' && !inspsDe(P.k).some(function (r) { return r.id === P.id; })) return pedErro(x, P, 'Esta inspeção não está mais no banco: confira em Nossa medição.');
+      if (P.tipo === 'p14') { S.aba = 'insp'; S.insp = P.id; }   // (Neon, 2ª) a página mostra a inspeção que vai sair no PDF
     }
     P.fase = 'montando'; P.msg = 'Montando o PDF (o andamento aparece abaixo)…';
     if (P.tipo === 'p14') relMonta(x, P.k, P.id, 'pdf'); else if (P.tipo === 'p09') p09Monta(x, P.k, 'pdf'); else volMonta(x, 'pdf');
