@@ -2461,11 +2461,11 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-matriz td{height:44px;min-width:58px;padding:0}
 .md-matriz th{font-weight:600;text-align:left}
 .md-matriz th:first-child{min-width:160px;padding:6px 10px}
-.md-matriz .md-tot[aria-pressed="true"]{outline:2px solid var(--ink);outline-offset:-2px}
+.md-matriz .md-tot[aria-pressed="true"]:not(:focus-visible){outline:2px solid var(--ink);outline-offset:-2px}
 /* v431 (item 10): o quadrado com o número da medição; o mês escolhido em pílula azul no alto e a coluna dele contornada */
 .medicoes .md-matriz .md-mh.btn[aria-pressed="true"]{background:var(--dnit);border-color:var(--dnit);color:#fff}
 .medicoes .md-matriz .md-mh.btn[aria-pressed="true"] small{color:#fff}
-.md-matriz td.md-csel>.btn{outline:2px solid var(--ink);outline-offset:0}
+.md-matriz td.md-csel>.btn:not(:focus-visible){outline:2px solid var(--ink);outline-offset:0}   /* com o foco do teclado vale o anel azul de sempre (Neon, v431) */
 .medicoes .md-matriz .btn.md-med{background:var(--dnit);border-color:var(--dnit);color:#fff;font-weight:650}
 .medicoes .md-matriz .btn.md-med:hover{background:#2E4384}
 .medicoes .md-zero{background:#fff;border:1px solid var(--dnit);color:var(--dnit);font-weight:650}
@@ -2864,6 +2864,10 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
   .md-cel .md-nm small{font-size:10.5px;white-space:nowrap}
   .md-mes-res-n b{font-size:17px}
   .medicoes .md-mes-res-bt.btn{margin-left:-10px}
+}
+/* v431 (Neon): em 360 px os 6 meses cabem sem rolar a grade: o tipo e o lote do contrato quebram em duas linhas */
+@media(max-width:380px){
+  .md-cel .md-nm small{white-space:normal}
 }
 @media(max-width:600px){
   .md-card-desktop{display:none}
