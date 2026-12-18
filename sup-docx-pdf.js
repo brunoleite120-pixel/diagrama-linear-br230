@@ -330,8 +330,8 @@
         var m = C.vm === 'cont' ? { it: [], h: 0 } : medeCel(C, w - T.mE - T.mD, Md, campo);
         return { C: C, x: x, w: w, m: m };
       });
-      var hc = 0; cels.forEach(function (c) { if (!c.C.vm) hc = Math.max(hc, c.m.h); });
-      if (!cels.some(function (c) { return !c.C.vm; })) cels.forEach(function (c) { if (c.C.vm === 'ini' && c.C.nv === 1) hc = Math.max(hc, c.m.h); });
+      // a célula "restart" que não continua (mesclada numa linha só) conta como uma célula comum (v428, 4ª revisão: conferido no Word)
+      var hc = 0; cels.forEach(function (c) { if (!c.C.vm || (c.C.vm === 'ini' && (c.C.nv || 1) === 1)) hc = Math.max(hc, c.m.h); });
       return { L: L, cels: cels, hc: hc, topo: bw + (li === 0 && temB ? TAB_TOPO : 0) };
     });
     // a célula mesclada na vertical mais alta que as linhas dela empurra a última (hcB = a altura antes disso: no corpo, o poeTab
@@ -489,8 +489,9 @@
     // embaixo também as células mescladas (o Word fecha a borda no pé da página); na página seguinte o grupo continua vazio
     // v428 (2ª revisão do Neon, conferido no Word): o texto mesclado só fica na página se couber na parte do grupo que ficou nela;
     // senão vai inteiro para a parte da página seguinte (leva), centrado lá, e a parte de cima fica vazia
-    // soCab = a página nova só tem o cabeçalho repetido (conta como o alto da página: a linha que não cabe nela vai assim mesmo);
-    // semAvanco = viradas sem pôr linha nenhuma (a trava contra o laço sem fim)
+    // soCab = a página só tem linhas de cabeçalho até aqui (a linha que não cabe embaixo delas vai para uma página nova, sem o
+    // cabeçalho, como no Word); semAvanco = viradas sem pôr linha nenhuma (a trava contra o laço sem fim; a repetição do
+    // cabeçalho não conta como linha posta)
     var gr = [], leva = [], ult = null, bw = t.bw, soCab = false, semAvanco = 0;
     // (3ª revisão, conferido no Word) o cabeçalho da tabela não fica sozinho no pé da página: se nenhuma linha de dados coube
     // depois dele na 1ª página da tabela, ele vai junto para a página seguinte (cab0 = onde a tabela começou nesta página)
@@ -508,21 +509,24 @@
       if (c.C.fundo) g.lugar.ops.push({ op: 'ret', x: g.cx, y: g.yc, w: c.w, h: hG, cor: c.C.fundo });
       opsCel(g.lugar.ops, c, g.cx, g.yc, hG, T);
     };
-    var poe = function (r, i, parte) {
-      var li = i == null ? -1 : i;
+    var poe = function (r, i, parte, repete) {
+      var li = i == null ? -1 : i, vazia = F.topo || soCab;
       if (leva.length && li >= nCab) {   // a 1ª linha do grupo na página nova recebe o texto que não coube na anterior
         leva.forEach(function (g) { var lugar = { op: 'grupo', ops: [] }; F.pag.ops.push(lugar); gr.push({ c: g.c, cx: g.cx, yc: F.y + r.topo, lugar: lugar, ate: g.ate }); });
         leva = [];
       }
       opsLinhaTab(F.pag.ops, t, r, F.x0, F.y, r.h, { topo: F.topo, adia: function (c, cx, yc, lugar) { gr.push({ c: c, cx: cx, yc: yc, lugar: lugar, ate: li + (c.C.nv || 1) - 1 }); } });
       ult = { r: r, y: F.y, h: r.h }; F.y += r.h; F.topo = false;
-      if (li >= nCab) { soCab = false; semAvanco = 0; cab0 = null; }
+      if (li < nCab) soCab = vazia; else { soCab = false; cab0 = null; }
+      if (!repete) semAvanco = 0;   // (4ª revisão) a tabela só de linhas de cabeçalho também avança
       gr = gr.filter(function (g) { if (li >= g.ate && !parte) { fecha(g, F.y); return false; } return true; });
     };
     var cabe = function (r) { return F.y + r.h + bw / 2 <= F.fundo + EPS; };   // v428 (conferido no Word): a borda de baixo (até o meio) também precisa caber
     // página nova no meio da tabela: a 1ª linha (cabeçalho da tabela) se repete
-    var vira = function (i) {
-      if (cab0 && cab0.pag === F.pag && i >= nCab) { F.pag.ops.length = cab0.n; ult = null; }   // tira o cabeçalho sozinho desta página
+    // semCab = a página nova começa sem o cabeçalho repetido (a linha que não coube embaixo do cabeçalho sozinho)
+    var vira = function (i, semCab) {
+      // tira o cabeçalho sozinho desta página (também na tabela só de linhas de cabeçalho: conferido no Word)
+      var tira = !!(cab0 && cab0.pag === F.pag); if (tira) { F.pag.ops.length = cab0.n; ult = null; }
       cab0 = null;
       // (3ª revisão, conferido no Word) o texto mesclado que não cabe inteiro na parte do grupo nesta página se parte por linhas
       // (com as mesmas regras de viúva e órfã); o que não coube segue no alto da parte da página seguinte
@@ -539,8 +543,10 @@
       ult = null;
       // v428 (3ª revisão): a trava geral: se a tabela vira de página sem conseguir pôr linha nenhuma, para com um erro claro
       if (++semAvanco > 3) throw new Error('não deu para dividir uma tabela em páginas (há uma linha maior que a página)');
-      F.nova('nat'); if (i >= nCab) for (var j = 0; j < nCab; j++) poe(R[j], j);
-      soCab = i >= nCab && nCab > 0;
+      F.nova('nat'); soCab = false;
+      if (semCab) return;
+      if (i >= nCab) for (var j = 0; j < nCab; j++) poe(R[j], j, false, true);
+      else if (tira) for (var j2 = 0; j2 < i; j2++) poe(R[j2], j2);   // as linhas de cabeçalho tiradas vêm junto
     };
     // a linha que se parte: o que cabe fica, o resto vai para a página seguinte
     var partir = function (r, i) {
@@ -549,7 +555,7 @@
         if (++voltas > 2000) throw new Error('não deu para dividir uma tabela em páginas (uma linha não termina de se partir)');
         var corte = cortaLinha(resto, F.fundo - F.y - resto.topo - bw / 2, estica(resto, i).hc);   // v428: menos a borda de baixo, como no cabe()
         // (3ª revisão) no alto da página (ou só com o cabeçalho repetido) a linha vai assim mesmo: nunca vira de página sem fim
-        if (!corte.fica) { if (!F.topo && !soCab) { vira(i); continue; } poe(estica(resto, i), i); return; }
+        if (!corte.fica) { if (!F.topo) { vira(i, soCab); continue; } poe(estica(resto, i), i); return; }
         var fica = corte.vai ? corte.fica : estica(corte.fica, i);
         // (3ª revisão, conferido no Word) a parte de cima da última linha do grupo cresce até o texto mesclado caber inteiro,
         // se a página deixar; senão fica como está e o texto se parte na virada
@@ -566,7 +572,7 @@
       var r = estica(R[i], i);
       if (cabe(r)) { poe(r, i); continue; }
       if (!r.L.inteira && i >= nCab && F.fundo - F.y - r.topo >= 12) { partir(R[i], i); continue; }
-      if (!F.topo && !soCab) { vira(i); r = estica(R[i], i); }
+      if (!F.topo) { vira(i, soCab); r = estica(R[i], i); }
       if (cabe(r) || r.L.inteira || i < nCab) poe(r, i); else partir(R[i], i);
     }
     gr.forEach(function (g) { fecha(g, F.y); });
@@ -586,7 +592,8 @@
       if (j < ci) a.push(q);
       else { if (corte == null) corte = q.y; b.push({ ln: q.ln, P: q.P, tab: q.tab, borda: q.borda, y: q.y - corte, k: q.k, n: q.n }); }
     });
-    var ha = a.length ? Math.max.apply(null, a.map(alt)) : 0;
+    // a célula que cabe inteira leva também o espaço depois (v428, 4ª revisão: conferido no Word com 10 pt depois)
+    var ha = !b.length ? c.m.h : a.length ? Math.max.apply(null, a.map(alt)) : 0;
     var hb = b.length ? Math.max.apply(null, b.map(alt)) + (c.m.h - (it.length ? Math.max.apply(null, it.map(alt)) : 0)) : 0;
     return { a: a, b: b, ha: ha, hb: hb, cA: { C: mescla(c.C, {}), x: c.x, w: c.w, m: { it: a, h: ha } }, cB: { C: mescla(c.C, {}), x: c.x, w: c.w, m: { it: b, h: hb } } };   // cada parte segue o alinhamento vertical da célula
   }
