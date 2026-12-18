@@ -2210,11 +2210,14 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-parte{display:block;font-size:11.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
 .md-parte-pi{display:flex;flex-direction:column;gap:6px}
 .md-parte-pi>.md-saldo{font-size:13.5px}
+.md-parte-pi>.md-saldo,.md-parte-pi>.md-medido,.md-bar-rot,.md-cx-l,.md-comp-num,.md-comp-top{flex-wrap:wrap;row-gap:2px}
+.md-parte-pi>.md-saldo>*,.md-parte-pi>.md-medido>*,.md-bar-rot>*{min-width:0;white-space:normal}
 .md-parte-pi>.md-saldo .md-accent{font-size:15px}
 .md-barra{position:relative;display:block}
 .md-barra>.md-bar{margin:4px 0}
 .md-traco{position:absolute;top:0;bottom:0;width:2px;border-radius:1px;background:var(--ink)}
-.md-bar-rot{display:flex;justify-content:space-between;gap:8px;margin-top:-3px;font-size:12px;color:var(--ink-3);white-space:nowrap}
+.md-bar-rot{display:flex;justify-content:space-between;gap:0 8px;margin-top:-3px;font-size:12px;color:var(--ink-3)}
+.md-bar-rot>span:last-child{margin-left:auto;text-align:right}
 .md-bar-rot b{color:var(--ink-2)}
 .md-prev,.md-fim{margin:0;font-size:13px;line-height:1.45;color:var(--ink-2)}
 .md-prev b,.md-fim b{color:var(--ink)}
@@ -2266,6 +2269,7 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-comp-ult b{color:var(--ink)}
 .md-comp-ult .md-nw{white-space:nowrap}
 @media(max-width:1100px){.md-cards.md-compactos{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1101px) and (max-width:1320px){html.col-l .md-cards.md-compactos{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:860px){.md-cards.md-compactos{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .md-vazio{padding:12px 0;color:var(--ink-3)}
 .md-resultado{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line-2);padding-top:12px}
@@ -2888,7 +2892,7 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
   .medicoes .md-card-cel .md-saldo{font-size:13.5px}
   .md-cards.md-compactos{grid-template-columns:minmax(0,1fr);gap:0;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--panel)}
   .md-compactos>.md-card-aberto{grid-column:auto;grid-row:auto;margin:8px;border-color:var(--accent)}
-  .md-compactos .md-comp{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"nome num" "bar bar" "ult selos";align-items:center;gap:5px 10px;min-height:44px;padding:9px 12px;border:0;border-bottom:1px solid var(--line-2);border-left:4px solid transparent;border-radius:0;box-shadow:none}
+  .md-compactos .md-comp{display:grid;grid-template-columns:fit-content(56%) minmax(0,1fr);grid-template-areas:"nome num" "bar bar" "ult selos";align-items:center;gap:5px 10px;min-height:44px;padding:9px 12px;border:0;border-bottom:1px solid var(--line-2);border-left:4px solid transparent;border-radius:0;box-shadow:none}
   .md-compactos .md-comp:last-child{border-bottom:0}
   .md-compactos .md-comp.md-borda-dg{border-left-color:var(--danger)}
   .md-compactos .md-comp.md-borda-at{border-left-color:var(--atencao-forte)}
@@ -2896,12 +2900,13 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
   .md-compactos .md-comp-top{grid-area:nome}
   .md-compactos .md-comp-top b{font-size:15px}
   .md-compactos .md-comp-top small,.md-compactos .md-comp-mais{display:none}
-  .md-compactos .md-comp-num{grid-area:num;justify-content:flex-end;gap:6px;font-size:13px}
+  .md-compactos .md-comp-num{grid-area:num;justify-content:flex-end;gap:0 6px;font-size:13px;text-align:right;min-width:0}
   .md-compactos .md-comp-num .md-accent{font-size:14px}
   .md-compactos .md-comp .md-barra{grid-area:bar}
   .md-compactos .md-comp .md-barra>.md-bar{height:6px}
-  .md-compactos .md-comp-ult{grid-area:ult;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .md-compactos .md-comp .md-selos{grid-area:selos;justify-content:flex-end;gap:4px}
+  .md-compactos .md-comp-ult{grid-area:ult;font-size:13px;white-space:nowrap;align-self:start}
+  .md-compactos .md-comp .md-selos{grid-area:selos;justify-content:flex-end;gap:4px;min-width:0}
+  .md-compactos .md-comp-top{flex-wrap:nowrap}
   .md-compactos .md-comp .md-selos .md-chip-ct{font-size:12px;padding:1px 7px}
 }
 /* ---------- v276 (proposta única 3): celular. A barra do alto vira a linha de contexto: marca · contrato ▾ · lupa · menu.

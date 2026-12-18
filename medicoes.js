@@ -221,14 +221,16 @@
     function prevInfo(d) {
       if (!d.ult || !(d.pi > 0) || d.fim == null || d.proje == null) return null;
       if (d.proje > d.pi && d.ritmo > 0) return { mes: d.ultima + Math.ceil(Math.max(0, d.pi - d.total) / d.ritmo), pct: 100, acaba: true, larg: 100 };
-      return { mes: d.fim, pct: Math.round(d.proje / d.pi * 100), acaba: false, larg: Number(largura(d.proje / d.pi * 100)) };
+      return { mes: d.fim, pct: Math.max(0, Math.round(d.proje / d.pi * 100)), acaba: false, larg: Number(largura(d.proje / d.pi * 100)) };
     }
     function prevRot(d) { var pv = prevInfo(d); return pv ? 'previsão: ' + mesTxt(pv.mes) + ' → ' + pv.pct + '%' : projTxt(d); }
     function prevFrase(d) {
       var pv = prevInfo(d);
       if (!pv) return (d.ritmo != null ? 'Ritmo das 6 últimas medições: ' + moeda(d.ritmo, '/mês') + '. ' : '') + esc(projTxt(d)) + '.';
       var r = d.ritmo != null ? ' (' + moeda(d.ritmo, '/mês') + ')' : '';
-      if (pv.acaba) return 'No ritmo atual' + r + ', o PI acaba em <b>' + esc(mesTxt(pv.mes)) + '</b>' + (pv.mes < d.fim ? ', antes do fim (' + esc(mesTxt(d.fim)) + ').' : ', no fim do prazo (' + esc(mesTxt(d.fim)) + ').');
+      if (pv.acaba) return 'No ritmo atual' + r + ', o PI acaba em <b>' + esc(mesTxt(pv.mes)) + '</b>' + (pv.mes < d.fim ? ', antes do fim (' + esc(mesTxt(d.fim)) + ').' : pv.mes > d.fim ? ', depois do fim do prazo (' + esc(mesTxt(d.fim)) + ').' : ', no fim do prazo (' + esc(mesTxt(d.fim)) + ').');
+      // a última medição já é de depois do fim do prazo: não há o que prever até lá
+      if (d.ultima > d.fim) return 'O fim do prazo usado na conta (' + esc(mesTxt(d.fim)) + ') é anterior à última medição (' + esc(mesTxt(d.ultima)) + '); medido até aqui: <b>' + pv.pct + '%</b>.';
       return 'No ritmo atual' + r + ', chega a <b>' + pv.pct + '% em ' + esc(mesTxt(pv.mes)) + '</b>, o fim do prazo.';
     }
     function barraPrev(d, rot) {
@@ -236,7 +238,7 @@
       var pv = prevInfo(d), hj = pctCurto(d.total / d.pi * 100);
       var b = '<span class="md-barra"><span class="md-bar" role="img" aria-label="' + esc('Medido hoje ' + hj + ' (' + baseTxt(d) + '); ' + (pv ? prevRot(d) + ' no ritmo atual' : projTxt(d))) + '">' +
         (pv ? '<i class="md-proj" style="width:' + pv.larg.toFixed(2) + '%"></i>' : '') + '<i style="width:' + largura(d.total / d.pi * 100) + '%"></i></span>' +
-        (pv ? '<i class="md-traco" style="left:min(calc(' + pv.larg.toFixed(2) + '% - 1px),calc(100% - 2px))" aria-hidden="true"></i>' : '') + '</span>';
+        (pv ? '<i class="md-traco" style="left:clamp(0px,calc(' + pv.larg.toFixed(2) + '% - 1px),calc(100% - 2px))" aria-hidden="true"></i>' : '') + '</span>';
       if (!rot) return b;
       return b + '<span class="md-bar-rot" aria-hidden="true"><span>hoje <b>' + esc(hj) + '</b></span><span>' + (pv ? 'previsão: <b>' + esc(mesTxt(pv.mes) + ' → ' + pv.pct + '%') + '</b>' : esc(projTxt(d))) + '</span></span>';
     }
@@ -260,7 +262,8 @@
     }
     // a parte de cima: o contrato a preços iniciais
     function parteContrato(c, d) {
-      var p = prazosCt(c, d), ne = dias(p.exe), tn = tomDias(ne, 45, 120);
+      // vermelho até 90 dias, como o selo e o compacto (revisão do Neon da v430)
+      var p = prazosCt(c, d), ne = dias(p.exe), tn = tomDias(ne, 90, 120);
       return '<div class="md-parte-pi"><span class="md-parte">Contrato · a preços iniciais (PI)</span>' + pctSaldo(d, 'div') + barraPrev(d, true) +
         '<div class="md-medido"><span><b>' + moeda(d.total) + '</b> medido</span><span title="' + esc(d.base) + '">' + (d.pi != null ? 'de ' + moeda(d.pi) + ' (' + esc(d.base.replace(/ \(.+\)$/, '')) + ')' : 'falta o PI') + '</span></div>' +
         '<p class="md-prev" title="' + esc('Ritmo: ' + ritmoTxt(d)) + '">' + prevFrase(d) + '</p>' +
@@ -280,7 +283,7 @@
         (d.reaj != null ? ' · <span class="md-nw" title="' + esc('Com reajuste ' + dinheiro(d.reaj) + ' · totais de ' + nMed(d.nReaj) + ' no SIAC') + '">medido com reajuste <b>' + moeda(d.reaj) + '</b></span>' : '') + '</div>' +
         '<small class="md-cx-falta' + atr + '">' + esc(falta(d)) + '</small>';
       h += '<div class="md-cx-emp"><span>Saldo de empenho <b>' + (e ? moeda(e.saldo) : '—') + '</b></span>' +
-        (e ? '<small class="' + (e.saldo < tu ? 'md-tom-at' : '') + '">' + esc((e.saldo < tu ? 'não cobre' : 'cobre') + ' uma medição como a última (' + compacto(tu) + ')') + '</small>' : '') + '</div>';
+        (e && tu > 0 ? '<small class="' + (e.saldo < tu ? 'md-tom-at' : '') + '">' + esc((e.saldo < tu ? 'não cobre' : 'cobre') + ' uma medição como a última (' + compacto(tu) + ')') + '</small>' : '') + '</div>';
       return h + '</div>';
     }
     function cartao(c) {
@@ -2684,7 +2687,7 @@
         try { history.back(); } catch (e) { folhaPula = false; }
         return true;
       },
-      limpar: function () { fechaFolha(); geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; host.innerHTML = ''; }
+      limpar: function () { fechaFolha(); geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; abertos = {}; host.innerHTML = ''; }
     };
   };
 })();

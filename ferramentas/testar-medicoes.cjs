@@ -410,5 +410,36 @@ function fila() {
     avanca();
   });
 }
-try { calculos(); acessos(); reais(); oaes(); desenho(); a3(); } catch (e) { console.error(e); process.exitCode = 1; }
+// v430 (revisão do Neon): as bordas do cartão. O "hoje" do teste é 20/10/2026
+function bordas430() {
+  function cartaoDe(id, meds, pi, fim, siac) {
+    var c = cto(id), a = analise(meds);
+    c.valores = [{ rotulo: 'PI vigente', valor: pi }]; c.prazos = fim ? [{ fim: 'exec', data: fim }] : [];
+    if (siac) a.siac = siac;
+    var h = tela([c], { [id]: a }).host.innerHTML;
+    return h.slice(h.indexOf('<article'), h.indexOf('</article>'));
+  }
+  // 1. fim em 56 dias: vermelho no selo e na linha "Fim da execução"
+  var h = cartaoDe('f56', [med(1, '2026-09', 100)], 10000, '2026-12-15');
+  ok(/<span class="md-chip-ct dg"[^>]*>Fim em 56 dias<\/span>/.test(h) && h.includes('Fim da execução <b class="md-tom-dg">15/12/2026 · faltam 56 dias</b>'), 'fim em 56 dias vermelho no selo e na linha do fim');
+  h = cartaoDe('f100', [med(1, '2026-09', 100)], 10000, '2027-01-28');
+  ok(/<span class="md-chip-ct at"[^>]*>Fim em 100 dias<\/span>/.test(h) && h.includes('Fim da execução <b class="md-tom-at">'), 'fim em 100 dias âmbar no selo e na linha do fim');
+  // 2. empenho contra a última zerada: sem comparação
+  h = cartaoDe('emp0', [med(1, '2026-08', 500), med(2, '2026-09', 0)], 10000, '2027-12-31', { ficha: { pi_vigente: 10000 }, medicoes: { 2: { total: 0 } }, empenho: { saldo: 0 } });
+  ok(h.includes('Saldo de empenho <b>') && !h.includes('uma medição como a última'), 'última zerada: sem "cobre uma medição como a última"');
+  h = cartaoDe('emp1', [med(1, '2026-08', 500), med(2, '2026-09', 400)], 10000, '2027-12-31', { ficha: { pi_vigente: 10000 }, medicoes: { 2: { total: 400 } }, empenho: { saldo: 100 } });
+  ok(h.includes('não cobre uma medição como a última (R$ 400,00)'), 'última com valor: compara o empenho');
+  // 5a. o PI acaba depois do fim do prazo; e a última medição já depois do fim
+  h = cartaoDe('dep', [med(1, '2026-07', 500), med(2, '2026-09', 600)], 1000, '2026-08-31');
+  ok(h.includes('o PI acaba em <b>set/26</b>, depois do fim do prazo (ago/26).'), 'PI acaba depois do fim: a frase diz "depois do fim"');
+  h = cartaoDe('dep2', [med(1, '2026-07', 100), med(2, '2026-09', 100)], 10000, '2026-08-31');
+  ok(h.includes('é anterior à última medição (set/26); medido até aqui: <b>2%</b>.'), 'última medição depois do fim: sem prever até um mês que passou');
+  // 5b. tudo zerado: o traço fica dentro da barra
+  h = cartaoDe('zero', [med(1, '2026-08', 0), med(2, '2026-09', 0)], 1000, '2027-12-31');
+  ok(h.includes('class="md-traco" style="left:clamp(0px,calc(0.00% - 1px),calc(100% - 2px))"'), 'previsão zerada: traço preso dentro da barra');
+  // 5c. ritmo negativo (estorno): nunca % negativo
+  h = cartaoDe('neg', [med(1, '2026-08', 100), med(2, '2026-09', -300)], 1000, '2027-12-31');
+  ok(h.includes('chega a <b>0% em dez/27</b>') && h.includes('previsão: <b>dez/27 → 0%</b>') && !/→ -\d/.test(h), 'ritmo negativo: previsão em 0%, sem % negativo');
+}
+try { calculos(); acessos(); reais(); oaes(); desenho(); a3(); bordas430(); } catch (e) { console.error(e); process.exitCode = 1; }
 if (!process.exitCode) corrida().then(pontosCriticos).then(fila).then(function () { console.log(testes + ' verificações de medições passaram.'); }, function (e) { console.error(e); process.exitCode = 1; });
