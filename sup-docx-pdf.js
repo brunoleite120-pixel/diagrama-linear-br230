@@ -479,7 +479,9 @@
     // v428 (Neon): a mescla vertical que passa de página. Os grupos abertos (gr) guardam o lugar do fundo e do texto; no fim do
     // grupo ou da página eles entram com a altura da parte do grupo nesta página. Na virada, a última linha da página fecha
     // embaixo também as células mescladas (o Word fecha a borda no pé da página); na página seguinte o grupo continua vazio
-    var gr = [], ult = null, bw = t.bw;
+    // v428 (2ª revisão do Neon, conferido no Word): o texto mesclado só fica na página se couber na parte do grupo que ficou nela;
+    // senão vai inteiro para a parte da página seguinte (leva), centrado lá, e a parte de cima fica vazia
+    var gr = [], leva = [], ult = null, bw = t.bw;
     var fecha = function (g, yFim) {
       var c = g.c, hG = yFim - g.yc;
       if (c.C.fundo) g.lugar.ops.push({ op: 'ret', x: g.cx, y: g.yc, w: c.w, h: hG, cor: c.C.fundo });
@@ -487,14 +489,18 @@
     };
     var poe = function (r, i, parte) {
       var li = i == null ? -1 : i;
+      if (leva.length && li >= nCab) {   // a 1ª linha do grupo na página nova recebe o texto que não coube na anterior
+        leva.forEach(function (g) { var lugar = { op: 'grupo', ops: [] }; F.pag.ops.push(lugar); gr.push({ c: g.c, cx: g.cx, yc: F.y + r.topo, lugar: lugar, ate: g.ate }); });
+        leva = [];
+      }
       opsLinhaTab(F.pag.ops, t, r, F.x0, F.y, r.h, { topo: F.topo, adia: function (c, cx, yc, lugar) { gr.push({ c: c, cx: cx, yc: yc, lugar: lugar, ate: li + (c.C.nv || 1) - 1 }); } });
       ult = { r: r, y: F.y, h: r.h }; F.y += r.h; F.topo = false;
       gr = gr.filter(function (g) { if (li >= g.ate && !parte) { fecha(g, F.y); return false; } return true; });
     };
-    var cabe = function (r) { return F.y + r.h <= F.fundo + EPS; };
+    var cabe = function (r) { return F.y + r.h + bw / 2 <= F.fundo + EPS; };   // v428 (conferido no Word): a borda de baixo (até o meio) também precisa caber
     // página nova no meio da tabela: a 1ª linha (cabeçalho da tabela) se repete
     var vira = function (i) {
-      gr.forEach(function (g) { fecha(g, F.y); }); gr = [];
+      gr.forEach(function (g) { if (g.c.m.h > F.y - g.yc + EPS) leva.push(g); else fecha(g, F.y); }); gr = [];
       if (ult && t.temB) ult.r.cels.forEach(function (c) {
         if (grupoV(c) || (c.C.vm === 'cont' && !c.C.fimGrupo)) F.pag.ops.push({ op: 'lin', x1: F.x0 + c.x, y1: ult.y + ult.h + bw / 2, x2: F.x0 + c.x + c.w, y2: ult.y + ult.h + bw / 2, w: bw, cor: (T.bd.insideH || T.bd.top).cor });
       });
@@ -505,7 +511,7 @@
     var partir = function (r, i) {
       var resto = r;
       while (resto) {
-        var corte = cortaLinha(resto, F.fundo - F.y - resto.topo);
+        var corte = cortaLinha(resto, F.fundo - F.y - resto.topo - bw / 2);   // v428: menos a borda de baixo, como no cabe()
         if (!corte.fica) { if (!F.topo) { vira(i); continue; } poe(resto, i); return; }
         poe(corte.fica, i, !!corte.vai);
         resto = corte.vai; if (resto) vira(i);
@@ -523,20 +529,18 @@
   }
   // corta o conteúdo das células de uma linha da tabela na altura livre
   function cortaLinha(r, livre) {
-    var fica = [], vai = [], hf = 0, hv = 0, algum = false, sobra = false;
-    // v428 (Neon): a linha que começa uma mescla vertical só se parte se o texto mesclado couber no que sobra da página (senão o
-    // Word leva a linha inteira para a página seguinte)
-    if (r.cels.some(function (c) { return grupoV(c) && c.m.h > livre + EPS; })) return { fica: null, vai: r };
+    var fica = [], vai = [], hf = 0, hv = 0, algum = false, sobra = false, semNada = false;
     r.cels.forEach(function (c) {
-      // v428 (Neon): a célula mesclada na vertical não se parte: o texto do grupo fica inteiro na 1ª parte (é posto no fim do
-      // grupo ou da página) e a parte que vai para a página seguinte é a continuação vazia do grupo
+      // v428 (Neon): a célula mesclada na vertical não se parte: o texto do grupo fica inteiro numa das partes (é posto no fim do
+      // grupo ou da página, em poeTab) e a parte que vai para a página seguinte é a continuação do grupo
       if (grupoV(c) || c.C.vm === 'cont') {
         fica.push({ C: c.C, x: c.x, w: c.w, m: c.m });
         vai.push({ C: mescla(c.C, { vm: 'cont', fimGrupo: c.C.vm === 'cont' ? c.C.fimGrupo : false }), x: c.x, w: c.w, m: { it: [], h: 0 } });
         return;
       }
       var it = c.m.it, a = [], b = [], corte = null, ci = it.length;
-      for (var j = 0; j < it.length; j++) { var q0 = it[j], alt0 = q0.ln ? q0.ln.h : q0.tab ? q0.tab.h : 0; if (q0.y + alt0 > livre + EPS) { ci = j; break; } }
+      // a última linha da célula só cabe com o espaço que vem depois dela (v428: senão a linha ficava "inteira" e mais baixa que no Word)
+      for (var j = 0; j < it.length; j++) { var q0 = it[j], alt0 = q0.ln ? q0.ln.h : q0.tab ? q0.tab.h : 0; if (j === it.length - 1) alt0 = c.m.h - q0.y; if (q0.y + alt0 > livre + EPS) { ci = j; break; } }
       // na célula que se parte o Word não deixa a última linha sozinha na página seguinte nem a 1ª sozinha embaixo
       // (v428: conferido no Word com o caso do 7.0; o parágrafo de duas ou três linhas vai inteiro)
       if (ci < it.length && it[ci].ln && it[ci].n - it[ci].k === 1 && it[ci].k >= 1) ci -= 1;
@@ -546,13 +550,15 @@
         else { if (corte == null) corte = q.y; b.push({ ln: q.ln, P: q.P, tab: q.tab, borda: q.borda, y: q.y - corte, k: q.k, n: q.n }); }
       });
       if (a.length) algum = true; if (b.length) sobra = true;
+      if (it.length && !a.length) semNada = true;
       var ha = a.length ? Math.max.apply(null, a.map(function (q) { return q.y + (q.ln ? q.ln.h : q.tab ? q.tab.h : 0); })) : 0;
       var hb = b.length ? Math.max.apply(null, b.map(function (q) { return q.y + (q.ln ? q.ln.h : q.tab ? q.tab.h : 0); })) + (c.m.h - (it.length ? Math.max.apply(null, it.map(function (q) { return q.y + (q.ln ? q.ln.h : q.tab ? q.tab.h : 0); })) : 0)) : 0;
       hf = Math.max(hf, ha); hv = Math.max(hv, hb);
       var cA = { C: mescla(c.C, {}), x: c.x, w: c.w, m: { it: a, h: ha } }, cB = { C: mescla(c.C, {}), x: c.x, w: c.w, m: { it: b, h: hb } };   // cada parte segue o alinhamento vertical da célula
       fica.push(cA); vai.push(cB);
     });
-    if (!algum) return { fica: null, vai: r };
+    // v428 (conferido no Word): se uma célula com texto não consegue deixar nada nesta página, a linha vai inteira para a seguinte
+    if (!algum || semNada) return { fica: null, vai: r };
     var rf = { L: r.L, cels: fica, hc: hf, topo: r.topo }; rf.h = rf.topo + hf;
     if (!sobra) return { fica: rf, vai: null };
     var rv = { L: r.L, cels: vai, hc: hv, topo: r.topo }; rv.h = rv.topo + hv;
