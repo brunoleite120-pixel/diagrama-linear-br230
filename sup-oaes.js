@@ -454,6 +454,7 @@
     // (Neon, v427) o que estava na tela no toque: o cadastro (com o cache completo) e os números da OAE no contrato
     var oSig = function () { var z = acha(x, k); return z ? [z.ext, z.larg, z.km, z.inc || ''].join('|') : null; };
     var v0 = fotoCompleta(k) ? cadSig(linhas(k)) : null, o0 = oSig();
+    var ped = pdf ? pedPega('p09', k) : null;   // v429 (A2): pedido de Relatórios e anexos
     var se = S.ses, eu = S.rel = { k: k, id: 'p09', tipo: pdf ? 'pdf' : 'docx', ocupado: true, msg: 'Preparando…' }, v = null;
     var vivo = function () { return se === S.ses && S.rel === eu; };
     // (revisão) vale = a montagem é a corrente, o cache está completo, o cadastro do cache é o da conferência no banco e a OAE do contrato não mudou
@@ -473,6 +474,7 @@
       if (naTela) refoca(bSel);
       if (t && !naTela) x.api.toast(t, 9000);   // quem saiu da OAE fica sabendo
     };
+    if (ped) fim = pedFim(ped, fim);
     x.redesenha();
     var bt0 = document.querySelector(bSel); if (bt0 && (!document.activeElement || document.activeElement === document.body)) bt0.focus();
     var o, cad, R, lq0 = novaLeit();   // (Neon, v427) o número da leitura sai antes de pedir (como no relMonta)
@@ -525,7 +527,9 @@
         return pdf ? pdfDe(res, 'Relatório de Cadastro de OAE (Norma DNIT 010/2024) - ' + R.oae.nome, msg, vale) : res;   // v428 (F6): o PDF é desenhado depois da trava, com vale() a cada página
       }).then(function (res) {
         if (!vale()) throw new Error('parado');
-        var nm = p09Nome(R, pdf ? 'pdf' : 'docx'), ca = cad.anexoA || {}, vazio = !(cad.tramos || []).some(function (t) { return t && (t.tramo || t.tipo_estrutura || t.extensao); }) && !(cad.elementos || []).some(function (e) { return e && e.familia; });
+        var nm = p09Nome(R, pdf ? 'pdf' : 'docx'), ca = cad.anexoA || {};
+        if (ped) pedEntrega(x, ped, nm, res.blob, res.paginas, pedVers(k, null));   // v429 (A2): depois da trava final
+        var vazio = !(cad.tramos || []).some(function (t) { return t && (t.tramo || t.tipo_estrutura || t.extensao); }) && !(cad.elementos || []).some(function (e) { return e && e.familia; });
         return salvou(x, nm, res.blob, 'Relatório do P09 salvo: ' + nm, 'Relatório do P09', fim, function (q) {
           return q + ': ' + nm + ' (' + (pdf ? res.paginas + ' páginas, ' : '') + 'Anexo A e ' + R.croquis.length + ' vistas do croqui).' + (R.data ? '' : ' Atenção: o cadastro está sem a data do levantamento (aba Croqui).') +
             (vazio ? ' Atenção: o cadastro não tem tramos nem elementos: o Anexo A sai com "Não informado".' : '') +
@@ -1992,6 +1996,7 @@
     if ((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado) || S.ed || S.ie) return;   // com o cadastro ou a inspeção em edição, o relatório sairia com o que está no banco
     var o = acha(x, k), r = inspsDe(k).filter(function (z) { return z.id === id; })[0], cr = cadDe(k);
     if (!o || !r || !r.dados || r.dados.tipo === 'antiga') return;
+    var ped = tipo === 'pdf' ? pedPega('p14', k, id) : null;   // v429 (A2): pedido de Relatórios e anexos
     var s = clone(r.dados), cad = cr && cr.dados ? clone(cr.dados) : {}, se = S.ses, eu = S.rel = { k: k, id: id, ocupado: true, msg: 'Preparando…' };
     avisoCel(x, tipo);   // v426 (O20): só no Word (o Excel não tem foto)
     // (Astra, v411, 4ª e 5ª) vivo = esta montagem ainda é a corrente; vale = e as versões da inspeção e do cadastro no cache são as
@@ -1999,6 +2004,7 @@
     var vivo = function () { return se === S.ses && S.rel === eu; }, vale = function () { return vivo() && confereVale(k, id, eu.v); };
     var msg = function (t) { if (!vale()) return; eu.msg = t; var el = document.getElementById('oa-rel-st'); if (el) el.textContent = t; };
     var fim = function (t, erro) { if (!vivo()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro; if (podeRedesenhar()) x.redesenha(); else depoisDoCampo(x, se); };
+    if (ped) fim = pedFim(ped, fim);
     x.redesenha();
     // v393 (N18): relê a OAE no banco antes de montar; se a inspeção ou o cadastro mudou em outro aparelho, a tela é atualizada e o relatório não sai com a versão velha
     // (Neon, v393) versão e conteúdo (o mesmo id recriado com a versão 1); sem cadastro = -1; a montagem usa o que veio do banco
@@ -2033,6 +2039,7 @@
           return selo(x, k, id, eu.v).then(function () { if (!vale()) throw new Error('parado'); return res; });   // (7ª) a trava final
         }).then(function (res) {
           var nm = relNome(R, pdf ? 'pdf' : 'docx'), semF = R.fotos.filter(function (f) { return !f.img; }).length, outros = res.avisos.filter(function (a) { return !/^Fig\./.test(a); });
+          if (ped) pedEntrega(x, ped, nm, res.blob, res.paginas, pedVers(k, id));   // v429 (A2): depois da trava final
           return salvou(x, nm, res.blob, 'Relatório salvo: ' + nm, pdf ? 'PDF' : 'Word', fim, function (q) { return q + ': ' + nm + ' (' + (pdf ? res.paginas + ' páginas, ' : '') + R.fotos.length + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + ', ' + R.croquis.length + (R.croquis.length === 1 ? ' croqui' : ' croquis') + ').' +
             (lug ? ' Atenção: ' + lug + '.' : '') + flT + (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + (pdf ? '' : ' Para o PDF, abra no Word e salve como PDF ou use o botão Relatório (PDF).'); });
         });
@@ -2494,11 +2501,13 @@
     var V0 = S.vol; if (!V0 || V0.ocupado) return;
     if ((S.rel && S.rel.ocupado) || S.ed || S.ie) { x.api.toast('Termine o relatório ou a edição aberta antes de montar o volume.', 5000); return; }
     var esc = volEscolhidas(x); if (!esc.length) return;
+    var ped = tipo === 'pdf' ? pedPega('vol', null, null, esc) : null;   // v429 (A2): pedido de Relatórios e anexos (as inspeções do mês)
     var se = S.ses, eu = V0.job = {}, hoje = new Date();
     avisoCel(x, tipo);   // v426 (O20): só no Word (o Excel não tem foto)
     var vale = function () { return se === S.ses && S.vol === V0 && V0.job === eu; };
     var msg = function (t) { if (!vale()) return; V0.msg = t; var el = document.getElementById('oa-vol-st'); if (el) el.textContent = t; };
     var fim = function (t, erro) { if (!vale()) return; V0.ocupado = false; V0.msg = t; V0.erro = !!erro; x.redesenha(); };
+    if (ped) fim = pedFim(ped, fim);
     V0.ocupado = true; V0.erro = false; V0.msg = 'Preparando…'; x.redesenha();
     var Rs = [], res = [], semRes = [], aConf = [], faltaFig = [], lidos = {};
     carregaJs('Planilha').then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_LOGOS'); }).then(function () { return tipo === 'xlsx' ? null : carregaJs('SUP_OAE_NORMA'); }).then(function () { return carregaJs('SupOaeRel'); })
@@ -2559,6 +2568,7 @@
             if (!vale()) return;
             var semF = Rs.reduce(function (t, R) { return t + R.fotos.filter(function (f) { return !f.img; }).length; }, 0), outros = r.avisos.filter(function (a) { return !/^Fig\./.test(a); });
             var pdf = tipo === 'pdf';
+            if (ped) pedEntrega(x, ped, nm, r.blob, r.paginas, esc.map(function (q) { var rw = lidos[q.k] || [], ri = rw.filter(function (z) { return z.id === q.id; })[0], rc = rw.filter(function (z) { return z.id === 'cad'; })[0]; return { k: q.k, id: q.id, vI: ri ? ri.versao || 0 : null, vC: rc ? rc.versao || 0 : -1 }; }));   // v429 (A2)
             return salvou(x, nm, r.blob, 'Volume salvo: ' + nm, pdf ? 'PDF' : 'Word', fim, function (q) { return q + ': ' + nm + ' (' + (pdf ? r.paginas + ' páginas, ' : '') + Rs.length + ' OAEs, ' + nFotos + ' fotos' + (semF ? ', ' + semF + ' sem a imagem' : '') + (V.mapa ? (semXY.length ? ', fora do mapa por falta do km: ' + eLista(semXY) : '') : semXY.length === Rs.length ? ', sem o mapa: falta o km das OAEs' : ', sem o mapa: não deu para desenhar') + (V.assin ? '' : ', assinatura em branco') + ').' + avRes +
               (outros.length ? ' ' + outros.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + (pdf ? '' : ' Ao abrir, o Word pergunta se atualiza os campos: responda Sim (é o índice). Para o PDF, salve como PDF no Word ou use o botão Volume (PDF).'); });
           });
@@ -3017,11 +3027,12 @@
   }
   function pagina(x) {
     var p = x.pg(); S.api = x.api; xUlt = x;
-    if (p !== 'oaes-vol') volPara();   // v380: fora da página do volume, a montagem para
+    if (p !== 'oaes-vol') { pedSai(p); volPara(); }   // v380: fora da página do volume, a montagem para (v429: e o pedido do volume)
     if (p !== 'oae:' + S.vista) S.ncVai = null;   // v381: outra página (lista, carga, volume, outra OAE) cancela a abertura pendente da NC
-    if (p === 'oaes-carga') return pagCarga(x);
-    if (p === 'oaes-vol') return pagVol(x);
-    if (p.indexOf('oae:') === 0) { var k = p.slice(4); if (S.edOae && S.edOae !== k) { S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; } if (S.ieOae && S.ieOae !== k) ieSai(); if (S.vista !== k) { S.vista = k; S.aba = 'cad'; S.insp = ''; S.cq = { insp: '', vista: 'planta', sel: null, parte: null, partes: [] }; } return pagOae(x, k); }
+    if (p === 'oaes-carga') { pedVista(p); return pagCarga(x); }
+    if (p === 'oaes-vol') { pedVista(p); return pedBarra(x, p) + pagVol(x); }   // v429 (A2): o pedido de Relatórios e anexos
+    if (p.indexOf('oae:') === 0) { var k = p.slice(4); if (S.edOae && S.edOae !== k) { S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; } if (S.ieOae && S.ieOae !== k) ieSai(); if (S.vista !== k) { S.vista = k; S.aba = 'cad'; S.insp = ''; S.cq = { insp: '', vista: 'planta', sel: null, parte: null, partes: [] }; } pedVista(p); return pedBarra(x, p) + pagOae(x, k); }
+    pedVista(p);
     S.vista = '';
     return lista(x);
   }
@@ -3212,7 +3223,83 @@
   var voltaPend = null;
   function volta(k, insp, aba, iaba) { if (!k) { voltaPend = null; return; } voltaPend = { k: k, insp: insp || '', aba: aba === 'croqui' ? 'croqui' : 'insp', iaba: iaba ? String(iaba) : '' }; }
   function voltaAplica() { var v = voltaPend; voltaPend = null; if (!v) return; S.vista = v.k; S.aba = v.aba; S.insp = v.insp; if (v.iaba) S.iaba = v.iaba; S.cq = { insp: '', vista: 'planta', sel: null, parte: null, partes: [] }; }
-  window.SupOaes = { volta: volta, candidatos: candidatos, areaP09: areaP09, janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo, croquiCampo: campoCroqui,
+  // ---------------- v429 (A2, prancha Sup 44): "Montar o PDF ›" de Relatórios e anexos (passo 3 da Medição da supervisora)
+  // O pedido vem de supervisora.js: { n, prod, tipo: 'p14' | 'p09' | 'vol', k, id, sel: ['k|id'], rot, entrega(res, msg) → Promise(texto) }.
+  // A página abre na inspeção (P14A), no cadastro (P09) ou no volume com exatamente as inspeções do mês, e o PDF do site começa sozinho,
+  // com as mesmas travas, releituras e mensagens de hoje. Pronto, o arquivo é salvo como sempre e vai para ped.entrega (Drive da medição
+  // e med_sup_pdf), com as versões da inspeção e do cadastro usadas. Sem pedido (o uso normal da página da OAE), nada muda.
+  var PED = null;
+  var PED_VIVO = { abrir: 1, espera: 1, montando: 1, monta: 1, envia: 1 };
+  function pede(p) { PED = p ? Object.assign(p, { ses: S.ses, fase: 'abrir', msg: 'Abrindo a ' + (p.tipo === 'vol' ? 'página do volume' : 'OAE') + '…' }) : null; return PED; }
+  function pedPg(P) { return P.tipo === 'vol' ? 'oaes-vol' : 'oae:' + P.k; }
+  function pedDe() { return PED && PED.ses === S.ses ? PED : null; }
+  // a página do pedido: a inspeção (P14A) ou o cadastro (P09); o volume espera a lista (pedTenta)
+  function pedVista(p) {
+    var P = pedDe(); if (!P) return;
+    if (!PED_VIVO[P.fase] && p !== pedPg(P)) { PED = null; return; }   // terminou e a pessoa saiu: a barra some
+    if (P.fase !== 'abrir' || p !== pedPg(P)) return;
+    if (P.tipo === 'p14') { S.aba = 'insp'; S.insp = P.id; S.iaba = 'notas'; } else if (P.tipo === 'p09') { S.aba = 'cad'; S.insp = ''; }
+    P.fase = 'espera'; P.msg = 'Lendo ' + (P.tipo === 'vol' ? 'as OAEs' : 'a OAE') + '…';
+  }
+  // saiu da página do volume com ele montando: o volume para (volPara) e o pedido também
+  function pedSai(p) { var P = pedDe(); if (P && P.tipo === 'vol' && p !== 'oaes-vol' && (P.fase === 'monta' || P.fase === 'espera' || P.fase === 'montando')) { P.fase = 'erro'; P.msg = 'Parou: a página do volume foi trocada antes de terminar. Toque de novo em "Montar o PDF ›".'; pedAviso(P); } }
+  function pedErro(x, P, t) { P.fase = 'erro'; P.msg = t; pedMsg(x, P, t, true); }
+  function pedTenta(x) {
+    var P = pedDe(); if (!P || P.fase !== 'espera' || x.pg() !== pedPg(P)) return;
+    if (S.ed || S.ie) return pedErro(x, P, 'Há uma edição aberta nesta página: salve ou descarte e toque de novo em "Montar o PDF ›" em Relatórios e anexos.');
+    if ((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado) || (S.cqp && S.cqp.ocupado)) return pedErro(x, P, 'Outro arquivo está sendo montado: espere terminar e toque de novo em "Montar o PDF ›".');
+    if (P.tipo === 'vol') {
+      if (S.listaErr) return pedErro(x, P, 'Não deu para ler as OAEs (' + S.listaErr + ').');
+      if (!S.lista) return;   // a página do volume pede a lista; ao chegar, redesenha e tenta de novo
+      var tem = {}; volInsp(x).forEach(function (r) { tem[r.k + '|' + r.id] = 1; });
+      var fora = P.sel.filter(function (q) { return !tem[q]; });
+      if (fora.length) return pedErro(x, P, (fora.length === 1 ? 'Uma inspeção do mês não está' : fora.length + ' inspeções do mês não estão') + ' mais no banco (ou a OAE ficou com cadastro incompleto): confira em Nossa medição.');
+      var sel = {}; P.sel.forEach(function (q) { sel[q] = 1; });
+      S.vol = { sel: sel, capa: '', ocupado: false, msg: '' };
+    } else {
+      var st = S.oae[P.k] || {};
+      if (st.erro) return pedErro(x, P, 'Não deu para ler esta OAE (' + st.erro + ').');
+      if (!st.rows || !fotoCompleta(P.k)) return;   // espera a leitura (carregaOae redesenha)
+      if (!acha(x, P.k)) return pedErro(x, P, 'Esta OAE não está mais no site.');
+      if (P.tipo === 'p14' && !inspsDe(P.k).some(function (r) { return r.id === P.id; })) return pedErro(x, P, 'Esta inspeção não está mais no banco: confira em Nossa medição.');
+    }
+    P.fase = 'montando'; P.msg = 'Montando o PDF (o andamento aparece abaixo)…';
+    if (P.tipo === 'p14') relMonta(x, P.k, P.id, 'pdf'); else if (P.tipo === 'p09') p09Monta(x, P.k, 'pdf'); else volMonta(x, 'pdf');
+    if (P.fase === 'montando') pedErro(x, P, 'Não deu para começar a montagem: toque de novo em "Montar o PDF ›".');
+  }
+  // dentro de relMonta, p09Monta e volMonta: o pedido desta montagem (ou null, o uso normal). O volume confere as inspeções escolhidas
+  function pedPega(tipo, k, id, esc) {
+    var P = pedDe(); if (!P || P.fase !== 'montando' || P.tipo !== tipo || (tipo !== 'vol' && P.k !== k) || (tipo === 'p14' && P.id !== id)) return null;
+    if (tipo === 'vol') { var a = esc.map(function (r) { return r.k + '|' + r.id; }).sort().join(','), b = P.sel.slice().sort().join(','); if (a !== b) { P.fase = 'erro'; P.msg = 'As inspeções do volume não são as do mês: toque de novo em "Montar o PDF ›".'; return null; } }
+    P.fase = 'monta'; return P;
+  }
+  // o fim da montagem (erro, parada ou salvamento) chega ao pedido; o envio começou antes de salvar e segue sozinho
+  function pedFim(P, f0) { return function (t, erro) { if (PED === P && P.fase === 'monta') { P.fase = erro ? 'erro' : 'fim'; P.msg = erro ? (t || 'A montagem parou.') : 'O PDF saiu, mas não foi para o Drive da medição.'; pedAviso(P); } return f0(t, erro); }; }
+  function pedVers(k, id) { var ri = id ? inspsDe(k).filter(function (z) { return z.id === id; })[0] : null, rc = cadDe(k); return { k: k, id: id || '', vI: ri ? ri.versao || 0 : null, vC: rc ? rc.versao || 0 : -1 }; }
+  function pedEntrega(x, P, nm, blob, pags, vers) {
+    if (!P || PED !== P || P.fase !== 'monta') return;
+    P.fase = 'envia'; pedMsg(x, P, 'Preparando o envio ao Drive da medição…');
+    Promise.resolve().then(function () { return P.entrega({ blob: blob, nome: nm, paginas: pags, vers: vers }, function (t) { if (PED === P && P.fase === 'envia') pedMsg(x, P, t); }); })
+      .then(function (t) { if (PED !== P) return; P.fase = 'pronto'; pedMsg(x, P, t || 'PDF final da ' + P.n + 'ª: pronto', true); },
+        function (e) { if (PED !== P) return; P.fase = 'erro'; pedMsg(x, P, (e && e.message) || 'Não deu para enviar ao Drive da medição.', true); });
+  }
+  function pedAqui(x, P) { return !!x && x.pg() === pedPg(P) && (P.tipo === 'vol' || S.vista === P.k); }
+  function pedAviso(P) { if (P.aoMudar) { try { P.aoMudar(); } catch (e) { } } }
+  function pedMsg(x, P, t, fim) {
+    P.msg = t; var aqui = pedAqui(x, P), el = aqui ? document.getElementById('oa-ped-st') : null;
+    if (el) { el.textContent = t; el.classList.toggle('sup-falta', P.fase === 'erro'); var bx = el.closest('.sup-oa-ped'); if (bx) { bx.classList.toggle('erro', P.fase === 'erro'); bx.classList.toggle('ok', P.fase === 'pronto'); } }
+    if (fim && !aqui) x.api.toast(t, 9000);   // quem saiu da página fica sabendo
+    pedAviso(P);
+  }
+  function pedBarra(x, p) {
+    var P = pedDe(); if (!P || p !== pedPg(P)) return '';
+    if (PED_VIVO[P.fase] && P.fase !== 'envia') setTimeout(function () { pedTenta(x); }, 0);
+    var er = P.fase === 'erro', ok = P.fase === 'pronto';
+    return '<div class="sup-oa-ped' + (er ? ' erro' : ok ? ' ok' : '') + '" role="region" aria-label="PDF final da ' + P.n + 'ª"><span><b>PDF final da ' + P.n + 'ª · ' + x.esc(P.rot || '') + '</b>' +
+      '<span id="oa-ped-st" class="sup-st' + (er ? ' sup-falta' : '') + '" role="status">' + x.esc(P.msg || '') + '</span></span>' +
+      '<button type="button" class="btn small" data-s="pg" data-v="anx">‹ Voltar a Relatórios e anexos</button></div>';
+  }
+  window.SupOaes = { volta: volta, pede: pede, pedido: function () { var P = pedDe(); return P && PED_VIVO[P.fase] ? P : null; }, candidatos: candidatos, areaP09: areaP09, janela: cqpAberta, kmNum: kmNum, incMotivo: incMotivo, pagina: pagina, acao: acao, muda: muda, campo: campoMuda, conta: conta, zera: zera, sujo: sujo, editando: editando, sai: sai, podeSair: podeSair, elementos: elementos, elemGrupo: elemGrupo, croquiCampo: campoCroqui,
     _t: { rele: function (k) { if (TESTE && xUlt) carregaOae(xUlt, k, true); }, fotoJpg: function (b) { return TESTE ? fotoJpg(b) : null; }, nLe: nLe, nBr: nBr, medidas: medidas, croquiSvg: croquiSvg, cqpPlano: cqpPlano, cqpPdf: cqpPdf, cqpRelA4: cqpRelA4, cqpRelA3: cqpRelA3, oaes: oaes, poe: poe, notaN: notaN, notaFinal: notaFinal, sugere: sugere, nomeBase: nomeBase, fidAuto: fidAuto, olhaTxt: olhaTxt, figsCitadas: figsCitadas, grupoDoDano: grupoDoDano, elemDoDano: elemDoDano, ncPre: ncPre, elTxt: elTxt, evVale: evVale, evFoto: evFoto, figsCol: figsCol,
       // (v411, 4ª) só para os testes: um retrato do estado (nada aqui muda o estado)
       estado: function (k) { if (!TESTE) return null; var st = S.oae[k] || {}, P2 = function (o) { return JSON.parse(JSON.stringify(o || {})); }, P = function (z) { return z ? { k: z.k, id: z.id, ocupado: !!z.ocupado, msg: z.msg || '' } : null; };
