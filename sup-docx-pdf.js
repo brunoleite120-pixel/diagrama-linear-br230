@@ -524,12 +524,20 @@
     var cabe = function (r) { return F.y + r.h + bw / 2 <= F.fundo + EPS; };   // v428 (conferido no Word): a borda de baixo (até o meio) também precisa caber
     // página nova no meio da tabela: a 1ª linha (cabeçalho da tabela) se repete
     // semCab = a página nova começa sem o cabeçalho repetido (a linha que não coube embaixo do cabeçalho sozinho)
-    // precisa = a altura que a linha i precisa embaixo do cabeçalho repetido (5ª revisão, conferido no Word: se nem na página
-    // nova ela cabe embaixo dele, o Word não repete o cabeçalho e a página começa pela linha)
+    // lin = a linha (ou o resto dela) que vai para a página nova (5ª e 6ª revisões, conferido no Word: se nem na página nova ela
+    // começa embaixo do cabeçalho repetido, o Word não repete o cabeçalho e a página começa pela linha)
     // pulou = a página de agora é da tabela, mas sem o cabeçalho repetido (o Word então manda o que vem depois da tabela para
     // a página seguinte, mesmo com espaço sobrando: conferido no Word)
     var hCab = 0, pulou = false; for (var k0 = 0; k0 < nCab; k0++) hCab += R[k0].h;
-    var vira = function (i, semCab, precisa) {
+    // a linha não começa embaixo do cabeçalho na página nova: o teste é o de verdade (a que não se parte, inteira; as outras
+    // pelo cortaLinha, com viúva, órfã e imagem), não só uma altura mínima
+    var naoCabeSob = function (lin, i) {
+      var e = estica(lin, i), livre = F.fundo - F.y - hCab;
+      if (e.h + bw / 2 <= livre + EPS) return false;
+      if (lin.L.inteira) return true;
+      return !cortaLinha(lin, livre - lin.topo - bw / 2, e.hc).fica;
+    };
+    var vira = function (i, semCab, lin) {
       // tira o cabeçalho sozinho desta página (também na tabela só de linhas de cabeçalho: conferido no Word)
       // (5ª revisão) o grupo mesclado aberto no cabeçalho tirado sai junto (as linhas tiradas o abrem de novo na página nova)
       var tira = !!(cab0 && cab0.pag === F.pag); if (tira) { F.pag.ops.length = cab0.n; ult = null; gr = []; }
@@ -550,7 +558,10 @@
       // v428 (3ª revisão): a trava geral: se a tabela vira de página sem conseguir pôr linha nenhuma, para com um erro claro
       if (++semAvanco > 3) throw new Error('não deu para dividir uma tabela em páginas (há uma linha maior que a página)');
       F.nova('nat'); soCab = false;
-      pulou = i >= nCab && (semCab || (precisa != null && F.y + hCab + precisa > F.fundo + EPS));
+      pulou = i >= nCab && (semCab || (lin != null && naoCabeSob(lin, i)));
+      // (6ª revisão, conferido no Word) o cabeçalho tirado da página anterior nunca se perde: se a linha não cabe embaixo dele,
+      // ele fica sozinho nesta página e a linha vai para a seguinte, sem ele
+      if (pulou && tira) for (var j0 = 0; j0 < nCab; j0++) poe(R[j0], j0);
       if (semCab || pulou) return;
       if (i >= nCab) for (var j = 0; j < nCab; j++) poe(R[j], j, false, true);
       else if (tira) for (var j2 = 0; j2 < i; j2++) poe(R[j2], j2);   // as linhas de cabeçalho tiradas vêm junto
@@ -562,7 +573,7 @@
         if (++voltas > 2000) throw new Error('não deu para dividir uma tabela em páginas (uma linha não termina de se partir)');
         var corte = cortaLinha(resto, F.fundo - F.y - resto.topo - bw / 2, estica(resto, i).hc);   // v428: menos a borda de baixo, como no cabe()
         // (3ª revisão) no alto da página (ou só com o cabeçalho repetido) a linha vai assim mesmo: nunca vira de página sem fim
-        if (!corte.fica) { if (!F.topo) { vira(i, soCab); continue; } poe(estica(resto, i), i); return; }
+        if (!corte.fica) { if (!F.topo) { vira(i, soCab, resto); continue; } poe(estica(resto, i), i); return; }
         var fica = corte.vai ? corte.fica : estica(corte.fica, i);
         // (3ª revisão, conferido no Word) a parte de cima da última linha do grupo cresce até o texto mesclado caber inteiro,
         // se a página deixar; senão fica como está e o texto se parte na virada
@@ -572,17 +583,18 @@
           if (falta > EPS && F.y + fica.h + falta + bw / 2 <= F.fundo + EPS) fica = mescla(fica, { hc: fica.hc + falta, h: fica.h + falta });
         }
         poe(fica, i, !!corte.vai);
-        resto = corte.vai; if (resto) vira(i, false, resto.topo + 12);
+        resto = corte.vai; if (resto) vira(i, false, resto);
       }
     };
     for (var i = 0; i < R.length; i++) {
       var r = estica(R[i], i);
       if (cabe(r)) { poe(r, i); continue; }
       if (!r.L.inteira && i >= nCab && F.fundo - F.y - r.topo >= 12) { partir(R[i], i); continue; }
-      if (!F.topo) { vira(i, soCab, r.L.inteira ? r.h + bw / 2 : r.topo + 12); r = estica(R[i], i); }
+      if (!F.topo) { vira(i, soCab, R[i]); r = estica(R[i], i); }
       // (5ª revisão, conferido no Word) a linha de cabeçalho que não cabe embaixo das que vieram junto no tira vai para uma
       // página nova (não vaza o pé da página)
-      if (!cabe(r) && i < nCab && !F.topo) { vira(i, true); r = estica(R[i], i); }
+      // (6ª revisão) o mesmo para a linha que não se parte embaixo do cabeçalho que ficou sozinho (o tirado, que veio junto)
+      if (!cabe(r) && !F.topo && (i < nCab || (r.L.inteira && soCab))) { vira(i, true); r = estica(R[i], i); }
       // no alto da página, a linha que não cabe nem na página inteira se parte (a que não se parte também: conferido no Word)
       if (cabe(r)) poe(r, i); else partir(R[i], i);
     }
