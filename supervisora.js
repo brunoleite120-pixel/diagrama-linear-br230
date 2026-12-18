@@ -3093,7 +3093,9 @@
       if (o && !forca && (o.estado === 'lendo' || Date.now() - o.t < (o.estado === 'erro' ? 60000 : 20000))) return o;
       o = fimBco[n] = { estado: 'lendo', t: Date.now(), t0: Date.now() };
       o.p = (anxRestP || Promise.resolve()).then(function () { if (anxSess() !== se || fimBco[n] !== o) return null; return api.medSupPdfLer(n); }).then(function (rows) {
-        if (anxSess() !== se || fimBco[n] !== o || rows == null) return;
+        if (anxSess() !== se || fimBco[n] !== o) return;
+        // (Neon, v429 3ª) resposta vazia não deixa a leitura em 'lendo' para sempre (quem espera por ela daria voltas sem fim)
+        if (rows == null) { o.estado = 'erro'; o.t = Date.now(); o.erro = 'resposta vazia do banco'; return; }
         o.estado = 'ok'; o.t = Date.now(); o.l = [];
         var mudou = 0, tem = {};
         (Array.isArray(rows) ? rows : []).forEach(function (r) {
@@ -3550,16 +3552,17 @@
       var ms = api.medSupLer ? api.medSupLer().then(function (r) { if (r && anxSess() === se) msD = r; }, function (e) { throw um('a Nossa medição', e); }) : null;
       // (Neon, 2ª) outra leitura pode começar depois de uma das duas já ter chegado (o "‹ Voltar" lê as duas de novo): espera as duas
       // ficarem paradas (a mais nova de cada) antes de conferir
-      var parado = function () {
+      // (Neon, 3ª) cada leitura é esperada uma vez só: se terminar sem sair de 'lendo', recusa em vez de dar voltas sem fim
+      var parado = function (viO, viB) {
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
         var o = a2Lista, b = fimBco[n];
-        if (o && o.se === se && o.estado === 'lendo' && o.p) return o.p.then(parado);
-        if (b && b.estado === 'lendo' && b.p) return b.p.then(parado);
+        if (o && o !== viO && o.se === se && o.estado === 'lendo' && o.p) return o.p.then(function () { return parado(o, viB); });
+        if (b && b !== viB && b.estado === 'lendo' && b.p) return b.p.then(function () { return parado(viO, b); });
         if (!o || o.se !== se || o.estado !== 'ok') throw um('as OAEs', o && o.erro);
         if (!b || b.estado !== 'ok') throw um('os PDFs finais', b && b.erro);
         return null;
       };
-      return Promise.all([espL(), fimBancoAgora(n), ms]).then(parado);
+      return Promise.all([espL(), fimBancoAgora(n), ms]).then(function () { return parado(null, null); });
     }
     function a2Oae(n) { var m = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0]; return m && m.dados ? msOaeLimpa(m.dados.oae) : null; }
     function a2Km(k) { var q = String(k).split(':'), c = (api.contratos() || []).filter(function (z) { return z.id === q[0]; })[0], pt = c && (c.pontos || []).filter(function (z) { return z.id === q[1]; })[0]; return pt && window.SupKm ? window.SupKm.ponto(pt).km : null; }
