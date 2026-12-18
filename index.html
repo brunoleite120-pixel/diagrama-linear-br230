@@ -2461,14 +2461,43 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-matriz td{height:44px;min-width:58px;padding:0}
 .md-matriz th{font-weight:600;text-align:left}
 .md-matriz th:first-child{min-width:160px;padding:6px 10px}
-.md-matriz [aria-pressed="true"]{outline:2px solid var(--ink);outline-offset:-2px}
-.medicoes .md-tom1{background:var(--accent-soft);color:var(--ink)}
-.medicoes .md-tom2{background:#C5D5EA;color:var(--ink)}
-.medicoes .md-tom3{background:#92B0D8;color:var(--ink)}
-.medicoes .md-tom4{background:#5683BF;color:#0A1420}
-.medicoes .md-tom5{background:var(--accent);color:#fff}
-.medicoes .md-zero{background:repeating-linear-gradient(135deg,var(--line-2) 0 3px,#fff 3px 6px);color:var(--ink-2)}
-.medicoes .md-ausente{background:var(--panel);border:1px dashed #8C9890;color:var(--ink-3)}
+.md-matriz .md-tot[aria-pressed="true"]{outline:2px solid var(--ink);outline-offset:-2px}
+/* v431 (item 10): o quadrado com o número da medição; o mês escolhido em pílula azul no alto e a coluna dele contornada */
+.medicoes .md-matriz .md-mh.btn[aria-pressed="true"]{background:var(--dnit);border-color:var(--dnit);color:#fff}
+.medicoes .md-matriz .md-mh.btn[aria-pressed="true"] small{color:#fff}
+.md-matriz td.md-csel>.btn{outline:2px solid var(--ink);outline-offset:0}
+.medicoes .md-matriz .btn.md-med{background:var(--dnit);border-color:var(--dnit);color:#fff;font-weight:650}
+.medicoes .md-matriz .btn.md-med:hover{background:#2E4384}
+.medicoes .md-zero{background:#fff;border:1px solid var(--dnit);color:var(--dnit);font-weight:650}
+.medicoes .md-pend,.medicoes .md-ausente{background:#FBF0D2;border:2px dashed #B26B00;color:var(--atencao-ink)}
+.medicoes .md-antes{background:var(--ground);border-color:var(--ground)}
+.medicoes .md-andam{background:repeating-linear-gradient(45deg,var(--ground) 0 4px,#fff 4px 8px);border:1px solid var(--line)}
+.medicoes .md-mesfim{box-shadow:inset 0 0 0 2px #9B1C1C}
+.medicoes .md-matriz .btn.md-med.md-mesfim{box-shadow:inset 0 0 0 2px #9B1C1C,inset 0 0 0 3px #fff}
+.md-leg-mes{margin-top:-6px}
+.md-swatch.md-sw-q{width:20px;height:14px;border-radius:3px}
+.md-swatch.md-med{background:var(--dnit)}
+.md-swatch.md-mesfim{background:#fff}
+.md-swatch.md-antes{border:1px solid var(--line)}
+.md-leg-cons{color:var(--ink-3)}
+.md-mes-res{padding:12px 16px;display:flex;flex-direction:column;gap:4px}
+.md-mes-res-l{display:flex;flex-wrap:wrap;align-items:center;gap:4px 22px}
+.md-mes-res-r{font-size:12.5px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;color:var(--ink-3)}
+.md-mes-res-r b{color:var(--ink)}.md-mes-res-r small{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none}
+.md-mes-res-n{font-size:13px;color:var(--ink-3)}
+.md-mes-res-n b{font-size:20px;color:var(--ink);font-weight:700;margin-right:3px}
+.medicoes .md-mes-res-bt.btn{margin-left:auto;color:var(--accent);font-weight:600;padding:6px 10px}
+.md-mes-res .md-mes-ajuda{font-size:13px}
+.md-matriz .md-xm{display:inline-flex;align-items:center;gap:8px}
+.md-matriz .md-x .md-bar,.md-ln .md-bar{width:64px;height:6px;margin:0}
+.md-matriz td.md-x b{font-weight:650}
+.md-matriz th.md-x-med{text-align:left}.md-matriz td.md-x-med{text-align:left}
+.md-matriz-scroll{position:relative}   /* o sr-only (absoluto) das colunas fica preso na rolagem da grade, sem alargar a página */
+.md-matriz tr.md-ln td{height:auto;min-width:0;padding:0 4px 8px}
+.md-ln-in{display:flex;flex-wrap:wrap;gap:2px 10px;font-size:12px;color:var(--ink-3);line-height:1.35}
+.md-ln-i{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.md-ln-i b{color:var(--ink);font-weight:650}
+.md-ln .md-bar{width:30px}
 .md-mes-ajuda{color:var(--ink-2);font-size:13.5px}
 .md-mes-ctl{display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap}
 .md-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;max-width:100%;min-width:0}
@@ -2479,13 +2508,6 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-janela{align-items:center}
 .md-janela>span{font-size:13px;color:var(--ink-3);white-space:nowrap}
 /* v267 (C20): "Por mês" no celular */
-.md-leg-cel>summary{display:flex;align-items:center;gap:6px 12px;min-height:44px;list-style:none;cursor:pointer;font-size:12.5px;color:var(--ink-3)}
-.md-leg-cel>summary::-webkit-details-marker{display:none}
-.md-leg-esc,.md-leg-ap{display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
-.md-leg-esc .md-swatch{width:12px;height:12px;margin:0 -1px}
-.md-leg-bt{margin-left:auto;display:inline-flex;align-items:center;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font-size:13.5px;font-weight:600}
-.md-leg-cel[open] .md-leg-bt{background:var(--dnit);color:#fff;border-color:var(--dnit)}
-.md-leg-cel>.md-legenda{padding:6px 0 10px}
 @media(max-width:600px){
   .md-mes-ctl .md-chips{gap:4px}
   .medicoes .md-mes-ctl .md-chip.btn{padding:6px 8px;gap:3px;font-size:13px;min-height:44px}
@@ -2504,12 +2526,9 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-barra-mes i.p{background:repeating-linear-gradient(135deg,#C5D5EA 0 3px,#fff 3px 5px);border:1px solid #9DB6D8;border-bottom:0}
 .md-barra-mes i.s{background:var(--ink)}
 .md-matriz .md-barra-mes[aria-pressed="true"]:not(:focus-visible){outline:0}
-.medicoes .md-pend{border:1.5px dashed #D9A43A;background:#FFF8E6;color:var(--atencao-2);font-size:15px;letter-spacing:1px}
-.medicoes .md-branco{background:transparent;border-color:transparent;color:transparent}
 .md-matriz .md-x{text-align:right;padding:0 8px;white-space:nowrap;font-size:12.5px;font-weight:500}
 .md-matriz th.md-x{vertical-align:bottom;font-weight:600}
 .md-matriz .md-x small{font-size:11px}
-.md-matriz .md-x .md-atraso{color:var(--atencao-2);font-weight:700}
 .md-pc .md-matriz .btn,.md-pc .md-matriz td{min-width:50px}
 .md-pc .md-matriz td.md-x{min-width:0}
 .md-mes-det{display:grid;gap:16px}
@@ -2838,12 +2857,13 @@ rect.md-g-apagar{fill:var(--atencao-bg);stroke:var(--atencao);stroke-width:1.5;s
   .md-cel .md-matriz{width:100%;font-size:12px;border-spacing:2px}
   .md-cel .md-matriz td{min-width:40px;height:44px}
   .md-cel .md-matriz .btn{box-sizing:border-box;min-width:0;width:100%;height:44px;padding:2px 1px;font-size:11.5px}
-  .md-cel .md-matriz .md-mh.btn{height:auto;min-height:40px;font-size:11.5px}
+  .md-cel .md-matriz .md-mh.btn{height:auto;min-height:44px;font-size:11.5px}
   .md-cel .md-matriz .md-tot.btn{font-size:11px}
   .md-cel .md-matriz th.md-nm{min-width:0;width:1%;padding:0 5px 0 2px}
   .md-cel .md-nm b{display:block;font-size:14px}
   .md-cel .md-nm small{font-size:10.5px;white-space:nowrap}
-  .md-cel .md-matriz .md-pend{font-size:15px}
+  .md-mes-res-n b{font-size:17px}
+  .medicoes .md-mes-res-bt.btn{margin-left:-10px}
 }
 @media(max-width:600px){
   .md-card-desktop{display:none}

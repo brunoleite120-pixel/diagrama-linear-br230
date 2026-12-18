@@ -2312,88 +2312,146 @@
       }).catch(function (e) { op.toast('Não foi possível montar a planilha: ' + ((e && e.message) || e), 6000); });
     }
 
-    function tom(v) { return v > 2000000 ? 5 : v > 1000000 ? 4 : v > 500000 ? 3 : v > 250000 ? 2 : 1; }
     function mil(v) { return v === 0 ? '0' : fmtN(Math.round(v / 1000)); }
-    // Por mês: no celular (até 700 px) 6 meses com o contrato parado à esquerda; no computador 16 meses, barra do total, "12 meses" e "Última"
+    // Por mês (v431, item 10): o quadrado mostra o número da medição (o valor e o pagamento vão no nome falado e no title). No
+    // celular (até 700 px) 6 meses com o contrato parado à esquerda e, embaixo de cada contrato, uma linha curta com Medido, Empenho
+    // e Fim; no computador 12 meses fechados e o mês em andamento, a barra do total e as colunas Medido (PI), Empenho e Fim, com as
+    // mesmas contas do cartão da aba Por contrato (v430). No alto, o resumo do mês escolhido; embaixo da grade, a legenda
     var TIPOS = [['conserva', 'Conservação', 'Cons.'], ['pc', 'Pontos críticos', 'PC'], ['oae', 'OAEs', 'OAE'], ['sinal', 'Sinalização', 'Sinal.'], ['sup', 'Supervisão', 'Superv.']];
     function tipoChave(c) { return ehSup(c) ? 'sup' : c.tipo === 'oae' ? 'oae' : sinal(c) ? 'sinal' : c.tipo === 'conserva' ? 'conserva' : 'pc'; }
     function tipoNome(c, i) { var k = tipoChave(c); return TIPOS.filter(function (t) { return t[0] === k; })[0][i]; }
     function loteCurto(c) { var m = /lote\s*(\d+|único|unico)/i.exec(String(c.lote || '')); return !m ? '' : /^\d/.test(m[1]) ? 'L' + m[1] : 'Único'; }
     function curto(c) { return nome(c).replace(/\/\d{4}$/, ''); }
     function celular() { return !!(mqCel && mqCel.matches); }
-    // ok/zero: tem medição · antes: antes da 1ª · sem: buraco entre medições · falta: depois da última, ainda não saiu no SIAC · fim: depois do fim da execução
+    // ok/zero: tem medição · antes: antes da 1ª · andamento: o mês corrente, sem medição · sem: buraco entre medições ·
+    // falta: depois da última, ainda não saiu no SIAC · fim: depois do fim da execução
     function estadoMes(d, i) {
       var cell = d.porMes[i];
       if (cell) return cell.total === 0 ? 'zero' : 'ok';
       if (!d.comps.length || i < d.comps[0]) return 'antes';
+      if (i >= hoje()) return 'andamento';
       if (i > d.comps[d.comps.length - 1]) return d.fim != null && i > d.fim ? 'fim' : 'falta';
       return 'sem';
     }
+    // o número no quadrado: a medição do mês ("41ª"); duas no mesmo mês, a primeira e quantas mais ("41ª +1")
+    function numQuad(cell) { return cell.ms[0].n + 'ª' + (cell.ms.length > 1 ? ' +' + (cell.ms.length - 1) : ''); }
+    // as três colunas novas, pelas funções do cartão: o % medido (PI) e a barra, o saldo de empenho do SIAC e o fim da execução
+    // (vermelho com até 90 dias ou vencido, como o selo e o compacto)
+    function colMedido(d) { return d.pi > 0 ? { pct: pctCurto(d.total / d.pi * 100), larg: largura(d.total / d.pi * 100) } : null; }
+    function colEmpenho(d) {
+      var e = empMed(d);
+      if (!e) return { txt: '—', tom: '', tip: d.an.siac ? 'Sem saldo de empenho na leitura do SIAC' : 'Sem leitura do SIAC' };
+      return e.saldo === 0 ? { txt: 'zerado', tom: 'dg', tip: 'Saldo de empenho zerado no SIAC' } : { txt: compacto(e.saldo), tom: '', tip: 'Saldo de empenho no SIAC: ' + dinheiro(e.saldo) };
+    }
+    function colFim(c, d) {
+      var p = prazosCt(c, d), ne = dias(p.exe);
+      if (!p.exe) return { txt: '—', tom: '', mes: null, tip: 'Sem a data do fim da execução' };
+      return { txt: dataTxt(p.exe), tom: ne != null && ne <= 90 ? 'dg' : '', mes: idx(p.exe), tip: 'Fim da execução ' + dataTxt(p.exe) + ' · ' + diasTxt(ne) };
+    }
+    function valorMes(v) { return Math.abs(v) >= 1000000 ? 'R$ ' + decimal(v / 1000000, 1) + ' mi' : Math.abs(v) >= 1000 ? 'R$ ' + decimal(v / 1000, 1) + ' mil' : dinheiro(v); }
+    // o mês que abre: o último mês fechado com as medições de todos no SIAC (nenhum contrato faltando); sem ele, o mais recente com medição
+    function mesPadrao(cs, min, recente) {
+      function completo(i) {
+        var k = 0, nf = 0;
+        cs.forEach(function (c) { var e = estadoMes(dado(c), i); if (e === 'ok' || e === 'zero') k++; else if (e === 'falta') nf++; });
+        return k > 0 && nf === 0;
+      }
+      for (var i = Math.min(recente, hoje() - 1); i >= min; i--) if (completo(i)) return i;
+      return recente;
+    }
+    // o resumo do mês: o total medido (PI), quantos mediram e quantos estavam em contrato no mês (sem os de antes da 1ª e os de depois do fim)
+    function resumoMes(cs, i) {
+      var s = { tot: 0, k: 0, nf: 0, m: 0 };
+      cs.forEach(function (c) {
+        var d = dado(c), e = estadoMes(d, i);
+        if (e === 'ok' || e === 'zero') { s.tot += d.porMes[i].total; s.k++; } else if (e === 'falta') s.nf++;
+        if (e !== 'antes' && e !== 'fim' && !(e === 'andamento' && d.fim != null && i > d.fim)) s.m++;
+      });
+      return s;
+    }
     function mensalHtml(cs) {
-      var min = null, max = hoje() - 1, recente = null;
-      cs.forEach(function (c) { var d = dado(c); if (!d || !d.comps.length) return; min = min == null ? d.comps[0] : Math.min(min, d.comps[0]); recente = recente == null ? d.comps[d.comps.length - 1] : Math.max(recente, d.comps[d.comps.length - 1]); max = Math.max(max, recente); });
+      var min = null, recente = null;
+      cs.forEach(function (c) { var d = dado(c); if (!d || !d.comps.length) return; min = min == null ? d.comps[0] : Math.min(min, d.comps[0]); recente = recente == null ? d.comps[d.comps.length - 1] : Math.max(recente, d.comps[d.comps.length - 1]); });
       if (min == null) return cabecalho(cs) + vazio('Aguardando medições com competência registrada.') + '<div class="md-cards">' + cs.filter(function (c) { return !semMedicoes(c); }).map(cartao).join('') + '</div>' + semMedicoesHtml(cs, false);
-      if (mesSel == null) mesSel = recente;
+      var corrente = hoje(), max = Math.max(corrente, recente);
       var todos = cs.filter(function (c) { var d = dado(c); return d && d.ms.length; });
+      if (mesSel == null) mesSel = mesPadrao(todos, min, recente);
       var presentes = TIPOS.filter(function (t) { return todos.some(function (c) { return tipoChave(c) === t[0]; }); });
       if (tipoMes && !presentes.some(function (t) { return t[0] === tipoMes; })) tipoMes = '';
       var carregados = todos.filter(function (c) { return !tipoMes || tipoChave(c) === tipoMes; });
-      var cel = celular(), span = cel ? 6 : 16, doze = max - 11;
-      var de = janela == null ? Math.max(min, max - span + 1) : Math.max(min, Math.min(janela, Math.max(min, max - span + 1))), fim = Math.min(max, de + span - 1), cols = [];
+      var cel = celular(), span = cel ? 6 : 13;
+      var de = janela == null ? Math.max(min, max - span + 1) : Math.max(min, Math.min(janela, Math.max(min, max - span + 1))), fim, cols = [];
+      // sem a janela escolhida, o mês escolhido fica à vista (no celular, 6 meses, ele pode ser anterior aos 6 últimos)
+      if (janela == null && mesSel < de) de = Math.max(min, mesSel);
+      fim = Math.min(max, de + span - 1);
       for (var i = de; i <= fim; i++) cols.push(i);
       var consultas = [];
       todos.forEach(function (c) { var s = dado(c).an.siac, q = s && s.consulta; if (q && consultas.indexOf(q) < 0) consultas.push(q); });
       var consultaTxt = consultas.length ? ' (consulta de ' + consultas.sort().map(dataTxt).join(', ') + ')' : '';
-      function stat(i) {
-        var s = { tot: 0, k: 0, nf: 0 };
-        carregados.forEach(function (c) { var d = dado(c), e = estadoMes(d, i); if (e === 'ok' || e === 'zero') { s.tot += d.porMes[i].total; s.k++; } else if (e === 'falta') s.nf++; });
-        return s;
-      }
+      function stat(i) { return resumoMes(carregados, i); }
       var st = {}; cols.forEach(function (i) { st[i] = stat(i); });
       var topo = Math.max.apply(null, cols.map(function (i) { return st[i].tot; })) || 1;
-      var h = cabecalho(cs) + '<p class="md-mes-ajuda">Valor em R$ mil (PI). Toque num número para abrir a medição; no mês, para ver a lista dele.' + (cel ? '' : ' As barras em cima são o total de cada mês.') + '</p>';
+      var h = cabecalho(cs);
       var chips = [['', 'Todos', todos.length]].concat(presentes.map(function (t) { return [t[0], t[1], todos.filter(function (c) { return tipoChave(c) === t[0]; }).length]; }));
       h += '<div class="md-mes-ctl">' + (presentes.length > 1 ? '<div class="md-chips" role="group" aria-label="Tipo de contrato">' + chips.map(function (t) {
         return botao('tipomes', esc(t[1]) + '<small>' + t[2] + '</small>', ' data-v="' + t[0] + '" aria-pressed="' + (tipoMes === t[0]) + '"', 'md-chip');
       }).join('') + '</div>' : '') + '<div class="md-links md-janela">' + botao('janela', cel ? '‹' : '← Anteriores', ' data-v="' + (de - span) + '"' + (cel ? ' aria-label="Anteriores" title="Anteriores"' : '') + (de <= min ? ' disabled' : '')) +
         (cel ? '<span>' + esc(mesTxt(de) + ' a ' + mesTxt(fim)) + '</span>' : '') + botao('janela', cel ? '›' : 'Mais recentes →', ' data-v="' + (de + span) + '"' + (cel ? ' aria-label="Mais recentes" title="Mais recentes"' : '') + (fim >= max ? ' disabled' : '')) + '</div></div>';
-      h += '<div class="card md-scroll md-matriz-scroll ' + (cel ? 'md-cel' : 'md-pc') + '" tabindex="0" role="region" aria-label="Matriz de medições, com rolagem horizontal"><table class="md-matriz"><caption class="sr-only">Valor PI por contrato e competência, em R$ mil</caption><thead><tr><th scope="col" class="md-nm">' + (cel ? '' : 'Contrato') + '</th>' + cols.map(function (i) {
-        var s = st[i], parc = s.nf > 0, sub = parc ? 'faltam ' + s.nf : s.k ? s.k + '/' + s.k : '', tot = 'Total de ' + mesTxt(i) + ': ' + dinheiro(s.tot) + ' PI' + (parc ? ' (parcial)' : '');
-        return '<th scope="col">' + (cel ? '' : '<button type="button" class="md-barra-mes" data-md="mes" data-v="' + i + '" aria-pressed="' + (i === mesSel) + '" aria-label="' + esc(tot) + '" title="' + esc(tot) + '"><i class="' + (i === mesSel ? 's' : parc ? 'p' : '') + '" style="height:' + Math.max(2, s.tot / topo * 44).toFixed(1) + 'px"></i></button>') +
-          botao('mes', esc(mesTxt(i)) + '<small>' + (sub || '&nbsp;') + '</small>', ' data-v="' + i + '" aria-pressed="' + (i === mesSel) + '"' + (parc ? ' aria-label="' + esc(mesTxt(i) + ', faltam ' + s.nf + ' contratos no SIAC') + '"' : ''), 'md-mh' + (parc ? ' parc' : '')) + '</th>';
-      }).join('') + (cel ? '' : '<th scope="col" class="md-x">12 meses<small>' + esc(mesTxt(doze) + ' a ' + mesTxt(max)) + '</small></th><th scope="col" class="md-x">Última<small>no SIAC</small></th>') + '</tr></thead><tbody>';
-      var t12 = 0, temApagar = false;
+      // o resumo do mês escolhido (o mês escolhido também é o da lista embaixo da grade: "Ver a lista do mês" leva até ela)
+      var sR = stat(mesSel), andR = mesSel >= corrente;
+      h += '<section class="card md-mes-res" aria-label="Mês escolhido"><div class="md-mes-res-l"><span class="md-mes-res-r">Mês escolhido: <b>' + esc(mesTxt(mesSel)) + '</b>' + (andR ? ' <small>(em andamento)</small>' : '') + '</span>' +
+        '<span class="md-mes-res-n"><b title="' + esc(dinheiro(sR.tot) + ' (PI)') + '">' + esc(valorMes(sR.tot)) + '</b> medido (PI) no mês</span>' +
+        '<span class="md-mes-res-n"><b>' + sR.k + ' de ' + sR.m + '</b> ' + (sR.m === 1 ? 'contrato' : 'contratos') + ' com medição no mês</span>' +
+        botao('vermes', 'Ver a lista do mês <span aria-hidden="true">↓</span>', '', 'ghost md-mes-res-bt') + '</div>' +
+        '<p class="md-mes-ajuda">' + (cel ? 'Toque no nome de um mês para trocar. Toque num quadrado para abrir a medição; o valor e o pagamento estão na lista do mês, embaixo da grade.'
+          : 'Clique no nome de um mês para trocar. Passe sobre um quadrado para ver valor e pagamento; clique nele para abrir a medição. As barras em cima são o total de cada mês.') + '</p></section>';
+      h += '<div class="card md-scroll md-matriz-scroll ' + (cel ? 'md-cel' : 'md-pc') + '" tabindex="0" role="region" aria-label="Calendário de medições, com rolagem horizontal"><table class="md-matriz"><caption class="sr-only">Número da medição por contrato e competência; o nome de cada quadrado diz o valor e o pagamento</caption><thead><tr><th scope="col" class="md-nm">' + (cel ? '' : 'Contrato') + '</th>' + cols.map(function (i) {
+        var s = st[i], and = i >= corrente, parc = !and && s.nf > 0, sub = and ? '' : parc ? 'faltam ' + s.nf : s.k ? s.k + '/' + s.k : '';
+        var tot = 'Total de ' + mesTxt(i) + ': ' + dinheiro(s.tot) + ' PI' + (and ? ' (mês em andamento)' : parc ? ' (parcial)' : '');
+        var rot = mesTxt(i) + (and ? ', mês em andamento' : parc ? ', faltam ' + s.nf + ' contratos no SIAC' : s.k ? ', ' + s.k + ' de ' + s.k + ' contratos' : '');
+        return '<th scope="col">' + (cel ? '' : '<button type="button" class="md-barra-mes" data-md="mes" data-v="' + i + '" aria-pressed="' + (i === mesSel) + '" aria-label="' + esc(tot) + '" title="' + esc(tot) + '"><i class="' + (i === mesSel ? 's' : parc || and ? 'p' : '') + '" style="height:' + Math.max(2, s.tot / topo * 44).toFixed(1) + 'px"></i></button>') +
+          botao('mes', esc(mesTxt(i) + (and ? '*' : '')) + '<small>' + (sub || '&nbsp;') + '</small>', ' data-v="' + i + '" aria-pressed="' + (i === mesSel) + '" aria-label="' + esc(rot) + '"', 'md-mh' + (parc ? ' parc' : '')) + '</th>';
+      }).join('') + (cel ? '' : '<th scope="col" class="md-x md-x-med">Medido (PI)<small>do contrato</small></th><th scope="col" class="md-x">Empenho<small>saldo no SIAC</small></th><th scope="col" class="md-x">Fim<small>da execução</small></th>') + '</tr></thead><tbody>';
+      var temApagar = false;
+      function tomCls(t) { return t ? ' class="md-tom-' + t + '"' : ''; }
+      function semTxt(o, sr) { return o.txt === '—' ? '<span aria-hidden="true">—</span><span class="sr-only">' + esc(sr || o.tip) + '</span>' : esc(o.txt); }
       carregados.forEach(function (c) {
-        var d = dado(c), consulta = d.an.siac && d.an.siac.consulta, lt = loteCurto(c);
-        h += '<tr><th scope="row" class="md-nm" title="' + esc(nome(c)) + '">' + (cel ? '<b>' + esc(curto(c).replace(/^CT /, '')) + '</b><small>' + esc(tipoNome(c, 2) + (lt && c.tipo !== 'oae' ? ' · ' + lt : '')) + '</small>'
+        var d = dado(c), consulta = d.an.siac && d.an.siac.consulta, lt = loteCurto(c), md = colMedido(d), em = colEmpenho(d), fm = colFim(c, d);
+        h += '<tr data-cid="' + esc(c.id) + '"><th scope="row" class="md-nm" title="' + esc(nome(c)) + '">' + (cel ? '<b>' + esc(curto(c).replace(/^CT /, '')) + '</b><small>' + esc(tipoNome(c, 2) + (lt && c.tipo !== 'oae' ? ' · ' + lt : '')) + '</small>'
           : esc(curto(c)) + '<small>' + esc(c.tipo === 'oae' ? 'OAEs' : [c.lote, tipoCurto(c)].filter(Boolean).join(' · ')) + '</small>') + '</th>' + cols.map(function (i) {
-          var e = estadoMes(d, i), cell = d.porMes[i], txt, cls, tip = nome(c) + ' · ' + mesTxt(i);
+          var e = estadoMes(d, i), cell = d.porMes[i], txt = '', cls, tip = nome(c) + ', ';
           if (cell) {
-            txt = cell.total === 0 ? '0' : mil(cell.total); cls = cell.total === 0 ? 'md-zero' : 'md-tom' + tom(cell.total); tip += ' · ' + dinheiro(cell.total) + ' PI' + (cell.total === 0 ? ' · medição zerada' : '');
-            var apM = cell.ms.filter(function (m) { return pagSit(d, m) === 'apagar'; });
-            if (apM.length) { cls += ' md-apagar'; temApagar = true; tip += ' · a pagar: ' + apM.map(function (m) { return pagTxt(d, m); }).join(', '); }
+            txt = numQuad(cell); cls = cell.total === 0 ? 'md-zero' : 'md-med';
+            tip += cell.ms.map(function (m) { return m.n + 'ª'; }).join(' e ') + (cell.ms.length > 1 ? ' medições, ' : ' medição, ') + mesTxt(i) + ': ' + cell.ms.map(function (m) {
+              var v = valor(m.total), pt = pagTxt(d, m);
+              return (cell.ms.length > 1 ? m.n + 'ª ' : '') + dinheiro(v) + ' PI' + (v === 0 ? ', zerada' : '') + (pt && pagSit(d, m) !== 'zerada' ? ', ' + pt.replace(/^Paga/, 'paga') : '');
+            }).join('; ');
+            if (cell.ms.some(function (m) { return pagSit(d, m) === 'apagar'; })) { cls += ' md-apagar'; temApagar = true; }
+          } else {
+            tip += mesTxt(i) + ': ' + (e === 'falta' ? 'mês fechado sem medição, ainda não saiu no SIAC' + (consulta ? ' (consulta de ' + dataTxt(consulta) + ')' : '') : e === 'sem' ? 'mês fechado sem medição' :
+              e === 'fim' ? 'mês fechado sem medição, depois do fim da execução (' + mesTxt(d.fim) + ')' : e === 'andamento' ? 'mês em andamento' : 'antes da 1ª medição');
+            cls = e === 'falta' ? 'md-pend' : e === 'sem' ? 'md-ausente' : e === 'fim' ? 'md-pend md-depois' : e === 'andamento' ? 'md-andam' : 'md-antes';
           }
-          else if (e === 'falta') { txt = '…'; cls = 'md-pend'; tip += ': ainda não saiu no SIAC' + (consulta ? ' (consulta de ' + dataTxt(consulta) + ')' : ''); }
-          else if (e === 'sem') { txt = '—'; cls = 'md-ausente'; tip += ': sem medição neste mês'; }
-          else { txt = ''; cls = 'md-branco'; tip += e === 'antes' ? ': antes da 1ª medição' : ': depois do fim da execução (' + mesTxt(d.fim) + ')'; }
-          return '<td>' + botao(cell ? 'celula' : 'mes', esc(txt), ' data-cid="' + esc(c.id) + '" data-v="' + i + '" aria-label="' + esc(tip) + '" title="' + esc(tip) + '" aria-pressed="' + (i === mesSel) + '"', cls) + '</td>';
+          if (fm.mes === i) { cls += ' md-mesfim'; tip += '; mês do fim da execução (' + fm.txt + ')'; }
+          return '<td' + (i === mesSel ? ' class="md-csel"' : '') + '>' + botao(cell ? 'celula' : 'mes', esc(txt), ' data-cid="' + esc(c.id) + '" data-v="' + i + '" aria-label="' + esc(tip) + '" title="' + esc(tip) + '"', cls) + '</td>';
         }).join('');
-        if (!cel) {
-          var s12 = 0, atraso = d.ultima == null ? 0 : Math.max(0, hoje() - 1 - d.ultima), acabou = d.fim != null && d.fim < hoje() - 1 && d.ultima >= d.fim;
-          for (var j = doze; j <= max; j++) if (d.porMes[j]) s12 += d.porMes[j].total;
-          t12 += s12;
-          h += '<td class="md-x"><b>' + mil(s12) + '</b></td><td class="md-x">' + (d.ult ? esc(d.ult.n + 'ª · ' + mesTxt(d.ultima)) + '<small' + (atraso >= 3 && !acabou ? ' class="md-atraso"' : '') + '>' + (acabou ? 'fim da execução' : atraso ? 'há ' + atraso + (atraso === 1 ? ' mês' : ' meses') : 'em dia') + '</small>' : '—') + '</td>';
-        }
+        var medHtml = md ? '<span class="md-bar" aria-hidden="true"><i style="width:' + md.larg + '%"></i></span><b>' + esc(md.pct) + '</b>' : '<b>falta o PI</b>';
+        if (!cel) h += '<td class="md-x md-x-med"><span class="md-xm">' + medHtml + '</span></td><td class="md-x" title="' + esc(em.tip) + '"><b' + tomCls(em.tom) + '>' + semTxt(em) + '</b></td><td class="md-x" title="' + esc(fm.tip) + '"><b' + tomCls(fm.tom) + '>' + semTxt(fm) + '</b></td>';
         h += '</tr>';
+        // celular: as três colunas não cabem em 390 px; vão numa linha curta embaixo do contrato, sem rolagem lateral
+        if (cel) h += '<tr class="md-ln" data-cid="' + esc(c.id) + '"><td colspan="' + (cols.length + 1) + '"><span class="sr-only">' + esc(nome(c)) + ': </span><span class="md-ln-in">' +
+          '<span class="md-ln-i md-ln-med">Medido ' + medHtml + '</span><span class="md-ln-i md-ln-emp" title="' + esc(em.tip) + '">Empenho <b' + tomCls(em.tom) + '>' + semTxt(em) + '</b></span>' +
+          '<span class="md-ln-i md-ln-fim" title="' + esc(fm.tip) + '">Fim <b' + tomCls(fm.tom) + '>' + semTxt(fm) + '</b></span></span></td></tr>';
       });
       h += '<tr><th scope="row" class="md-nm">' + (cel ? '<b>Total</b><small>R$ mil</small>' : 'Total do mês<small>R$ mil (PI)</small>') + '</th>' + cols.map(function (i) {
-        return '<td>' + botao('mes', mil(st[i].tot) + (st[i].nf ? '<small>parcial</small>' : ''), ' data-v="' + i + '" aria-pressed="' + (i === mesSel) + '"', 'md-tot') + '</td>';
-      }).join('') + (cel ? '' : '<td class="md-x"><b>' + mil(t12) + '</b></td><td></td>') + '</tr></tbody></table></div>';
+        return '<td>' + botao('mes', mil(st[i].tot) + (st[i].nf && i < corrente ? '<small>parcial</small>' : ''), ' data-v="' + i + '" aria-pressed="' + (i === mesSel) + '" aria-label="' + esc('Total de ' + mesTxt(i) + ': ' + dinheiro(st[i].tot) + ' PI' + (st[i].nf && i < corrente ? ' (parcial)' : '')) + '"', 'md-tot') + '</td>';
+      }).join('') + (cel ? '' : '<td></td><td></td><td></td>') + '</tr></tbody></table></div>';
+      // a legenda, embaixo da grade
+      var leg = [['md-med', 'medição no SIAC (número)'], ['md-zero', 'medição zerada'], ['md-pend', 'mês fechado sem medição'], ['md-antes', 'antes da 1ª medição'], ['md-mesfim', 'mês do fim (SIAC)'], ['md-andam', '* ' + mesTxt(corrente) + ', mês em andamento']];
+      if (temApagar) leg.push(['md-apagar-sw', 'a pagar no SIAC (AES emitido)']);
+      h += '<div class="md-legenda md-leg-mes" role="note" aria-label="Legenda do calendário">' + leg.map(function (x) { return '<span><i class="md-swatch md-sw-q ' + x[0] + '"></i>' + esc(x[1]) + '</span>'; }).join('') +
+        (consultas.length ? '<span class="md-leg-cons">' + esc('SIAC' + consultaTxt) + '</span>' : '') + '</div>';
       h += semMedicoesHtml(cs, false);
-      if (cel) h += '<details class="md-leg-cel"><summary><span class="md-leg-esc">até 250' + [1, 2, 3, 4, 5].map(function (x) { return '<i class="md-swatch md-tom' + x + '"></i>'; }).join('') + 'mais de 2.000</span>' +
-        (temApagar ? '<span class="md-leg-ap"><i class="md-swatch md-apagar-sw"></i>a pagar</span>' : '') + '<span class="md-leg-bt">Legenda</span></summary>';
-      h += '<div class="md-legenda">' + [[1, 'até 250'], [2, '250 a 500'], [3, '500 a 1.000'], [4, '1.000 a 2.000'], [5, 'mais de 2.000']].map(function (x) { return '<span><i class="md-swatch md-tom' + x[0] + '"></i>' + esc(x[1]) + '</span>'; }).join('') +
-        (temApagar ? '<span><i class="md-swatch md-apagar-sw"></i>a pagar no SIAC (AES emitido)</span>' : '') + '<span><i class="md-swatch md-zero"></i>zerada</span><span><i class="md-swatch md-ausente"></i>— sem medição no mês</span><span><i class="md-swatch md-pend"></i>' + esc('… ainda não saiu no SIAC' + consultaTxt) + '</span><span>em branco: antes da 1ª medição</span></div>' + (cel ? '</details>' : '');
       // o mês escolhido: só quem mediu, do maior para o menor, e uma caixa com os que ainda não saíram no SIAC
       var s = stat(mesSel), quem = [], grupos = {}, sem = [];
       carregados.forEach(function (c) {
@@ -2414,7 +2472,7 @@
       }).join('') + '</div>' : '';
       if (sem.length) box += '<p class="md-sem-mes">Sem medição neste mês: ' + esc(sem.map(curto).join(' · ')) + '</p>';
       var esperado = s.k + s.nf;
-      return h + '<section class="card md-card md-mes-det' + (box && quem.length ? ' com-pend' : '') + '"><div><div class="md-top"><h2>' + esc(mesTxt(mesSel)) + (s.nf ? ' <span class="md-tag">parcial</span>' : '') + '</h2><strong>' + dinheiro(s.tot) + ' (PI)</strong></div>' +
+      return h + '<section class="card md-card md-mes-det' + (box && quem.length ? ' com-pend' : '') + '"><div><div class="md-top"><h2 id="mdMesLista" tabindex="-1">' + esc(mesTxt(mesSel)) + (s.nf ? ' <span class="md-tag">parcial</span>' : '') + '</h2><strong>' + dinheiro(s.tot) + ' (PI)</strong></div>' +
         '<p class="md-mes-sub">' + (s.k ? (s.nf ? s.k + ' de ' + esperado + ' contratos já mediram' : s.k + (s.k === 1 ? ' contrato mediu' : ' contratos mediram')) + ' · ' + nMed(quem.length) : 'Nenhuma medição de ' + esc(mesTxt(mesSel)) + ' nos dados carregados') + '</p>' +
         (lista ? '<div class="md-linhas">' + lista + '</div>' : '') + '</div>' + (box ? '<div>' + box + '</div>' : '') + '</section>';
     }
@@ -2565,6 +2623,8 @@
       else if (act === 'vista') { vista = b.dataset.v === 'compactos' ? 'compactos' : 'cartoes'; vistaGravar(vista); abertos = {}; }
       else if (act === 'janela') janela = Number(b.dataset.v);
       else if (act === 'tipomes') tipoMes = b.dataset.v || '';
+      // v431: o resumo do mês leva até a lista do mês escolhido, embaixo da grade (o foco vai para o título dela)
+      else if (act === 'vermes') { var lm = document.getElementById('mdMesLista'); if (lm) { var tb = document.querySelector('.topbar'), alto = tb && getComputedStyle(tb).position !== 'static' ? Math.max(0, tb.getBoundingClientRect().bottom) : 0; window.scrollTo(0, Math.max(0, lm.getBoundingClientRect().top + (window.scrollY || 0) - alto - 12)); lm.focus({ preventScroll: true }); } return; }
       else if (act === 'mes' || act === 'celula') {
         mesSel = Number(b.dataset.v);
         if (act === 'celula') { var dm = dado(contrato(b.dataset.cid)), ce = dm && dm.porMes[mesSel]; if (ce && ce.ms.length === 1) { abrir(b.dataset.cid, ce.ms[0].n); return; } }
@@ -2578,7 +2638,7 @@
       if (pc1 && act === 'ponte-serv' && segServ) { var sv = pc1.querySelector('.md-painel-sv'); if (sv) pc1.scrollTop = Math.max(0, sv.offsetTop - pc1.offsetTop - 8); }
       if (act === 'ponte-xls-ir') { var bx = host.querySelector('[data-md="ponte-xls"]'); if (bx) bx.focus({ preventScroll: true }); return; }
       var alvos = host.querySelectorAll('[data-md="' + act + '"]');
-      for (var i = 0; i < alvos.length; i++) if (alvos[i].dataset.n === b.dataset.n && alvos[i].dataset.g === b.dataset.g && alvos[i].dataset.e === b.dataset.e && alvos[i].dataset.v === b.dataset.v && alvos[i].dataset.p === b.dataset.p && alvos[i].className === b.className) { alvos[i].focus({ preventScroll: true }); break; }
+      for (var i = 0; i < alvos.length; i++) if (alvos[i].dataset.n === b.dataset.n && alvos[i].dataset.g === b.dataset.g && alvos[i].dataset.e === b.dataset.e && alvos[i].dataset.v === b.dataset.v && alvos[i].dataset.p === b.dataset.p && alvos[i].dataset.cid === b.dataset.cid && alvos[i].className === b.className) { alvos[i].focus({ preventScroll: true }); break; }
       if (daFolha || (act === 'passo' && !host.contains(document.activeElement))) focaSeletor();
     });
     // a folha do celular: Esc fecha, Tab não sai dela

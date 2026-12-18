@@ -58,6 +58,7 @@ function analise(ms) { return { tipo: 'conserva', medicoes: ms, servicos: [{ id:
 function med(n, ref, v, e) { return { n: n, ref: ref, mes: ref, total: v, etapa: e || 1 }; }
 function tela(cts, dados, extras) {
   var host = elemento(), doc = { activeElement: null, getElementById: function () { return null; }, addEventListener: function () {}, head: { appendChild: function () {} } }, w = { scrollTo: function () {} };
+  if (extras && extras.cel) w.matchMedia = function () { return { matches: true, addEventListener: function () {} }; };   // v431: o celular (até 700 px)
   var ctxT = { window: w, document: doc, Promise: Promise, setTimeout: setTimeout, Date: dataFixa, TextEncoder: TextEncoder, Blob: Blob, DataView: DataView, ArrayBuffer: ArrayBuffer, Uint32Array: Uint32Array };
   vm.createContext(ctxT);
   vm.runInContext(fs.readFileSync(path.join(raiz, 'medicoes.js'), 'utf8'), ctxT);
@@ -110,9 +111,9 @@ function calculos() {
   ok(t.host.innerHTML.includes('md-ausente'), 'matriz diferencia lacunas');
   // o detalhe do mês virou a seção md-mes-det (v109): título só com o mês e a contagem na linha de baixo
   function detMes() { return (t.host.innerHTML.match(/<section class="card md-card md-mes-det[^"]*">([\s\S]*?)<\/section>/) || [])[1] || ''; }
-  t.click('mes', { v: String(2026 * 12 + 6) }); ok(detMes().includes('<h2>jul/26</h2>') && detMes().includes('R$ 500,00 (PI)'), 'toque no mês troca o detalhe');
+  t.click('mes', { v: String(2026 * 12 + 6) }); ok(detMes().includes('<h2 id="mdMesLista" tabindex="-1">jul/26</h2>') && detMes().includes('R$ 500,00 (PI)'), 'toque no mês troca o detalhe');
   t.click('mes', { v: String(2026 * 12 + 7) });
-  ok(detMes().includes('<h2>ago/26</h2>') && detMes().includes('1 contrato mediu · 1 medição') && detMes().includes('R$ 600,00 (PI)'), 'detalhe mensal');
+  ok(detMes().includes('<h2 id="mdMesLista" tabindex="-1">ago/26</h2>') && detMes().includes('1 contrato mediu · 1 medição') && detMes().includes('R$ 600,00 (PI)'), 'detalhe mensal');
   t.click('celula', { cid: 'teste', v: String(2026 * 12 + 7) }); ok(t.host.innerHTML.includes('7ª medição'), 'célula abre medição exata');
   t.click('voltar'); t.click('modo', { v: 'contrato' });
   c.valores = []; t.area.render(); ok(t.host.innerHTML.includes('falta o PI'), 'sem PI não inventa base');
@@ -299,8 +300,8 @@ function desenho() {
   ok(tabela.includes('>CT 437<small>Lote 01 · conservação'), 'matriz com CT curto e subtítulo de lote e tipo');
   ok(!tabela.includes('CT 314') && !tabela.includes('CT 315'), 'vazios fora da matriz');
   ok(h.includes('CT 314/2026, CT 315/2026'), 'linha de vazios abaixo da tabela');
-  // v109: a legenda separa "— sem medição no mês" (lacuna) de "… ainda não saiu no SIAC", e a data da consulta vai com este
-  ok(h.includes('<i class="md-swatch md-pend"></i>… ainda não saiu no SIAC (consulta de 20/10/2026)</span>'), 'legenda usa consulta do SIAC em DD/MM/AAAA');
+  // v431: a legenda embaixo da grade diz a data da consulta ao SIAC
+  ok(h.includes('<span class="md-leg-cons">SIAC (consulta de 20/10/2026)</span>'), 'legenda usa consulta do SIAC em DD/MM/AAAA');
   var matriz = { scrollLeft: 0, scrollWidth: 1200, clientWidth: 400 }, montada = false;
   t.host.querySelector = function (q) { return q === '.md-matriz-scroll' && montada ? matriz : null; };
   Object.defineProperty(t.host, 'innerHTML', { get: function () { return h; }, set: function (v) { h = v; montada = true; matriz.scrollLeft = 0; } });
@@ -443,5 +444,81 @@ function bordas430() {
   h = cartaoDe('neg', [med(1, '2026-08', 100), med(2, '2026-09', -300)], 1000, '2027-12-31');
   ok(h.includes('chega a <b>0% em dez/27</b>') && h.includes('previsão: <b>dez/27 → 0%</b>') && !/→ -\d/.test(h), 'ritmo negativo: previsão em 0%, sem % negativo');
 }
-try { calculos(); acessos(); reais(); oaes(); desenho(); a3(); bordas430(); } catch (e) { console.error(e); process.exitCode = 1; }
+// v431 (item 10): aba Por mês. O "hoje" do teste é 20/10/2026 (out/26 é o mês em andamento)
+function porMes431() {
+  var M = function (a, m) { return a * 12 + m - 1; };
+  function ct(id, ms, fim, siac) {
+    var c = cto(id), a = analise(ms);
+    c.valores = [{ rotulo: 'PI vigente', valor: 10000 }]; c.prazos = fim ? [{ fim: 'exec', data: fim }] : [];
+    if (siac) a.siac = siac;
+    return { c: c, a: a };
+  }
+  // A: zerada em jun, a pagar em jul, empenho zerado, fim em 56 dias; B: fim em ago (já passou), empenho R$ 12.345,00; C: sem SIAC, fim em 100 dias
+  var A = ct('A', [med(1, '2026-05', 1000), med(2, '2026-06', 0), med(3, '2026-07', 2000)], '2026-12-15', { ficha: { pi_vigente: 10000 }, consulta: '2026-10-20', empenho: { saldo: 0 }, medicoes: { 3: { total: 2000, pagamento: { situacao: 'AES emitido', data: '2026-09-01' } } } });
+  var B = ct('B', [med(1, '2026-06', 500), med(2, '2026-07', 700), med(3, '2026-08', 300)], '2026-08-31', { ficha: { pi_vigente: 10000 }, empenho: { saldo: 12345 }, medicoes: { 3: { total: 300, pagamento: { situacao: 'Processo de pagamento aprovado', data: '2026-09-20' } } } });
+  var C = ct('C', [med(1, '2026-07', 100)], '2027-01-28');
+  var cs = [A.c, B.c, C.c], dados = { A: A.a, B: B.a, C: C.a };
+  var t = tela(cs, dados), h = t.host.innerHTML;
+  // a mesma conta do cartão (aba Por contrato): %, empenho e fim
+  function card(id) { return h.slice(h.indexOf('<article class="card md-card md-card-desktop md-card-abre" data-md="abrir" data-cid="' + id + '"'), h.indexOf('</article>', h.indexOf('data-cid="' + id + '"'))); }
+  var cA = card('A'), cB = card('B'), cC = card('C');
+  ok(cA.includes('30,0% do valor medido (PI)') && cB.includes('15,0% do valor medido (PI)') && cC.includes('1,0% do valor medido (PI)'), 'cartão: % medido de A, B e C');
+  ok(cA.includes('Saldo de empenho <b>') && cA.includes('R$ 0,00') && cB.includes('R$ 12,3 mil') && !cC.includes('Saldo de empenho'), 'cartão: empenho de A (zero), B e C (sem SIAC)');
+  ok(cA.includes('<b class="md-tom-dg">15/12/2026') && cB.includes('<b class="md-tom-dg">31/08/2026') && cC.includes('<b class="md-tom-at">28/01/2027'), 'cartão: fim vermelho até 90 dias ou vencido');
+  t.click('modo', { v: 'mes' }); h = t.host.innerHTML;
+  function linha(id) { var i = h.indexOf('<tr data-cid="' + id + '">'); return h.slice(i, h.indexOf('</tr>', i)); }
+  function quad(id, mes) { var l = linha(id), m = l.match(new RegExp('<button type="button" class="btn ([^"]*)" data-md="(\\w+)" data-cid="' + id + '" data-v="' + mes + '" aria-label="([^"]*)" title="[^"]*">([^<]*)</button>')); return m ? { cls: m[1], act: m[2], nome: m[3], txt: m[4] } : null; }
+  // 1. número da medição no quadrado; valor e pagamento no nome falado
+  var q = quad('A', M(2026, 7));
+  ok(q && q.txt === '3ª' && /\bmd-med\b/.test(q.cls) && /\bmd-apagar\b/.test(q.cls) && q.act === 'celula', 'quadrado mostra o número da medição (3ª), marca a pagar e abre a medição');
+  ok(q.nome === 'CT A/2026, 3ª medição, jul/26: R$ 2.000,00 PI, AES emitido em 01/09/2026', 'nome falado: contrato, medição, mês, valor e pagamento (' + q.nome + ')');
+  ok(quad('B', M(2026, 8)).nome.includes('R$ 300,00 PI, paga em 20/09/2026'), 'nome falado com o pagamento feito');
+  ok(!/>\d[\d.]*<\/button><\/td>/.test(linha('A')) && !linha('A').includes('>2<') , 'o valor em R$ mil saiu do quadrado');
+  // 2. zerada: borda e fundo branco, com o número
+  q = quad('A', M(2026, 6));
+  ok(q.txt === '2ª' && /\bmd-zero\b/.test(q.cls) && !/\bmd-med\b/.test(q.cls) && q.nome.includes('R$ 0,00 PI, zerada'), 'medição zerada: quadrado md-zero com o número 2ª');
+  // 3. mês do fim (borda vermelha): B termina em ago/26, no quadrado da 3ª; depois dele, mês fechado sem medição
+  q = quad('B', M(2026, 8));
+  ok(/\bmd-med\b/.test(q.cls) && /\bmd-mesfim\b/.test(q.cls) && q.nome.endsWith('; mês do fim da execução (31/08/2026)'), 'mês do fim: borda vermelha no quadrado do mês do fim');
+  ok(linha('B').split('md-mesfim').length === 2 && !linha('A').includes('md-mesfim'), 'só um mês do fim por contrato; o de A (dez/26) fica fora da janela');
+  q = quad('B', M(2026, 9));
+  ok(/md-pend md-depois/.test(q.cls) && q.nome.includes('depois do fim da execução (ago/26)'), 'depois do fim: mês fechado sem medição, explicado no nome');
+  ok(/\bmd-pend\b/.test(quad('A', M(2026, 8)).cls) && quad('A', M(2026, 8)).nome.includes('ainda não saiu no SIAC (consulta de 20/10/2026)'), 'depois da última: mês fechado sem medição, ainda não saiu no SIAC');
+  ok(/\bmd-antes\b/.test(quad('C', M(2026, 5)).cls) && quad('C', M(2026, 5)).txt === '', 'antes da 1ª medição: quadrado vazio');
+  // 4. o mês em andamento (out/26): asterisco no alto e quadrado listrado, sem "faltam"
+  ok(/\bmd-andam\b/.test(quad('A', M(2026, 10)).cls) && quad('A', M(2026, 10)).nome.endsWith('out/26: mês em andamento'), 'mês em andamento: quadrado md-andam');
+  ok(h.includes('>out/26*<small>&nbsp;</small>') && h.includes('aria-label="out/26, mês em andamento"'), 'mês em andamento no alto com asterisco e sem faltam');
+  // 5. as três colunas iguais às do cartão
+  function cols(id) { var l = linha(id), x = l.slice(l.indexOf('<td class="md-x md-x-med">')); return texto(x).replace(/\s+/g, ' ').trim(); }
+  ok(cols('A') === '30,0%zerado15/12/2026' && linha('A').includes('<b class="md-tom-dg">zerado</b>') && linha('A').includes('<b class="md-tom-dg">15/12/2026</b>'), 'colunas de A: 30,0%, empenho zerado em vermelho, fim em 56 dias em vermelho (' + cols('A') + ')');
+  ok(cols('B') === '15,0%R$ 12,3 mil31/08/2026' && linha('B').includes('<b class="md-tom-dg">31/08/2026</b>') && !linha('B').includes('md-tom-dg">R$'), 'colunas de B: empenho como no cartão, fim vencido em vermelho');
+  ok(cols('C') === '1,0%—Sem leitura do SIAC28/01/2027' && linha('C').includes('<b><span aria-hidden="true">—</span><span class="sr-only">Sem leitura do SIAC</span></b>') && linha('C').includes('<b>28/01/2027</b>'), 'colunas de C: sem SIAC "—" (com nome falado) e fim em 100 dias sem vermelho');
+  ok(linha('A').includes('<span class="md-bar" aria-hidden="true"><i style="width:30.00%"></i></span><b>30,0%</b>'), 'mini barra do medido com a mesma largura do %');
+  ok(h.includes('>Medido (PI)<small>do contrato</small></th>') && h.includes('>Empenho<small>saldo no SIAC</small></th>') && h.includes('>Fim<small>da execução</small></th>') && !h.includes('12 meses') && !h.includes('Última<small>'), 'colunas novas no lugar de "12 meses" e "Última"');
+  // 6. resumo do mês: abre no último mês fechado com todos no SIAC (jul/26: A, B e C), somado à mão
+  function res() { var i = h.indexOf('<section class="card md-mes-res"'); return h.slice(i, h.indexOf('</section>', i)).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim(); }
+  ok(res().startsWith('Mês escolhido: jul/26 R$ 2,8 mil medido (PI) no mês 3 de 3 contratos com medição no mês Ver a lista do mês'), 'resumo de jul/26 (2.000 + 700 + 100 = R$ 2,8 mil, 3 de 3): ' + res());
+  ok(h.includes('title="R$ 2.800,00 (PI)"') && h.includes('aria-label="jul/26, 3 de 3 contratos" aria-pressed') === false && /data-md="mes" data-v="24318" aria-pressed="true" aria-label="jul\/26, 3 de 3 contratos"/.test(h), 'mês escolhido com aria-pressed e o valor inteiro no title');
+  ok(res().includes('Clique no nome de um mês para trocar. Passe sobre um quadrado para ver valor e pagamento'), 'frase de ajuda do computador');
+  ok(/<td class="md-csel"><button[^>]*data-cid="A" data-v="24318"/.test(h), 'coluna do mês escolhido marcada');
+  t.click('mes', { v: String(M(2026, 8)) }); h = t.host.innerHTML;
+  ok(res().startsWith('Mês escolhido: ago/26 R$ 300,00 medido (PI) no mês 1 de 3 contratos com medição no mês'), 'clique no mês troca o resumo (ago/26: só B, 1 de 3): ' + res());
+  ok(h.includes('<h2 id="mdMesLista" tabindex="-1">ago/26'), 'a lista do mês acompanha o mês escolhido');
+  t.click('mes', { v: String(M(2026, 9)) }); h = t.host.innerHTML;
+  ok(res().startsWith('Mês escolhido: set/26 R$ 0,00 medido (PI) no mês 0 de 2 contratos com medição no mês'), 'depois do fim o contrato não conta no mês (set/26: 0 de 2)');
+  t.click('mes', { v: String(M(2026, 10)) }); h = t.host.innerHTML;
+  ok(res().startsWith('Mês escolhido: out/26 (em andamento) R$ 0,00 medido (PI) no mês 0 de 2'), 'mês em andamento no resumo');
+  // 7. legenda embaixo da grade
+  var leg = h.slice(h.indexOf('<div class="md-legenda md-leg-mes"'), h.indexOf('</div>', h.indexOf('<div class="md-legenda md-leg-mes"')));
+  ok(h.indexOf('md-leg-mes') > h.indexOf('</table>') && ['medição no SIAC (número)', 'medição zerada', 'mês fechado sem medição', 'antes da 1ª medição', 'mês do fim (SIAC)', '* out/26, mês em andamento', 'a pagar no SIAC (AES emitido)'].every(function (x) { return leg.includes('</i>' + x + '</span>'); }), 'legenda embaixo da grade com os sete itens');
+  ok(!h.includes('md-tom1') && !h.includes('até 250'), 'a escala de cor por valor saiu');
+  // 8. o clique no quadrado abre a medição
+  t.click('celula', { cid: 'B', v: String(M(2026, 7)) }); ok(t.host.innerHTML.includes('2ª medição'), 'quadrado abre a medição');
+  // 9. celular: 6 meses e a linha curta embaixo de cada contrato
+  t = tela(cs, dados, { cel: true }); t.click('modo', { v: 'mes' }); h = t.host.innerHTML;
+  var ln = h.slice(h.indexOf('<tr class="md-ln" data-cid="A">'), h.indexOf('</tr>', h.indexOf('<tr class="md-ln" data-cid="A">')));
+  ok(texto(ln).replace(/\s+/g, ' ') === 'CT A/2026: Medido 30,0%Empenho zeradoFim 15/12/2026' && ln.includes('colspan="7"'), 'celular: linha curta embaixo do contrato (' + texto(ln) + ')');
+  ok(!h.includes('md-x-med') && res().includes('Toque no nome de um mês para trocar.'), 'celular: sem as colunas à direita e com a frase "Toque…"');
+}
+try { calculos(); acessos(); reais(); oaes(); desenho(); a3(); bordas430(); porMes431(); } catch (e) { console.error(e); process.exitCode = 1; }
 if (!process.exitCode) corrida().then(pontosCriticos).then(fila).then(function () { console.log(testes + ' verificações de medições passaram.'); }, function (e) { console.error(e); process.exitCode = 1; });
