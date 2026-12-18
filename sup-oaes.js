@@ -2071,7 +2071,7 @@
       .catch(function (e) {   // (Neon, v393) sumiu: aviso fora da inspeção; mudou: aviso também fora dela
         if (e && e.selo) { if (vivo()) fim('O relatório não saiu: a inspeção ou o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Toque de novo.', true); return; }
         if (e && e.message === 'parado') { if (vivo()) fim('O relatório não saiu: a inspeção ou o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Toque de novo.', true); return; }
-        if (e && e.message === 'sumiu') { fim('', false); x.api.toast('Esta inspeção foi tirada em outro aparelho: a lista foi atualizada.', 7000); return; } if (e && e.message === 'mudou') { var aviso = 'A inspeção ou o cadastro desta OAE mudou em outro aparelho: a tela foi atualizada com a versão do banco. Confira e monte de novo.'; fim(aviso, true); return; } fim('Não deu para montar: ' + x.erroTxt(e), true); });   // v428: o aviso fora da inspeção sai pelo fim
+        if (e && e.message === 'sumiu') { if (ped) { fim('O PDF não saiu: esta inspeção foi tirada em outro aparelho (a lista foi atualizada).', true); return; } fim('', false); x.api.toast('Esta inspeção foi tirada em outro aparelho: a lista foi atualizada.', 7000); return; } if (e && e.message === 'mudou') { var aviso = 'A inspeção ou o cadastro desta OAE mudou em outro aparelho: a tela foi atualizada com a versão do banco. Confira e monte de novo.'; fim(aviso, true); return; } fim('Não deu para montar: ' + x.erroTxt(e), true); });   // v428: o aviso fora da inspeção sai pelo fim
   }
   // ---------------- v411 (canvas "Croqui das fotos", pranchas 1, 1A e 1B): baixar o croqui com as fotos da inspeção num PDF só, no
   // desenho de hoje (o mesmo do Excel e do Relatório Word): uma vista por página (A4 paisagem) ou todas as vistas numa folha (A3),
@@ -3066,18 +3066,18 @@
   }
   function pagina(x) {
     var p = x.pg(); S.api = x.api; xUlt = x;
-    if (p !== 'oaes-vol') { pedSai(p); volPara(); }   // v380: fora da página do volume, a montagem para (v429: e o pedido do volume)
+    pedSai(p); if (p !== 'oaes-vol') volPara();   // v380: fora da página do volume, a montagem para (v429: e o pedido que ainda não começou ou é o volume)
     if (p !== 'oae:' + S.vista) S.ncVai = null;   // v381: outra página (lista, carga, volume, outra OAE) cancela a abertura pendente da NC
-    if (p === 'oaes-carga') { pedVista(p); return pagCarga(x); }
-    if (p === 'oaes-vol') { pedVista(p); return pedBarra(x, p) + pagVol(x); }   // v429 (A2): o pedido de Relatórios e anexos
-    if (p.indexOf('oae:') === 0) { var k = p.slice(4); if (S.edOae && S.edOae !== k) { S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; } if (S.ieOae && S.ieOae !== k) ieSai(); if (S.vista !== k) { S.vista = k; S.aba = 'cad'; S.insp = ''; S.cq = { insp: '', vista: 'planta', sel: null, parte: null, partes: [] }; } pedVista(p); return pedBarra(x, p) + pagOae(x, k); }
-    pedVista(p);
+    if (p === 'oaes-carga') { pedVista(x, p); return pagCarga(x); }
+    if (p === 'oaes-vol') { pedVista(x, p); return pedBarra(x, p) + pagVol(x); }   // v429 (A2): o pedido de Relatórios e anexos
+    if (p.indexOf('oae:') === 0) { var k = p.slice(4); if (S.edOae && S.edOae !== k) { S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; } if (S.ieOae && S.ieOae !== k) ieSai(); if (S.vista !== k) { S.vista = k; S.aba = 'cad'; S.insp = ''; S.cq = { insp: '', vista: 'planta', sel: null, parte: null, partes: [] }; } pedVista(x, p); return pedBarra(x, p) + pagOae(x, k); }
+    pedVista(x, p);
     S.vista = '';
     return lista(x);
   }
   function sujo() { return !!((S.ed && S.edSujo) || (S.ie && S.ieSujo)); }
   function editando() { return !!(S.ed || S.ie || S.cVai); }
-  function sai() { if (ARR) arrLimpa(true); volPara(); cqpPara(); S.ncVai = null; S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; ieSai(); }
+  function sai() { if (ARR) arrLimpa(true); volPara(); pedLarga(); cqpPara(); S.ncVai = null; S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; ieSai(); }
 
   // v415 (Campo 2A e 2B): o croqui das fotos das não conformidades, no cartão da NC e na tela da foto (nc-croqui.js). O mesmo desenho
   // da Supervisão › OAEs; o toque nas partes e nos números vem com data-ncq (e não data-s), para a página da Supervisão não pegar o toque
@@ -3273,21 +3273,36 @@
   function pedPg(P) { return P.tipo === 'vol' ? 'oaes-vol' : 'oae:' + P.k; }
   function pedDe() { return PED && PED.ses === S.ses ? PED : null; }
   // a página do pedido: a inspeção (P14A) ou o cadastro (P09); o volume espera a lista (pedTenta)
-  function pedVista(p) {
+  // (Neon, v429) a OAE (ou a lista, no volume) é lida de novo no banco ao abrir pelo pedido: o que estava guardado nesta aba pode ser de
+  // antes de outro aparelho mudar a OAE; a montagem só começa quando essa leitura chega (pedTenta)
+  function pedVista(x, p) {
     var P = pedDe(); if (!P) return;
     if (!PED_VIVO[P.fase] && p !== pedPg(P)) { PED = null; return; }   // terminou e a pessoa saiu: a barra some
+    if (p === pedPg(P)) P.fora = false;
     if (P.fase !== 'abrir' || p !== pedPg(P)) return;
     if (P.tipo === 'p14') { S.aba = 'insp'; S.insp = P.id; S.iaba = 'notas'; } else if (P.tipo === 'p09') { S.aba = 'cad'; S.insp = ''; }
-    P.fase = 'espera'; P.msg = 'Lendo ' + (P.tipo === 'vol' ? 'as OAEs' : 'a OAE') + '…';
+    P.fase = 'espera'; P.msg = 'Lendo ' + (P.tipo === 'vol' ? 'as OAEs' : 'a OAE') + ' no banco…';
+    if (P.tipo === 'vol') carregaLista(x, true); else carregaOae(x, P.k, true);
   }
-  // saiu da página do volume com ele montando: o volume para (volPara) e o pedido também
-  function pedSai(p) { var P = pedDe(); if (P && P.tipo === 'vol' && p !== 'oaes-vol' && (P.fase === 'monta' || P.fase === 'espera' || P.fase === 'montando')) { P.fase = 'erro'; P.msg = 'Parou: a página do volume foi trocada antes de terminar. Toque de novo em "Montar o PDF ›".'; pedAviso(P); } }
+  // saiu da página do pedido antes de a montagem começar, ou com o volume montando (o volume para junto, volPara): o pedido para.
+  // O P09 e o P14A que já estão montando seguem (a montagem não depende da página) e o envio também
+  function pedSai(p) {
+    var P = pedDe(); if (!P || p === pedPg(P)) return;
+    if (P.fase === 'abrir' || P.fase === 'espera' || P.fase === 'montando' || (P.tipo === 'vol' && P.fase === 'monta')) {
+      P.fase = 'erro'; P.msg = 'Parou: a página ' + (P.tipo === 'vol' ? 'do volume' : 'da OAE') + ' foi trocada antes de terminar. Toque de novo em "Montar o PDF ›".'; pedAviso(P);
+    }
+  }
+  // saiu das páginas das OAEs (Voltar, outra página da Supervisão): o pedido que não começou ou o volume param; o terminado sai; o que
+  // segue (P09 e P14A montando, envio) some ao terminar, para a barra não voltar quando a OAE for aberta depois
+  function pedLarga() { var P = pedDe(); if (!P) return; pedSai(''); if (!PED_VIVO[P.fase]) PED = null; else P.fora = true; }
+  function pedSolta(P) { if (P.fora && PED === P) PED = null; }
   function pedErro(x, P, t) { P.fase = 'erro'; P.msg = t; pedMsg(x, P, t, true); }
   function pedTenta(x) {
     var P = pedDe(); if (!P || P.fase !== 'espera' || x.pg() !== pedPg(P)) return;
     if (S.ed || S.ie) return pedErro(x, P, 'Há uma edição aberta nesta página: salve ou descarte e toque de novo em "Montar o PDF ›" em Relatórios e anexos.');
     if ((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado) || (S.cqp && S.cqp.ocupado)) return pedErro(x, P, 'Outro arquivo está sendo montado: espere terminar e toque de novo em "Montar o PDF ›".');
     if (P.tipo === 'vol') {
+      if (S.lendo) return;   // (Neon, v429) a leitura de pedVista: a lista de agora, não a guardada
       if (S.listaErr) return pedErro(x, P, 'Não deu para ler as OAEs (' + S.listaErr + ').');
       if (!S.lista) return;   // a página do volume pede a lista; ao chegar, redesenha e tenta de novo
       var tem = {}; volInsp(x).forEach(function (r) { tem[r.k + '|' + r.id] = 1; });
@@ -3297,6 +3312,7 @@
       S.vol = { sel: sel, capa: '', ocupado: false, msg: '' };
     } else {
       var st = S.oae[P.k] || {};
+      if (st.lendo) return;   // (Neon, v429) a leitura de pedVista (carregaOae redesenha ao chegar)
       if (st.erro) return pedErro(x, P, 'Não deu para ler esta OAE (' + st.erro + ').');
       if (!st.rows || !fotoCompleta(P.k)) return;   // espera a leitura (carregaOae redesenha)
       if (!acha(x, P.k)) return pedErro(x, P, 'Esta OAE não está mais no site.');
@@ -3313,14 +3329,14 @@
     P.fase = 'monta'; return P;
   }
   // o fim da montagem (erro, parada ou salvamento) chega ao pedido; o envio começou antes de salvar e segue sozinho
-  function pedFim(P, f0) { return function (t, erro) { if (PED === P && P.fase === 'monta') { P.fase = erro ? 'erro' : 'fim'; P.msg = erro ? (t || 'A montagem parou.') : 'O PDF saiu, mas não foi para o Drive da medição.'; pedAviso(P); } return f0(t, erro); }; }
+  function pedFim(P, f0) { return function (t, erro) { if (PED === P && P.fase === 'monta') { P.fase = erro ? 'erro' : 'fim'; P.msg = erro ? (t || 'A montagem parou.') : 'O PDF saiu, mas não foi para o Drive da medição.'; pedSolta(P); pedAviso(P); } return f0(t, erro); }; }
   function pedVers(k, id) { var ri = id ? inspsDe(k).filter(function (z) { return z.id === id; })[0] : null, rc = cadDe(k); return { k: k, id: id || '', vI: ri ? ri.versao || 0 : null, vC: rc ? rc.versao || 0 : -1 }; }
   function pedEntrega(x, P, nm, blob, pags, vers) {
     if (!P || PED !== P || P.fase !== 'monta') return;
     P.fase = 'envia'; pedMsg(x, P, 'Preparando o envio ao Drive da medição…');
     Promise.resolve().then(function () { return P.entrega({ blob: blob, nome: nm, paginas: pags, vers: vers }, function (t) { if (PED === P && P.fase === 'envia') pedMsg(x, P, t); }); })
-      .then(function (t) { if (PED !== P) return; P.fase = 'pronto'; pedMsg(x, P, t || 'PDF final da ' + P.n + 'ª: pronto', true); },
-        function (e) { if (PED !== P) return; P.fase = 'erro'; pedMsg(x, P, (e && e.message) || 'Não deu para enviar ao Drive da medição.', true); });
+      .then(function (t) { if (PED !== P) return; P.fase = 'pronto'; pedSolta(P); pedMsg(x, P, t || 'PDF final da ' + P.n + 'ª: pronto', true); },
+        function (e) { if (PED !== P) return; P.fase = 'erro'; pedSolta(P); pedMsg(x, P, (e && e.message) || 'Não deu para enviar ao Drive da medição.', true); });
   }
   function pedAqui(x, P) { return !!x && x.pg() === pedPg(P) && (P.tipo === 'vol' || S.vista === P.k); }
   function pedAviso(P) { if (P.aoMudar) { try { P.aoMudar(); } catch (e) { } } }

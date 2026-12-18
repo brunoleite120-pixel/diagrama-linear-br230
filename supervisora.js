@@ -989,7 +989,7 @@
       var r = artRef(), rt0 = retratoDe(rf.iso), ct = REL_CORTE[prod] && r && rf.n < r.n && relCorte.modo === 'epoca' ? relCorte.data || (rt0 && rt0.corte) || fimMes(mesSoma(rf.iso, 1)) : '';
       return [rf.n, rf.iso, prod || '', ct].join('|');
     }
-    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado())); }
+    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado()) || a2PedVivo()); }   // v429 (Neon): também o PDF final de uma OAE
     // (Sol, 16ª rodada) a troca de medição num lugar só: só para meses que o seletor tem; o "atual" volta ao automático
     function selMed(iso) {
       var a = artRef(); if (!a || !/^\d{4}-\d{2}-01$/.test(String(iso || ''))) return false;
@@ -3540,8 +3540,22 @@
         .then(function () { if (a2Lista === o && anxSess() === se && f && f.isConnected && (anxNaTela() || pg === 'painel')) desenha('manter'); });
       return o;
     }
-    // lê de novo as duas listas (OAEs e PDFs finais) e espera: antes de enviar e antes de montar o .zip
-    function a2Frescos(n) { var o = a2Ler(true); return Promise.all([o ? o.p : null, fimBancoAgora(n)]).then(function () { return null; }); }
+    // lê de novo as duas listas (OAEs e PDFs finais) e a Nossa medição (as OAEs escolhidas), e espera: antes de enviar e antes de montar o
+    // .zip. (Neon, v429) Espera a leitura mais nova (outra pode começar no meio) e recusa se alguma falhou: nas travas não vale o que
+    // estava guardado de antes
+    function a2Frescos(n) {
+      var se = anxSess(), um = function (t, e) { return new Error('não deu para ler ' + t + ' no banco agora (' + ((e && e.message) || e || 'sem resposta') + ')'); };
+      a2Ler(true);
+      var espL = function () { var o = a2Lista; if (!o || !o.p) return Promise.resolve(o); return o.p.then(function () { return a2Lista === o ? o : espL(); }); };
+      var ms = api.medSupLer ? api.medSupLer().then(function (r) { if (r && anxSess() === se) msD = r; }, function (e) { throw um('a Nossa medição', e); }) : null;
+      return Promise.all([espL(), fimBancoAgora(n), ms]).then(function () {
+        if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
+        var o = a2Lista, b = fimBco[n];
+        if (!o || o.se !== se || o.estado !== 'ok') throw um('as OAEs', o && o.erro);
+        if (!b || b.estado !== 'ok') throw um('os PDFs finais', b && b.erro);
+        return null;
+      });
+    }
     function a2Oae(n) { var m = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0]; return m && m.dados ? msOaeLimpa(m.dados.oae) : null; }
     function a2Km(k) { var q = String(k).split(':'), c = (api.contratos() || []).filter(function (z) { return z.id === q[0]; })[0], pt = c && (c.pontos || []).filter(function (z) { return z.id === q[1]; })[0]; return pt && window.SupKm ? window.SupKm.ponto(pt).km : null; }
     function a2SigUm(v) { return 'i' + v.vI + '.c' + v.vC; }
@@ -3549,18 +3563,22 @@
     function a2Vers(l, k, id) { var vI = null, vC = -1; (l || []).forEach(function (r) { if (!r || r.oae !== k) return; if (r.id === 'cad') vC = r.versao || 0; else if (id && r.id === id) vI = r.versao || 0; }); return { k: k, id: id || '', vI: vI, vC: vC }; }
     function a2Num(v, d) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d }); }
     // as linhas da medição n, cada uma com a situação do PDF final: pronto, velho, falta, lendo ou erro
-    function a2Linhas(n) {
+    // (Neon, v429) a leitura de antes (a2U, a2R) só cobre a tela enquanto a nova é lida; com a nova falhando, a linha fica "não deu para
+    // ler" e o aviso aparece; estrito (as travas do envio e do .zip): só a leitura de agora
+    function a2Linhas(n, estrito) {
       var oa = a2Oae(n), L = { n: n, oa: oa, p14: [], p09: [], vol: null, todas: [], lendo: false, erro: '' };
       if (!oa) return L;
       var se = anxSess(), ls = a2Ler(), bo = fimBancoLer(n);
       if (bo && bo.estado === 'ok') a2R[n] = { se: se, l: bo.l };
-      var l = ls && ls.estado === 'ok' ? ls.l : a2U.se === se ? a2U.l : null, rs = a2R[n] && a2R[n].se === se ? a2R[n].l : null, reg = {};
-      L.erro = !l && ls && ls.estado === 'erro' ? ls.erro || 'erro' : '';
+      var lErr = !!(ls && ls.estado === 'erro'), bErr = !!(bo && bo.estado === 'erro');
+      var l = ls && ls.estado === 'ok' ? ls.l : !lErr && !estrito && a2U.se === se ? a2U.l : null, reg = {};
+      var rs = bo && bo.estado === 'ok' ? bo.l : !bErr && !estrito && a2R[n] && a2R[n].se === se ? a2R[n].l : null;
+      L.erro = lErr ? ls.erro || 'erro' : '';
       L.lendo = !l || !rs;
       (rs || []).forEach(function (r) { if (r && A2_PROD.test(r.prod) && r.dados && r.dados.drive) reg[r.prod] = r; });
       var poe = function (x) {
         var r = reg[x.prod], d = r && r.dados; x.reg = r || null;
-        x.st = !rs ? (bo && bo.estado === 'erro' ? 'erro' : 'lendo') : !d ? 'falta' : !l ? 'lendo' : x.sumiu || d.dfp !== x.sig ? 'velho' : 'pronto';
+        x.st = !rs ? (bErr ? 'erro' : 'lendo') : !d ? 'falta' : !l ? (lErr ? 'erro' : 'lendo') : x.sumiu || d.dfp !== x.sig ? 'velho' : 'pronto';
         L.todas.push(x); return x;
       };
       oa.p14.forEach(function (z) {
@@ -3582,7 +3600,11 @@
     }
     function a2PedVivo() { return !!(a2Ped && window.SupOaes && window.SupOaes.pedido && window.SupOaes.pedido() === a2Ped); }
     function a2Vai(x, L) { return a2PedVivo() && a2Ped.n === L.n && a2Ped.prod === x.prod ? a2Ped.msg || 'montando…' : ''; }
-    function a2Pode(n) { var ent = pacEntregue(n); return !!(api.medSupPdfPode && api.medSupPdfPode() && anxPode() && !(ent && !ent.gravando) && !medEntregue(n)); }
+    function a2Perfil() { return !!(api.medSupPdfPode && api.medSupPdfPode() && anxPode()); }
+    function a2Entregue(n) { var ent = pacEntregue(n); return !!((ent && !ent.gravando) || medEntregue(n)); }
+    function a2Pode(n) { return a2Perfil() && !a2Entregue(n); }
+    // (Neon, v429) por que não há "Montar o PDF ›": a medição entregue vale para todos; depois, o acesso
+    function a2PorQue(n) { return a2Entregue(n) ? 'A ' + n + 'ª já foi entregue: os PDFs finais dela não mudam mais.' : 'Quem monta e guarda o PDF final é o engenheiro ou o Administrador (fora da aba só consulta).'; }
     function a2Quando(em) { var t = new Date(em); return isFinite(t.getTime()) ? String(t.getDate()).padStart(2, '0') + '/' + String(t.getMonth() + 1).padStart(2, '0') : ''; }
     var A2_SEL = { pronto: ['pronto', 'ok'], velho: ['velho', 'lar'], falta: ['falta', 'lar'], erro: ['não deu para ler', 'lar'], lendo: ['lendo…', 'cz'] };
     function a2Li(x, L, pode) {
@@ -3604,13 +3626,13 @@
         return '<section class="sup-anx-g sup-a2" aria-labelledby="supA2' + id + '"><h4 class="sup-sub" id="supA2' + id + '">' + esc(tit) + (l.length ? ' <small class="sup-cinza">' + pr + ' de ' + l.length + ' com PDF final</small>' : '') + '</h4>' +
           (l.length ? '<ul class="sup-anx">' + l.map(function (x) { return a2Li(x, L, pode); }).join('') + '</ul>' : '<p class="sup-nota sup-cinza">' + esc(vazio) + '</p>') + '</section>';
       };
-      return '<div class="sup-a2-g"><p class="sup-nota">P09 e P14A saem pelo site: "Montar o PDF ›" abre a OAE, monta o PDF e guarda o PDF final no Drive da medição (vale em qualquer aparelho). Se a OAE mudar depois, o PDF fica velho e precisa ser montado de novo.' + (pode ? '' : ' Quem monta e guarda o PDF final é o engenheiro ou o Administrador.') + '</p>' +
+      return '<div class="sup-a2-g"><p class="sup-nota">P09 e P14A saem pelo site: "Montar o PDF ›" abre a OAE, monta o PDF e guarda o PDF final no Drive da medição (vale em qualquer aparelho). Se a OAE mudar depois, o PDF fica velho e precisa ser montado de novo.' + (pode ? '' : ' ' + a2PorQue(rf.n)) + '</p>' +
         (L.erro ? '<p class="sup-nota sup-falta" role="alert">Não deu para ler as OAEs (' + esc(L.erro) + '). <button type="button" class="btn small" data-s="a2-reler">Tentar de novo</button></p>' : '') +
         sec('p14', 'P14A · ' + x14[1], L.p14.concat(L.vol ? [L.vol] : []), 'Nenhuma inspeção escolhida na ' + rf.n + 'ª.') + sec('p09', 'P09 · ' + x09[1], L.p09, 'Nenhuma OAE escolhida na ' + rf.n + 'ª.') + '</div>';
     }
     // para o Pacote e o Painel: por produto, as linhas, quantas prontas e o que falta (pelo nome)
-    function a2Est(n) {
-      var L = a2Linhas(n), r = { tem: !!L.oa, lendo: L.lendo, erro: L.erro };
+    function a2Est(n, estrito) {
+      var L = a2Linhas(n, estrito), r = { tem: !!L.oa, lendo: L.lendo, erro: L.erro };
       [['09', L.p09], ['14A', L.p14.concat(L.vol ? [L.vol] : [])]].forEach(function (q) {
         var l = q[1], pr = l.filter(function (x) { return x.st === 'pronto'; });
         r[q[0]] = { l: l, n: l.length, prontos: pr.length, ok: l.length > 0 && pr.length === l.length, lendo: l.some(function (x) { return x.st === 'lendo'; }), erro: l.some(function (x) { return x.st === 'erro'; }) ? 'não deu para ler o banco' : L.erro,
@@ -3624,16 +3646,19 @@
       var rf = relRef(); if (!rf) return;
       var L = a2Linhas(rf.n), x = L.todas.filter(function (z) { return z.prod === prod; })[0];
       if (!x) { api.toast('Esta linha não está mais na ' + rf.n + 'ª: a lista foi atualizada.', 6000); desenha('manter'); return; }
-      if (!a2Pode(rf.n)) { api.toast('Seu acesso não grava o PDF final (só o Administrador e o engenheiro, fora da aba só consulta), ou a ' + rf.n + 'ª já foi entregue.', 7000); return; }
+      if (!a2Pode(rf.n)) { api.toast(a2PorQue(rf.n), 7000); return; }
       if (a2PedVivo()) { api.toast('Espere terminar o PDF que está sendo montado.', 5000); return; }
       if (x.sumiu) return;
-      if (!x.sig) { api.toast('Lendo as OAEs… toque de novo em instantes.', 4000); a2Ler(); return; }
+      if (!x.sig) { api.toast(L.erro ? 'Não deu para ler as OAEs: toque em "Tentar de novo".' : 'Lendo as OAEs… toque de novo em instantes.', 5000); a2Ler(); return; }
       var ped = { n: rf.n, prod: prod, tipo: x.tipo, k: x.k || '', id: x.id || '', sel: x.sel || null, sig: x.sig, nome: x.nome, data: x.data || '', rot: x.tipo === 'p09' ? 'P09 · ' + x.rot : 'P14A · ' + (x.tipo === 'vol' ? 'volume do mês' : x.rot), aoMudar: a2Muda };
       ped.entrega = function (res, msg) { return a2Envia(ped, res, msg); };
       a2Ped = ped;
-      var alvo = x.tipo === 'vol' ? 'oaes-vol' : 'oae:' + x.k;
+      var alvo = x.tipo === 'vol' ? 'oaes-vol' : 'oae:' + x.k, se0 = anxSess();
       comOaes().then(function (SO) {
         if (a2Ped !== ped) return;
+        // (Neon, v429) enquanto o arquivo das OAEs chegava, a pessoa fechou, saiu da página, trocou a medição ou quem entra: nada abre
+        var r2 = relRef();
+        if (!(f && f.isConnected && anxNaTela() && anxSess() === se0 && r2 && r2.n === ped.n)) { a2Ped = null; return; }
         if (!SO.pede) throw new Error('o site foi atualizado: recarregue a página');
         SO.pede(ped); ir(alvo);
         if (pg !== alvo) { SO.pede(null); a2Ped = null; }   // a troca de página foi recusada (mudanças não salvas): o pedido não fica para depois
@@ -3654,10 +3679,15 @@
       if (semI || a2Sig(ped.tipo, res.vers) !== ped.sig) para('A OAE mudou depois de você tocar em "Montar o PDF ›": volte a Relatórios e anexos e monte de novo.');
       var vivo = function () { return anxSess() === se; }, nome = fimNome(res.nome, '.pdf'), pags = fimNum(res.paginas), antes = null;
       var confere = function (quando) {
-        return a2Frescos(n).then(function () {
+        return a2Frescos(n).then(null, function (e) {
           if (!vivo()) throw new Error('a pessoa entrando mudou');
-          var L = a2Linhas(n), x = L.todas.filter(function (z) { return z.prod === ped.prod; })[0], o = fimBco[n];
+          para('Não deu para conferir no banco agora: ' + ((e && e.message) || 'sem resposta') + '.');   // (Neon, v429) sem a leitura de agora, nada é gravado
+        }).then(function () {
+          if (!vivo()) throw new Error('a pessoa entrando mudou');
+          if (a2Entregue(n)) para('A ' + n + 'ª foi entregue ' + quando + '.');
+          var L = a2Linhas(n, true), x = L.todas.filter(function (z) { return z.prod === ped.prod; })[0], o = fimBco[n];
           if (!x) para('Esta linha saiu da ' + n + 'ª em Nossa medição ' + quando + '.');
+          if (ped.tipo === 'vol' && (x.sel || []).join(',') !== ped.sel.join(',')) para('As inspeções do volume mudaram em Nossa medição ' + quando + ': volte a Relatórios e anexos e monte de novo.');   // (Neon, v429)
           if (L.erro || !x.sig) para('Não deu para conferir a OAE no banco agora.');
           if (x.sig !== ped.sig) para('A OAE mudou ' + quando + ': volte a Relatórios e anexos e monte de novo.');
           if (!o || o.estado !== 'ok') para('Não deu para ler o banco agora (' + ((o && o.erro) || 'sem resposta') + ').');
@@ -7168,7 +7198,7 @@
         if (t.hasAttribute && t.hasAttribute('data-mp-elab')) { mpElab = t.value; desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-sel-med')) {
           var rfV = relRef(), volta = function () { if (rfV) t.value = rfV.iso; };
-          if (relOcupado()) { volta(); api.toast('Espere terminar o que está sendo montado (' + (anxOcupa || anxEnv || 'relatório') + ') para trocar a medição.', 5000); return; }
+          if (relOcupado()) { volta(); api.toast('Espere terminar o que está sendo montado (' + (anxOcupa || anxEnv || (a2PedVivo() ? 'o PDF final de uma OAE' : 'relatório')) + ') para trocar a medição.', 5000); return; }
           if (!podeSairEdicao()) { volta(); return; }   // cancelou: o seletor volta e a página fica como estava
           selMed(t.value); desenha('manterY'); return;
         }

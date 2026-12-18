@@ -264,7 +264,8 @@
         return o;
       });
     }
-    function estado(m) {
+    // estrito (as travas do .zip): as linhas das OAEs só com a leitura de agora (v429, Neon)
+    function estado(m, estrito) {
       var n = m.n, fech = m.estado === 'fechada', E = {};
       var rp = relProntos(n);
       E.rel = { ok: rp.ok === rp.tot, rp: rp };
@@ -281,7 +282,7 @@
       // v376 (melhoria 15): P06, P09 e P14A: se se aplicam no mês, o PDF pronto no Drive da medição
       // v429 (A2): o P06 continua feito fora do site; P09 e P14A ficam ok com o PDF final de todas as linhas do passo 3 (as OAEs da
       // Nossa medição) no banco e nenhum velho (x.site); um PDF de fora já enviado para eles (mês antigo) continua valendo
-      var a2 = X.a2Est ? X.a2Est(n) : null;
+      var a2 = X.a2Est ? X.a2Est(n, estrito) : null;
       var isoM = String(m.ref || '').slice(0, 7) + '-01', lidoM = X.mesLido(), exl = X.EXTS.map(function (x) { var ap = X.extAplica(x[0], isoM); return { id: x[0], nome: x[1], ap: ap, d: ap ? drv('ext-' + x[0], n, false) : {}, de: X.extDe(x[0], isoM), site: a2 && x[0] !== '06' ? a2[x[0]] : null }; });
       // eventos do mês com PDF (anexo de cada contrato)
       // (Neon, 5ª) também o PDF enviado sem o texto do evento
@@ -631,22 +632,22 @@
     function certConfere(m, inc) {
       var dI = inc.__dip;
       if (dI) {
-        var E2 = estado(med(m.n));
+        var E2 = estado(med(m.n), true);
         var okD = dI.mem ? E2.dip.mem === dI.mem && dI.mem.chave === dipChave(med(m.n)) : !!(E2.dip.d.arqs && !E2.dip.velho && E2.dip.d.arqs.map(function (f) { return f.id + ':' + (f.criado || ''); }).join(',') === dI.drv);
         if (!okD) throw new Error('as DIPs mudaram enquanto o .zip era montado (equipe, assinatura, período ou versão): monte as DIPs de novo');
       }
-      if (inc.__ext != null && extChave(estado(med(m.n))) !== inc.__ext) throw new Error('P06, P09, P14A (o PDF final de uma OAE) ou um PDF de evento mudou enquanto o .zip era montado: confira no Pacote e monte de novo');   // (Neon, 6ª)
+      if (inc.__ext != null && extChave(estado(med(m.n), true)) !== inc.__ext) throw new Error('P06, P09, P14A (o PDF final de uma OAE) ou um PDF de evento mudou enquanto o .zip era montado: confira no Pacote e monte de novo');   // (Neon, 6ª)
       var cs = certs(m.n), ruins = Object.keys(inc).filter(function (k) { if (k === '__dip' || k === '__ext') return false; var c = cs.filter(function (x) { return x.k === k; })[0]; return !c || !c.d.arqs || c.velho || c.sit[1] === 'lar' || certIds(c) !== inc[k]; });
       if (ruins.length) throw new Error('certidão mudou enquanto o .zip era montado (' + ruins.join(', ') + '): confira em ART e certidões e monte de novo');
     }
     function extras(m, parcial, ch0, inc) {
       var confere = function () { if (medChave(med(m.n)) !== ch0) throw new Error('a ' + ordinal(m.n) + ' mudou no banco (reaberta, fechada, outra versão, período ou valor): confira o pacote de novo'); };
-      return function (raizZ, se) { X.anxProg('Conferindo as certidões e as DIPs no Drive…'); return a2Frescos(m.n).then(function () { return esperaDrv(m, se); }).then(function () {
+      return function (raizZ, se) { X.anxProg('Conferindo as certidões e as DIPs no Drive…'); return a2Frescos(m.n).then(function (a2e) { return esperaDrv(m, se).then(function () { return a2e; }); }).then(function (a2e) {
         confere();
         // o anxZip acabou de ler o Drive de novo (anxReconfere): o estado é o desta hora
-        var out = [], E = estado(m), R = raizZ + '/', fila = Promise.resolve(), ent = entLer(m.n);
+        var out = [], E = estado(m, true), R = raizZ + '/', fila = Promise.resolve(), ent = entLer(m.n);
         var falta = [];
-        if (!parcial && !E.tudo) throw new Error('o pacote ainda não está completo');
+        if (!parcial && !E.tudo) throw new Error(a2e ? a2e.message + ': tente de novo' : 'o pacote ainda não está completo');
         X.anxProg('Escrevendo a carta e o check list…');
         if (m.total != null) fila = fila.then(function () { return cartaBytes(m); }).then(function (b) { out.push({ nome: R + '01 Ofício e check list/' + cartaNome(m), blob: new Blob([b]) }); out.push({ nome: R + '01 Ofício e check list/Ofício (texto para o SEI).txt', blob: new Blob(['﻿' + oficioTxt(m).replace(/\n/g, '\r\n')], { type: 'text/plain' }) }); });
         fila = fila.then(function () { return checkBytes(m, ent); }).then(function (b) { out.push({ nome: R + '01 Ofício e check list/Check list - ' + m.n + 'ª medição.docx', blob: new Blob([b]) }); });
@@ -684,7 +685,7 @@
         };
         E.ext.l.forEach(function (x) {
           if (x.ap && x.d.arqs) baixa(x.d, '03 Relatórios/' + X.extPasta(x.id) + '/', '');
-          else if (x.ap && x.site) { if (!x.site.n) falta.push('P' + x.id + ' (' + siteFalta(x, m.n) + ')'); x.site.l.forEach(function (z) { if (z.st === 'pronto' && z.reg) umOae(x, z); else falta.push('P' + x.id + ' ' + z.rot + (z.st === 'velho' ? ' (PDF final velho: a OAE mudou depois)' : ' (sem PDF final)')); }); }
+          else if (x.ap && x.site) { if (!x.site.n) falta.push('P' + x.id + ' (' + siteFalta(x, m.n) + ')'); x.site.l.forEach(function (z) { if (z.st === 'pronto' && z.reg) umOae(x, z); else falta.push('P' + x.id + ' ' + z.rot + (z.st === 'velho' ? ' (PDF final velho: a OAE mudou depois)' : z.st === 'erro' || z.st === 'lendo' ? ' (não deu para conferir no banco agora)' : ' (sem PDF final)')); }); }
           else if (x.ap !== false) falta.push('P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : ''));
         });
         E.ext.ev.forEach(function (x) { if (x.d.arqs) baixa(x.d, '07 Eventos do mês/', X.relRot ? X.relRot(x.c) : x.c.id); });
@@ -696,15 +697,17 @@
         });
       }); };
     }
-    // v429 (A2): as versões das OAEs e os PDFs finais lidos de novo (antes de montar e antes de salvar o .zip)
-    function a2Frescos(n) { return Promise.resolve(X.a2Frescos ? X.a2Frescos(n) : null).then(null, function () { return null; }); }
+    // v429 (A2): as versões das OAEs, os PDFs finais e a Nossa medição lidos de novo (antes de montar e antes de salvar o .zip). (Neon)
+    // Com a leitura falhando, devolve o erro: as linhas das OAEs ficam "não deu para ler" no estado estrito (fora do .zip parcial, e o
+    // inteiro não sai), e nada do que estava guardado de antes entra
+    function a2Frescos(n) { return Promise.resolve(X.a2Frescos ? X.a2Frescos(n) : null).then(function () { return null; }, function (e) { return e instanceof Error ? e : new Error(String(e || 'erro')); }); }
     // espera as leituras do Drive das peças do pacote (DIPs no P01, certidões, ART) terminarem; o anxZip limpa a lista antes
     function esperaDrv(m, se) {
       return new Promise(function (ok, no) {
         var t0 = Date.now();
         (function vai() {
           if (X.anxSess() !== se) { no(new Error('a pessoa entrando mudou')); return; }
-          var E = estado(m);
+          var E = estado(m, true);
           if (!E.dip.d.lendo && !E.cert.lendo && !E.ext.lendo) { ok(); return; }   // (Neon, 6ª) também os produtos de fora e os eventos
           if (Date.now() - t0 > 90000) { no(new Error('o Drive demorou para responder: tente de novo')); return; }
           setTimeout(vai, 400);
