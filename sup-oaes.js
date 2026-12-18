@@ -439,7 +439,7 @@
     // (Neon, v427) a montagem deste botão usa aria-disabled (o foco fica nele); desligado por outro motivo, o status diz por quê
     var porque = !meu && (S.ed || S.ie) ? 'Disponível depois de salvar ou sair da edição aberta.' : !meu && oc ? 'Disponível quando terminar o outro relatório em montagem.' : '';
     h += '<div class="sup-oa-rel"><button type="button" class="btn small" data-s="oa-p09rel"' + (meu ? ' aria-disabled="true"' : oc || S.ed || S.ie ? ' disabled' : '') + ' aria-describedby="oa-p09-st">Relatório do P09 (Word)</button>' +
-      ' <span id="oa-p09-st" class="sup-st' + (R0 && R0.erro ? ' sup-falta' : '') + '" role="status">' + (R0 ? x.esc(R0.msg) : porque) + '</span></div>';
+      ' <span id="oa-p09-st" class="sup-st' + (R0 && R0.erro ? ' sup-falta' : '') + '" role="status">' + [R0 && R0.msg ? x.esc(R0.msg) : '', porque].filter(Boolean).join(' ') + '</span></div>';   // (Neon, 2ª) o motivo aparece também depois de uma montagem
     return h;
   }
   // v427 (F5): monta o relatório do P09 com o cadastro relido no banco: capa, identificação, Anexo A e as cinco vistas do croqui
@@ -456,12 +456,15 @@
     var vivo = function () { return se === S.ses && S.rel === eu; };
     // (revisão) vale = a montagem é a corrente, o cache está completo, o cadastro do cache é o da conferência no banco e a OAE do contrato não mudou
     var vale = function () { return vivo() && v !== null && fotoCompleta(k) && cadSig(linhas(k)) === v && oSig() === o0; };
-    var msg = function (t) { if (!vivo()) return; eu.msg = t; var el = document.getElementById('oa-p09-st'); if (el) el.textContent = t; };
+    var msg = function (t) { if (!vivo()) return; eu.msg = t; var el = S.vista === k ? document.getElementById('oa-p09-st') : null; if (el) el.textContent = t; };   // (Neon, 2ª) só no status desta OAE
     var fim = function (t, erro) {
       if (!vivo()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro;
-      var el0 = document.getElementById('oa-p09-st'), naTela = !!el0 && S.vista === k;
-      if (podeRedesenhar()) x.redesenha(); else { depoisDoCampo(x, se); if (el0) { el0.textContent = t; el0.classList.toggle('sup-falta', !!erro); } }   // (Neon) com a edição aberta, o status muda sem redesenhar
-      var bt = document.querySelector('.sup-pg [data-s="oa-p09rel"]'); if (bt && (!document.activeElement || document.activeElement === document.body)) bt.focus();
+      var aqui = S.vista === k;
+      if (podeRedesenhar()) x.redesenha();
+      else { depoisDoCampo(x, se); var el0 = aqui ? document.getElementById('oa-p09-st') : null; if (el0) { el0.textContent = t; el0.classList.toggle('sup-falta', !!erro); } }   // (Neon) com a edição aberta, o status muda sem redesenhar
+      // (Neon, 2ª) depois do redesenho: o status desta OAE está na tela? Senão, toast; o foco volta ao botão só nesta OAE
+      var naTela = aqui && !!document.getElementById('oa-p09-st');
+      if (naTela) refoca('.sup-pg [data-s="oa-p09rel"]');
       if (t && !naTela) x.api.toast(t, 9000);   // quem saiu da OAE fica sabendo
     };
     x.redesenha();
@@ -473,6 +476,7 @@
       if (!vivo()) throw new Error('parado');
       // (revisão) a leitura precisa ter entrado no cache (o cache recusa a resposta velha ou em dúvida): senão relê e para
       if (!fotoCompleta(k) || S.oae[k].rev !== nr.rev) { carregaOae(x, k, true); throw new Error('parado'); }
+      if (!acha(x, k)) throw new Error('sumiu');   // (Neon, 2ª) antes do 'mudou'
       // (Neon, v427) o banco precisa ter o cadastro que estava na tela no toque; senão a tela já mostra o novo e a pessoa confere
       if (v0 === null || cadSig(nr) !== v0 || oSig() !== o0) throw new Error('mudou');
       var rc = nr.filter(function (r) { return r.id === 'cad'; })[0];
@@ -518,6 +522,7 @@
             (res.avisos.length ? ' ' + res.avisos.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Para o PDF, abra no Word e salve como PDF.';
         });
       }).catch(function (e) {
+        if (e && e.message === 'parado' && vivo() && !acha(x, k)) { fim('O relatório do P09 não saiu: esta OAE saiu da lista (a lista foi atualizada).', true); return; }
         if (e && e.message === 'parado') { if (vivo()) fim('O relatório do P09 não saiu: o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Toque de novo.', true); return; }
         if (e && e.message === 'sumiu') { fim('O relatório do P09 não saiu: esta OAE saiu da lista (a lista foi atualizada).', true); return; }
         if (e && e.message === 'mudou') { carregaOae(x, k, true); fim('O cadastro desta OAE mudou em outro aparelho: a tela foi atualizada. Confira e toque de novo.', true); return; }

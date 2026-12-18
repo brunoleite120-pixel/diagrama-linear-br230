@@ -332,12 +332,23 @@
   function cadastro(R) {
     var falta = prontos(); if (falta) return Promise.reject(new Error(falta));
     // (revisão da v427) o P09 não tem fotos: as citações de figura da inspeção ("(Fig. 17, 18 e 28)") saem dos textos do Anexo A, com aviso
-    var tira = 0, semFig = function (l) { return lista(l).map(function (t) { var u = String(t).replace(/\s*\((?:[^()]*?\s)?Figs?\.\s*[^()]*\)/g, function () { tira++; return ''; }); return u; }); };
+    // (Neon, 2ª) só sai a parte do parêntese que é citação de figura ("(lixo acumulado; Fig. 6 e 9)" vira "(lixo acumulado)"); o que ainda citar figura avisa
+    // a citação no começo de cada parte do parêntese: "Fig. 17, 18 e 28", "fig 4", "Figuras 10 a 11", "ver Fig. 2"; o que vem depois (", a confirmar") fica
+    var REF = /^\s*(?:(?:ver|vide|conforme|cf\.?)\s+)?(?:figs?|figuras?|fotos?)\.?\s*\d+(?:\s*(?:,|\/|e|a|à|até|–|—|-)\s*\d+)*\s*(?:,\s*)?/i, tira = 0, resta = 0;
+    var semFig = function (l) { return lista(l).map(function (t) {
+      var u = String(t).replace(/\s*\(([^()]*)\)/g, function (m, dentro) {
+        var mudou = false, fica = dentro.split(/\s*;\s*/).map(function (p) { var q = p.replace(REF, ''); if (q !== p) mudou = true; return q.trim(); }).filter(Boolean);
+        if (!mudou) return m;
+        tira++; return fica.length ? ' (' + fica.join('; ') + ')' : '';
+      });
+      if (/\b(?:fig(?:ura)?s?\.?|fotos?)\s*\d+/i.test(u)) resta++;
+      return u; }); };
     var cad0 = R.cad || {}, a0 = cad0.anexoA || {};
     var semFigO = function (l) { return (Array.isArray(l) ? l : []).map(function (z) { if (!z || typeof z !== 'object') return z; var y = {}; Object.keys(z).forEach(function (q) { y[q] = typeof z[q] === 'string' ? semFig(z[q])[0] || '' : z[q]; }); return y; }); };
     R = Object.assign({}, R, { cad: Object.assign({}, cad0, { tramos: semFigO(cad0.tramos), elementos: semFigO(cad0.elementos),
       anexoA: Object.assign({}, a0, { aspectos_especiais: semFig(a0.aspectos_especiais), deficiencias_funcionais: semFig(a0.deficiencias_funcionais) }) }) });
     var L = raiz.SUP_OAE_LOGOS, M = new Midia(), avisos = [], B = base(R), nome = B.nome, kmT = B.kmT, o = B.o, b = [], hoje = R.hoje || new Date();
+    if (resta) avisos.push((resta === 1 ? 'Um texto do Anexo A ainda cita' : resta + ' textos do Anexo A ainda citam') + ' figura ou foto (o P09 não tem fotos): confira no cadastro');
     if (tira) avisos.push((tira === 1 ? 'Uma citação de figura da inspeção saiu' : tira + ' citações de figuras da inspeção saíram') + ' do Anexo A (o P09 não tem fotos)');
     b.push(par('', { depois: 40 }), par('', { al: 'c', depois: 30, runs: M.poe({ bytes: b64(L.magna.b64), w: L.magna.w, h: L.magna.h, tipo: 'png' }, 99, 3.2, 'Consórcio Magna-Enecon') }),
       par('RELATÓRIO DE CADASTRO', { sz: 22, b: true, al: 'c', depois: 0 }), par('DE OAE', { sz: 22, b: true, al: 'c', depois: 6 }),
