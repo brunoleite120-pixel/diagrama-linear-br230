@@ -1449,7 +1449,7 @@
     // o acumulado até o mês anterior, o do mês e o acumulado até o mês, com a unidade
     var MESES_G = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
     function qTxt(v) { var n = Math.round(valor(v) * 1000) / 1000; return n.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 }); }
-    function servAte(c, d, m) {
+    function servAteMed(c, d, m) {   // v428: o nome servAte é também a medição escolhida no Andamento por serviço (v331), que apagava esta função
       var ns = ateMed(d, m), cs = consol(d.an), ord = {}, ix = {}, ls = [];
       (cs ? cs.servicos : []).forEach(function (s, i) { var k = String(s.id || s.cod); if (ord[k] == null) ord[k] = i; });
       // v323: o serviço entra uma vez só, somando todas as linhas da planilha com o mesmo nome e unidade (no 315 a planilha tem
@@ -1470,7 +1470,7 @@
       return ls;
     }
     function abaRel14(P, c, d, m) {
-      var E = P.E, ls = servAte(c, d, m);
+      var E = P.E, ls = servAteMed(c, d, m);
       if (!ls.some(function (x) { return x.mes; })) return null;
       var sm = sMed(d, m.n) || {}, fx = (d.an.siac && d.an.siac.ficha) || {}, L = [];
       var pz = (Array.isArray(c.prazos) ? c.prazos : []).filter(function (x) { return x && x.sit === 'conf' && x.data; });
@@ -2010,7 +2010,7 @@
         gs.forEach(function (g) { g.atuais.forEach(function (f) { atuais++; tot += f.tamanho || 0; if ((f.tamanho || 0) <= DOC_PESADO) leve += f.tamanho || 0; }); });
         if (!x.l.length) h += '<p class="md-arq-msg">Os documentos do SEI e do SIAC desta medição ainda não estão no Drive da equipe.' + (x.envia ? ' Use "Enviar documentos", abaixo.' : '') + '</p>';
         else {
-          var proc = x.processo.replace(/^Processo da medição no SEI:\s*/, '');
+          var proc = String(x.processo || '').replace(/^Processo da medição no SEI:\s*/, '').trim() || String((sm && sm.processo) || '').trim();   // v428: sem a descrição da pasta no Drive, o processo gravado no banco
           h += '<div class="md-arq-topo"><span>' + esc(atuais + (atuais === 1 ? ' documento' : ' documentos') + ' no Drive · ' + tamTxt(tot)) + (proc ? ' · processo da medição no SEI <b>' + esc(proc) + '</b>' : '') + '</span>' +
             (tot > leve && leve ? botao('doc-zip', IC_BAIXA + '<span>' + esc('Só os leves (.zip) · ' + tamTxt(leve)) + '</span>', ' data-v="leve"', 'small') : '') +
             botao('doc-zip', IC_BAIXA + '<span>' + esc('Todos (.zip) · ' + tamTxt(tot)) + '</span>', ' data-v="todos"', 'small md-arq-pri') + '</div>';
