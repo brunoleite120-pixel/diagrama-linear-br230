@@ -434,34 +434,62 @@
       var b = o.ext * o.larg;
       if (Math.abs(a - b) / b > 0.01) h += '<p class="sup-nota sup-falta">O cadastro do site diz ' + nBr(o.ext) + ' × ' + nBr(o.larg) + ' = ' + nBr(b) + ' m². Vale a medida de campo (decisão de 12/12/2026).</p>';
     }
-    // v427 (F5): o relatório do P09 (Anexo A + croqui), sem inspeção
-    var R0 = S.rel && S.rel.k === o.k && S.rel.id === 'p09' ? S.rel : null, oc = !!((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado));
-    h += '<div class="sup-oa-rel"><button type="button" class="btn small" data-s="oa-p09rel"' + (oc || S.ed || S.ie ? ' disabled' : '') + '>Relatório do P09 (Word)</button>' +
-      ' <button type="button" class="btn small" data-s="oa-p09pdf"' + (oc || S.ed || S.ie ? ' disabled' : '') + '>Relatório do P09 (PDF)</button>' +   // v428 (F6)
-      (R0 ? ' <span id="oa-rel-st" class="sup-st' + (R0.erro ? ' sup-falta' : '') + '" role="status">' + x.esc(R0.msg) + '</span>' : '') + '</div>';
+    // v427 (F5): o relatório do P09 (Anexo A + croqui), sem inspeção. O status fica sempre na tela (vazio até montar), para o leitor de tela anunciar
+    var R0 = S.rel && S.rel.k === o.k && S.rel.id === 'p09' ? S.rel : null, oc = !!((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado)), meu = !!(R0 && R0.ocupado);
+    // (Neon, v427) a montagem deste botão usa aria-disabled (o foco fica nele); desligado por outro motivo, o status diz por quê
+    var porque = !meu && (S.ed || S.ie) ? 'Disponível depois de salvar ou sair da edição aberta.' : !meu && oc ? 'Disponível quando terminar o outro relatório em montagem.' : '';
+    var bP = function (sv, rot, tp) { return '<button type="button" class="btn small" data-s="' + sv + '"' + (meu ? (R0.tipo === tp ? ' aria-disabled="true"' : ' disabled') : oc || S.ed || S.ie ? ' disabled' : '') + ' aria-describedby="oa-p09-st">' + rot + '</button>'; };
+    h += '<div class="sup-oa-rel">' + bP('oa-p09rel', 'Relatório do P09 (Word)', 'docx') + ' ' + bP('oa-p09pdf', 'Relatório do P09 (PDF)', 'pdf') +   // v428 (F6): o PDF direto no site
+      ' <span id="oa-p09-st" class="sup-st' + (R0 && R0.erro ? ' sup-falta' : '') + '" role="status">' + [R0 && R0.msg ? x.esc(R0.msg) : '', porque].filter(Boolean).join(' ') + '</span></div>';   // (Neon, 2ª) o motivo aparece também depois de uma montagem
     return h;
   }
   // v427 (F5): monta o relatório do P09 com o cadastro relido no banco: capa, identificação, Anexo A e as cinco vistas do croqui
   function p09Nome(R, ext) { return ('RELATÓRIO_CADASTRO_P09_' + String(R.oae.nome).toUpperCase().replace(/^PONTE SOBRE O /, 'PONTE ') + ' (' + (R.data ? R.data.replace(/\//g, '-') : 'sem data') + ', site).' + (ext || 'docx')).replace(/[\/\\:*?"<>|\u0000-\u001F]/g, '-'); }
+  // (revisão da v427) a assinatura do cadastro numa lista de linhas: versão e conteúdo da linha 'cad'
+  function cadSig(l) { var rc = (l || []).filter(function (r) { return r.id === 'cad'; })[0]; return rc ? (rc.versao || 0) + '#' + sigDe(rc.dados) : '-1'; }
   function p09Monta(x, k, tipo) {   // v428 (F6): tipo 'pdf' = o PDF direto no site
-    var pdf = tipo === 'pdf';
+    var pdf = tipo === 'pdf', bSel = '.sup-pg [data-s="' + (pdf ? 'oa-p09pdf' : 'oa-p09rel') + '"]';
     if ((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado) || S.ed || S.ie) return;
     if (!acha(x, k)) return;
-    var se = S.ses, eu = S.rel = { k: k, id: 'p09', ocupado: true, msg: 'Preparando…' }, vC = -1, dC = '';
+    // (Neon, v427) o que estava na tela no toque: o cadastro (com o cache completo) e os números da OAE no contrato
+    var oSig = function () { var z = acha(x, k); return z ? [z.ext, z.larg, z.km, z.inc || ''].join('|') : null; };
+    var v0 = fotoCompleta(k) ? cadSig(linhas(k)) : null, o0 = oSig();
+    var se = S.ses, eu = S.rel = { k: k, id: 'p09', tipo: pdf ? 'pdf' : 'docx', ocupado: true, msg: 'Preparando…' }, v = null;
     var vivo = function () { return se === S.ses && S.rel === eu; };
-    var vale = function () { var c = cadDe(k); return vivo() && (c ? c.versao || 0 : -1) === vC && (c ? estavel(c.dados) : '') === dC; };
-    var msg = function (t) { if (!vale()) return; eu.msg = t; var el = document.getElementById('oa-rel-st'); if (el) el.textContent = t; };
-    var fim = function (t, erro) { if (!vivo()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro; if (podeRedesenhar()) x.redesenha(); else depoisDoCampo(x, se); };
+    // (revisão) vale = a montagem é a corrente, o cache está completo, o cadastro do cache é o da conferência no banco e a OAE do contrato não mudou
+    var vale = function () { return vivo() && v !== null && fotoCompleta(k) && cadSig(linhas(k)) === v && oSig() === o0; };
+    var msg = function (t) { if (!vivo()) return; eu.msg = t; var el = S.vista === k ? document.getElementById('oa-p09-st') : null; if (el) el.textContent = t; };   // (Neon, 2ª) só no status desta OAE
+    var fim = function (t, erro) {
+      if (!vivo()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro;
+      var aqui = S.vista === k;
+      if (podeRedesenhar()) x.redesenha();
+      else {
+        depoisDoCampo(x, se); var el0 = aqui ? document.getElementById('oa-p09-st') : null, bt1 = aqui ? document.querySelector(bSel) : null;
+        if (el0) { el0.textContent = [t, S.ed || S.ie ? 'Disponível depois de salvar ou sair da edição aberta.' : ''].filter(Boolean).join(' '); el0.classList.toggle('sup-falta', !!erro); }
+        if (bt1 && (S.ed || S.ie)) { bt1.removeAttribute('aria-disabled'); bt1.disabled = true; }   // (Neon, 3ª) com a edição aberta, desligado de verdade e com o motivo
+      }   // (Neon) com a edição aberta, o status muda sem redesenhar
+      // (Neon, 2ª) depois do redesenho: o status desta OAE está na tela? Senão, toast; o foco volta ao botão só nesta OAE
+      var naTela = aqui && !!document.getElementById('oa-p09-st');
+      if (naTela) refoca(bSel);
+      if (t && !naTela) x.api.toast(t, 9000);   // quem saiu da OAE fica sabendo
+    };
     x.redesenha();
-    var o, cad, R;
+    var bt0 = document.querySelector(bSel); if (bt0 && (!document.activeElement || document.activeElement === document.body)) bt0.focus();
+    var o, cad, R, lq0 = novaLeit();   // (Neon, v427) o número da leitura sai antes de pedir (como no relMonta)
     lerRev(x, k).then(function (rv) {
       if (se !== S.ses) throw new Error('parado');
-      lida(x, k, rv, novaLeit());
+      var nr = lida(x, k, rv, lq0);
       if (!vivo()) throw new Error('parado');
-      var c = cadDe(k); vC = c ? c.versao || 0 : -1; dC = c ? estavel(c.dados) : '';
-      o = acha(x, k); cad = c && c.dados ? clone(c.dados) : {};
-      var m = o ? medidas(o, cad) : null;
+      // (revisão) a leitura precisa ter entrado no cache (o cache recusa a resposta velha ou em dúvida): senão relê e para
+      if (!fotoCompleta(k) || S.oae[k].rev !== nr.rev) { carregaOae(x, k, true); throw new Error('parado'); }
+      if (!acha(x, k)) throw new Error('sumiu');   // (Neon, 2ª) antes do 'mudou'
+      // (Neon, v427) o banco precisa ter o cadastro que estava na tela no toque; senão a tela já mostra o novo e a pessoa confere
+      if (v0 === null || cadSig(nr) !== v0 || oSig() !== o0) throw new Error('mudou');
+      var rc = nr.filter(function (r) { return r.id === 'cad'; })[0];
+      if (!rc || !rc.dados) throw new Error('esta OAE ainda não tem cadastro no site');
+      v = cadSig(nr); o = acha(x, k); cad = clone(rc.dados);
       if (!o) throw new Error('sumiu');
+      var m = medidas(o, cad);
       if (o.inc || !m) throw new Error(o.inc ? 'o cadastro está incompleto (' + o.inc + ')' : 'faltam a extensão e a largura');
       var i = cad.ident || {}, cE = pos(i.extCad) ? i.extCad : o.ext, cL = pos(i.largCad) ? i.largCad : o.larg;
       R = { oae: { nome: i.nome || o.nome, km: o.km != null ? o.km : i.km, sge: i.sge || o.codigo, municipio: i.municipio || o.municipio, snv: i.snv || o.snv, versaoSnv: i.versaoSnv || '', lat: i.lat, lon: i.lon },
@@ -471,12 +499,15 @@
     }).then(function () { return carregaJs('Planilha'); }).then(function () { return carregaJs('SUP_OAE_LOGOS'); }).then(function () { return carregaJs('SupOaeRel'); })
       .then(function () { return pdf ? pdfCarrega(x) : null; })
       .then(function () {
+        // (Neon, v427) o desenho cota as mesmas medidas do texto (a do P09: campo, croqui ou cadastro do site, nessa ordem)
+        var cadD = clone(cad); cadD.croqui = Object.assign({}, cadD.croqui || {}, { comp: R.comp, larg: R.larg });
+        var G = geo(o, cadD); R.faltaDes = [!G.ap ? 'linhas de apoio' : '', !G.vg ? 'longarinas' : '', !G.pl ? 'pilares por linha' : ''].filter(Boolean);
         var fila = Promise.resolve();
-        VISTAS.forEach(function (v) {
+        VISTAS.forEach(function (vv) {
           fila = fila.then(function () {
             if (!vale()) throw new Error('parado');
-            msg('Desenhando o croqui: ' + v[1].toLowerCase() + '…');
-            return svgPng(croquiSvg(x, o, cad, false, { vista: v[0], k: 1.5, exporta: true }), 1720).then(function (img) { R.croquis.push({ titulo: 'Croqui cadastral · ' + v[1], img: img }); });
+            msg('Desenhando o croqui: ' + vv[1].toLowerCase() + '…');
+            return svgPng(croquiSvg(x, o, cadD, false, { vista: vv[0], k: 1.5, exporta: true }), 1720).then(function (img) { R.croquis.push({ titulo: 'Croqui cadastral · ' + vv[1], img: img }); });
           });
         });
         return fila;
@@ -486,18 +517,27 @@
         return window.SupOaeRel.cadastro(R, pdf ? { partes: true } : null);
       }).then(function (res) {
         if (!vale()) throw new Error('parado');
-        return pdf ? pdfDe(res, 'Relatório de Cadastro de OAE (Norma DNIT 010/2024) - ' + R.oae.nome, msg, vale) : res;
+        // (revisão) a trava final: uma leitura nova do banco precisa trazer o cadastro exatamente como na conferência
+        var lq = novaLeit();
+        return lerRev(x, k).then(function (rv) { if (se !== S.ses) throw new Error('parado'); if (cadSig(lida(x, k, rv, lq)) !== v || !vale()) throw new Error('parado'); return res; });
       }).then(function (res) {
         if (!vale()) throw new Error('parado');
-        var nm = p09Nome(R, pdf ? 'pdf' : 'docx');
+        return pdf ? pdfDe(res, 'Relatório de Cadastro de OAE (Norma DNIT 010/2024) - ' + R.oae.nome, msg, vale) : res;   // v428 (F6): o PDF é desenhado depois da trava, com vale() a cada página
+      }).then(function (res) {
+        if (!vale()) throw new Error('parado');
+        var nm = p09Nome(R, pdf ? 'pdf' : 'docx'), ca = cad.anexoA || {}, vazio = !(cad.tramos || []).some(function (t) { return t && (t.tramo || t.tipo_estrutura || t.extensao); }) && !(cad.elementos || []).some(function (e) { return e && e.familia; });
         return salvou(x, nm, res.blob, 'Relatório do P09 salvo: ' + nm, 'Relatório do P09', fim, function (q) {
           return q + ': ' + nm + ' (' + (pdf ? res.paginas + ' páginas, ' : '') + 'Anexo A e ' + R.croquis.length + ' vistas do croqui).' + (R.data ? '' : ' Atenção: o cadastro está sem a data do levantamento (aba Croqui).') +
-            (res.avisos.length ? ' ' + res.avisos.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + (pdf ? '' : ' Para o PDF, abra no Word e salve como PDF ou use o botão Relatório do P09 (PDF).');
+            (vazio ? ' Atenção: o cadastro não tem tramos nem elementos: o Anexo A sai com "Não informado".' : '') +
+            (R.faltaDes.length ? ' Atenção: faltam no croqui ' + R.faltaDes.join(', ') + ' (aba Croqui): o desenho sai incompleto.' : '') +
+            ((res.avisos || []).length ? ' ' + res.avisos.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '');
         });
       }).catch(function (e) {
+        if (e && e.message === 'parado' && vivo() && !acha(x, k)) { fim('O relatório do P09 não saiu: esta OAE saiu da lista (a lista foi atualizada).', true); return; }
         if (e && e.message === 'parado') { if (vivo()) fim('O relatório do P09 não saiu: o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Toque de novo.', true); return; }
-        if (e && e.message === 'sumiu') { fim('', false); return; }
-        fim('O relatório do P09 não saiu: ' + (e && /^(o cadastro|faltam)/.test(e.message) ? e.message : x.erroTxt(e)) + '.', true);
+        if (e && e.message === 'sumiu') { fim('O relatório do P09 não saiu: esta OAE saiu da lista (a lista foi atualizada).', true); return; }
+        if (e && e.message === 'mudou') { carregaOae(x, k, true); fim('O cadastro desta OAE mudou em outro aparelho: a tela foi atualizada. Confira e toque de novo.', true); return; }
+        fim('O relatório do P09 não saiu: ' + (e && /^(o cadastro|faltam|esta OAE)/.test(e.message) ? e.message : x.erroTxt(e)) + '.', true);
       });
   }
 

@@ -128,13 +128,13 @@
   }
   // T = { idt, anexoA, anexoB, fotos, result, aval, recs: os títulos (já em XML); item: onde está o critério da nota ('item 3' ou 'item 5.0'); vol: é o volume }
   // v427 (F5): o Anexo A (ficha cadastral) sai daqui para o relatório de inspeção, o volume e o relatório do P09
-  function anexoA(R, B, tit) {
+  function anexoA(R, B, tit, sectFim) {
     var cad = B.cad, a = B.a, o = B.o, nome = B.nome, kmT = B.kmT, b = [];
     b.push(tit, par('NORMA DNIT 010/2024 – PRO · Anexo A (normativo) – Ficha de inspeção cadastral de pontes, viadutos ou passarelas', { sz: 8.5, cor: TX2, al: 'e' }),
       par('1. Identificação', { sz: 10, b: true, al: 'e', depois: 3, keep: true }));
     var r6 = function (v) { return v.map(function (t, i) { return i % 2 ? { t: t, al: 'e' } : { t: t, b: true, fill: CINZA, al: 'e' }; }); };
     var faixa = function (t) { return [{ t: t, b: true, fill: FAIXA, al: 'e', span: 6 }]; };
-    b.push(tabela([3.4, 3.6, 3.4, 7.5, 3.4, 4.4], [faixa('DADOS BÁSICOS'), r6(['Código da Estrutura:', o.sge || '-', 'Nome:', nome, 'Data da Inspeção:', R.data]),
+    b.push(tabela([3.4, 3.6, 3.4, 7.5, 3.4, 4.4], [faixa('DADOS BÁSICOS'), r6(['Código da Estrutura:', o.sge || '-', 'Nome:', nome, 'Data da Inspeção:', R.data || '-']),
       r6(['Comprimento (m):', nBr(R.comp) || '-', 'Largura (m):', nBr(R.larg) || '-', 'Trem-Tipo / Ano de Construção:', 'Não informado']),
       faixa('LOCALIZAÇÃO'), r6(['UF:', 'PA', 'Local na via (km):', kmT, 'Cidade Próx.:', o.municipio || '-']), r6(['Rodovia:', 'BR-230', 'Código SNV:', o.snv || '-', 'Versão SNV:', o.versaoSnv || '-']),
       faixa('COORDENADAS GEOGRÁFICAS'), r6(['Latitude:', temN(o.lat) ? Number(o.lat).toFixed(6) : '-', 'Longitude:', temN(o.lon) ? Number(o.lon).toFixed(6) : '-', 'Altitude (m):', 'Não informado']),
@@ -152,7 +152,8 @@
     b.push(par('4. Aspectos especiais', { sz: 10, b: true, al: 'e', antes: 8, depois: 2, keep: true }));
     (lista(a.aspectos_especiais).length ? lista(a.aspectos_especiais) : ['Não identificados.']).forEach(function (t) { b.push(par('• ' + t, { sz: 9, al: 'e', depois: 1 })); });
     b.push(par('5. Deficiências funcionais', { sz: 10, b: true, al: 'e', antes: 6, depois: 2, keep: true }));
-    (lista(a.deficiencias_funcionais).length ? lista(a.deficiencias_funcionais) : ['Não identificadas.']).forEach(function (t) { b.push(par('• ' + t, { sz: 9, al: 'e', depois: 1 })); });
+    var dfs = lista(a.deficiencias_funcionais).length ? lista(a.deficiencias_funcionais) : ['Não identificadas.'];
+    dfs.forEach(function (t, j) { b.push(par('• ' + t, sectFim && j === dfs.length - 1 ? { sz: 9, al: 'e', depois: 1, sect: sectFim } : { sz: 9, al: 'e', depois: 1 })); });   // v427: o P09 fecha a seção em paisagem aqui
     return { b: b, trs: trs, els: els, dims: dims };
   }
   function partesOae(R, M, avisos, T) {
@@ -334,7 +335,25 @@
   // capa, identificação, a ficha cadastral (Anexo A da Norma DNIT 010/2024) e as vistas do croqui desenhado com os números do cadastro
   function cadastro(R, fmt) {
     var falta = prontos(); if (falta) return Promise.reject(new Error(falta));
+    // (revisão da v427) o P09 não tem fotos: as citações de figura da inspeção ("(Fig. 17, 18 e 28)") saem dos textos do Anexo A, com aviso
+    // (Neon, 2ª) só sai a parte do parêntese que é citação de figura ("(lixo acumulado; Fig. 6 e 9)" vira "(lixo acumulado)"); o que ainda citar figura avisa
+    // a citação no começo de cada parte do parêntese: "Fig. 17, 18 e 28", "fig 4", "Figuras 10 a 11", "ver Fig. 2"; o que vem depois (", a confirmar") fica
+    var REF = /^\s*(?:(?:ver|vide|conforme|cf\.?)\s+)?(?:figs?|figuras?|fotos?)\.?\s*\d+(?:\s*[,\/–—-]\s*\d+|\s+(?:e|a|à|até)\s+\d+)*(?=\s*(?:$|,\s))(?:\s*,\s*)?/i, tira = 0, resta = 0;   // (Neon, 3ª) a lista termina no fim ou antes de ", ": o número que é medida fica
+    var semFig = function (l) { return lista(l).map(function (t) {
+      var u = String(t).replace(/\s*\(([^()]*)\)/g, function (m, dentro) {
+        var mudou = false, fica = dentro.split(/\s*;\s*/).map(function (p) { var q = p.replace(REF, ''); if (q !== p) mudou = true; return q.trim(); }).filter(Boolean);
+        if (!mudou) return m;
+        tira++; return fica.length ? ' (' + fica.join('; ') + ')' : '';
+      });
+      if (/\b(?:fig(?:ura)?s?\.?|fotos?)\s*\d+/i.test(u)) resta++;
+      return u; }); };
+    var cad0 = R.cad || {}, a0 = cad0.anexoA || {};
+    var semFigO = function (l) { return (Array.isArray(l) ? l : []).map(function (z) { if (!z || typeof z !== 'object') return z; var y = {}; Object.keys(z).forEach(function (q) { y[q] = typeof z[q] === 'string' ? semFig(z[q])[0] || '' : z[q]; }); return y; }); };
+    R = Object.assign({}, R, { cad: Object.assign({}, cad0, { tramos: semFigO(cad0.tramos), elementos: semFigO(cad0.elementos),
+      anexoA: Object.assign({}, a0, { aspectos_especiais: semFig(a0.aspectos_especiais), deficiencias_funcionais: semFig(a0.deficiencias_funcionais) }) }) });
     var L = raiz.SUP_OAE_LOGOS, M = new Midia(), avisos = [], B = base(R), nome = B.nome, kmT = B.kmT, o = B.o, b = [], hoje = R.hoje || new Date();
+    if (resta) avisos.push((resta === 1 ? 'Um texto do Anexo A ainda cita' : resta + ' textos do Anexo A ainda citam') + ' figura ou foto (o P09 não tem fotos): confira no cadastro');
+    if (tira) avisos.push((tira === 1 ? 'Uma citação de figura da inspeção saiu' : tira + ' citações de figuras da inspeção saíram') + ' do Anexo A (o P09 não tem fotos)');
     b.push(par('', { depois: 40 }), par('', { al: 'c', depois: 30, runs: M.poe({ bytes: b64(L.magna.b64), w: L.magna.w, h: L.magna.h, tipo: 'png' }, 99, 3.2, 'Consórcio Magna-Enecon') }),
       par('RELATÓRIO DE CADASTRO', { sz: 22, b: true, al: 'c', depois: 0 }), par('DE OAE', { sz: 22, b: true, al: 'c', depois: 6 }),
       par('Ficha cadastral e croqui – Norma DNIT 010/2024 – PRO', { sz: 12, al: 'c', depois: 36, cor: TX2 }),
@@ -350,12 +369,11 @@
     var coord = temN(o.lat) && temN(o.lon) ? 'Latitude ' + Number(o.lat).toFixed(6) + '; longitude ' + Number(o.lon).toFixed(6) : 'Não informado';
     b.push(titulo('2 IDENTIFICAÇÃO DA OAE'), tabela([5.0, 12.0], [kv('Código SGE / município', (o.sge || '-') + ' / ' + (o.municipio ? o.municipio + '-PA' : '-')),
       kv('Rodovia / localização', 'BR-230/PA – km ' + kmT + (o.snv ? ' (SNV ' + o.snv + (o.versaoSnv ? ', versão ' + o.versaoSnv : '') + ')' : '')),
-      kv('Dimensões', R.dimTxt || '-'), kv('Área do tabuleiro', temN(R.area) ? nBr(R.comp) + ' m × ' + nBr(R.larg) + ' m = ' + nBr(R.area) + ' m²' + (R.dimDe ? ' (' + R.dimDe + ')' : '') : '-'),
+      kv('Dimensões', R.dimTxt || '-'), kv('Área do tabuleiro', temN(R.area) ? nBr(R.comp) + ' m × ' + nBr(R.larg) + ' m = ' + nBr(R.area) + ' m²' + (R.dimDe ? ' (' + String(R.dimDe).replace(/\s*\((.*)\)\s*$/, ', $1') + ')' : '') : '-'),
       kv('Coordenadas (cadastro)', coord), kv('Data do levantamento', R.data || '-')], { sz: 9 }));
     b.push(par('', { depois: 0, sect: sect(false) }));
-    var AA = anexoA(R, B, titulo('ANEXO A – FICHA DE INSPEÇÃO CADASTRAL'));
+    var AA = anexoA(R, B, titulo('ANEXO A – FICHA DE INSPEÇÃO CADASTRAL'), sect(true));
     b = b.concat(AA.b);
-    b.push(par('', { depois: 0, sect: sect(true) }));
     b.push(titulo('3 CROQUI CADASTRAL'));
     if ((R.croquis || []).length) {
       R.croquis.forEach(function (c, i) {
@@ -364,7 +382,8 @@
       });
       b.push(par('Desenho esquemático feito pelo site com os números do cadastro (comprimento, largura, linhas de apoio, longarinas e pilares).', { sz: 7.5, i: true, cor: TX2, al: 'e' }));
     } else { b.push(par('Croqui não disponível.', { sz: 9, al: 'e' })); avisos.push('o croqui não entrou'); }
-    var fora = foraLista([].concat(lista((B.a || {}).aspectos_especiais), lista((B.a || {}).deficiencias_funcionais), R.dimTxt));
+    var fora = foraLista([].concat(lista((B.a || {}).aspectos_especiais), lista((B.a || {}).deficiencias_funcionais), R.dimTxt,
+      AA.els.map(function (e) { return [e.familia, e.detalhe, e.individuais].join(' '); }), AA.trs.map(function (t) { return [t.tramo, t.tipo_estrutura, t.sistema_construtivo, t.extensao].join(' '); }), AA.dims.map(function (x) { return x[1]; })));
     if (fora.length) avisos.push('Fora do padrão de texto da equipe (23/11): ' + fora.join(', '));
     return Promise.resolve(Object.assign(pacote(b.join(''), M, 'Relatório de Cadastro de OAE (Norma DNIT 010/2024) - ' + nome, fmt), { avisos: avisos }));
   }
