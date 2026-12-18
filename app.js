@@ -7005,7 +7005,15 @@
     scheduleFlush(300);
     return true;
   }
-  function supAbre(p) { if (!supVe() || $('modal')) return; closeMenu(); if (supObj()) supv.abrir(p); }
+  function supAbre(p) {
+    if (!supVe() || $('modal')) return;
+    closeMenu();
+    if (!supObj()) return;
+    supv.abrir(p);
+    // v432: o chapéu 393 da coluna fica destacado enquanto a página da Supervisão está aberta
+    var m = $('modal');
+    if (m && m.querySelector('.sup-box')) { var af = m._aoFechar; m._aoFechar = function () { if (af) af(); colDesenha(); }; colDesenha(); }
+  }
   function ctsMedicoes() { return state.contracts.concat(banco.sup || []); }
   function temMedicoes() { return !!window.Medicoes && ctsMedicoes().some(function (c) { return parte(c, 'med'); }); }
   function hashMedicoes(on) {
@@ -8644,6 +8652,12 @@
   // false = aberta), guardada neste aparelho; sem escolha (null), a coluna recolhe sozinha no Diagrama e no Mapa do contrato,
   // que pedem largura, e abaixo de 1500 px. Escolher o mesmo que a regra daria desfaz a escolha (volta a ser sozinha)
   var COL_KEY = 'diagrama-linear.coluna', colFixa = (function () { var v = lsGet(COL_KEY); return v === true || v === false ? v : null; })(), colN = false;
+  // v432 (item 16): a largura da coluna aberta, de 216 a 380 px (padrão 232), arrastando a borda direita (a alça #colAlca) ou pelo
+  // teclado nela; fica guardada neste aparelho e vale em todas as telas. Quem arrasta escolhe também aberta ou recolhida (colFixa
+  // guardado como true/false): aí o recolhimento sozinho (abaixo de 1500 px, no Diagrama e no Mapa) deixa de valer
+  var COL_W_KEY = 'diagrama-linear.coluna-largura', COL_W0 = 232, COL_WMIN = 216, COL_WMAX = 380, COL_W_REC = 150;
+  function colWLim(v) { return Math.max(COL_WMIN, Math.min(COL_WMAX, Math.round(v))); }
+  var colW = (function () { var v = lsGet(COL_W_KEY); return typeof v === 'number' && isFinite(v) ? colWLim(v) : COL_W0; })(), colArr = null;
   var COL_CURTO = { 'Visão geral': 'Geral', 'Não conformidades': 'NC' };
   // v293: as não conformidades na coluna. colNc guarda a conta (a mesma da faixa da tela inicial e da lista de contratos) até
   // os dados mudarem: quem desenha tudo de novo (renderTabs) e quem grava uma mudança (gravarAgora) a zeram
@@ -8658,46 +8672,136 @@
   var COL_REC_KEY = 'diagrama-linear.coluna-recentes', colUlt = '', colRec = (function () { var v = lsGet(COL_REC_KEY); return Array.isArray(v) ? v.filter(function (k) { return typeof k === 'string'; }) : []; })();
   // v302 (Seleção 2): os contratos pela rodovia. A coluna mostra a BR-230 em pé (km de cima para baixo), com as localidades do
   // SNV (as mesmas das Raias) e uma faixa por tipo: Pontos críticos, Conservação e, finas, OAEs e Sinalização. Clicar no trecho
-  // abre o contrato; o mouse mostra a linha do km e quem passa ali. Contrato sem km ou fora da régua (731, OAEs sem Proarte) fica
-  // numa linha embaixo
+  // abre o contrato; o mouse mostra a linha do km e quem passa ali.
+  // v432 (item 16, régua do Neon com a mudança do usuário): todos os contratos entram na régua. A Supervisão 393 é um chapéu na
+  // linha de cima, sobre as faixas; o contrato curto (menos de 1 km, o 061) é um bloquinho na faixa dele, no km; o do ramal
+  // (c.kmLocal com c.posEixo, o 731) é uma etiqueta que sai da localidade do ramal, embaixo do nome; as OAEs sem Proarte são uma
+  // barra na linha de baixo, igual à da 393. Só o que ficar sem lugar nenhum (sem km) continua na linha embaixo da régua; com a
+  // coluna recolhida, o ramal também vai para essa linha (as localidades somem)
   var COL_RG_FX = [['pc', 'PC', 'Pontos críticos'], ['conserva', 'CON', 'Conservação'], ['oae', 'OAE', 'OAEs Proarte'], ['sinal', 'SIN', 'Sinalização']];
+  var COL_LOC_CURTO = { 'Novo Repartimento': 'N. Rep.', 'Belo Monte': 'B. Monte', 'Brasil Novo': 'B. Novo', 'Medicilândia': 'Medicil.', 'Rurópolis': 'Rurópol.' };
+  var COL_IC_RAMAL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4v16M5 12c6 0 8-4 14-4"/></svg>';
   function colRgLoc() { return (window.VisaoGeral && VisaoGeral.locais) || []; }
   function colRgFaixa() {
     var l = colRgLoc(), a = l.length ? l[0][1] : 300, b = l.length ? l[l.length - 1][1] : 1000;
     return [Math.floor(a / 50) * 50, Math.ceil(b / 50) * 50];
   }
   function colRgDentro(c, f) { return c.kmIni != null && c.kmFim != null && isFinite(c.kmIni) && isFinite(c.kmFim) && c.kmFim > f[0] && c.kmIni < f[1] && c.kmFim - c.kmIni >= 1; }
+  // v432: o contrato curto (menos de 1 km) e o do ramal
+  function colRgPonto(c, f) { return !c.kmLocal && c.kmIni != null && c.kmFim != null && isFinite(c.kmIni) && isFinite(c.kmFim) && c.kmFim >= c.kmIni && c.kmFim - c.kmIni < 1 && c.kmFim >= f[0] && c.kmIni <= f[1]; }
+  function colRgRamal(c, f) { return !!c.kmLocal && typeof c.posEixo === 'number' && isFinite(c.posEixo) && c.posEixo >= f[0] && c.posEixo <= f[1]; }
+  function colRgLocDe(k) { var m = null; colRgLoc().forEach(function (x) { if (!m || Math.abs(x[1] - k) < Math.abs(m[1] - k)) m = x; }); return m && Math.abs(m[1] - k) <= 15 ? m[0] : ''; }
+  function colRgExt(c) { var e = c.kmFim - c.kmIni; return fmtN(e >= 10 ? Math.round(e) : Math.round(e * 10) / 10) + ' km'; }
   function colRgKm(c) { return c.kmIni != null && c.kmFim != null ? 'km ' + fmtN(c.kmIni) + ' a ' + fmtN(c.kmFim) : abaSub(c); }
-  function colRegua(lista, uC) {
+  function colRgFina(g) { return g === 'oae' || g === 'sinal'; }
+  // sup: a Supervisão 393 entra (supVe); supOn: a página dela está aberta
+  function colRegua(lista, uC, sup, supOn) {
     var f = colRgFaixa(), A = f[0], B = f[1], pc = function (v) { return ((Math.max(A, Math.min(B, v)) - A) / (B - A) * 100).toFixed(2); };
-    var fx = COL_RG_FX.filter(function (g) { return lista.some(function (c) { return ctGrupo(c) === g[0] && colRgDentro(c, f); }); });
-    var h = '<div class="cn-rg' + (uC ? ' tem' : '') + '" data-a="' + A + '" data-b="' + B + '">' +
-      '<div class="cn-rg-cab" aria-hidden="true"><span class="cn-rg-lc"></span>' + fx.map(function (g) { return '<span class="cn-rg-f' + (g[0] === 'oae' || g[0] === 'sinal' ? ' fina' : '') + '">' + (g[0] === 'oae' || g[0] === 'sinal' ? '' : g[1]) + '</span>'; }).join('') + '</div>' +
-      '<div class="cn-rg-c"><div class="cn-rg-lc" aria-hidden="true">' + colRgLoc().map(function (l) { return '<span style="top:' + pc(l[1]) + '%">' + esc(l[0] === 'Novo Repartimento' ? 'N. Repartimento' : l[0]) + '</span>'; }).join('') + '</div>';
+    var naFx = function (c, g) { return ctGrupo(c) === g && (colRgDentro(c, f) || colRgPonto(c, f)); };
+    var fx = COL_RG_FX.filter(function (g) { return lista.some(function (c) { return naFx(c, g[0]); }); });
+    var nFina = fx.filter(function (g) { return colRgFina(g[0]); }).length;
+    var ramais = lista.filter(function (c) { return !fx.some(function (g) { return naFx(c, g[0]); }) && colRgRamal(c, f); });
+    var oesp = lista.filter(function (c) { return ctGrupo(c) === 'oaesp'; });
+    var ttl = function (c) { return ctNome(c) + ' · ' + colRgKm(c); }, onDe = function (c) { return !!uC && c.id === uC.id; };
+    var cur = function (on) { return on ? ' aria-current="true"' : ''; };
+    // as duas barras (393 em cima, OAEs sem contrato embaixo): o mesmo desenho; w é o texto da coluna aberta, s o da recolhida
+    var barra = function (cls, act, k, on, w, s, tit, nome) {
+      return '<div class="cn-rg-chl"><button type="button" class="cn-rg-ch ' + cls + (on ? ' on' : '') + '" data-col="' + act + '"' + (k ? ' data-k="' + esc(k) + '"' : '') + ' title="' + esc(tit) + '" aria-label="' + esc(nome) + '"' + cur(on) + '>' +
+        '<span class="w">' + w + '</span><span class="s">' + esc(s) + '</span></button></div>';
+    };
+    var h = '<div class="cn-rg' + (uC || supOn ? ' tem' : '') + '" data-a="' + A + '" data-b="' + B + '" style="--nl:' + (fx.length - nFina) + ';--nf:' + nFina + '">';
+    if (sup) {
+      var s0 = (banco.sup || [])[0], l0 = colRgLoc(), kA = s0 && typeof s0.kmIni === 'number' ? s0.kmIni : l0.length ? l0[0][1] : null, kB = s0 && typeof s0.kmFim === 'number' ? s0.kmFim : l0.length ? l0[l0.length - 1][1] : null;
+      var kmS = kA != null && kB != null ? 'km ' + Math.round(kA) + '–' + Math.round(kB) : '';
+      h += barra('cn-sup', 'sup', '', supOn, '393 · Supervisão' + (kmS ? '<span class="km"> · ' + esc(kmS) + '</span>' : ''), '393', 'Supervisão 393: fichas e cadastros da nossa medição',
+        '393 · Supervisão' + (kmS ? ' · ' + kmS : '') + ': fichas e cadastros da nossa medição');
+    }
+    h += '<div class="cn-rg-cab" aria-hidden="true"><span class="cn-rg-lc"></span>' + fx.map(function (g) { var fi = colRgFina(g[0]); return '<span class="cn-rg-f' + (fi ? ' fina' : '') + '">' + (fi ? '' : g[1]) + '</span>'; }).join('') + '</div>' +
+      '<div class="cn-rg-c"><div class="cn-rg-lc">' + colRgLoc().map(function (l) {
+        var lg = l[0] === 'Novo Repartimento' ? 'N. Repartimento' : l[0], ct = COL_LOC_CURTO[l[0]] || (lg.length > 9 ? lg.slice(0, 7) + '.' : lg);
+        return '<span style="top:' + pc(l[1]) + '%" data-l="' + esc(lg) + '" data-c="' + esc(ct) + '" data-km="' + Math.round(l[1]) + '" aria-hidden="true">' + esc(lg) + '</span>';
+      }).join('') + ramais.map(function (c) {
+        // v432: o ramal sai da localidade (embaixo do nome dela, sem empurrá-lo)
+        var on = onDe(c), cor = ctCor(c), n = ctNumeroCurto(c) || ctNome(c), loc = colRgLocDe(c.posEixo);
+        return '<button type="button" class="cn-rg-r ' + (corTxtClaro(cor) ? 'cl' : 'es') + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" style="top:' + pc(c.posEixo) + '%;--c:' + cor + '" title="' + esc(ttl(c) + (loc ? ' · ramal de ' + loc : ' · ramal')) + '"' +
+          ' aria-label="' + esc(ctNome(c) + ' · ramal' + (loc ? ' de ' + loc : '') + ' · ' + colRgKm(c)) + '"' + cur(on) + '>' + COL_IC_RAMAL + '<span>' + esc(n) + '<span class="rx"> · Ramal</span></span></button>';
+      }).join('') + '</div>';
     fx.forEach(function (g) {
-      var fina = g[0] === 'oae' || g[0] === 'sinal';
-      h += '<div class="cn-rg-f' + (fina ? ' fina' : '') + '" role="group" aria-label="' + esc(g[2]) + '">' + lista.filter(function (c) { return ctGrupo(c) === g[0] && colRgDentro(c, f); }).map(function (c) {
-        var on = !!uC && c.id === uC.id, n = ctNumeroCurto(c), cor = ctCor(c);
-        return '<button type="button" class="cn-rg-b' + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" style="top:' + pc(c.kmIni) + '%;bottom:' + (100 - pc(c.kmFim)).toFixed(2) + '%;--c:' + cor + '" title="' + esc(ctNome(c) + ' · ' + colRgKm(c)) + '"' + (on ? ' aria-current="true"' : '') + '>' +
-          '<span' + (fina ? '' : ' class="' + (corEscura(cor) ? 'cl' : 'es') + '"') + '>' + esc(fina ? g[1] + ' ' + n : n) + '</span></button>';
+      var fina = colRgFina(g[0]);
+      h += '<div class="cn-rg-f' + (fina ? ' fina' : '') + '" role="group" aria-label="' + esc(g[2]) + '">' + lista.filter(function (c) { return naFx(c, g[0]); }).sort(function (a, b) { return colRgPonto(a, f) - colRgPonto(b, f); }).map(function (c) {
+        var on = onDe(c), n = ctNumeroCurto(c), cor = ctCor(c), pt = colRgPonto(c, f), cls = fina ? '' : ' class="' + ((pt ? corTxtClaro(cor) : corEscura(cor)) ? 'cl' : 'es') + '"';
+        if (pt) {   // v432: o contrato curto, um bloquinho de 16 px no km dele (o meio do trecho), dentro da faixa
+          return '<button type="button" class="cn-rg-b cn-rg-p' + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" style="top:clamp(0px,calc(' + pc((c.kmIni + c.kmFim) / 2) + '% - 8px),calc(100% - 18px));--c:' + cor + '" title="' + esc(ttl(c)) + '"' +
+            ' aria-label="' + esc(ttl(c)) + '"' + cur(on) + '><span' + cls + '>' + (fina ? '' : esc(n) + '<small> · ' + esc(colRgExt(c)) + '</small>') + '</span></button>';
+        }
+        return '<button type="button" class="cn-rg-b' + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" style="top:' + pc(c.kmIni) + '%;bottom:' + (100 - pc(c.kmFim)).toFixed(2) + '%;--c:' + cor + '" title="' + esc(ttl(c)) + '"' + cur(on) + '>' +
+          '<span' + cls + '>' + esc(fina ? g[1] + ' ' + n : n) + (fina ? '' : '<small> ' + esc(colRgExt(c)) + '</small>') + '</span></button>';
       }).join('') + '</div>';
     });
-    h += '<i class="cn-rg-l" hidden></i></div></div>';
-    var fora = lista.filter(function (c) { return !fx.some(function (g) { return g[0] === ctGrupo(c); }) || !colRgDentro(c, f); });
-    if (fora.length) h += '<div class="cn-rg-fora">' + fora.map(function (c) {
-      var n = ctNumeroCurto(c), on = !!uC && c.id === uC.id;
-      return '<button type="button" class="cn-rg-x' + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" title="' + esc(ctNome(c) + ' · ' + colRgKm(c)) + '"' + (on ? ' aria-current="true"' : '') + '><i class="cn-q" style="background:' + ctCor(c) + '"></i><span class="w">' +
-        esc(n ? n + (c.kmIni != null && c.kmFim != null ? ' · ' + colRgKm(c) : '') : ctNome(c)) + '</span><span class="s">' + esc(n || (ctGrupo(c) === 'oaesp' ? 'S/P' : ctNome(c).slice(0, 4))) + '</span></button>';
-    }).join('') + '</div>';
+    h += '<i class="cn-rg-l" hidden></i></div>';
+    oesp.forEach(function (c) {
+      h += barra('cn-rg-oe', 'ct', c.id, onDe(c), 'OAEs sem contrato<span class="ab"> · abrir</span><svg class="cn-rg-sb" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 10 5 5 5-5"/></svg>', 'OAEs', ttl(c),
+        'OAEs sem contrato (' + ctNome(c) + '): abrir a lista das OAEs');
+    });
+    h += '</div>';
+    // o que ficou sem lugar (sem km); com a coluna recolhida, também o ramal (cn-rg-son: só aparece recolhida)
+    var item = function (c) {
+      var n = ctNumeroCurto(c), on = onDe(c);
+      return '<button type="button" class="cn-rg-x' + (on ? ' on' : '') + '" data-col="ct" data-k="' + esc(c.id) + '" title="' + esc(ttl(c)) + '"' + cur(on) + '><i class="cn-q" style="background:' + ctCor(c) + '"></i><span class="w">' +
+        esc(n ? n + (c.kmIni != null && c.kmFim != null ? ' · ' + colRgKm(c) : '') : ctNome(c)) + '</span><span class="s">' + esc(n || ctNome(c).slice(0, 4)) + '</span></button>';
+    };
+    var fora = lista.filter(function (c) { return !fx.some(function (g) { return naFx(c, g[0]); }) && ramais.indexOf(c) < 0 && oesp.indexOf(c) < 0; });
+    if (fora.length) h += '<div class="cn-rg-fora">' + fora.map(item).join('') + '</div>';
+    if (ramais.length) h += '<div class="cn-rg-fora cn-rg-son">' + ramais.map(item).join('') + '</div>';
     return h;
   }
+  // v432: texto branco (true) ou escuro (#2A1F00), o de maior contraste sobre a cor (WCAG), nas peças novas da régua (o 731 rosa
+  // pede o escuro, que corEscura não dá)
+  function corTxtClaro(cor) {
+    var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(cor || '');
+    if (!m) return true;
+    var L = [1, 2, 3].map(function (i) { var c = parseInt(m[i], 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }), l = 0.2126 * L[0] + 0.7152 * L[1] + 0.0722 * L[2];
+    return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0647;
+  }
   function corEscura(cor) { var m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(cor || ''); return !m || (0.299 * parseInt(m[1], 16) + 0.587 * parseInt(m[2], 16) + 0.114 * parseInt(m[3], 16)) < 150; }
-  // as localidades que cabem: com a régua baixa, some o nome que ficaria em cima do anterior
+  // as localidades que cabem: com a régua baixa, some o nome que ficaria em cima do anterior (ou da etiqueta do ramal).
+  // v432: cada nome tenta, na ordem, "nome km" (coluna de 340 px para cima), o nome e o nome curto, até caber; a extensão do
+  // contrato aparece de 340 px para cima, só no bloco alto e largo o bastante; as duas barras ficam com a mesma largura
   function colRgAjusta() {
     var c = document.querySelector('#colNav .cn-rg-c');
-    if (!c) return;
-    var H = c.clientHeight, ult = -99;
-    [].forEach.call(c.querySelectorAll('.cn-rg-lc span'), function (x) { var y = parseFloat(x.style.top) / 100 * H, cabe = y - ult >= 13; x.hidden = !cabe; if (cabe) ult = y; });
+    if (!c || !c.clientHeight) return;
+    var k = document.documentElement.classList, rec = k.contains('col-n'), larga = !rec && k.contains('col-w3'), media = larga || (!rec && k.contains('col-w2'));
+    var H = c.clientHeight, ult = -99, lc = c.querySelector('.cn-rg-lc'), W = lc ? lc.clientWidth - 9 : 0;
+    var some = function (e, sim) { e.style.display = sim ? 'none' : ''; };
+    var tags = [].map.call(c.querySelectorAll('.cn-rg-r'), function (t) {
+      var rx = t.querySelector('.rx');
+      if (rx) { some(rx, !larga); if (larga && t.offsetWidth > W) some(rx, true); }
+      var y = parseFloat(t.style.top) / 100 * H;
+      return [y + 6, y + 8 + t.offsetHeight];
+    });
+    if (!rec) [].forEach.call(c.querySelectorAll('.cn-rg-lc > span'), function (x) {
+      var op = [esc(x.dataset.l), esc(x.dataset.c)];
+      if (larga) op.unshift(esc(x.dataset.l) + ' <small>' + esc(x.dataset.km) + '</small>');
+      for (var i = 0; i < op.length; i++) { if (x.innerHTML !== op[i]) x.innerHTML = op[i]; if (x.offsetWidth <= W) break; }
+    });
+    [].forEach.call(c.querySelectorAll('.cn-rg-lc > span'), function (x) {
+      var y = parseFloat(x.style.top) / 100 * H, cabe = y - ult >= 13 && !tags.some(function (t) { return y + 6 > t[0] && y - 6 < t[1]; });
+      x.hidden = !cabe; if (cabe) ult = y;
+    });
+    [].forEach.call(c.querySelectorAll('.cn-rg-b small'), function (s) {
+      var b = s.parentNode.parentNode, pt = b.classList.contains('cn-rg-p');
+      some(s, !larga);
+      if (larga && (s.parentNode.offsetWidth > b.clientWidth - 2 || (!pt && (b.clientHeight < 30 || s.parentNode.offsetHeight > b.clientHeight - 2)))) some(s, true);
+    });
+    var bars = [].slice.call(document.querySelectorAll('#colNav .cn-rg-ch'));
+    bars.forEach(function (b) {
+      b.style.minWidth = '';
+      var km = b.querySelector('.km'), ab = b.querySelector('.ab');
+      if (km) some(km, !larga);
+      if (ab) some(ab, !media);
+      [km, ab].forEach(function (x) { if (x && x.style.display !== 'none' && b.scrollWidth > b.clientWidth + 1) some(x, true); });
+    });
+    if (!rec && bars.length > 1) { var mw = Math.max.apply(null, bars.map(function (b) { return b.offsetWidth; })); bars.forEach(function (b) { b.style.minWidth = mw + 'px'; }); }
   }
   // o mouse na régua: a linha do km e, ao lado da coluna, quem passa ali
   function colRgMouse(e) {
@@ -8732,15 +8836,90 @@
     lsPut(COL_REC_KEY, colRec);
   }
   function colAuto() { return window.innerWidth < 1500 || (pgAtivo() && (pg === 'diagrama' || pg === 'mapa')); }
-  // põe a largura da vez (html.col-n ou html.col-l); se mudou, a tela mede de novo (a folha do Diagrama, o mapa, as raias)
+  // põe a largura da vez (html.col-n ou html.col-l); se mudou, a tela mede de novo (a folha do Diagrama, o mapa, as raias).
+  // v432: a coluna aberta tem a largura colW (--col-l no html); col-w0 (abaixo de 232 px: itens e marca um pouco mais justos), col-w2 (280 a 339 px: faixas mais largas e número maior) e
+  // col-w3 (340 px para cima: km das localidades e extensão dos contratos) mudam a régua; col-ap e col-ap2 dizem que a página ao
+  // lado ficou com até 1088 px ou até 860 px (os cartões compactos de Medições passam a 3 e a 2 por linha, como era com a coluna
+  // de 232 px numa janela de até 1320 px). Arrastando (colArr), só a coluna muda: a página fica com a largura do começo
+  // (--col-pag) e só se mede de novo ao soltar (colAlcaFim)
   function colLargura() {
     if (!pcOn()) return false;
-    var n = colFixa != null ? colFixa : colAuto(), k = document.documentElement.classList, era = k.contains('col-n') ? true : k.contains('col-l') ? false : null;
-    if (era !== n) {
+    var n = colFixa != null ? colFixa : colAuto(), r = document.documentElement, k = r.classList, era = k.contains('col-n') ? true : k.contains('col-l') ? false : null;
+    var wv = colW + 'px', wEra = r.style.getPropertyValue('--col-l');
+    if (era !== n || wEra !== wv) {
       k.toggle('col-n', n); k.toggle('col-l', !n);
-      setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
+      r.style.setProperty('--col-l', wv);
+      k.toggle('col-w0', colW < COL_W0); k.toggle('col-w2', colW >= 280 && colW < 340); k.toggle('col-w3', colW >= 340);
+      if (!colArr) setTimeout(function () { window.dispatchEvent(new Event('resize')); }, 0);
+    }
+    if (!colArr) { var pag = window.innerWidth - (n ? 72 : colW); k.toggle('col-ap', !n && pag <= 1088); k.toggle('col-ap2', !n && pag <= 860); }
+    var al = $('colAlca');
+    if (al) {
+      al.setAttribute('aria-valuenow', String(n ? COL_WMIN : colW));
+      al.setAttribute('aria-valuetext', n ? 'Coluna recolhida' : colW + ' pixels');
     }
     return (colN = n);
+  }
+  // a alça: arrastar com o mouse (ou o dedo na tela de toque do computador)
+  var colArrRaf = 0;
+  function colAlcaIni(e) {
+    if ((e.button != null && e.button !== 0) || !pcOn()) return;
+    e.preventDefault();
+    var a = $('colAlca'), r = document.documentElement;
+    try { a.setPointerCapture(e.pointerId); } catch (x) { /* navegador antigo */ }
+    try { a.focus({ preventScroll: true }); } catch (x) { /* navegador antigo */ }
+    colArr = { x: e.clientX, w0: $('colNav').getBoundingClientRect().width, fixa: colFixa, w: colW, mov: false, rec: colN };
+    r.style.setProperty('--col-pag', Math.round(colArr.w0) + 'px');
+    r.classList.add('col-arr');
+    colRgSai();
+  }
+  function colAlcaMove(e) {
+    if (!colArr) return;
+    var dx = e.clientX - colArr.x;
+    if (!colArr.mov && Math.abs(dx) < 3) return;
+    colArr.mov = true;
+    var w = colArr.w0 + dx, rec = w < COL_W_REC;
+    if (!rec) colW = colWLim(w);   // entre 150 e 216 px a coluna fica nos 216 (soltando ali, abre com 216)
+    var mudou = colFixa !== rec;
+    colFixa = rec;
+    if (colArrRaf) return;
+    colArrRaf = requestAnimationFrame(function () {
+      colArrRaf = 0;
+      if (!colArr) return;
+      if (mudou || colN !== colFixa) colDesenha(); else { colLargura(); colRgAjusta(); }
+    });
+  }
+  function colAlcaFim() {
+    if (!colArr) return;
+    var a = colArr, r = document.documentElement;
+    colArr = null;
+    if (colArrRaf) { cancelAnimationFrame(colArrRaf); colArrRaf = 0; }
+    if (a.mov) { lsPut(COL_KEY, colFixa); if (!colFixa) lsPut(COL_W_KEY, colW === COL_W0 ? null : colW); }
+    else { colFixa = a.fixa; colW = a.w; }
+    r.classList.remove('col-arr');
+    colDesenha();
+    r.style.removeProperty('--col-pag');
+    if (a.mov) window.dispatchEvent(new Event('resize'));   // a página ao lado se mede de novo só agora
+  }
+  // duplo clique: volta aos 232 px (e abre, se estava recolhida)
+  function colAlcaPadrao() {
+    colW = COL_W0; lsPut(COL_W_KEY, null);
+    if (colN) { colFixa = false; lsPut(COL_KEY, false); }
+    colDesenha();
+  }
+  // teclado: ← e → de 8 em 8 px, Home e End no mínimo e no máximo (abrindo a coluna recolhida)
+  var colTecT = 0;
+  function colAlcaTecla(e) {
+    var t = e.key, w = colW;
+    if (t === 'ArrowLeft') { if (colN) return; w = colW - 8; }
+    else if (t === 'ArrowRight') w = colN ? colW : colW + 8;
+    else if (t === 'Home') w = COL_WMIN;
+    else if (t === 'End') w = COL_WMAX;
+    else return;
+    e.preventDefault();
+    colW = colWLim(w); colFixa = false;
+    lsPut(COL_KEY, false); lsPut(COL_W_KEY, colW === COL_W0 ? null : colW);
+    colDesenha();
   }
   var COL_IC = {
     menu: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg>',
@@ -8804,8 +8983,19 @@
         '<span><b>' + esc(bh ? bh.textContent : 'Supervisão') + '</b><small>' + esc(bu ? bu.textContent : 'UL Altamira') + (PREVIA ? '<i class="cn-previa">Prévia</i>' : '') + '</small></span>' +
         // v303 (marca A): depois de um traço, os símbolos da Magna e da Enecon, brancos e da altura do DNIT (logo.js)
         (window.MARCA_MAGNA && window.MARCA_ENECON ? '<i class="cn-me" title="Consórcio Magna/Enecon"><img src="' + window.MARCA_MAGNA + '" alt="Magna"><img src="' + window.MARCA_ENECON + '" alt="Enecon"></i>' : '') + '</button>' +
-        '<div class="cn-dyn" id="colDyn"></div>';
+        '<div class="cn-dyn" id="colDyn"></div>' +
+        // v432 (item 16): a alça de arrastar, na borda direita (fica fora do que é refeito a cada desenho)
+        '<div class="cn-alca" id="colAlca" role="separator" aria-orientation="vertical" aria-label="Largura da coluna" aria-controls="colNav" tabindex="0" aria-valuemin="' + COL_WMIN + '" aria-valuemax="' + COL_WMAX + '" aria-valuenow="' + colW + '"' +
+        ' title="Arraste para mudar a largura da coluna (duplo clique volta ao padrão)"></div>';
       d = $('colDyn'); colHtml = null;
+      var al = $('colAlca');
+      al.addEventListener('pointerdown', colAlcaIni);
+      al.addEventListener('pointermove', colAlcaMove);
+      al.addEventListener('pointerup', colAlcaFim);
+      al.addEventListener('pointercancel', colAlcaFim);
+      al.addEventListener('lostpointercapture', colAlcaFim);
+      al.addEventListener('dblclick', colAlcaPadrao);
+      al.addEventListener('keydown', colAlcaTecla);
     }
     var pub = isPublico(), on = pgAtivo(), cM = medicoesOn ? mdCt() : null, cA = on ? active() : cM;
     var cur = on ? pg : medicoesOn ? 'medicoes' : telaG === 'galeria' ? 'galeria' : 'geral', h = '';
@@ -8829,10 +9019,11 @@
       // v303 (Barra 2): o contrato aberto e as páginas dele moram na barra do alto (colBarra); a coluna fica com a régua inteira
       var uC = cA && lista.indexOf(cA) >= 0 ? cA : null;
       h += '<div class="cn-g"><span>Contratos</span><button type="button" class="cn-todos" data-col="cts" title="Todos os contratos, com a busca">Todos (' + lista.length + ')</button></div>';
-      if (lista.length) h += colRegua(lista, uC);
+      // v432: a Supervisão 393 é o chapéu da régua (com a página dela aberta, fica destacada)
+      if (lista.length) h += colRegua(lista, uC, supVe(), !!document.querySelector('#modal .sup-box'));
       if (!lista.length) h += '<div class="cn-nada">Nenhum contrato liberado</div>';
-      // v305: a Supervisão 393, embaixo da régua (vale na rodovia toda, como o 61 e o 731 que ficam fora dela)
-      if (supVe()) h += '<div class="cn-rg-fora cn-sup-l"><button type="button" class="cn-rg-x cn-sup" data-col="sup" title="Supervisão 393: fichas e cadastros da nossa medição"><i class="cn-q"></i><span class="w">393 · Supervisão</span><span class="s">393</span></button></div>';
+      // v305: a Supervisão 393, embaixo da régua; v432: só quando não há régua (sem contrato liberado)
+      if (!lista.length && supVe()) h += '<div class="cn-rg-fora cn-sup-l"><button type="button" class="cn-rg-x cn-sup" data-col="sup" title="Supervisão 393: fichas e cadastros da nossa medição"><i class="cn-q"></i><span class="w">393 · Supervisão</span><span class="s">393</span></button></div>';
     }
     h += '</div><div class="cn-pe">';
     // o aviso: a outra aba (com o botão dela) ou o problema do envio, com o texto inteiro (o mesmo da faixa do celular)

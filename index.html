@@ -284,7 +284,7 @@ body.sem-fotos [data-act="fotos-ponto"],body.sem-fotos [data-act="relfoto"]{disp
 .sup-nav .sup-ed{margin:14px 4px 0;padding:10px 12px;border-radius:8px;background:#FFF6DB;font-size:12px;line-height:1.4;color:#6B5400}
 .sup-mbar{display:none}.sup-folha{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;justify-content:flex-end}.sup-fo-fundo{position:absolute;inset:0;background:rgba(23,32,28,.38)}.sup-fo-c{position:relative;display:flex;flex-direction:column;max-height:calc(100% - 84px);background:#fff;border-radius:16px 16px 0 0;box-shadow:0 -6px 20px rgba(0,0,0,.18);padding:6px 0 calc(8px + env(safe-area-inset-bottom,0px))}.sup-fo-c::before{content:'';flex:none;width:40px;height:4px;border-radius:2px;background:#C9D0D8;margin:2px auto}.sup-fo-h{display:flex;align-items:center;padding:2px 6px 2px 20px}.sup-fo-h b{flex:1;font-size:16px}.sup-fo-x{width:44px;height:44px;border:0;background:none;font-size:24px;line-height:1;color:var(--ink-2)}.sup-fo-l{overflow:auto;overscroll-behavior:contain;padding-bottom:4px}.sup-fo-g{padding:9px 20px 3px;font-size:10.5px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}.sup-fo-li{display:flex;align-items:center;gap:8px;box-sizing:border-box;width:calc(100% - 12px);min-height:44px;margin:0 6px;padding:0 14px;border:0;border-bottom:1px solid #F0F2F5;border-radius:8px;background:none;font:inherit;font-size:15px;text-align:left;color:var(--ink)}.sup-fo-li.sub{padding-left:30px}.sup-fo-li>span{flex:1;min-width:0}.sup-fo-li>small{flex:none;font-size:12.5px;color:#5C6661}.sup-fo-li[aria-current]{background:var(--dnit-suave);color:var(--dnit);font-weight:600;box-shadow:inset 3px 0 0 var(--dnit)}@media (min-width:701px){.sup-folha{display:none}}   /* v401 (M2, prancha final T00): a folha "Escolher página" do celular */
 @media (min-width:701px){
-  .modal:has(.sup-box){left:var(--col-w);padding:0;background:rgba(23,32,28,.18)}
+  .modal:has(.sup-box){left:var(--col-pag,var(--col-w));padding:0;background:rgba(23,32,28,.18)}
   .modal-box.sup-box{max-width:none;height:100%;border-radius:0;box-shadow:none}
 }
 @media (max-width:1100px){.sup-km{display:none}.sup-tt{flex:none}}
@@ -2269,7 +2269,8 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 .md-comp-ult b{color:var(--ink)}
 .md-comp-ult .md-nw{white-space:nowrap}
 @media(max-width:1100px){.md-cards.md-compactos{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(min-width:1101px) and (max-width:1320px){html.col-l .md-cards.md-compactos{grid-template-columns:repeat(3,minmax(0,1fr))}}
+/* v432: com a coluna aberta, pela largura que sobra para a página (app.js colLargura: col-ap até 1088 px, col-ap2 até 860 px) */
+@media(min-width:1101px){html.col-l.col-ap .md-cards.md-compactos{grid-template-columns:repeat(3,minmax(0,1fr))}html.col-l.col-ap2 .md-cards.md-compactos{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:860px){.md-cards.md-compactos{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .md-vazio{padding:12px 0;color:var(--ink-3)}
 .md-resultado{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line-2);padding-top:12px}
@@ -3188,16 +3189,16 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .cn{display:none}
 @media screen and (min-width:1101px){
   :root{--col-w:232px;--cn-tx:#E3E9F7;--cn-tx2:#9FB0D6}
-  body{padding-left:var(--col-w)}
+  body{padding-left:var(--col-pag,var(--col-w))}   /* v432: arrastando a borda da coluna, a página fica com a largura do começo (--col-pag) */
   .topbar,.topbar.com-faixa{position:fixed !important;left:0;top:0;width:0 !important;height:0 !important;min-height:0 !important;margin:0 !important;padding:0 !important;border:0 !important;
     overflow:visible !important;visibility:hidden;box-shadow:none !important}
   /* o Menu abre ao lado da coluna, de baixo para cima (o botão dele fica no pé) */
   .topbar #menuPop{visibility:visible;position:fixed;left:calc(var(--col-w) + 10px);right:auto;top:auto;bottom:12px;z-index:4000;min-width:290px;max-height:calc(100vh - 24px);
     border-radius:12px;box-shadow:0 12px 36px rgba(15,23,42,.24)}
   /* o que fica preso na tela conta a largura da coluna: a galeria em página (não a foto aberta, que é tela cheia) e os avisos */
-  .gl.gl-pag:not(:has(.gl-ver)):not(:has(.gl-mv)):not(:has(.gl-lg)){left:var(--col-w)}
-  .toast,.med-nova{left:calc(50% + var(--col-w) / 2)}
-  .share-ready{left:calc(var(--col-w) + 12px)}
+  .gl.gl-pag:not(:has(.gl-ver)):not(:has(.gl-mv)):not(:has(.gl-lg)){left:var(--col-pag,var(--col-w))}
+  .toast,.med-nova{left:calc(50% + var(--col-pag,var(--col-w)) / 2)}
+  .share-ready{left:calc(var(--col-pag,var(--col-w)) + 12px)}
   .aba-bar{display:none !important}   /* o aviso da outra aba fica no pé da coluna (app.js colDesenha) */
   .cn{position:fixed;left:0;top:0;bottom:0;z-index:30;width:var(--col-w);box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:14px 12px 10px;
     background:var(--dnit);border-right:1px solid #1A2850;color:var(--cn-tx);font-size:14px;line-height:1.25}
@@ -3211,7 +3212,7 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .cn-marca img.dnit{filter:brightness(0) invert(1)}
   .cn-me{flex:none;display:flex;align-items:center;gap:4px;margin-left:auto;padding-left:6px;border-left:1px solid rgba(255,255,255,.28);font-style:normal}   /* v303: Magna e Enecon */
   .cn-marca .cn-me img{height:13px}
-  .cn-marca:has(.cn-me){gap:8px}
+  .cn-marca:has(.cn-me){gap:6px}   /* v432: 6 px (eram 8): "Supervisão" cabia com 3 px a menos */
   .cn-marca:has(.cn-me) > span{min-width:0}
   .cn-marca:has(.cn-me) small{flex-wrap:wrap;row-gap:2px}   /* na prévia, o selo desce para baixo de UL ALTAMIRA */
   .cn-marca .cn-me img + img{height:15px}
@@ -3245,10 +3246,11 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   .cn-rg-c{position:relative;flex:1 1 auto;min-height:0;margin-bottom:4px}
   .cn-rg-lc{position:relative;flex:1 1 auto;min-width:0}
   .cn-rg-c .cn-rg-lc{margin-right:4px;border-right:1px solid rgba(255,255,255,.25)}
-  .cn-rg-lc span{position:absolute;right:7px;transform:translateY(-50%);font-size:10px;line-height:12px;color:var(--cn-tx2);white-space:nowrap}
-  .cn-rg-lc span::after{content:"";position:absolute;right:-7px;top:50%;width:5px;height:1px;background:rgba(255,255,255,.4)}
-  .cn-rg-f{position:relative;flex:none;width:32px}
-  .cn-rg-f.fina{width:16px}
+  .cn-rg-lc > span{position:absolute;right:7px;transform:translateY(-50%);font-size:10px;line-height:12px;color:var(--cn-tx2);white-space:nowrap}
+  .cn-rg-lc > span::after{content:"";position:absolute;right:-7px;top:50%;width:5px;height:1px;background:rgba(255,255,255,.4)}
+  .cn{--fl:32px;--ff:16px}   /* v432: largura das faixas (PC e CON; as finas), que crescem com a coluna */
+  .cn-rg-f{position:relative;flex:none;width:var(--fl)}
+  .cn-rg-f.fina{width:var(--ff)}
   .cn .cn-rg-b{position:absolute;left:0;right:0;margin:1px 0;padding:0;border:0;border-radius:4px;background:var(--c,#59615D);display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;transition:opacity .12s,box-shadow .12s}
   .cn-rg-b span{font-size:10.5px;font-weight:800;line-height:1;color:#fff}
   .cn-rg-b span.es{color:#2A1F00}
@@ -3293,7 +3295,7 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
    html.col-n ou html.col-l; antes de o app carregar vale a largura da janela) ---------- */
 @media screen and (min-width:1101px) and (max-width:1499px){ :root{--col-w:72px} }
 @media screen and (min-width:1101px){
-  html.col-l{--col-w:232px}
+  html.col-l{--col-w:var(--col-l,232px)}   /* v432: a largura arrastada (app.js colLargura põe --col-l) */
   html.col-n{--col-w:72px}
   .cn .cn-rec{flex:none;display:flex;align-items:center;gap:10px;min-height:30px;padding:0 10px;border:0;border-radius:8px;background:none;color:var(--cn-tx2);font-size:12.5px}
   .cn .cn-rec:hover{background:rgba(255,255,255,.08);color:#fff}
@@ -3319,8 +3321,7 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   html.col-n .cn-rg-cab,html.col-n .cn-rg-lc{display:none}
   html.col-n .cn-rg{min-height:130px;margin-top:6px}
   html.col-n .cn-rg-c{justify-content:center;gap:3px}
-  html.col-n .cn-rg-f{width:13px}
-  html.col-n .cn-rg-f.fina{width:6px}
+  html.col-n .cn{--fl:13px;--ff:6px}
   html.col-n .cn-rg-b span,html.col-n .cn-rg-x .w{display:none}
   html.col-n .cn-rg-x .s{display:inline}
   html.col-n .cn-rg-fora{flex-direction:column;align-items:stretch}
@@ -3331,6 +3332,69 @@ button.bf-p:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   html.col-n .cn-est span,html.col-n .cn-u > span:last-child,html.col-n .cn-rec span{display:none}
   html.col-n .cn-u,html.col-n .cn .cn-rec{justify-content:center;padding:0}
   html.col-n .cn .cn-entrar{font-size:11px}
+}
+/* ---------- v432 (item 16): a coluna ajustável (216 a 380 px, arrastando a borda) e todos os contratos na régua (desenho do Neon
+   com a mudança do usuário, revisoes/2026-12-18-c16-coluna/pranchas): a 393 é um chapéu em cima das faixas, as OAEs sem Proarte
+   uma barra igual embaixo, o 061 um bloquinho na faixa PC e o 731 uma etiqueta de ramal que sai de Altamira ---------- */
+@media screen and (min-width:1101px){
+  /* a alça: a borda direita, 6 px de área; acende com o mouse em cima, com o foco do teclado e arrastando */
+  .cn-alca{position:absolute;top:0;bottom:0;right:-3px;width:6px;z-index:2;cursor:ew-resize;touch-action:none}
+  .cn-alca::after{content:"";position:absolute;top:0;bottom:0;left:1px;width:4px;background:transparent;transition:background-color .12s}
+  .cn-alca:hover::after,.cn-alca:focus-visible::after,html.col-arr .cn-alca::after{background:#8DB0F7;box-shadow:0 0 0 1px #1A2850}
+  .cn-alca:focus-visible{outline:none}
+  .cn-alca:focus-visible::after{width:4px;background:#fff;box-shadow:0 0 0 2px #1D4ED8}
+  html.col-arr,html.col-arr *{cursor:ew-resize !important;user-select:none !important}
+  html.col-arr .cn{z-index:5000;box-shadow:6px 0 18px rgba(15,23,42,.18)}   /* arrastando, a coluna passa por cima da página (que só se mede ao soltar) */
+  html.col-arr .cn-rg-dica{display:none}
+  /* abaixo de 232 px: itens e marca um pouco mais justos, para "Não conformidades" e "UL Altamira" caberem inteiros em 216 px */
+  html.col-l.col-w0 .cn-i{gap:8px;padding:0 7px}
+  html.col-l.col-w0 .cn-i .cn-t{font-size:13.5px}
+  html.col-l.col-w0 .cn-marca{gap:5px;padding:4px 2px}
+  html.col-l.col-w0 .cn-marca img{height:16px}
+  html.col-l.col-w0 .cn-marca small{letter-spacing:.04em}
+  html.col-l.col-w0 .cn-marca .cn-me img{height:12px}
+  html.col-l.col-w0 .cn-marca .cn-me img + img{height:14px}
+  /* larguras: 280 a 339 px, faixas mais largas e número maior; 340 px para cima, ainda mais largas (km e extensão) */
+  html.col-l.col-w2 .cn{--fl:44px;--ff:20px}
+  html.col-l.col-w3 .cn{--fl:56px;--ff:22px}
+  html.col-l.col-w2 .cn-rg-b span,html.col-l.col-w3 .cn-rg-b span{font-size:12px}
+  html.col-l.col-w2 .cn-rg-cab,html.col-l.col-w3 .cn-rg-cab{font-size:9.5px}
+  html.col-l.col-w2 .cn-rg-f.fina .cn-rg-b span,html.col-l.col-w3 .cn-rg-f.fina .cn-rg-b span{font-size:9.5px}
+  .cn-rg-b small{display:block;margin-top:2px;font-size:9px;font-weight:700;opacity:.95;white-space:nowrap}
+  .cn-rg-b span{text-align:center}
+  .cn-rg-lc span small{font-size:inherit;font-weight:600;font-variant-numeric:tabular-nums}
+  /* as duas barras: a 393 (chapéu, em cima) e as OAEs sem contrato (embaixo), o mesmo desenho, sobre as faixas */
+  .cn-rg-chl{flex:none;display:flex;justify-content:flex-end;margin:0 0 4px}
+  .cn-rg-c + .cn-rg-chl{margin:2px 0 0}
+  .cn .cn-rg-ch{flex:none;display:flex;align-items:center;justify-content:center;gap:2px;max-width:100%;min-height:24px;padding:0 8px;border:0;border-radius:5px;
+    min-width:calc(var(--nl,2) * var(--fl) + var(--nf,2) * var(--ff) + (var(--nl,2) + var(--nf,2) - 1) * 4px);box-sizing:border-box;
+    background:#E3E9F7;color:var(--dnit);font-size:11px;font-weight:700;line-height:1.1;white-space:nowrap;text-align:center;transition:background-color .12s,box-shadow .12s}
+  .cn .cn-rg-ch:hover{background:#fff}
+  .cn .cn-rg-ch.on{background:#fff;box-shadow:0 0 0 2px var(--dnit),0 0 0 4px #fff}
+  .cn .cn-rg-ch:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  .cn-rg-ch .s{display:none}
+  .cn .cn-rg-ch svg.cn-rg-sb{width:13px;height:13px;margin-left:1px;stroke-width:2.4}
+  /* o 061: um bloquinho de 16 px na faixa PC, no km dele, com a borda branca (fica por cima do 315) */
+  .cn .cn-rg-b.cn-rg-p{bottom:auto;height:16px;margin:0;z-index:1;border:1.5px solid #fff;box-sizing:border-box}
+  .cn-rg-b.cn-rg-p span{font-size:10px !important;line-height:1;white-space:nowrap}
+  .cn-rg-b.cn-rg-p small{display:inline;margin:0;font-size:9px}
+  /* o 731: uma etiqueta de ramal embaixo do nome de Altamira, com um traço até o eixo */
+  .cn .cn-rg-r{position:absolute;right:7px;margin-top:8px;display:flex;align-items:center;gap:2px;height:18px;padding:0 5px 0 3px;border:1px solid rgba(255,255,255,.75);border-radius:9px 3px 3px 9px;
+    box-sizing:border-box;background:var(--c,#F06292);color:#fff;font-size:10px;font-weight:800;line-height:1;white-space:nowrap;transition:opacity .12s,box-shadow .12s}
+  .cn .cn-rg-r.es{color:#2A1F00}
+  .cn .cn-rg-r svg{width:12px;height:12px;stroke-width:2.4}
+  .cn .cn-rg-r::after{content:"";position:absolute;right:-8px;top:50%;width:7px;height:1px;background:rgba(255,255,255,.55)}
+  .cn .cn-rg-r:hover,.cn .cn-rg-r:focus-visible,.cn .cn-rg-r.on{z-index:1;box-shadow:0 0 0 2px #fff;outline:none}
+  .cn-rg.tem .cn-rg-r:not(.on){opacity:.55}
+  .cn-rg.tem .cn-rg-r:not(.on):hover,.cn-rg.tem .cn-rg-r:not(.on):focus-visible{opacity:1}
+  .cn-rg-son{display:none}
+  /* recolhida: as barras com o nome curto, o ramal na linha de baixo (as localidades somem) */
+  html.col-n .cn-rg-chl{justify-content:stretch}
+  html.col-n .cn .cn-rg-ch{flex:1 1 auto;min-width:0;padding:0 2px;font-size:10px}
+  html.col-n .cn-rg-ch .w{display:none}
+  html.col-n .cn-rg-ch .s{display:inline}
+  html.col-n .cn-rg-son{display:flex}
+  html.col-n .cn-rg-b.cn-rg-p span{display:none}
 }
 @media print{ body{padding-left:0 !important} }
 </style>

@@ -17,7 +17,7 @@
 
   var CSS = [
     '.modal-box.ncp-box{position:relative;max-width:1280px;height:calc(100% - 24px);max-height:none;padding:0;gap:0;overflow:hidden;display:flex;flex-direction:column;background:var(--ground)}',
-    '@media (min-width:701px){.modal:has(.ncp-box){left:var(--col-w);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:rgba(23,32,28,.18)}.modal-box.ncp-box{max-width:none;height:100%;border-radius:0;box-shadow:none}}',
+    '@media (min-width:701px){.modal:has(.ncp-box){left:var(--col-pag,var(--col-w));padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:rgba(23,32,28,.18)}.modal-box.ncp-box{max-width:none;height:100%;border-radius:0;box-shadow:none}}',
     '@media (max-width:700px){.modal-box.ncp-box{max-width:none;height:100%;border-radius:0}.modal:has(.ncp-box){padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}}',
     '.ncp-top{flex:none;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 0;background:#fff;border-bottom:1px solid var(--line-2)}',
     '.ncp-cor{flex:none;align-self:stretch;width:6px;background:var(--dnit)}',
