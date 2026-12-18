@@ -461,7 +461,11 @@
       if (!vivo()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro;
       var aqui = S.vista === k;
       if (podeRedesenhar()) x.redesenha();
-      else { depoisDoCampo(x, se); var el0 = aqui ? document.getElementById('oa-p09-st') : null; if (el0) { el0.textContent = t; el0.classList.toggle('sup-falta', !!erro); } }   // (Neon) com a edição aberta, o status muda sem redesenhar
+      else {
+        depoisDoCampo(x, se); var el0 = aqui ? document.getElementById('oa-p09-st') : null, bt1 = aqui ? document.querySelector('.sup-pg [data-s="oa-p09rel"]') : null;
+        if (el0) { el0.textContent = [t, S.ed || S.ie ? 'Disponível depois de salvar ou sair da edição aberta.' : ''].filter(Boolean).join(' '); el0.classList.toggle('sup-falta', !!erro); }
+        if (bt1 && (S.ed || S.ie)) { bt1.removeAttribute('aria-disabled'); bt1.disabled = true; }   // (Neon, 3ª) com a edição aberta, desligado de verdade e com o motivo
+      }   // (Neon) com a edição aberta, o status muda sem redesenhar
       // (Neon, 2ª) depois do redesenho: o status desta OAE está na tela? Senão, toast; o foco volta ao botão só nesta OAE
       var naTela = aqui && !!document.getElementById('oa-p09-st');
       if (naTela) refoca('.sup-pg [data-s="oa-p09rel"]');

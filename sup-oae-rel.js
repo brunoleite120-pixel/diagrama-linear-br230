@@ -334,7 +334,7 @@
     // (revisão da v427) o P09 não tem fotos: as citações de figura da inspeção ("(Fig. 17, 18 e 28)") saem dos textos do Anexo A, com aviso
     // (Neon, 2ª) só sai a parte do parêntese que é citação de figura ("(lixo acumulado; Fig. 6 e 9)" vira "(lixo acumulado)"); o que ainda citar figura avisa
     // a citação no começo de cada parte do parêntese: "Fig. 17, 18 e 28", "fig 4", "Figuras 10 a 11", "ver Fig. 2"; o que vem depois (", a confirmar") fica
-    var REF = /^\s*(?:(?:ver|vide|conforme|cf\.?)\s+)?(?:figs?|figuras?|fotos?)\.?\s*\d+(?:\s*(?:,|\/|e|a|à|até|–|—|-)\s*\d+)*\s*(?:,\s*)?/i, tira = 0, resta = 0;
+    var REF = /^\s*(?:(?:ver|vide|conforme|cf\.?)\s+)?(?:figs?|figuras?|fotos?)\.?\s*\d+(?:\s*[,\/–—-]\s*\d+|\s+(?:e|a|à|até)\s+\d+)*(?=\s*(?:$|,\s))(?:\s*,\s*)?/i, tira = 0, resta = 0;   // (Neon, 3ª) a lista termina no fim ou antes de ", ": o número que é medida fica
     var semFig = function (l) { return lista(l).map(function (t) {
       var u = String(t).replace(/\s*\(([^()]*)\)/g, function (m, dentro) {
         var mudou = false, fica = dentro.split(/\s*;\s*/).map(function (p) { var q = p.replace(REF, ''); if (q !== p) mudou = true; return q.trim(); }).filter(Boolean);
