@@ -2323,6 +2323,52 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
 /* v299: aba Arquivos da medição (planilhas do site e documentos do SEI e do SIAC no Drive da equipe) */
 .md-abas .md-aba-arq{display:inline-flex;align-items:center;gap:5px}
 .md-abas .md-aba-arq .md-ic{width:15px;height:15px}
+/* v433 (item 17, prancha Downloads 5): botão "Baixar e ver (N)" na ponta da barra das abas; janelinha no computador, folha de baixo no celular */
+.md-abas-l{display:flex;flex-wrap:wrap;align-items:center;gap:0 8px;border-bottom:1px solid var(--line-2);min-width:0;container-type:inline-size;position:relative;z-index:5}
+.md-abas-l>.md-abas{flex:1 1 auto;min-width:0;border-bottom:0}
+.md-bv-w{position:relative;flex:none;margin-left:auto}
+/* barra estreita (coluna lateral larga, janela menor): primeiro as abas mais juntas, depois o botão só com o número; sem lugar, o botão desce para a linha de baixo, à direita */
+@container (max-width:600px){ .md-abas-l>.md-abas .btn{padding:8px 8px} }
+@container (max-width:560px){ .md-bv-rot{display:none} .medicoes .md-bv-bt{padding:6px 9px;gap:4px} }
+@container (max-width:470px){ .md-abas-l>.md-abas{gap:0} .md-abas-l>.md-abas .btn{padding:8px 6px} .md-abas-l .md-aba-arq .md-ic{display:none} }
+@media (min-width:701px){ @container (max-width:400px){ .md-abas-l>.md-abas .btn{padding:8px 4px;font-size:12px} } }
+.md-bv-w[hidden]{display:none}
+.medicoes .md-bv-bt{gap:6px;min-height:36px;padding:6px 12px;border:1px solid var(--dnit);border-radius:8px;background:var(--dnit);color:#fff;font-size:13px;font-weight:650;white-space:nowrap}
+.medicoes .md-bv-bt:hover{background:#1A2850}
+.medicoes .md-bv-bt:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.md-bv-bt .md-ic{width:15px;height:15px}
+.md-bv-seta{font-size:10px}
+.md-bv-pop{position:absolute;right:0;top:calc(100% + 6px);z-index:60;box-sizing:border-box;width:400px;max-width:calc(100vw - 32px);background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:12px;box-shadow:0 12px 32px rgba(23,32,28,.20);text-align:left}
+.md-bv-h{margin:0;padding:11px 14px 9px;font-size:12.5px;color:var(--ink-3)}
+.md-bv-h b{color:var(--ink);font-size:13px;font-weight:700}
+.md-bv-l{list-style:none;margin:0;padding:0}
+.md-bv-li{display:flex;align-items:center;gap:10px;padding:6px 10px 6px 14px;border-top:1px solid var(--line-2);min-height:44px}
+.md-bv-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:1px}
+.md-bv-t b{font-size:13.5px;font-weight:650;overflow-wrap:anywhere}
+.md-bv-t small{font-size:12px;color:var(--ink-3);overflow-wrap:anywhere}
+.md-bv-ac{flex:none;display:flex;gap:2px;align-items:center}
+.medicoes .md-bv-ac .btn{min-width:44px;justify-content:center;padding:4px 8px;border-color:transparent;background:none;color:var(--accent)}
+.medicoes .md-bv-ac .btn:hover{background:var(--accent-soft)}
+.md-bv-ac .md-ic{width:17px;height:17px}
+.md-bv-pe{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:10px 14px;border-top:1px solid var(--line-2)}
+.medicoes .md-bv-todos{color:var(--accent)}
+.medicoes .md-bv-zip{border-color:var(--dnit);background:var(--dnit);color:#fff;font-weight:650}
+.medicoes .md-bv-zip:hover{background:#1A2850}
+.md-bv-zip .md-ic{width:15px;height:15px}
+.md-bv-msg{margin:0;padding:0 14px 9px;font-size:12.5px;color:var(--ink-2)}
+.md-bv-nota{margin:0;padding:0 14px 11px;font-size:12px;color:var(--ink-3)}
+.md-bv .md-arq-prog{margin:0 14px 9px}
+.md-bv .md-arq-prog:empty{display:none}
+.md-bv-folha .esc-f{padding-left:0;padding-right:0}
+.md-bv-folha .esc-f:focus{outline:0}
+.md-bv-folha .esc-top{align-items:center;padding:0 calc(10px + env(safe-area-inset-right,0px)) 6px calc(16px + env(safe-area-inset-left,0px))}
+.md-bv-folha .esc-top h2{font-size:17px}
+.md-bv-folha .md-bv-li{padding:6px calc(8px + env(safe-area-inset-right,0px)) 6px calc(16px + env(safe-area-inset-left,0px));min-height:52px}
+.md-bv-folha .md-bv-pe{flex-direction:column;align-items:stretch;padding:12px calc(16px + env(safe-area-inset-right,0px)) 4px calc(16px + env(safe-area-inset-left,0px))}
+.md-bv-folha .md-bv-pe .btn{width:100%;min-height:44px;justify-content:center;font-size:13.5px}
+.medicoes .md-bv-folha .md-bv-todos{justify-content:flex-start;border-color:var(--line)}
+.md-bv-folha .md-bv-nota,.md-bv-folha .md-bv-msg{padding-left:calc(16px + env(safe-area-inset-left,0px));padding-right:calc(16px + env(safe-area-inset-right,0px))}
+.md-bv-folha .md-arq-prog{margin:0 16px 9px}
 .md-arq{display:flex;flex-direction:column;gap:12px;padding-top:12px}
 .md-arq-bl{border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--panel)}
 .md-arq-bl>header{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 10px;padding:9px 12px;background:var(--ground)}
@@ -2365,6 +2411,15 @@ body.fiscal [data-act="add-prazo"],body.fiscal [data-act="del-prazo"],body.fisca
   .md-arq-ac .btn{min-width:44px;min-height:44px;padding:6px 10px;justify-content:center}
   .md-fmt{width:32px}
   .md-abas .btn{padding:8px 9px}
+  .medicoes .md-bv-bt{min-width:44px;min-height:44px;padding:6px 9px;justify-content:center;gap:4px}
+  /* v433: no celular as quatro abas e o botão cabem numa linha (a aba Arquivos sem o ícone, que vai no botão) */
+  .md-abas-l{gap:6px}
+  .md-abas-l>.md-abas{gap:0}
+  .md-abas-l>.md-abas .btn{padding:8px 6px}
+  .md-abas-l .md-aba-arq .md-ic{display:none}
+}
+@media (max-width:380px){
+  .md-abas-l>.md-abas .btn{padding:8px 5px;font-size:12.5px}
 }
 .md-grupos{display:flex;flex-direction:column;gap:8px}
 .md-grupo{border:1px solid var(--line-2);border-radius:8px;overflow:hidden;min-width:0}

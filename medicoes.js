@@ -1002,6 +1002,14 @@
     // v233 (item 5 dos Caminhos): o Excel da medição inteira no alto dela, sem depender da aba "Por OAE" nem dos dados do
     // SIAC. O rótulo diz como a planilha é dividida ("por OAE", "por segmento", "por ponto"). A conta é a mesma do botão da aba
     // v240: na conservação os segmentos são uma divisão do site, não da medição: o Excel sai do contrato inteiro, numa aba só
+    // v433: quantos pontos (OAEs, segmentos) têm serviço nesta medição: as abas do Excel da medição inteira
+    function xlsPontosN(d, m) {
+      var pts = d.an.pontes || {};
+      return Object.keys(pts).filter(function (pid) {
+        var x = pts[pid] || {};
+        return valor(x.meses && x.meses[m.n]) !== 0 && (x.servicos || []).some(function (sv) { return temQv(sv, m.n); });
+      }).length;
+    }
     function xlsTopoHtml(c, d, m, curto) {
       var bt = function (nome, dica) {
         return curto ? botao('seg-xls', IC_BAIXA + '<span>Excel</span>', ' data-n="' + esc(m.n) + '" aria-label="' + esc(nome) + '" title="' + esc(nome + '. ' + dica) + '"', 'md-copiar com-txt md-xls-c')
@@ -1013,10 +1021,7 @@
         var nc = xlsCtoN(d, m);
         return nc ? bt('Baixar Excel da ' + m.n + 'ª', xlsCtoDica(nc)) : '';
       }
-      var n = Object.keys(pts).filter(function (pid) {
-        var x = pts[pid] || {};
-        return valor(x.meses && x.meses[m.n]) !== 0 && (x.servicos || []).some(function (sv) { return temQv(sv, m.n); });
-      }).length;
+      var n = xlsPontosN(d, m);
       if (!n) return '';
       var dica = 'Uma aba para ' + (oae ? 'cada OAE' : cons ? 'cada segmento' : 'cada ponto') + ' com serviço nesta medição (' + n + '), com código, serviço, unidade e quantidade, um resumo na frente e ' + XLS_ACUM + (oae || cons ? '' : ', e a relação de serviços do Produto 14E') + '.';
       return bt('Baixar Excel da ' + m.n + 'ª · ' + (oae ? 'por OAE' : cons ? 'por segmento' : 'por ponto'), dica);
@@ -1053,8 +1058,10 @@
       if (semKm) h += '<p class="md-sem-local">' + (ehSup(c) ? 'A Supervisão mede por produtos, sem km: os valores vêm do Resumo da Medição do SIAC.' : 'Sem localização: esta análise vem só do Resumo da Medição do SIAC (sem km).') + '</p>';
       else h += '<div class="md-local"><div class="md-local-bar" role="img" aria-label="' + esc(dinheiro(local) + ' com local; ' + dinheiro(v - local) + ' sem local; base ' + dinheiro(v) + ' PI') + '"><span class="md-com-local" style="width:' + largura(v > 0 ? local / v * 100 : 0) + '%"></span><span class="md-sem-local-cor" style="width:' + largura(v > 0 ? (v - local) / v * 100 : 100) + '%"></span></div><div class="md-local-legenda"><span><i class="md-swatch md-com-local"></i>' + esc('Com local n' + (c.tipo === 'oae' ? 'as OAEs' : c.tipo === 'conserva' ? 'os segmentos' : 'os pontos') + ': ' + dinheiro(local) + ' (' + (v > 0 ? pctCurto(local / v * 100) : 'sem base percentual') + ')') + '</span><span><i class="md-swatch md-sem-local-cor"></i>' + esc('Sem local: ' + dinheiro(v - local)) + '</span></div></div>';
       // v299: a 4ª aba, Arquivos; no celular as quatro encurtam para caber numa linha
-      var cel4 = celular(), nArq = nArquivos(c, d, m);
-      h += '<div class="md-abas" role="group" aria-label="Ver a medição">' + [['grupos', cel4 ? 'Grupos' : 'Grupos e serviços'], ['segmentos', c.tipo === 'oae' ? (cel4 ? 'OAEs' : 'Por OAE') : c.tipo === 'conserva' ? (cel4 ? 'Segmentos' : 'Por segmento') : (cel4 ? 'Pontos' : 'Por ponto')], ['avisos', cel4 ? 'Avisos ' + als.length : 'Avisos (' + als.length + ')'], ['arquivos', IC_BAIXA + '<span>' + (cel4 ? 'Arquivos' : 'Arquivos (' + nArq + ')') + '</span>']].filter(function (a) { return !semKm || a[0] !== 'segmentos'; }).map(function (a) { return botao('aba', a[0] === 'arquivos' ? a[1] : esc(a[1]), ' data-v="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '"' + (a[0] === 'arquivos' ? ' aria-label="' + esc('Arquivos da medição (' + nArq + ')') + '"' : ''), a[0] === 'arquivos' ? 'md-aba-arq' : ''); }).join('') + '</div>';
+      // v433 (item 17): o botão "Baixar e ver (N)" na ponta da barra; as abas ficam como estão
+      var cel4 = celular(), nArq = nArquivos(c, d, m), bvIt = bvItens(c, d, m);
+      bvCarregaDepois(c, m);
+      h += '<div class="md-abas-l"><div class="md-abas" role="group" aria-label="Ver a medição">' + [['grupos', cel4 ? 'Grupos' : 'Grupos e serviços'], ['segmentos', c.tipo === 'oae' ? (cel4 ? 'OAEs' : 'Por OAE') : c.tipo === 'conserva' ? (cel4 ? 'Segmentos' : 'Por segmento') : (cel4 ? 'Pontos' : 'Por ponto')], ['avisos', cel4 ? 'Avisos ' + als.length : 'Avisos (' + als.length + ')'], ['arquivos', IC_BAIXA + '<span>' + (cel4 ? 'Arquivos' : 'Arquivos (' + nArq + ')') + '</span>']].filter(function (a) { return !semKm || a[0] !== 'segmentos'; }).map(function (a) { return botao('aba', a[0] === 'arquivos' ? a[1] : esc(a[1]), ' data-v="' + a[0] + '" aria-pressed="' + (aba === a[0]) + '"' + (a[0] === 'arquivos' ? ' aria-label="' + esc('Arquivos da medição (' + nArq + ')') + '"' : ''), a[0] === 'arquivos' ? 'md-aba-arq' : ''); }).join('') + '</div>' + bvBotaoHtml(c, d, m, nArq, bvIt) + '</div>';
       if (aba === 'arquivos') return h + arquivosHtml(c, d, m, sm, als);
       if (aba === 'avisos') return h + avisosHtml(als);
       if (aba === 'segmentos') return h + segmentosHtml(c, d, m);
@@ -1970,7 +1977,8 @@
       var ref = String(m.ref || '').slice(0, 7), num = /(\d+)/.exec(nome(c));
       return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : '')].join('_') + '.xlsx', abas: [{ nome: m.n + 'ª medição', cols: [10, 62, 10, 14], linhas: linhasX, mesclar: ['A1:D1'] }].concat(comProduto(c, [abaAcumCto(P, c, d, m)].filter(Boolean).concat(abasProdutos(P, c, d, m, sup)))) };
     }
-    function baixarXls(c, d, pid, m, todas) {
+    // v433: soMontar devolve {nome, blob} sem salvar (o .zip do "Baixar e ver" leva a mesma planilha do "Baixar Excel")
+    function baixarXls(c, d, pid, m, todas, soMontar) {
       abaErros = [];
       // v319: a pluviometria do mês da medição vem do banco (sup_mes); se não vier, a planilha sai sem essa aba
       var mes = /^\d{4}-\d{2}/.test(String(m && m.ref || '')) ? String(m.ref).slice(0, 7) + '-01' : null;
@@ -1983,10 +1991,11 @@
       return Promise.all([comPlanilha(), sup]).then(function (rr) {
         var P = rr[0], sd = rr[1];
         var x = todas === 'med' ? (c.tipo === 'conserva' ? xlsContrato(P, c, d, m, sd) : xlsMedTodas(P, c, d, m, sd)) : todas ? xlsTodas(P, c, d, pid) : xlsMed(P, c, d, pid, m);
-        if (!x) { abaErros = []; op.toast('Sem serviços localizados para a planilha.'); return; }
+        if (!x) { abaErros = []; if (soMontar) return null; op.toast('Sem serviços localizados para a planilha.'); return; }
+        if (soMontar) return { nome: x.nome, blob: P.xlsx(x.abas) };
         var sv = op.salvar(x.nome, P.xlsx(x.abas), 'Planilha pronta: ' + x.nome);
         return Promise.resolve(sv).then(function (v) { avisaAbas(); return v; }, function (er) { avisaAbas(); throw er; });   // v345 (Sol): o aviso sai depois deste download
-      }).catch(function (e) { op.toast('Não foi possível montar a planilha: ' + ((e && e.message) || e), 6000); });
+      }).catch(function (e) { if (soMontar) throw e; op.toast('Não foi possível montar a planilha: ' + ((e && e.message) || e), 6000); });
     }
     function avisosHtml(als) {
       // os avisos para a fiscalização (SIAC × MP e os de vistoria) vêm primeiro e em destaque
@@ -2048,7 +2057,10 @@
       op.docs.post({ acao: 'docs_listar', contrato: c.id, pasta: op.docs.pasta(c), n: Number(m.n) }).then(function (r) {
         if (!r || !r.ok) { docs[k] = { estado: 'erro', erro: (r && r.erro) || 'erro' }; return; }
         docs[k] = { estado: 'ok', l: r.arquivos || [], processo: r.processo || '', envia: !!r.envia };
-      }, function () { docs[k] = { estado: 'erro', erro: 'rede' }; }).then(function () { if (op.ativa() && cid === c.id && aba === 'arquivos') render(); });
+      }, function () { docs[k] = { estado: 'erro', erro: 'rede' }; }).then(function () {
+        if (!op.ativa() || cid !== c.id) return;
+        if (aba === 'arquivos' || bv) render(); else bvAtualiza(c, m);   // v433: fora da aba Arquivos, só o número do botão e da aba
+      });
     }
     // as versões: a de número do SEI maior vale; as outras ficam em "versões anteriores"
     function docsGrupos(l) {
@@ -2081,7 +2093,7 @@
       if (op.salvar && als.length) site.push(linhaArq('XLS', 'Avisos da conferência', esc(als.length + (als.length === 1 ? ' aviso' : ' avisos') + ' desta medição, com o tipo e o código do serviço.'), botao('arq-avisos', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));
       if (op.salvar && dd && dd.ind) site.push(linhaArq('XLS', 'Desempenho da ' + esc(m.n) + 'ª', esc('Extensão ' + fmtN(dd.ext) + ' km' + (dd.atendida != null ? ' · atendida ' + fmtN(dd.atendida) + ' km' : '') + ', por indicador (coeficiente, peso e fator).'), botao('arq-desemp', IC_BAIXA + '<span>Baixar</span>', ' data-n="' + esc(m.n) + '"', 'small md-arq-bx')));
       site.push(linhaArq('TXT', 'Resumo da medição', 'PI, reajuste e total, situação no SIAC e processo, pronto para colar.', copiarBtn(resumoMedTxt(c, d, m, sm), 'Copiar o resumo da medição', true)));
-      if (docBusy) h += '<p class="md-arq-prog" id="mdArqProg" role="status">' + esc(docBusy) + '</p>';
+      if (docBusy && !bv) h += '<p class="md-arq-prog" id="mdArqProg" role="status">' + esc(docBusy) + '</p>';   // v433: com o "Baixar e ver" aberto, o andamento fica nele
       h += '<section class="md-arq-bl"><header><b>Feitos pelo site agora</b><small>com os dados carregados da medição</small></header><ul>' + site.join('') + '</ul></section>';
       if (!docsOk()) return h + '</div>';
       if (!docs[k]) docsCarregar(c, m);
@@ -2214,7 +2226,11 @@
       }
       return vai();
     }
-    function ocupa(t) { docBusy = t; var e = document.getElementById('mdArqProg'); if (e && t) e.textContent = t; else if (op.ativa() && cid && aba === 'arquivos') render(); }
+    function ocupa(t) {
+      docBusy = t; var e = document.getElementById('mdArqProg');
+      if (e && e.closest('.md-bv')) { e.textContent = t; return; }   // v433: no "Baixar e ver" a linha existe sempre (vazia some)
+      if (e && t) e.textContent = t; else if (op.ativa() && cid && aba === 'arquivos') render();
+    }
     function docAcha(id) { var r = null; Object.keys(docs).forEach(function (k) { docsDe(k).forEach(function (f) { if (f.id === id) r = f; }); }); return r; }
     function docBaixar(c, f, ver) {
       if (docBusy) { op.toast('Espere o arquivo que está vindo do Drive.'); return; }
@@ -2266,6 +2282,156 @@
         ocupa('');
         var nm = [ctSlug(c), m.n + 'a_medicao', String(m.ref || '').slice(0, 7), leve ? 'leves' : 'documentos'].filter(Boolean).join('_') + '.zip';
         return op.salvar(nm, P.zip(arqs), 'Pacote pronto: ' + nm);
+      }).catch(function (e) { ocupa(''); op.toast('Não consegui montar o .zip: ' + ((e && e.message) || 'erro') + '.', 7000); });
+    }
+    // ---------------- v433 (item 17, prancha Downloads 5): botão "Baixar e ver (N)" na ponta da barra das abas da medição aberta.
+    // N é o total da aba Arquivos (o mesmo número). No computador abre uma janelinha presa ao botão; no celular, uma folha de baixo.
+    // Os 5 mais usados, pelo tipo do documento (o nome, como na aba Arquivos), só os que existem nesta medição: a planilha que o
+    // site faz (a mesma do "Baixar Excel"), a memória de cálculo (MP), o Resumo da Medição do SIAC, o boletim de desempenho e o
+    // relatório fotográfico do mês. Os documentos vêm do Drive pelo mesmo caminho da aba Arquivos (docs_listar, docs_baixar).
+    // "Tudo (.zip)": a planilha e os documentos atuais até 10 MB (DOC_PESADO); os maiores ficam de fora e o pacote diz quais.
+    // Veem o botão os mesmos que veem a aba Arquivos; os documentos, os mesmos que veem os do Drive nela (docsOk)
+    var bv = false, bvChave = '', bvHist = false, bvTimer = null, bvVisto = false, bvCtx = null;
+    function bvNome(f) { return semAc(f.nome).toLowerCase().replace(/[_\s]+/g, ' '); }
+    function bvDocs(c, m) { var x = docs[docsKey(c, m)]; return x && x.estado === 'ok' ? x.l : null; }
+    function bvNum(f) { var n = docNum(f.nome); return n == null ? -1 : n; }
+    function bvData(f) { var r = String(f.nome).match(/\d{4}-\d{2}-\d{2}/g); return r ? r[r.length - 1] : ''; }
+    function bvItens(c, d, m) {
+      var r = [], l = bvDocs(c, m);
+      if (xlsTopoHtml(c, d, m)) {
+        var nx = c.tipo === 'conserva' ? xlsCtoN(d, m) : xlsPontosN(d, m);
+        r.push({ k: 'xls', fmt: 'XLS', t: 'Planilha da ' + m.n + 'ª medição', sub: nx + ' ' + (c.tipo === 'conserva' ? (nx === 1 ? 'serviço' : 'serviços') : c.tipo === 'oae' ? (nx === 1 ? 'OAE' : 'OAEs') : (nx === 1 ? 'ponto' : 'pontos')) + ' · feita agora' });
+      }
+      if (!l || !l.length) return r;
+      // a versão mais nova primeiro: o maior número do SEI e, sem número, a data no nome
+      var cand = function (fn) { return l.filter(function (f) { return fn(bvNome(f), f); }).sort(function (a, b) { return bvNum(b) - bvNum(a) || cmpTxt(bvData(b), bvData(a)) || cmpTxt(b.nome, a.nome); }); };
+      var sei = function (f) { var n = docNum(f.nome); return n != null ? 'SEI [' + dois(n) + ']' : ''; };
+      var junta = function () { return [].filter.call(arguments, Boolean).join(' · '); };
+      var doc = function (f, t, sub) { r.push({ k: 'doc', f: f, fmt: docFmt(f), t: t, sub: sub }); };
+      var mp = cand(function (n, f) { return f.assunto !== '0 SIAC' && f.assunto !== '4 Relatórios do SIAC' && !/boletim|check ?list/.test(n) && /(^|[^a-z])mp([^a-z]|$)|memoria de calculo/.test(n); })[0];
+      if (mp) doc(mp, 'Memória de cálculo (MP)' + (/retificad/.test(bvNome(mp)) ? ' retificada' : ''), junta(sei(mp), tamTxt(mp.tamanho || 0)));
+      var rs = cand(function (n) { return /^siac resumo medicao|resumo da medicao/.test(n); }).sort(function (a, b) { return cmpTxt(bvData(b), bvData(a)) || cmpTxt(b.nome, a.nome); })[0];
+      if (rs) doc(rs, 'Resumo da Medição do SIAC', tamTxt(rs.tamanho || 0));
+      var bl = cand(function (n) { return /boletim de desempenho/.test(n); });
+      if (bl.length) doc(bl[0], 'Boletim de desempenho' + (/parcial/.test(bvNome(bl[0])) ? ' parcial' : ''), junta(sei(bl[0]), bl.length > 1 ? 'última versão' : tamTxt(bl[0].tamanho || 0)));
+      var ft = cand(function (n, f) { return f.assunto !== '0 SIAC' && /fotografic/.test(n); })[0];
+      if (ft) doc(ft, 'Fotos de ' + mesTxt(idx(m.ref)), junta('relatório fotográfico' + (sei(ft) ? ' do SEI' : ''), tamTxt(ft.tamanho || 0)));
+      return r;
+    }
+    // o .zip: os documentos atuais (a última versão de cada um) até 10 MB; os maiores, à parte
+    function bvZipInfo(c, m) {
+      var l = bvDocs(c, m); if (!l || !l.length) return null;
+      var r = { leves: [], pesados: [], tam: 0 };
+      docsGrupos(l).forEach(function (g) { g.atuais.forEach(function (f) { if ((f.tamanho || 0) > DOC_PESADO) r.pesados.push(f); else { r.leves.push({ f: f, pasta: g.nome }); r.tam += f.tamanho || 0; } }); });
+      return r;
+    }
+    function bvForaTxt(info) { return info.pesados.map(function (f) { return docBonito(f.nome) + ' (' + tamTxt(f.tamanho || 0) + ')'; }).join('; '); }
+    function bvLinha(it, m, cel) {
+      var ac;
+      if (it.k === 'xls') ac = botao('seg-xls', IC_BAIXA, ' data-n="' + esc(m.n) + '" aria-label="' + esc('Baixar a planilha da ' + m.n + 'ª medição (Excel)') + '" title="Baixar"', 'small md-bv-bx');
+      else ac = (!cel && /^(PDF|SEI|IMG)$/.test(it.fmt) ? botao('doc-ver', 'Ver', ' data-id="' + esc(it.f.id) + '" aria-label="' + esc('Ver ' + it.t) + '"', 'small md-bv-ver') : '') +
+        botao('doc-baixar', IC_BAIXA, ' data-id="' + esc(it.f.id) + '" aria-label="' + esc('Baixar ' + it.t) + '" title="Baixar"', 'small md-bv-bx');
+      return '<li class="md-bv-li">' + fmtTag(it.fmt) + '<span class="md-bv-t"><b>' + esc(it.t) + '</b><small>' + esc(it.sub) + '</small></span><span class="md-bv-ac">' + ac + '</span></li>';
+    }
+    function bvCorpo(c, m, n, itens, cel) {
+      var x = docs[docsKey(c, m)], info = bvZipInfo(c, m), h = '<p class="md-arq-prog" id="mdArqProg" role="status">' + esc(docBusy) + '</p>';
+      if (docsOk() && (!x || x.estado === 'carregando')) h += '<p class="md-bv-msg">Procurando os documentos desta medição no Drive da equipe…</p>';
+      else if (docsOk() && x.estado === 'erro') h += '<p class="md-bv-msg">' + esc(x.erro === 'sem_permissao' ? 'Seu acesso não abre os documentos deste contrato.' : 'Não consegui ler o Drive agora: os documentos estão em "Ver todos".') + '</p>';
+      h += '<ul class="md-bv-l">' + itens.map(function (it) { return bvLinha(it, m, cel); }).join('') + '</ul><div class="md-bv-pe">' +
+        botao('bv-todos', esc('Ver todos os ' + n + (cel ? (n === 1 ? ' arquivo' : ' arquivos') : '')) + ' ›', ' aria-label="' + esc('Ver todos os ' + n + (n === 1 ? ' arquivo' : ' arquivos') + ' na aba Arquivos') + '"', 'small md-bv-todos');
+      if (info && info.leves.length) {
+        var dz = 'Baixar tudo num .zip: ' + (xlsTopoHtml(c, dado(c), m) ? 'a planilha e ' : '') + info.leves.length + (info.leves.length === 1 ? ' documento' : ' documentos') + ' (' + tamTxt(info.tam) + ')' + (info.pesados.length ? '; ficam de fora os acima de 10 MB: ' + bvForaTxt(info) : '');
+        h += botao('bv-zip', IC_BAIXA + '<span>' + esc('Tudo (.zip)' + (cel ? ' · ' + tamTxt(info.tam) + (info.pesados.length ? ' sem os pesados' : '') : '')) + '</span>', ' aria-label="' + esc(dz) + '" title="' + esc(dz) + '"', 'small md-bv-zip');
+      }
+      h += '</div>';
+      if (info && info.leves.length && info.pesados.length) h += '<p class="md-bv-nota">' + esc('Fora do .zip, por passarem de 10 MB: ' + bvForaTxt(info) + '. Estão em "Ver todos".') + '</p>';
+      return h;
+    }
+    function bvPopHtml(c, m, n, itens) {
+      return '<div class="md-bv md-bv-pop" id="mdBv" role="dialog" aria-labelledby="mdBvT"><p class="md-bv-h" id="mdBvT"><b>' + esc('Mais usados da ' + m.n + 'ª') + '</b> · ' + esc(n + (n === 1 ? ' arquivo' : ' arquivos') + ' no total') + '</p>' + bvCorpo(c, m, n, itens, false) + '</div>';
+    }
+    function bvFolhaHtml(c, m, n, itens) {
+      return '<div class="esc md-bv-folha"><div class="esc-f md-bv" id="mdBv" role="dialog" aria-modal="true" aria-labelledby="mdBvT" tabindex="-1"><div class="esc-top"><div><h2 id="mdBvT">' + esc('Baixar e ver · ' + m.n + 'ª medição') + '</h2></div>' +
+        '<button type="button" class="esc-x" data-md="bv-x" aria-label="Fechar">×</button></div>' + bvCorpo(c, m, n, itens, true) + '</div></div>';
+    }
+    function bvRotulo(m, n) { return 'Baixar e ver: ' + n + (n === 1 ? ' arquivo' : ' arquivos') + ' da ' + m.n + 'ª medição'; }
+    // na barra das abas; escondido enquanto não há nenhum dos cinco (a planilha não sai, os documentos ainda não chegaram)
+    function bvBotaoHtml(c, d, m, n, itens) {
+      var cel = celular(), k = c.id + '|' + m.n;
+      if (bv && bvChave === k && itens.length) bvVisto = true;
+      bvCtx = { cid: c.id, n: String(m.n) };
+      var ab = bvVisto && !!bv;
+      return '<div class="md-bv-w"' + (itens.length ? '' : ' hidden') + '>' + botao('bv', IC_BAIXA + (cel ? '<span class="md-bv-n">' + n + '</span>' : '<span><span class="md-bv-rot">Baixar e ver (</span><span class="md-bv-n">' + n + '</span><span class="md-bv-rot">)</span></span><span class="md-bv-seta" aria-hidden="true">' + (ab ? '▴' : '▾') + '</span>'),
+        ' id="mdBvBt" aria-haspopup="dialog" aria-expanded="' + ab + '"' + (ab ? ' aria-controls="mdBv"' : '') + ' aria-label="' + esc(bvRotulo(m, n)) + '"', 'md-bv-bt') + (ab && bv === 'pop' ? bvPopHtml(c, m, n, itens) : '') + '</div>';
+    }
+    // a medição aberta é esta? (o Drive responde depois; a pessoa pode ter ido para outra)
+    function bvAqui(c, m) { return op.ativa() && cid === c.id && secao === 'med' && bvCtx && bvCtx.cid === c.id && bvCtx.n === String(m.n); }
+    // os documentos chegaram sem desenhar a tela de novo (o foco e o que está aberto ficam): o número do botão e da aba Arquivos
+    function bvAtualiza(c, m) {
+      var d = dado(c), w = host.querySelector('.md-bv-w'); if (!d || !w || !bvAqui(c, m)) return;
+      var n = nArquivos(c, d, m), it = bvItens(c, d, m), bt = w.querySelector('[data-md="bv"]');
+      w.hidden = !it.length;
+      [].forEach.call(w.querySelectorAll('.md-bv-n'), function (e) { e.textContent = n; });
+      if (bt) bt.setAttribute('aria-label', bvRotulo(m, n));
+      var t = host.querySelector('[data-md="aba"][data-v="arquivos"]');
+      if (t) { t.setAttribute('aria-label', 'Arquivos da medição (' + n + ')'); var sp = t.querySelector('span'); if (sp && !celular()) sp.textContent = 'Arquivos (' + n + ')'; }
+    }
+    // os documentos são lidos logo que a medição abre (para o número do botão), um pouco depois, para não ler as que só passam
+    function bvCarregaDepois(c, m) {
+      if (!docsOk() || docs[docsKey(c, m)]) return;
+      clearTimeout(bvTimer);
+      bvTimer = setTimeout(function () { if (bvAqui(c, m) && !docs[docsKey(c, m)]) docsCarregar(c, m); }, 600);
+    }
+    function abreBv() {
+      var c = contrato(cid), d = c && dado(c), m = d && aberta(d);
+      if (!m) return;
+      bv = celular() ? 'folha' : 'pop'; bvChave = c.id + '|' + m.n;
+      if (docsOk() && (!docs[docsKey(c, m)] || docs[docsKey(c, m)].estado === 'erro')) docsCarregar(c, m, true);
+      // o Voltar do Android fecha a folha (e não sai da tela), como na folha de escolher a medição
+      if (bv === 'folha') { try { history.pushState(Object.assign({}, history.state || {}, { mdFolha: 1 }), ''); bvHist = true; } catch (e) { bvHist = false; } }
+      render();
+      if (bv === 'folha') { var f = host.querySelector('.md-bv-folha .esc-f'); if (f) f.focus({ preventScroll: true }); }
+      else { var p = host.querySelector('.md-bv-pop button'); if (p) p.focus({ preventScroll: true }); }
+    }
+    // foco: devolve ao botão; viaVoltar: o Voltar já tirou a entrada do histórico
+    function fechaBv(foco, viaVoltar) {
+      if (!bv) return;
+      var era = bv; bv = false; bvChave = '';
+      if (era === 'folha') {
+        var el = host.querySelector('.md-bv-folha'); if (el) el.parentNode.removeChild(el);
+        if (bvHist && !viaVoltar) { folhaPula = true; try { history.back(); } catch (e) { folhaPula = false; } }
+        bvHist = false;
+      } else { var p = host.querySelector('.md-bv-pop'); if (p) p.parentNode.removeChild(p); }
+      if (aba === 'arquivos' && docBusy && op.ativa() && cid) render();   // a linha do andamento volta para a aba Arquivos
+      var bt = host.querySelector('[data-md="bv"]');
+      if (bt) {
+        bt.setAttribute('aria-expanded', 'false'); bt.removeAttribute('aria-controls');
+        var s = bt.querySelector('.md-bv-seta'); if (s) s.textContent = '▾';
+        if (foco) bt.focus({ preventScroll: true });
+      }
+    }
+    function bvZip(c, d, m) {
+      var info = bvZipInfo(c, m);
+      if (!info || !info.leves.length) return;
+      if (docBusy) { op.toast('Espere o arquivo que está vindo do Drive.'); return; }
+      var arqs = [], i = 0, semPlan = '';
+      ocupa('Montando a planilha da ' + m.n + 'ª…');
+      var plan = xlsTopoHtml(c, d, m) ? baixarXls(c, d, '', m, 'med', true).then(function (x) {
+        if (x) return x.blob.arrayBuffer().then(function (ab) { arqs.push([x.nome, new Uint8Array(ab)]); });
+      }, function (e) { semPlan = (e && e.message) || 'erro'; }) : Promise.resolve();
+      function vai() {
+        if (i >= info.leves.length) return Promise.resolve();
+        var x = info.leves[i++];
+        ocupa('Juntando os documentos: ' + i + ' de ' + info.leves.length + ' · ' + docBonito(x.f.nome));
+        return docBlob(c, x.f).then(function (b) { return b.arrayBuffer(); }).then(function (ab) { arqs.push([x.pasta + '/' + x.f.nome, new Uint8Array(ab)]); }).then(vai);
+      }
+      plan.then(vai).then(function () { return comPlanilha(); }).then(function (P) {
+        ocupa('');
+        if (info.pesados.length) arqs.push(['LEIA - fora do pacote.txt', 'Ficaram fora deste .zip, por passarem de 10 MB (baixe-os um a um na aba Arquivos da medição):\r\n' +
+          info.pesados.map(function (f) { return '- ' + f.nome + ' (' + tamTxt(f.tamanho || 0) + ')'; }).join('\r\n') + '\r\n']);
+        var nm = [ctSlug(c), m.n + 'a_medicao', String(m.ref || '').slice(0, 7), 'tudo'].filter(Boolean).join('_') + '.zip';
+        var msg = 'Pacote pronto: ' + nm + (info.pesados.length ? '. Ficaram de fora (acima de 10 MB): ' + bvForaTxt(info) + '.' : '') + (semPlan ? ' A planilha não entrou: ' + semPlan + '.' : '');
+        return Promise.resolve(op.salvar(nm, P.zip(arqs), msg)).then(function () { avisaAbas(); });
       }).catch(function (e) { ocupa(''); op.toast('Não consegui montar o .zip: ' + ((e && e.message) || 'erro') + '.', 7000); });
     }
     // os arquivos que o site faz na hora
@@ -2496,10 +2662,16 @@
       var matriz = host.querySelector('.md-matriz-scroll');
       if (matriz && matriz.clientWidth) matrizScroll = matriz.scrollLeft + matriz.clientWidth >= matriz.scrollWidth - 1 ? null : matriz.scrollLeft;
       var folhaEl = host.querySelector('.md-folha .esc-f'), folhaY = folhaEl ? folhaEl.scrollTop : 0;
+      // v433: o foco num item do "Baixar e ver" volta ao mesmo item
+      var bvF = input && input.closest && input.closest('.md-bv') && input.dataset && input.dataset.md ? '.md-bv [data-md="' + input.dataset.md + '"]' + (input.dataset.id ? '[data-id="' + input.dataset.id.replace(/"/g, '') + '"]' : '') : '';
+      bvVisto = false; bvCtx = null;
       host.innerHTML = cid ? contratoHtml(contrato(cid)) : modo === 'mes' ? mensalHtml(cs) : modo === 'sit' ? situacaoHtml(cs) : inicioHtml(cs);
+      if (bv && !bvVisto) fechaBv(false);   // outra medição, outra parte ou nada para mostrar
+      if (bv === 'folha') { var cb = contrato(cid), db = cb && dado(cb), mb = db && aberta(db); if (mb) host.insertAdjacentHTML('beforeend', bvFolhaHtml(cb, mb, nArquivos(cb, db, mb), bvItens(cb, db, mb))); }
       matriz = host.querySelector('.md-matriz-scroll');
       if (matriz) matriz.scrollLeft = matrizScroll == null ? matriz.scrollWidth : matrizScroll;
       if (focado) { var novo = document.getElementById(focado); if (novo) { novo.focus({ preventScroll: true }); if (novo.setSelectionRange && ini != null) novo.setSelectionRange(ini, fim); } }
+      if (bvF) { var bvN = host.querySelector(bvF); if (bvN) bvN.focus({ preventScroll: true }); }
       if (folha) { folhaEl = host.querySelector('.md-folha .esc-f'); if (folhaEl) { folhaEl.scrollTop = folhaY; folhaEl.focus({ preventScroll: true }); } else fechaFolha(); }
       if (segRola) rolaItem();
     }
@@ -2536,9 +2708,20 @@
     }
     host.addEventListener('click', function (ev) {
       if (ev.target.classList && ev.target.classList.contains('md-folha')) { fechaFolha(); return; }
+      if (ev.target.classList && ev.target.classList.contains('md-bv-folha')) { fechaBv(true); return; }   // v433: toque fora da folha
       var b = ev.target.closest('[data-md]'); if (!b || !host.contains(b) || !op.ativa()) return;
       var act = b.dataset.md, daFolha = false;
       segRola = false;
+      // v433 (item 17): "Baixar e ver"
+      if (act === 'bv') { if (bv) fechaBv(true); else abreBv(); return; }
+      if (act === 'bv-x') { fechaBv(true); return; }
+      if (act === 'bv-todos') {
+        fechaBv(false); aba = 'arquivos'; render();
+        var ta = host.querySelector('[data-md="aba"][data-v="arquivos"]'); if (ta) { ta.focus({ preventScroll: true }); ta.scrollIntoView({ block: 'nearest' }); }
+        return;
+      }
+      if (act === 'bv-zip') { var cz = contrato(cid), dz = cz && dado(cz), mz = dz && aberta(dz); if (mz) bvZip(cz, dz, mz); return; }
+      if (bv && !b.closest('.md-bv')) fechaBv(false);
       if (act === 'graf') {
         var dg = dado(contrato(cid)), sec = b.closest('.md-grafico');
         if (!dg || !sec) return;
@@ -2664,8 +2847,29 @@
       if (ev.shiftKey && i <= 0) { ev.preventDefault(); l[l.length - 1].focus(); }
       else if (!ev.shiftKey && (i < 0 || i === l.length - 1)) { ev.preventDefault(); l[0].focus(); }
     });
+    // v433: "Baixar e ver": Esc fecha e devolve o foco ao botão; na folha do celular, Tab não sai dela; clique fora fecha
+    document.addEventListener('keydown', function (ev) {
+      if (!bv || !op.ativa() || document.querySelector('.md-ver')) return;
+      if (ev.key === 'Escape') { ev.preventDefault(); fechaBv(true); return; }
+      if (bv !== 'folha' || ev.key !== 'Tab') return;
+      var l = [].filter.call(host.querySelectorAll('.md-bv-folha button'), function (x) { return x.offsetParent !== null; });
+      if (!l.length) { ev.preventDefault(); return; }
+      var i = l.indexOf(document.activeElement);
+      if (ev.shiftKey && i <= 0) { ev.preventDefault(); l[l.length - 1].focus(); }
+      else if (!ev.shiftKey && (i < 0 || i === l.length - 1)) { ev.preventDefault(); l[0].focus(); }
+    });
+    document.addEventListener('click', function (ev) {
+      var t = ev.target;
+      if (bv !== 'pop' || !t || !t.closest || !document.contains(t) || t.closest('.md-bv-w') || t.closest('.md-ver')) return;
+      fechaBv(!t.closest('button, a, input, select, textarea, label, [tabindex]'));
+    });
+    // na janelinha, o Tab que sai dela a fecha (o foco segue para onde foi)
+    host.addEventListener('focusout', function (ev) {
+      var r = ev.relatedTarget;
+      if (bv === 'pop' && r && r.closest && !r.closest('.md-bv-w') && !r.closest('.md-ver')) fechaBv(false);
+    });
     // celular ⇄ computador (girar o tablet, mudar a janela): a matriz troca de 6 para 16 meses
-    if (mqCel) { var trocou = function () { if (op.ativa() && (((modo === 'mes' || modo === 'sit') && !cid) || (cid && secao !== 'med'))) { matrizScroll = null; render(); } }; if (mqCel.addEventListener) mqCel.addEventListener('change', trocou); else if (mqCel.addListener) mqCel.addListener(trocou); }
+    if (mqCel) { var trocou = function () { if (bv) fechaBv(false); if (op.ativa() && (((modo === 'mes' || modo === 'sit') && !cid) || (cid && secao !== 'med'))) { matrizScroll = null; render(); } }; if (mqCel.addEventListener) mqCel.addEventListener('change', trocou); else if (mqCel.addListener) mqCel.addListener(trocou); }
     host.addEventListener('change', function (ev) {
       if (!op.ativa()) return;
       if (ev.target.id === 'mdOrdem') ordem = ev.target.value;
@@ -2746,7 +2950,7 @@
       irPara: function (id) {
         id = id && contrato(id) ? id : '';
         if (id === cid) return;
-        fechaFolha(true);
+        fechaFolha(true); fechaBv(false, true);
         if (!id) { cid = ''; med = null; segAberto = ''; return; }
         this.irContrato(id, '');
       },
@@ -2755,13 +2959,14 @@
         if (folhaPula) { folhaPula = false; return true; }
         if (document.querySelector('.modal')) return false;
         if (folha) { fechaFolha(true); return true; }
+        if (bv === 'folha') { fechaBv(true, true); return true; }   // v433: a folha do "Baixar e ver"
         // o Avançar do navegador caiu na entrada de uma folha já fechada: volta sem sair da tela
         if (!history.state || !history.state.mdFolha) return false;
         folhaPula = true;
         try { history.back(); } catch (e) { folhaPula = false; }
         return true;
       },
-      limpar: function () { fechaFolha(); geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; abertos = {}; host.innerHTML = ''; }
+      limpar: function () { fechaFolha(); fechaBv(false); geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; abertos = {}; host.innerHTML = ''; }
     };
   };
 })();
