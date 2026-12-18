@@ -127,20 +127,10 @@
     return v.length ? v.join(' e ') : '202607A';
   }
   // T = { idt, anexoA, anexoB, fotos, result, aval, recs: os títulos (já em XML); item: onde está o critério da nota ('item 3' ou 'item 5.0'); vol: é o volume }
-  function partesOae(R, M, avisos, T) {
-    var B = base(R), s = B.s, cad = B.cad, a = B.a, o = B.o, nome = B.nome, kmT = B.kmT, nf = B.nf, b = [];
-    var crit = R.teto ? 'os elementos com função estrutural receberam nota 5, e a nota final segue o critério descrito no ' + T.item : 'menor nota entre os elementos com função estrutural – Anexo C da Norma DNIT 010/2024-PRO';
-    // identificação
-    b.push(T.idt, par('Inspeção da ' + nome + ', realizada em ' + R.data + ' na BR-230/PA, km ' + kmT + ', com o objetivo de registrar o estado de conservação da OAE, identificar as manifestações existentes e estabelecer os encaminhamentos necessários à manutenção, à segurança dos usuários e ao acompanhamento da estrutura.'));
-    var kv = function (k, v) { return [{ t: k, b: true, fill: CINZA, al: 'e' }, { t: v, al: 'e' }]; };
-    var coord = temN(o.lat) && temN(o.lon) ? 'Latitude ' + Number(o.lat).toFixed(6) + '; longitude ' + Number(o.lon).toFixed(6) : 'Não informado';
-    b.push(tabela([5.0, 12.0], [kv('Código SGE / município', (o.sge || '-') + ' / ' + (o.municipio ? o.municipio + '-PA' : '-')),
-      kv('Rodovia / localização', 'BR-230/PA – km ' + kmT + (o.snv ? ' (SNV ' + o.snv + (o.versaoSnv ? ', versão ' + o.versaoSnv : '') + ')' : '')),
-      kv('Dimensões', R.dimTxt || '-'), kv('Caracterização estrutural', B.idt.caracterizacao || '-'), kv('Elementos inspecionados', B.idt.elementos_inspecionados || '-'),
-      kv('Coordenadas (cadastro)', coord), kv('Data da inspeção', R.data), kv('Nota técnica final sugerida', notaTxt(nf) || '-')], { sz: 9 }));
-    // fim da seção em retrato; Anexo A em paisagem
-    b.push(par('', { depois: 0, sect: sect(false) }));
-    b.push(T.anexoA, par('NORMA DNIT 010/2024 – PRO · Anexo A (normativo) – Ficha de inspeção cadastral de pontes, viadutos ou passarelas', { sz: 8.5, cor: TX2, al: 'e' }),
+  // v427 (F5): o Anexo A (ficha cadastral) sai daqui para o relatório de inspeção, o volume e o relatório do P09
+  function anexoA(R, B, tit) {
+    var cad = B.cad, a = B.a, o = B.o, nome = B.nome, kmT = B.kmT, b = [];
+    b.push(tit, par('NORMA DNIT 010/2024 – PRO · Anexo A (normativo) – Ficha de inspeção cadastral de pontes, viadutos ou passarelas', { sz: 8.5, cor: TX2, al: 'e' }),
       par('1. Identificação', { sz: 10, b: true, al: 'e', depois: 3, keep: true }));
     var r6 = function (v) { return v.map(function (t, i) { return i % 2 ? { t: t, al: 'e' } : { t: t, b: true, fill: CINZA, al: 'e' }; }); };
     var faixa = function (t) { return [{ t: t, b: true, fill: FAIXA, al: 'e', span: 6 }]; };
@@ -163,6 +153,22 @@
     (lista(a.aspectos_especiais).length ? lista(a.aspectos_especiais) : ['Não identificados.']).forEach(function (t) { b.push(par('• ' + t, { sz: 9, al: 'e', depois: 1 })); });
     b.push(par('5. Deficiências funcionais', { sz: 10, b: true, al: 'e', antes: 6, depois: 2, keep: true }));
     (lista(a.deficiencias_funcionais).length ? lista(a.deficiencias_funcionais) : ['Não identificadas.']).forEach(function (t) { b.push(par('• ' + t, { sz: 9, al: 'e', depois: 1 })); });
+    return { b: b, trs: trs, els: els, dims: dims };
+  }
+  function partesOae(R, M, avisos, T) {
+    var B = base(R), s = B.s, cad = B.cad, a = B.a, o = B.o, nome = B.nome, kmT = B.kmT, nf = B.nf, b = [];
+    var crit = R.teto ? 'os elementos com função estrutural receberam nota 5, e a nota final segue o critério descrito no ' + T.item : 'menor nota entre os elementos com função estrutural – Anexo C da Norma DNIT 010/2024-PRO';
+    // identificação
+    b.push(T.idt, par('Inspeção da ' + nome + ', realizada em ' + R.data + ' na BR-230/PA, km ' + kmT + ', com o objetivo de registrar o estado de conservação da OAE, identificar as manifestações existentes e estabelecer os encaminhamentos necessários à manutenção, à segurança dos usuários e ao acompanhamento da estrutura.'));
+    var kv = function (k, v) { return [{ t: k, b: true, fill: CINZA, al: 'e' }, { t: v, al: 'e' }]; };
+    var coord = temN(o.lat) && temN(o.lon) ? 'Latitude ' + Number(o.lat).toFixed(6) + '; longitude ' + Number(o.lon).toFixed(6) : 'Não informado';
+    b.push(tabela([5.0, 12.0], [kv('Código SGE / município', (o.sge || '-') + ' / ' + (o.municipio ? o.municipio + '-PA' : '-')),
+      kv('Rodovia / localização', 'BR-230/PA – km ' + kmT + (o.snv ? ' (SNV ' + o.snv + (o.versaoSnv ? ', versão ' + o.versaoSnv : '') + ')' : '')),
+      kv('Dimensões', R.dimTxt || '-'), kv('Caracterização estrutural', B.idt.caracterizacao || '-'), kv('Elementos inspecionados', B.idt.elementos_inspecionados || '-'),
+      kv('Coordenadas (cadastro)', coord), kv('Data da inspeção', R.data), kv('Nota técnica final sugerida', notaTxt(nf) || '-')], { sz: 9 }));
+    // fim da seção em retrato; Anexo A em paisagem
+    b.push(par('', { depois: 0, sect: sect(false) }));
+    var AA = anexoA(R, B, T.anexoA), trs = AA.trs, els = AA.els, dims = AA.dims; b = b.concat(AA.b);
     // Anexo B (mesma seção em paisagem, na página seguinte)
     b.push(T.anexoB, par('NORMA DNIT 010/2024 – PRO · Anexo B (normativo) – Ficha de inspeção rotineira expedita de pontes, viadutos ou passarelas', { sz: 8.5, cor: TX2, al: 'e' }),
       par('1. Dados básicos: ' + nome + ' – km ' + kmT + ' – BR-230/PA', { sz: 10, b: true, al: 'e', depois: 2 }), par('Data da inspeção: ' + R.data, { sz: 9, al: 'e', depois: 2 }));
@@ -319,6 +325,46 @@
     return Promise.resolve({ blob: pacote(b.concat(P.b).join(''), M, 'Relatório de Inspeção (Norma DNIT 010/2024) - ' + nome), avisos: avisos });
   }
 
+  // ---------------------------------------------------------------- v427 (F5): o relatório do P09 (cadastro: Anexo A + croqui)
+  // R = { oae, data (do levantamento, 'dd/mm/aaaa'), hoje, cad, dimTxt, comp, larg, dimDe, area, croquis: [{ titulo, img }] }. Sem inspeção:
+  // capa, identificação, a ficha cadastral (Anexo A da Norma DNIT 010/2024) e as vistas do croqui desenhado com os números do cadastro
+  function cadastro(R) {
+    var falta = prontos(); if (falta) return Promise.reject(new Error(falta));
+    var L = raiz.SUP_OAE_LOGOS, M = new Midia(), avisos = [], B = base(R), nome = B.nome, kmT = B.kmT, o = B.o, b = [], hoje = R.hoje || new Date();
+    b.push(par('', { depois: 40 }), par('', { al: 'c', depois: 30, runs: M.poe({ bytes: b64(L.magna.b64), w: L.magna.w, h: L.magna.h, tipo: 'png' }, 99, 3.2, 'Consórcio Magna-Enecon') }),
+      par('RELATÓRIO DE CADASTRO', { sz: 22, b: true, al: 'c', depois: 0 }), par('DE OAE', { sz: 22, b: true, al: 'c', depois: 6 }),
+      par('Ficha cadastral e croqui – Norma DNIT 010/2024 – PRO', { sz: 12, al: 'c', depois: 36, cor: TX2 }),
+      par('Unidade Local de Altamira/PA', { sz: 12, al: 'd', depois: 2, cor: TX2 }), par(nome + ' – BR-230/PA – km ' + kmT, { sz: 12, al: 'd', depois: 2, cor: TX2 }),
+      par('', { depois: 46 }),
+      par('Empresa: Consórcio Magna-Enecon', { sz: 12, al: 'c', depois: 2 }), par('Contratante: DNIT – Superintendência Regional no Estado do Pará', { sz: 12, al: 'c', depois: 2 }),
+      par('Contrato de Supervisão nº 02 00393/2022', { sz: 12, al: 'c', depois: 90 }),
+      par('Altamira/PA', { sz: 12, al: 'c', depois: 2 }), par(MESES[hoje.getMonth()] + '/' + hoje.getFullYear(), { sz: 12, al: 'c', depois: 0 }));
+    b.push(titulo('SUMÁRIO', 13, { quebra: true }));
+    ['1 INTRODUÇÃO', '2 IDENTIFICAÇÃO DA OAE', 'ANEXO A – FICHA DE INSPEÇÃO CADASTRAL', '3 CROQUI CADASTRAL'].forEach(function (t) { b.push(par(t, { al: 'e', depois: 4 })); });
+    b.push(titulo('1 INTRODUÇÃO'), par('O presente relatório apresenta o cadastro da ' + nome + ', na rodovia BR-230/PA, km ' + kmT + ', sob jurisdição da Unidade Local de Altamira/PA da Superintendência Regional do DNIT no Estado do Pará: a ficha de inspeção cadastral (Anexo A da Norma DNIT 010/2024 – PRO) e o croqui cadastral, desenhado com as medidas do cadastro.'));
+    var kv = function (k, v) { return [{ t: k, b: true, fill: CINZA, al: 'e' }, { t: v, al: 'e' }]; };
+    var coord = temN(o.lat) && temN(o.lon) ? 'Latitude ' + Number(o.lat).toFixed(6) + '; longitude ' + Number(o.lon).toFixed(6) : 'Não informado';
+    b.push(titulo('2 IDENTIFICAÇÃO DA OAE'), tabela([5.0, 12.0], [kv('Código SGE / município', (o.sge || '-') + ' / ' + (o.municipio ? o.municipio + '-PA' : '-')),
+      kv('Rodovia / localização', 'BR-230/PA – km ' + kmT + (o.snv ? ' (SNV ' + o.snv + (o.versaoSnv ? ', versão ' + o.versaoSnv : '') + ')' : '')),
+      kv('Dimensões', R.dimTxt || '-'), kv('Área do tabuleiro', temN(R.area) ? nBr(R.comp) + ' m × ' + nBr(R.larg) + ' m = ' + nBr(R.area) + ' m²' + (R.dimDe ? ' (' + R.dimDe + ')' : '') : '-'),
+      kv('Coordenadas (cadastro)', coord), kv('Data do levantamento', R.data || '-')], { sz: 9 }));
+    b.push(par('', { depois: 0, sect: sect(false) }));
+    var AA = anexoA(R, B, titulo('ANEXO A – FICHA DE INSPEÇÃO CADASTRAL'));
+    b = b.concat(AA.b);
+    b.push(par('', { depois: 0, sect: sect(true) }));
+    b.push(titulo('3 CROQUI CADASTRAL'));
+    if ((R.croquis || []).length) {
+      R.croquis.forEach(function (c, i) {
+        if (i && i % 2 === 0) b.push(par('', { quebra: true, depois: 0 }));
+        b.push(par('', { al: 'c', depois: 2, keep: true, runs: M.poe(c.img, 17.0, 10.5, c.titulo) }), par(c.titulo, { sz: 8, b: true, al: 'c', depois: 10 }));
+      });
+      b.push(par('Desenho esquemático feito pelo site com os números do cadastro (comprimento, largura, linhas de apoio, longarinas e pilares).', { sz: 7.5, i: true, cor: TX2, al: 'e' }));
+    } else { b.push(par('Croqui não disponível.', { sz: 9, al: 'e' })); avisos.push('o croqui não entrou'); }
+    var fora = foraLista([].concat(lista((B.a || {}).aspectos_especiais), lista((B.a || {}).deficiencias_funcionais), R.dimTxt));
+    if (fora.length) avisos.push('Fora do padrão de texto da equipe (23/11): ' + fora.join(', '));
+    return Promise.resolve({ blob: pacote(b.join(''), M, 'Relatório de Cadastro de OAE (Norma DNIT 010/2024) - ' + nome), avisos: avisos });
+  }
+
   // ---------------------------------------------------------------- v380: o volume de várias OAEs (modelo do volume enviado em 01/12/2026)
   // V = { oaes: [R, ...] (na ordem do km), capa: [linhas], hoje, fatos (texto do 2.0), mesesTxt ('out/2026'), mapa: img|null, assin: img|null,
   //       resumo: [{ sge, nome, municipio, nota, pares: [{ patologia, intervencao }] }] }
@@ -458,5 +504,5 @@
     return P.xlsx(abas);
   }
 
-  raiz.SupOaeRel = { word: word, excel: excel, volume: volume, resumoXlsx: resumoXlsx, _int: { tabela: tabela, par: par, FORA: FORA } };
+  raiz.SupOaeRel = { word: word, cadastro: cadastro, excel: excel, volume: volume, resumoXlsx: resumoXlsx, _int: { tabela: tabela, par: par, FORA: FORA } };
 })(typeof window !== 'undefined' ? window : globalThis);

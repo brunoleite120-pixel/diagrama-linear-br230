@@ -434,7 +434,65 @@
       var b = o.ext * o.larg;
       if (Math.abs(a - b) / b > 0.01) h += '<p class="sup-nota sup-falta">O cadastro do site diz ' + nBr(o.ext) + ' × ' + nBr(o.larg) + ' = ' + nBr(b) + ' m². Vale a medida de campo (decisão de 12/12/2026).</p>';
     }
+    // v427 (F5): o relatório do P09 (Anexo A + croqui), sem inspeção
+    var R0 = S.rel && S.rel.k === o.k && S.rel.id === 'p09' ? S.rel : null, oc = !!((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado));
+    h += '<div class="sup-oa-rel"><button type="button" class="btn small" data-s="oa-p09rel"' + (oc || S.ed || S.ie ? ' disabled' : '') + '>Relatório do P09 (Word)</button>' +
+      (R0 ? ' <span id="oa-rel-st" class="sup-st' + (R0.erro ? ' sup-falta' : '') + '" role="status">' + x.esc(R0.msg) + '</span>' : '') + '</div>';
     return h;
+  }
+  // v427 (F5): monta o relatório do P09 com o cadastro relido no banco: capa, identificação, Anexo A e as cinco vistas do croqui
+  function p09Nome(R) { return ('RELATÓRIO_CADASTRO_P09_' + String(R.oae.nome).toUpperCase().replace(/^PONTE SOBRE O /, 'PONTE ') + ' (' + (R.data ? R.data.replace(/\//g, '-') : 'sem data') + ', site).docx').replace(/[\/\\:*?"<>|\u0000-\u001F]/g, '-'); }
+  function p09Monta(x, k) {
+    if ((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado) || S.ed || S.ie) return;
+    if (!acha(x, k)) return;
+    var se = S.ses, eu = S.rel = { k: k, id: 'p09', ocupado: true, msg: 'Preparando…' }, vC = -1, dC = '';
+    var vivo = function () { return se === S.ses && S.rel === eu; };
+    var vale = function () { var c = cadDe(k); return vivo() && (c ? c.versao || 0 : -1) === vC && (c ? estavel(c.dados) : '') === dC; };
+    var msg = function (t) { if (!vale()) return; eu.msg = t; var el = document.getElementById('oa-rel-st'); if (el) el.textContent = t; };
+    var fim = function (t, erro) { if (!vivo()) return; eu.ocupado = false; eu.msg = t; eu.erro = !!erro; if (podeRedesenhar()) x.redesenha(); else depoisDoCampo(x, se); };
+    x.redesenha();
+    var o, cad, R;
+    lerRev(x, k).then(function (rv) {
+      if (se !== S.ses) throw new Error('parado');
+      lida(x, k, rv, novaLeit());
+      if (!vivo()) throw new Error('parado');
+      var c = cadDe(k); vC = c ? c.versao || 0 : -1; dC = c ? estavel(c.dados) : '';
+      o = acha(x, k); cad = c && c.dados ? clone(c.dados) : {};
+      var m = o ? medidas(o, cad) : null;
+      if (!o) throw new Error('sumiu');
+      if (o.inc || !m) throw new Error(o.inc ? 'o cadastro está incompleto (' + o.inc + ')' : 'faltam a extensão e a largura');
+      var i = cad.ident || {}, cE = pos(i.extCad) ? i.extCad : o.ext, cL = pos(i.largCad) ? i.largCad : o.larg;
+      R = { oae: { nome: i.nome || o.nome, km: o.km != null ? o.km : i.km, sge: i.sge || o.codigo, municipio: i.municipio || o.municipio, snv: i.snv || o.snv, versaoSnv: i.versaoSnv || '', lat: i.lat, lon: i.lon },
+        data: dBr((cad.croqui || {}).data) || '', hoje: new Date(), s: {}, cad: cad, comp: m.ext, larg: m.larg, dimDe: m.de, area: m.ext * m.larg, croquis: [],
+        dimTxt: pos(i.ext) && pos(i.larg) ? 'Medidas em campo: comprimento ' + nBr(i.ext) + ' m; largura ' + nBr(i.larg) + ' m.' + (pos(cE) && pos(cL) ? ' Cadastro: ' + nBr(cE) + ' m x ' + nBr(cL) + ' m.' : '')
+          : 'Comprimento ' + nBr(m.ext) + ' m; largura ' + nBr(m.larg) + ' m (' + m.de + ').' };
+    }).then(function () { return carregaJs('Planilha'); }).then(function () { return carregaJs('SUP_OAE_LOGOS'); }).then(function () { return carregaJs('SupOaeRel'); })
+      .then(function () {
+        var fila = Promise.resolve();
+        VISTAS.forEach(function (v) {
+          fila = fila.then(function () {
+            if (!vale()) throw new Error('parado');
+            msg('Desenhando o croqui: ' + v[1].toLowerCase() + '…');
+            return svgPng(croquiSvg(x, o, cad, false, { vista: v[0], k: 1.5, exporta: true }), 1720).then(function (img) { R.croquis.push({ titulo: 'Croqui cadastral · ' + v[1], img: img }); });
+          });
+        });
+        return fila;
+      }).then(function () {
+        if (!vale()) throw new Error('parado');
+        msg('Montando o Word…');
+        return window.SupOaeRel.cadastro(R);
+      }).then(function (res) {
+        if (!vale()) throw new Error('parado');
+        var nm = p09Nome(R);
+        return salvou(x, nm, res.blob, 'Relatório do P09 salvo: ' + nm, 'Relatório do P09', fim, function (q) {
+          return q + ': ' + nm + ' (Anexo A e ' + R.croquis.length + ' vistas do croqui).' + (R.data ? '' : ' Atenção: o cadastro está sem a data do levantamento (aba Croqui).') +
+            (res.avisos.length ? ' ' + res.avisos.map(function (t) { return t.replace(/\.?\s*$/, '.'); }).join(' ') : '') + ' Para o PDF, abra no Word e salve como PDF.';
+        });
+      }).catch(function (e) {
+        if (e && e.message === 'parado') { if (vivo()) fim('O relatório do P09 não saiu: o cadastro mudou enquanto ele era montado (a tela já mostra o que está salvo). Toque de novo.', true); return; }
+        if (e && e.message === 'sumiu') { fim('', false); return; }
+        fim('O relatório do P09 não saiu: ' + (e && /^(o cadastro|faltam)/.test(e.message) ? e.message : x.erroTxt(e)) + '.', true);
+      });
   }
 
   // ---------------- o croqui (Sup 43): a planta do QD-01 desenhada com os números do cadastro
@@ -811,7 +869,7 @@
       CROQ.map(function (f) { return campo(x, d, f[0], f[1], f[2], edita); }).join('') +
       (edita ? ['c1', 'c2'].map(function (p, n) { return ['0', '1'].map(function (q) { return campo(x, d, 'croqui.' + p + '.' + q, 'Cabeceira ' + (n + 1) + ' · ' + (q === '0' ? 'S (latitude)' : 'W (longitude)'), 't', true); }).join(''); }).join('')
         : ['c1', 'c2'].map(function (p, n) { var c = (d.croqui || {})[p]; return '<div class="sup-f ro"><span>Cabeceira ' + (n + 1) + '</span><b>' + (c && (c[0] || c[1]) ? 'S ' + x.esc(c[0] || '') + ' · W ' + x.esc(c[1] || '') : '<em class="sup-falta">a preencher</em>') + '</b></div>'; }).join('')) +
-      '</div><p class="sup-nota sup-cinza">Pontes fora do padrão (arco, estaiada, curva) continuam com o croqui da equipe, enviado como anexo.' +
+      '</div><p class="sup-nota sup-cinza">Ponte que o desenho do site não faz (arco, estaiada, em curva): vale o croqui cadastral da equipe em CAD, que vai dentro do PDF do P14A.' +   // v427 (F11)
       ((d.croquis || []).length ? ' Croquis da equipe: ' + d.croquis.map(function (c) { return x.esc(dBr(c.data) || 'sem data') + ' (' + x.esc(c.fonte || '') + ')'; }).join(', ') + '.' : '') + '</p>';
   }
   // v377 (Sup 46): o croqui da OAE com as fotos da inspeção. Toque numa parte e escolha a foto (ou o contrário); o número da figura
@@ -2768,6 +2826,7 @@
       if (comecaIe(x, S.vista, v)) { S.insp = v; S.aba = 'insp'; x.redesenha(); } }
     else if (a === 'oa-iapaga') apagaInsp(x, S.vista, v, b.hasAttribute('data-ver') ? Number(b.getAttribute('data-ver')) : null);
     else if (a === 'oa-rel' || a === 'oa-ficha') relMonta(x, S.vista, v, a === 'oa-rel' ? 'docx' : 'xlsx');
+    else if (a === 'oa-p09rel') p09Monta(x, S.vista);   // v427 (F5)
     else if (a === 'oa-pares-ok' && S.ie && !S.grav) { S.ieParesOk = drSig(S.ie); S.ie.pares_conferir = false; S.ieSujo = true; x.redesenha(); }   // v380
     else if (a === 'oa-ncdano') ncDoDanoAcao(x, S.vista, v);   // v381
     else if (a === 'oa-ev') {   // v382: a evolução da NC já conhecida (tocar de novo na marcada tira a resposta)
