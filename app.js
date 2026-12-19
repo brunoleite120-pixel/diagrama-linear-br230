@@ -7034,7 +7034,9 @@
     medObj();
     try {
       // já em Medições (toque no botão de novo), entrada já marcada, ou criada pelo próprio link #medicoes: só acerta a entrada
-      if (ja || hs.md || location.hash === '#medicoes') history.replaceState(hs.md ? semMdFolha(Object.assign({}, hs, { cid: mdAberto() })) : { md: 1, cid: mdAberto(), casa: casa, n: casa ? (hs.n || 0) + 1 : 1 }, '', mdUrl());
+      // v433 (Neon, 4ª): a entrada de uma folha de Medições (fechando, ou que ficou para trás e o Voltar está pulando) não é mexida
+      if (hs.mdFolha) { /* fica como está */ }
+      else if (ja || hs.md || location.hash === '#medicoes') history.replaceState(hs.md ? semMdFolha(Object.assign({}, hs, { cid: mdAberto() })) : { md: 1, cid: mdAberto(), casa: casa, n: casa ? (hs.n || 0) + 1 : 1 }, '', mdUrl());
       else history.pushState({ md: 1, cid: mdAberto(), casa: casa, n: casa ? (hs.n || 0) + 1 : 1 }, '', mdUrl());
     } catch (e) { hashMedicoes(true); }
     closeMenu(); renderAll(); syncTopbar(); window.scrollTo(0, 0);
@@ -7083,6 +7085,7 @@
     medicoes = window.Medicoes({
       host: $('medicoesHost'), contratos: ctsMedicoes, pode: function (c) { return parte(c, 'med'); },
       ativa: function () { return medicoesOn && temMedicoes(); },
+      camada: function () { return !!($('modal') || folhaCt || escolha); },   // v433 (Neon, 4ª): o Voltar é dela, não das folhas de Medições
       base: function (c) { return parte(c, 'med') ? analise.dados[c.id] : null; }, analise: function (c) { return anOf(c, true); },
       estado: function (c) { return analise.estado[c.id]; },
       online: function () { return !!(banco.on && banco.login && window.Banco && window.Banco.analise); },

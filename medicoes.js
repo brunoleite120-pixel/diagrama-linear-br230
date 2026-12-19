@@ -546,6 +546,20 @@
     // (passos desde a base, a Visão geral quando casa) soma 1, como em toda entrada empilhada pelo app (mdAbriu, irPg, marcaEntrada).
     // Assim, se a entrada ficar para trás ou for reaproveitada (sair de Medições ou trocar de contrato com a folha aberta), o
     // history.go(-n) de "Geral" (irInicio) e de irParteGeral ainda chega à Visão geral
+    // v433 (Neon, 4ª): o histórico das duas folhas (escolher a medição e "Baixar e ver") segue três regras:
+    //  1. abrir empilha uma entrada { ...estado, mdFolha: 1, n + 1 };
+    //  2. fechar pelo usuário (×, fundo, Esc, escolher na folha, Ver todos) ou na mesma tela sem passo novo (dados que chegam, a
+    //     busca ou o Ctrl+K no mesmo contrato) tira a entrada com history.back(), e o passo é engolido (folhaPula). Ninguém mais
+    //     mexe no histórico nesse instante (abrirMedicoes não toca numa entrada com mdFolha);
+    //  3. saída ou troca de tela (outro contrato, "← Medições", sair de Medições, outra pessoa) fecha na hora, sem back
+    //     (soltaFolhas): se a entrada é reaproveitada, perde o mdFolha e o sub; se o app empilha outra tela, ela fica para trás
+    //     com o mdFolha, e o Voltar a pula (voltar(): sem folha aberta, entrada mdFolha de outra tela, volta mais um).
+    // O voltar() cede a qualquer camada de cima (janela, Ctrl+K, escolha do app)
+    function soltaFolhas(reaproveita) {
+      if (!folha && !bv) return;
+      if (reaproveita) tiraMdFolha();
+      fechaFolha(true); fechaBv(false, true);
+    }
     function estadoFolha() {
       var s = Object.assign({}, history.state || {}, { mdFolha: 1 });
       if (typeof s.n === 'number') s.n++;
@@ -2730,7 +2744,7 @@
     function render() {
       var cs = permitidos(), ids = cs.map(function (c) { return c.id; });
       Object.keys(cache).forEach(function (id) { if (ids.indexOf(id) < 0) delete cache[id]; });
-      if (!op.ativa() || !cs.length) { fechaFolha(); fechaBv(false, true); host.innerHTML = ''; return; }
+      if (!op.ativa() || !cs.length) { soltaFolhas(false); host.innerHTML = ''; return; }   // v433 (Neon, 4ª): regra 3 (sem back: o app pode estar empilhando a tela nova)
       if (cid && !contrato(cid)) { cid = ''; med = null; }
       // a busca conserva o foco e a seleção quando chega outra análise enquanto a pessoa digita
       var input = document.activeElement, focado = input && host.contains(input) ? input.id : '', ini = input && input.selectionStart, fim = input && input.selectionEnd;
@@ -2741,7 +2755,7 @@
       var bvF = input && input.closest && input.closest('.md-bv') && input.dataset && input.dataset.md ? '.md-bv [data-md="' + input.dataset.md + '"]' + (input.dataset.id ? '[data-id="' + input.dataset.id.replace(/"/g, '') + '"]' : '') : '';
       bvVisto = false; bvCtx = null;
       host.innerHTML = cid ? contratoHtml(contrato(cid)) : modo === 'mes' ? mensalHtml(cs) : modo === 'sit' ? situacaoHtml(cs) : inicioHtml(cs);
-      if (bv && !bvVisto) fechaBv(false, true);   // outra medição, outra parte ou nada para mostrar (sem mexer no histórico)
+      if (bv && !bvVisto) fechaBv(false);   // nada para mostrar na mesma tela: regra 2 (fechaBv só volta se a entrada de cima é a da folha)
       if (bv === 'folha') { var cb = contrato(cid), db = cb && dado(cb), mb = db && aberta(db); if (mb) host.insertAdjacentHTML('beforeend', bvFolhaHtml(cb, mb, nArquivos(cb, db, mb), bvItens(cb, db, mb))); }
       matriz = host.querySelector('.md-matriz-scroll');
       if (matriz) matriz.scrollLeft = matrizScroll == null ? matriz.scrollWidth : matrizScroll;
@@ -2784,7 +2798,7 @@
       // v226: o app guarda o passo no histórico (da lista para o contrato) antes de a tela mudar
       // v433 (Neon, 2ª): a folha fecha antes do passo do app; trocando de contrato, a entrada da folha perde o mdFolha (o app a
       // reaproveita para o contrato novo e o Voltar cai no contrato de antes); no mesmo contrato a folha tira a própria entrada
-      if (bv) { var outro = id !== cid && !!op.abriu; if (outro) tiraMdFolha(); fechaBv(false, outro); }
+      if (id !== cid && op.abriu) soltaFolhas(true); else { fechaFolha(); fechaBv(false); }   // v433 (Neon, 4ª): regras 3 e 2
       if (op.abriu && id !== cid) op.abriu(id, !cid);
       cid = id; med = n == null ? null : n; etapas = {}; grupo = null; aba = 'grupos'; semValor = false; segAberto = ''; segTodas = false; segServ = false; segXls = false; segSem = null; segOrdem = 'km';
       var d = dado(contrato(id));
@@ -2807,7 +2821,7 @@
         return;
       }
       if (act === 'bv-zip') { var cz = contrato(cid), dz = cz && dado(cz), mz = dz && aberta(dz); if (mz) bvZip(cz, dz, mz); return; }
-      if (bv && !b.closest('.md-bv')) fechaBv(false);
+      if (bv && !b.closest('.md-bv') && act !== 'voltar') fechaBv(false);
       if (act === 'graf') {
         var dg = dado(contrato(cid)), sec = b.closest('.md-grafico');
         if (!dg || !sec) return;
@@ -2853,7 +2867,7 @@
         if (pp) (act === 'ponte-diag' ? op.diagramaPonto : op.fotos)(cp, pp);
         return;
       }
-      if (act === 'voltar') { if (op.voltou && op.voltou()) return; cid = ''; med = null; segAberto = ''; }   // v226: com o passo da lista no histórico, volta por ele
+      if (act === 'voltar') { soltaFolhas(true); if (op.voltou && op.voltou()) return; cid = ''; med = null; segAberto = ''; }   // v433 (Neon, 4ª): com uma folha aberta (Ctrl+K → Medições de todos), regra 3: a entrada vira a da lista   // v226: com o passo da lista no histórico, volta por ele
       else if (act === 'modo') { modo = b.dataset.v === 'mes' || b.dataset.v === 'sit' ? b.dataset.v : 'contrato'; cid = ''; matrizScroll = null; }
       else if (act === 'med') { daFolha = folha; fechaFolha(); med = b.dataset.n; grupo = null; semValor = false; }
       else if (act === 'passo') {
@@ -2992,7 +3006,7 @@
         if (!contrato(id)) return false;
         // v433 (Neon, 2ª): uma folha aberta fecha antes. Outro contrato (pela lista do app ou pela busca): a entrada da folha perde a
         // marca e o app a reaproveita para o contrato novo; o mesmo contrato (a busca abre outra medição dele): a folha tira a entrada
-        if (folha || bv) { if (id !== cid) { tiraMdFolha(); fechaFolha(true); fechaBv(false, true); } else { fechaFolha(); fechaBv(false); } }
+        if (id !== cid) soltaFolhas(true); else { fechaFolha(); fechaBv(false); }
         if (id !== cid) { pagTodas = false; pagAbertas = false; }
         secao = ab === 'pag' || ab === 'ct' || ab === 'serv' ? ab : 'med';
         if (id !== cid) { servAte = null; servTodos = false; }
@@ -3040,15 +3054,14 @@
       irPara: function (id) {
         id = id && contrato(id) ? id : '';
         if (id === cid) { fechaFolha(); fechaBv(false); return; }   // v433 (Neon, 3ª): Ctrl+K → Medições do mesmo contrato com a folha aberta
-        if (folha || bv) tiraMdFolha();   // v433 (Neon, 2ª): a entrada da folha aberta vira a do contrato novo, sem a marca
-        fechaFolha(true); fechaBv(false, true);
+        soltaFolhas(true);   // v433 (Neon, 4ª): regra 3, a entrada da folha aberta vira a do contrato novo
         if (!id) { cid = ''; med = null; segAberto = ''; return; }
         this.irContrato(id, '');
       },
       // chamada no popstate do app; true: a folha resolveu
       voltar: function () {
         if (folhaPula) { folhaPula = false; return true; }
-        if (document.querySelector('.modal')) return false;
+        if (document.querySelector('.modal') || (op.camada && op.camada())) return false;   // v433 (Neon, 4ª): Ctrl+K e escolha do app por cima
         // v433 (Neon, 3ª): a folha só consome o Voltar que cai na própria tela de Medições (a entrada logo abaixo da folha); um
         // history.go(-n) de "Geral" ou da Galeria/Mapa da Visão geral com a folha aberta fecha a folha e segue para o app
         var sv = history.state || {}, mesma = op.ativa() && !!sv.md && (sv.cid || '') === cid;
@@ -3066,7 +3079,7 @@
       // v433 (Neon): os documentos do Drive (lista, arquivos guardados, versões abertas) são de quem saiu; antes (v299) ficavam
       // v433: as escolhas do "Baixar e ver" sem tela, para o teste (c17): os cinco de uma lista do Drive e o plano do .zip
       _t: { bvEscolhe: bvEscolhe, bvZipPlano: bvZipPlano, estado: function () { return { docBusy: docBusy, envia: !!envia, ver: !!verFecha }; } },
-      limpar: function () { fechaFolha(); fechaBv(false, true); clearTimeout(bvTimer); docs = {}; docsCache = {}; docsVelhas = {}; envPlano = null; if (envia) envia.parar = true; envia = null; if (verFecha) verFecha(); docBusy = ''; geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; abertos = {}; host.innerHTML = ''; }
+      limpar: function () { soltaFolhas(false); clearTimeout(bvTimer); docs = {}; docsCache = {}; docsVelhas = {}; envPlano = null; if (envia) envia.parar = true; envia = null; if (verFecha) verFecha(); docBusy = ''; geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; abertos = {}; host.innerHTML = ''; }
     };
   };
 })();
