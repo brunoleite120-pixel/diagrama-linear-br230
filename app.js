@@ -7044,6 +7044,8 @@
   // medicoes.js avisa: um contrato foi aberto (da lista: passo novo; de outro contrato: a mesma entrada)
   // v433 (Neon, 2ª): a entrada de uma folha de Medições aberta não passa a marca (mdFolha) para a entrada que o app reaproveita
   function semMdFolha(s) { if (s.mdFolha) { delete s.mdFolha; delete s.sub; } return s; }   // (3ª) e o sub: abaixo dela não está a lista
+  // v433 (Neon, 5ª): a tela nova fica na entrada de uma folha de Medições que fechou (o app não empilha): ela perde a marca
+  function tiraMdFolhaEntrada() { var s = history.state; if (s && s.mdFolha) { try { history.replaceState(semMdFolha(Object.assign({}, s)), ''); } catch (e) { /* segue sem histórico */ } } }
   function mdAbriu(id, daLista) {
     if (!medicoesOn) return;
     var hs = semMdFolha(Object.assign({}, history.state || {}));
@@ -8036,7 +8038,7 @@
       if (!tp) { modalErr(f, 'Escolha o tipo do contrato.'); return; }
       var dup = numeroRepetido(numero);
       if (dup) { modalErr(f, 'Já existe o ' + ctNome(dup) + ' com este número.'); return; }
-      closeModal();
+      closeModal(tiraMdFolhaEntrada);   // v433 (Neon, 5ª): o contrato novo fica na entrada de baixo (sem passo novo): com uma folha de Medições aberta, ela perde a marca
       var nc = novoContrato(tp.value, ref, numero, lote);
       state.contracts.push(nc);
       state.activeId = nc.id;
@@ -10495,6 +10497,10 @@
     ncqCad = {}; try { localStorage.removeItem(NCQ_KEY); } catch (e) { /* sem armazenamento */ }   // v415: o croqui guardado para o campo
     if (window.NcCroqui) window.NcCroqui.limpa();
     setVisao(true);
+    // v433 (Neon, 5ª): quem entra vê a Visão geral: a entrada vira a dela (antes ficava a de Medições de quem saiu, até com a
+    // folha). Uma janela por cima fica com a dela
+    var hsL = history.state || {};
+    if (!hsL.modal && !hsL.escolha && !hsL.glFolha && !hsL.glJan && !hsL.mpFoto) { try { history.replaceState({ tela: 'geral', n: 0 }, ''); } catch (eL) { /* segue sem histórico */ } }
     keepSync();
   }
   // classes do corpo conforme o papel e o contrato aberto (o CSS esconde o que o papel não usa)

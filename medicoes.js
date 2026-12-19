@@ -554,7 +554,9 @@
     //  3. saída ou troca de tela (outro contrato, "← Medições", sair de Medições, outra pessoa) fecha na hora, sem back
     //     (soltaFolhas): se a entrada é reaproveitada, perde o mdFolha e o sub; se o app empilha outra tela, ela fica para trás
     //     com o mdFolha, e o Voltar a pula (voltar(): sem folha aberta, entrada mdFolha de outra tela, volta mais um).
-    // O voltar() cede a qualquer camada de cima (janela, Ctrl+K, escolha do app)
+    // O voltar() cede a qualquer camada de cima (janela, Ctrl+K, escolha do app), e com uma delas aberta o fechamento não volta
+    // o histórico (a entrada de cima é a dela). Quem sai sem empilhar nem reaproveitar pelo caminho de Medições tira a marca da
+    // entrada ele mesmo: a troca de pessoa (limpar + limparDadosAparelho) e o "+ Contrato" (abrirNovoContrato)
     function soltaFolhas(reaproveita) {
       if (!folha && !bv) return;
       if (reaproveita) tiraMdFolha();
@@ -589,7 +591,7 @@
       var el = host.querySelector('.md-folha'), d = dado(contrato(cid)), l = host.querySelector('.md-lista .md-etapas');
       if (el) el.parentNode.removeChild(el);
       if (d && l) l.innerHTML = etapasHtml(d);
-      if (folhaHist && !viaVoltar && history.state && history.state.mdFolha) { folhaPula = true; try { history.back(); } catch (e) { folhaPula = false; } }
+      if (folhaHist && !viaVoltar && history.state && history.state.mdFolha && !(op.camada && op.camada())) { folhaPula = true; try { history.back(); } catch (e) { folhaPula = false; } }
       folhaHist = false;
       focaSeletor();
     }
@@ -2485,7 +2487,7 @@
       var era = bv; bv = false; bvChave = '';
       if (era === 'folha') {
         var el = host.querySelector('.md-bv-folha'); if (el) el.parentNode.removeChild(el);
-        if (bvHist && !viaVoltar && history.state && history.state.mdFolha) { folhaPula = true; try { history.back(); } catch (e) { folhaPula = false; } }
+        if (bvHist && !viaVoltar && history.state && history.state.mdFolha && !(op.camada && op.camada())) { folhaPula = true; try { history.back(); } catch (e) { folhaPula = false; } }
         bvHist = false;
       } else { var p = host.querySelector('.md-bv-pop'); if (p) p.parentNode.removeChild(p); }
       if (aba === 'arquivos' && docBusy && op.ativa() && cid) render();   // a linha do andamento volta para a aba Arquivos
@@ -3079,7 +3081,8 @@
       // v433 (Neon): os documentos do Drive (lista, arquivos guardados, versões abertas) são de quem saiu; antes (v299) ficavam
       // v433: as escolhas do "Baixar e ver" sem tela, para o teste (c17): os cinco de uma lista do Drive e o plano do .zip
       _t: { bvEscolhe: bvEscolhe, bvZipPlano: bvZipPlano, estado: function () { return { docBusy: docBusy, envia: !!envia, ver: !!verFecha }; } },
-      limpar: function () { soltaFolhas(false); clearTimeout(bvTimer); docs = {}; docsCache = {}; docsVelhas = {}; envPlano = null; if (envia) envia.parar = true; envia = null; if (verFecha) verFecha(); docBusy = ''; geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; abertos = {}; host.innerHTML = ''; }
+      limpar: function () { soltaFolhas(true);   // v433 (Neon, 5ª): a troca de pessoa não empilha tela: a entrada é reaproveitada (regra 3)
+        clearTimeout(bvTimer); docs = {}; docsCache = {}; docsVelhas = {}; envPlano = null; if (envia) envia.parar = true; envia = null; if (verFecha) verFecha(); docBusy = ''; geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; abertos = {}; host.innerHTML = ''; }
     };
   };
 })();
