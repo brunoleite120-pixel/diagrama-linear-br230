@@ -6859,7 +6859,7 @@
       gravarSup: function (campo, v) { return supGrava(campo, v); },
       // v434 (Neon, 1ª): um subcampo só (servNomes.<código>), para duas pessoas renomeando códigos diferentes não se apagarem;
       // online: se o aparelho está com o banco agora (sem rede, a gravação fica na fila e sobe quando a conexão voltar)
-      gravarSupSub: function (campo, sub, v) { return supGravaSub(campo, sub, v); }, online: function () { return !!banco.online && navigator.onLine !== false; },
+      gravarSupSub: function (campo, sub, v) { return supGravaSub(campo, sub, v); }, online: function () { return !!banco.online && navigator.onLine !== false && !banco.falhas && !(banco.bloqueio > Date.now()); },   // (Neon, 2ª) a fila retida por falha ou bloqueio também não sobe agora
       // v374 (Sol, F5): a ficha do 393 já chegou ao banco (nada dela esperando na fila de envio)
       // (Sol, 20ª) a situação da gravação que acrescentou a entrada `em` em ficha[chave] do 393: 'pendente' (na fila), 'recusada'
       // (guardada à parte) ou '' (subiu, ou não é desta aba). Olha só a operação que mudou essa chave e trouxe essa entrada
@@ -7009,11 +7009,16 @@
     return true;
   }
   // v434: grava ct-393.dados.<campo>.<sub> sozinho; o banco (_mesclar) aceita o caminho de dois níveis e o que outra pessoa
-  // gravou nos outros subcampos fica. v = undefined apaga o subcampo
+  // gravou nos outros subcampos fica. v = undefined apaga o subcampo. Devolve true, false (sem permissão) ou 'chave' (a chave
+  // não serve: vazia, com ponto ou caractere de controle, nome de protótipo ou mais de 120 letras; a fila não a recebe)
+  var CHAVE_PROTO = /^(?:__proto__|prototype|constructor)$/;
+  function chaveSub(k) { return typeof k === 'string' && k.length > 0 && !/[.\u0000-\u001f\u007f]/.test(k) && !CHAVE_PROTO.test(k); }
   function supGravaSub(campo, sub, v) {
     var c = (banco.sup || []).filter(function (x) { return x.id === 'ct-393'; })[0];
-    if (!c || !banco.on || !banco.login || nivel() < 2 || banco.login.papel === 'equipe' || readOnly() || !sub || /\./.test(sub)) return false;
-    var o = c[campo] && typeof c[campo] === 'object' && !Array.isArray(c[campo]) ? c[campo] : null, a = o ? o[sub] : undefined;
+    if (!c || !banco.on || !banco.login || nivel() < 2 || banco.login.papel === 'equipe' || readOnly()) return false;
+    if (!chaveSub(campo) || !chaveSub(sub) || (campo + '.' + sub).length > 120) return 'chave';   // (Neon, 2ª)
+    var o = Object.prototype.hasOwnProperty.call(c, campo) && c[campo] && typeof c[campo] === 'object' && !Array.isArray(c[campo]) ? c[campo] : null;
+    var a = o && Object.prototype.hasOwnProperty.call(o, sub) ? o[sub] : undefined;
     if (same(a === undefined ? null : a, v === undefined ? null : v)) return true;
     var f = { em: new Date().toISOString() }, cp = {};
     if (v !== undefined) f.v = clone(v);
@@ -9405,8 +9410,9 @@
   }
   function setField(o, k, has, v) {
     var p = k.split('.');
+    if (p.some(function (x) { return CHAVE_PROTO.test(x); })) return;   // v434 (Neon, 2ª): nunca mexe no protótipo
     if (p.length === 2) {
-      if (!o[p[0]] || typeof o[p[0]] !== 'object') { if (!has) return; o[p[0]] = {}; }
+      if (!o[p[0]] || typeof o[p[0]] !== 'object' || Array.isArray(o[p[0]])) { if (!has) return; o[p[0]] = {}; }
       if (has) o[p[0]][p[1]] = v === undefined ? null : clone(v); else delete o[p[0]][p[1]];
     } else if (has) o[k] = v === undefined ? null : clone(v);
     else delete o[k];
