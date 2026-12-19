@@ -765,7 +765,7 @@
         (ent ? '<li><b>' + (ent.gravando ? 'Gravando a entrega' : 'Entregue') + '</b> · processo ' + esc(ent.processo) + (ent.data ? ' em ' + esc(dBr(ent.data)) : '') + '</li>' : '<li>Depois de protocolar, anote o processo SEI em "Entregue".</li>') + '</ul>';
       var c2 = (m ? '<p class="sup-nota">A ' + rf.n + 'ª está ' + (m.estado === 'fechada' ? 'fechada' : 'em rascunho') + (m.por ? ' · ' + esc(m.por) : '') + '.</p>' : '') + lst(p2, 4, 'p2');
       return tit('Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso), 'Tudo o que falta para entregar a medição e os relatórios, na ordem do trabalho. Cada linha leva ao lugar certo. A medição se troca no seletor Medição.') +
-        avErr + trilha + gradePainel(rf) + '<div class="sup-pcards">' +
+        avErr + trilha + ssAvisosHtml(rf) + gradePainel(rf) + '<div class="sup-pcards">' +
         cart(passos[0], lst(p1, 6, 'p1'), '<button type="button" class="btn primary" data-s="pg" data-v="dmes">Abrir a grade do mês</button>') +
         cart(passos[1], c2, '<button type="button" class="btn" data-s="pg" data-v="medsup">Abrir a medição</button>') +
         cart(passos[2], c3, '<button type="button" class="btn" data-s="pg" data-v="anx">Abrir os relatórios e anexos</button>') +
@@ -4901,7 +4901,7 @@
       if (!t) return t;
       var a = MESES[Number(de.slice(5, 7)) - 1], b = MESES[Number(para.slice(5, 7)) - 1], re = new RegExp('(^|[^A-Za-zÀ-ú])(' + a + ')(?![A-Za-zÀ-ú])', 'gi');
       var tr = function (x) { return String(x).replace(re, function (m, p, w) { return p + (w === w.toUpperCase() ? b.toUpperCase() : w[0] === w[0].toUpperCase() ? b[0].toUpperCase() + b.slice(1) : b); }); };
-      var o = JSON.parse(JSON.stringify(t)); delete o.intro46; delete o.ctrl; if (o.oaeTeve !== 'sim') delete o.oae; delete o.oaeTeve;   // v367: só passa a descrição de um mês com serviço   // v362 (Neon): o controle tecnológico é de cada mês
+      var o = JSON.parse(JSON.stringify(t)); delete o.intro46; delete o.ctrl; delete o.siac; if (o.oaeTeve !== 'sim') delete o.oae; delete o.oaeTeve;   // v367: só passa a descrição de um mês com serviço   // v362 (Neon): o controle tecnológico é de cada mês
       o.servicos = (o.servicos || []).map(tr); if (o.ambiental) o.ambiental = tr(o.ambiental); if (o.oae) o.oae = tr(o.oae);
       return o;
     }
@@ -4957,7 +4957,7 @@
     }
     function mesSecao(cid, k, titulo, d, inner) {
       var p = d && d[k], cop = !!(p && !p.conf), ed = !!mesR;
-      return '<section class="sup-mes-sec' + (cop ? ' copiado' : '') + '"><div class="sup-mes-sh"><h4>' + esc(titulo) + '</h4>' +
+      return '<section class="sup-mes-sec' + (cop ? ' copiado' : '') + '" id="supSec-' + k + '"><div class="sup-mes-sh"><h4>' + esc(titulo) + '</h4>' +
         (p ? (cop ? '<span class="sup-sel az">' + (p.fonte && !d.copiadoDe ? 'importado' : 'copiado de ' + esc(mesNome(d.copiadoDe || mesSoma(mesSel, -1), true))) + ' · falta conferir</span>' : '<span class="sup-sel ok">conferido</span>') : '') +
         (p && ed ? '<label class="sup-ck"><input type="checkbox" data-mc="' + k + '"' + (p.conf ? ' checked' : '') + '> conferido</label>' : '') +
         (p && cop && !ed && api.pode() ? '<button type="button" class="btn small" data-s="mes-conf" data-k="' + k + '" data-cid="' + esc(cid) + '">Marcar como conferido</button>' : '') +
@@ -5095,58 +5095,258 @@
         }).join('') + '<div class="sup-mesbts"><button type="button" class="btn" data-s="mes-add" data-l="tec">+ Ponto</button>' +
         (r0 && r0.dados && r0.dados.tec ? '<button type="button" class="btn small" data-s="mes-parte" data-k="tec">Voltar ao texto de ' + esc(mesNome(ant)) + '</button>' : '') + '</div>';
     }
-    // v376 (melhoria 7): sugestões tiradas da medição do SIAC do mês (os serviços com quantidade e se houve serviço de OAE); a pessoa escolhe e usa
-    var RX_OAE = /\bOAE\b|OBRAS? DE ARTE ESPECIA|\bPONTES?\b|VIADUTO/i;   // (Neon, 3ª) "obras de arte correntes" (bueiros) não é OAE
-    function servFrase(t) { var x = descServ(t).replace(/\s+/g, ' ').trim(); if (x && x === x.toUpperCase()) x = x.toLowerCase(); return x.charAt(0).toUpperCase() + x.slice(1); }
-    function mpSug(cid, iso) {
+    // <servsiac> v434 (item 7, prancha Sup 25): o rascunho dos "Serviços executados no mês" (Produtos 05A, 05B e 07) pelos relatórios
+    // A e C do SIAC que já estão no banco (med_base.dados.siac.servicos). Só contas, sem tela: a tela é ssHtml, mais abaixo.
+    //   entram: item com quantidade na medição do mês; os da sinalização de obra viram uma linha só (chave 'sinal-obra');
+    //   rotina: a 90105 (conservação rotineira por desempenho) é um pacote: os serviços vêm do texto do mês anterior;
+    //   fora: material, transporte, administração local, mobilização, canteiro, ressarcimento e o material do tapa-buraco;
+    //   oae: no 437 e no 438 (Produto 07), os grupos PONTES DE MADEIRA não entram no 05B: viram a sugestão do Produto 07.
+    // O nome curto é por código do SIAC e vale para todos os contratos (decisão de 18/12): guardado em ct-393.dados.servNomes.
+    var SS = (function () {
+      var RX_SINAL = /SINALIZA\S*\s+DE\s+OBRAS?|BANDEIROLA|CANALIZA\S*\s+DE\s+TR|CAVALETE|CILINDRO\s+CANALIZ/i;
+      var RX_PONTE = /PONTES?\s+DE\s+MADEIRA/i;
+      var FORA = [
+        ['mat', 'Material do tapa-buraco', /^(?:(?:AQUISI|TRANSP)\S*\s.*)?(?:\bCAP\b|CIMENTO\s+ASF|EMULS|ASF[AÁ]LTO\s+DILU|\bCM-?30\b)|^(?:USINAGEM\s+DE\s+)?CONCRETO\s+ASF|^SOLO\s+PARA\s+BASE\s+DE\s+REMENDO/i],
+        ['transp', 'Transportes', /^TRANSP/i],
+        ['aq', 'Aquisição de material', /^AQUISI/i],
+        ['adm', 'Administração local', /ADMINISTRA\S*\s+LOCAL/i],
+        ['mob', 'Mobilização e canteiro', /MOBILIZA|CANTEIRO|ALOJAMENTO|ACAMPAMENTO/i],
+        ['ress', 'Ressarcimento', /RESSARC/i]
+      ];
+      // o nome que o site propõe na primeira vez: os nomes dos textos enviados na 46ª (o que a equipe já escrevia)
+      var NOME0 = { 'sinal-obra': 'Sinalização de obras', '54394': 'Tapa buraco com serra corta piso', '83011014': 'Tapa buraco com pintura de ligação',
+        '50868': 'Recomposição do revestimento primário', '86921': 'Recomposição do revestimento primário', '140100': 'Recomposição do revestimento primário',
+        '50821': 'Solo brita', '90066': 'Fresagem descontinuada', '93458': 'Fresagem descontinuada', '299010': 'Fresagem descontinuada', '90736': 'Solo cimento',
+        '83194': 'Remendo profundo', '92166': 'Reconformação da plataforma', '49772': 'Reconformação da plataforma', '4011481': 'Reciclagem',
+        '804482': 'Enrocamento de pedras', '91951': 'Enrocamento de pedras', '90589': 'Reestabilização de base',
+        '94562': 'Recomposição mecanizada de aterro com material de jazida', '49376': 'Recomposição mecanizada de aterro com material de jazida',
+        '150535': 'Reconstrução de ponte de madeira' };
+      var UN = { M3: 'm³', M2: 'm²', M: 'm', T: 't', TON: 't', MES: 'mês', 'MÊS': 'mês', UN: 'un', UND: 'un', HA: 'ha', KG: 'kg', L: 'l', KM: 'km', H: 'h', VB: 'vb', DIA: 'dia', CJ: 'cj' };
+      // o SIAC cola a nota de quem lançou ("com reflexo na planilha de serviços. por FULANA em 20/10/2026 às 03:17", às vezes cortada)
+      function desc(t) { return String(t || '').replace(/\s*com reflexo na planilha de servi[çc]os\.?[\s\S]*$/i, '').replace(/\s+por\s+[A-ZÀ-Ú][A-ZÀ-Ú ]{3,}(\s+em\b[\s\S]*)?$/, '').replace(/\s+/g, ' ').trim(); }
+      function letras(x) { return String(x || '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]/g, ''); }
+      function un(u) { var k = String(u || '').trim().toUpperCase(); return UN[k] || String(u || '').trim().toLowerCase(); }
+      function grupoNum(g) { var m = /^\s*(\d+,\d+)/.exec(String(g || '')); return m ? m[1] : ''; }
+      function frase(t) { var x = desc(t); if (x === x.toUpperCase()) x = x.toLowerCase(); return x.charAt(0).toUpperCase() + x.slice(1); }
+      // o nome curto proposto: o da 46ª, ou a descrição do SIAC até o primeiro " - ", em letra normal
+      function nomePadrao(k, d) { if (NOME0[k]) return NOME0[k]; var x = frase(d), p = x.split(/\s+[-–]\s+/)[0]; return (p.length >= 8 && /\s/.test(p) ? p : x).slice(0, 90).trim(); }
+      function nome(k, d, guard) { var g = guard && guard[k]; return g && String(g).trim() ? String(g).trim() : nomePadrao(k, d); }
+      function cat(it, grupo, comOae) {
+        var d = desc(it[2]);
+        if (comOae && RX_PONTE.test(grupo)) return 'oae';
+        for (var i = 0; i < FORA.length; i++) if (FORA[i][2].test(d)) return FORA[i][0];
+        if (String(it[0]) === '90105' || /CONSERVA\S*\s+ROTINEIRA/i.test(d)) return 'rotina';
+        if (RX_SINAL.test(grupo) || RX_SINAL.test(d)) return 'sinal';
+        return 'entra';
+      }
+      // a medição do mês: a mesma regra dos produtos 14 (a última com início antes do fim do mês); é "do mês" se começa no mês
+      function medDoMes(sv, iso) {
+        if (!sv || !sv.med || !sv.itens) return null;
+        var ns = Object.keys(sv.med).map(Number).filter(isFinite).sort(function (a, b) { return a - b; }), fim = iso.slice(0, 7), n = null, ult = null;
+        ns.forEach(function (k) { var ini = String(sv.med[k].ini || ''); if (!ini) return; ult = k; if (ini.slice(0, 7) <= fim) n = k; });
+        return { n: n, doMes: n != null && String(sv.med[n].ini || '').slice(0, 7) === fim, ult: ult };
+      }
+      // monta a lista para conferir da medição n
+      function monta(sv, n, comOae) {
+        var m = sv.med[n] || {}, linhas = 0, ent = {}, ordem = [], rot = null, fora = [], oae = [], gOae = [];
+        (m.l || []).forEach(function (x) {
+          var q = Number(x[1]) || 0, it = sv.itens[x[0]]; if (!it || !(q > 0.0005)) return;   // estorno (negativo) não é serviço executado
+          linhas++;
+          var g = String((sv.grupos || [])[it[1]] || ''), c = cat(it, g, comOae), cod = String(it[0]), d = desc(it[2]);
+          if (c === 'rotina') { rot = rot || { cod: cod, desc: d, q: 0, un: un(it[3]) }; rot.q += q; return; }
+          if (c === 'oae') { oae.push({ cod: cod, desc: d, q: q, un: un(it[3]), g: grupoNum(g) }); fora.push({ i: x[0], cod: cod, desc: d, q: q, un: un(it[3]), cat: c }); return; }   // a ponte fica de fora do 05B (dá para subir)
+          if (c !== 'entra' && c !== 'sinal') { fora.push({ i: x[0], cod: cod, desc: d, q: q, un: un(it[3]), cat: c }); return; }
+          var k = c === 'sinal' ? 'sinal-obra' : cod, e = ent[k];
+          if (!e) { e = ent[k] = { k: k, cod: c === 'sinal' ? '' : cod, desc: c === 'sinal' ? (grupoNum(g) ? 'grupo ' + grupoNum(g) + ' ' : '') + (RX_SINAL.test(g) ? g.replace(/^\s*\d+,\d+\s*-\s*/, '').replace(/\s*-\s*\d.*$/, '').trim() : 'SINALIZAÇÃO DE OBRA') : d, q: 0, un: un(it[3]), n: 0, tipos: {} }; ordem.push(k); }
+          e.n++; if (c !== 'sinal' && e.un === un(it[3])) e.q += q;
+          if (c === 'sinal') [['PLACA', 'placas'], ['CONE', 'cones'], ['CAVALETE', 'cavaletes'], ['CILINDRO', 'cilindros'], ['BANDEIROLA', 'bandeirola']].forEach(function (w) { if (new RegExp('\\b' + w[0]).test(d.toUpperCase())) e.tipos[w[1]] = 1; });
+        });
+        (sv.grupos || []).forEach(function (g) { if (comOae && RX_PONTE.test(g) && grupoNum(g)) gOae.push(grupoNum(g)); });
+        return { n: n, m: m, linhas: linhas, entram: ordem.map(function (k) { return ent[k]; }), rotina: rot, fora: fora, oae: oae, gruposOae: gOae };
+      }
+      // os serviços da rotina: as linhas do texto do mês anterior que não são o nome de um item do SIAC do contrato
+      function rotinaDe(texto, sv, guard) {
+        var nomes = {};
+        (sv.itens || []).forEach(function (it) { var g = String((sv.grupos || [])[it[1]] || ''), c = cat(it, g, false), k = c === 'sinal' ? 'sinal-obra' : String(it[0]); if (c === 'rotina') return; nomes[letras(nome(k, it[2], guard))] = 1; });
+        Object.keys(NOME0).forEach(function (k) { nomes[letras(NOME0[k])] = 1; });
+        Object.keys(guard || {}).forEach(function (k) { nomes[letras(guard[k])] = 1; });
+        var ks = Object.keys(nomes), vis = {};
+        return (texto || []).map(function (x) { return String(x || '').trim(); }).filter(function (x) {
+          var l = letras(x); if (!l || vis[l]) return false; vis[l] = 1;
+          return !nomes[l] && !ks.some(function (k) { return l.length >= 6 && k.indexOf(l) === 0; });   // "Tapa buraco" é o começo de "Tapa buraco com serra corta piso"
+        });
+      }
+      return { desc: desc, letras: letras, un: un, nome: nome, nomePadrao: nomePadrao, medDoMes: medDoMes, monta: monta, rotinaDe: rotinaDe, NOME0: NOME0, FORA: FORA, cat: cat };
+    })();
+    // </servsiac>
+    // v434 (item 7, prancha Sup 25): no lugar das sugestões da v376, o quadro "Medido no SIAC" em cima da lista de Textos do mês, nos 8
+    // contratos de conservação dos Produtos 05A e 05B. Nada troca sozinho: o texto só muda pelos dois botões (decisão de 18/12).
+    // O que se marca no quadro vale só nesta sessão; o nome curto fica guardado em ct-393.dados.servNomes (o mesmo campo de ficha da
+    // supervisora que o site já grava, como equipeSup), um nome por código do SIAC, para todos os contratos.
+    var ssEst = {};
+    function ssNomes() { var c = api.sup393 && api.sup393(), g = c && c.servNomes; return g && typeof g === 'object' && !Array.isArray(g) ? g : {}; }
+    function ssE(cid, iso) { var k = cid + '|' + (iso || mesSel); return ssEst[k] || (ssEst[k] = { k: {}, rot: {}, rotOn: true, up: {}, nome: {}, foraAb: true }); }
+    function ssVale(cid, iso) { return relCts('05A', iso).concat(relCts('05B', iso)).indexOf(cid) >= 0; }
+    function ssEmp(cid) { var c = ct(cid), e = String((c && c.executora) || '').split(' (')[0].trim(); return e.split(/\s+(?:Constru|Engenharia|Com[eé]rcio|Ltda|S\/A|S\.A|Servi[çc]os|Infraestrutura|Seguran)/i)[0].trim(); }
+    function ssQ(v, u) { return Number(v || 0).toLocaleString('pt-BR', { maximumFractionDigits: 2 }) + (u ? ' ' + u : ''); }
+    function ssTexto(cid, iso) { var r = mesRow(cid, iso), t = mesR && iso === mesSel && cidAt() === cid ? mesR.textos : r && r.dados && r.dados.textos; return limpaServ(t && t.servicos); }
+    // a lista para conferir: o que está marcado (est = null: tudo como o site propõe, para o aviso do Painel)
+    function ssRascunho(cid, iso, est) {
       pvCarrega(cid);
       var r = pvDados[cid]; if (!r) return pvErr[cid] ? { erro: pvErr[cid] } : { lendo: 1 };
-      var sv = r.base && r.base.siac && r.base.siac.servicos, n = sv && sv.itens && sv.med ? med14(sv, iso) : null;
-      if (!n) return { sem: 1 };
-      var md = sv.med[n], vis = {}, itens = [];
-      serv14(sv, n).filter(function (o) { return (o.ql || 0) > 0.0005; }).forEach(function (o) {   // (Neon, 3ª) estorno (negativo) não é serviço executado
-        var fr = servFrase(o.it[2]), k = fr.toLowerCase(); if (!fr || vis[k]) return; vis[k] = 1;
-        itens.push({ d: fr, oae: RX_OAE.test(String(o.it[2] || '') + ' ' + String(sv.grupos[o.it[1]] || '')) });
+      var sv = r.base && r.base.siac && r.base.siac.servicos;
+      if (!sv || !sv.itens || !sv.med) return { semSv: 1 };
+      var dm = SS.medDoMes(sv, iso);
+      if (!dm.doMes) {
+        var mu = dm.n != null ? sv.med[dm.n] : null, mi = mu && /^(\d{4})-(\d{2})/.exec(mu.ini || '');
+        return { sem: 1, esperado: mi ? dm.n + (Number(iso.slice(0, 4)) - Number(mi[1])) * 12 + Number(iso.slice(5, 7)) - Number(mi[2]) : null };
+      }
+      var G = ssNomes(), g = SS.monta(sv, dm.n, temOae(cid)), e0 = est || { k: {}, rot: {}, rotOn: true, up: {}, nome: {} };
+      var ant = mesSoma(iso, -1), r0 = mesRow(cid, ant), t0 = r0 && r0.dados && r0.dados.textos, rN = mesRow(cid, iso), tN = rN && rN.dados && rN.dados.textos;
+      var t0l = limpaServ(t0 && t0.servicos), base = t0l.length ? t0l : limpaServ(tN ? tN.servicos : mesR && mesR.textos ? mesR.textos.servicos : []);
+      var rot = g.rotina ? SS.rotinaDe(base, sv, G) : [];
+      var ent = g.entram.slice(), fora = [];
+      g.fora.forEach(function (x) {
+        if (!e0.up[x.cod]) { fora.push({ cod: x.cod, desc: x.desc, q: x.q, un: x.un, cat: x.cat }); return; }   // uma linha por linha do SIAC (o mesmo transporte em dois grupos conta duas vezes, como na prancha)
+        var e = ent.filter(function (y) { return y.k === x.cod; })[0];
+        if (e) e.q += x.q; else ent.push({ k: x.cod, cod: x.cod, desc: x.desc, q: x.q, un: x.un, n: 1, tipos: {}, subiu: 1 });
       });
-      var doMes = String(md.ini || '').slice(0, 7) === iso.slice(0, 7) || String(md.fim || '').slice(0, 7) === iso.slice(0, 7);
-      return { n: n, md: md, doMes: doMes, itens: itens, oae: itens.filter(function (x) { return x.oae; }) };
+      var nomeDe = function (e) { var v = e0.nome[e.k]; return String(v != null ? v : SS.nome(e.k, e.desc, G)).replace(/\s+/g, ' ').trim(); };
+      var nomes = [], vis = {}, poe = function (x) { var l = SS.letras(x); if (l && !vis[l]) { vis[l] = 1; nomes.push(x); } };
+      ent.forEach(function (e) { if (e0.k[e.k] !== false) poe(nomeDe(e)); });
+      if (g.rotina && e0.rotOn !== false) rot.forEach(function (x) { if (e0.rot[SS.letras(x)] !== false) poe(x); });
+      return { n: dm.n, md: sv.med[dm.n], sv: sv, g: g, ent: ent, fora: fora, rot: rot, rotDe: t0l.length ? 'do texto de ' + mesNome(ant).split(' de ')[0] : 'do texto deste mês', nomes: nomes, nomeDe: nomeDe, G: G };
     }
-    var sugT = {};
-    function sugHtml(cid, t) {
-      var g = mpSug(cid, mesSel); sugT[cid] = t;
-      if (g.lendo) return '<p class="sup-nota sup-cinza sup-sug-lendo" data-cid="' + esc(cid) + '">Lendo a medição do SIAC para sugerir os serviços…</p>';
-      if (g.erro) return '<p class="sup-nota sup-falta">Não deu para ler a medição do SIAC agora: sem sugestões.</p>';
-      if (g.sem) return '<p class="sup-nota">Sem medição do SIAC até ' + esc(mesNome(mesSel)) + ' para sugerir os serviços.</p>';
-      var ja = (t.servicos || []).map(function (x) { return String(x).toLowerCase().trim(); });
-      var per = g.md.ini ? dBr(g.md.ini) + ' a ' + dBr(g.md.fim) : '';
-      var h = '<div class="sup-sug"><b>Sugestão da ' + g.n + 'ª medição do SIAC' + (per ? ' (' + per + ')' : '') + '</b>' + (g.doMes ? '' : '<small class="sup-falta">É a última medição até ' + esc(mesNome(mesSel)) + ', não a do mês: confira antes de usar.</small>') +
-        (g.itens.length ? '<small class="sup-cinza">' + g.itens.length + ' serviços com quantidade nesta medição. Marque e ajuste a redação depois, no campo de baixo.</small><ul class="sup-sug-l">' + g.itens.map(function (x, i) {
-          return '<li><label><input type="checkbox" data-sug="' + i + '" checked> ' + esc(x.d) + (ja.indexOf(x.d.toLowerCase()) >= 0 ? ' <small class="sup-cinza">(já está)</small>' : '') + '</label></li>';
-        }).join('') + '</ul><div class="sup-mesbts"><button type="button" class="btn small primary" data-s="sug-usar" data-cid="' + esc(cid) + '">Usar os marcados</button><button type="button" class="btn small" data-s="sug-junta" data-cid="' + esc(cid) + '">Juntar aos de hoje</button></div>'
-          : '<small>Nenhum serviço com quantidade nesta medição.</small>');
-      if (temOae(cid)) {
-        var su = g.oae.length ? 'sim' : 'nao';
-        h += '<div class="sup-sug-oae"><span>Houve serviço de OAE? Sugestão: <b>' + (su === 'sim' ? 'sim' : 'não houve') + '</b> ' + (su === 'sim' ? '(' + esc(g.oae.map(function (x) { return x.d; }).join('; ')) + ')' : '(nenhum serviço de OAE na ' + g.n + 'ª medição)') + '</span>' +
-          (t.oaeTeve === su ? '<small class="sup-cinza">já está assim</small>' : '<button type="button" class="btn small" data-s="sug-oae" data-v="' + su + '" data-cid="' + esc(cid) + '">Usar a sugestão</button>') + '</div>';
-      }
-      return h + '</div>';
+    function ssBate(x, txt) { var t = txt.map(SS.letras), b = x.nomes.filter(function (n) { return t.indexOf(SS.letras(n)) >= 0; }).length; return { b: b, de: x.nomes.length, ok: x.nomes.length > 0 && b === x.nomes.length }; }
+    function ssSelo(s) { return '<span class="sup-ss-selo' + (s.ok ? ' ok' : '') + '" role="status">bate com o texto: ' + s.b + ' de ' + s.de + '</span>'; }
+    function ssFaixa(cid, iso, x, t) {
+      var c = ct(cid), num = c ? n3(c) || ctRot(cid) : cid.replace('ct-', ''), mN = mesNome(iso).split(' de ')[0], ant = mesNome(mesSoma(iso, -1)).split(' de ')[0];
+      return '<div class="sup-ss-faixa" data-cid="' + esc(cid) + '"><b>' + (x.semSv ? 'Os relatórios A e C do SIAC do ' + esc(num) + ' ainda não estão no banco.' : 'A medição de ' + esc(mN) + ' do ' + esc(num) + ' ainda não está no SIAC.') + '</b> ' +
+        (t && t.conf ? 'Fica o texto como está; confira com a equipe.' : 'Fica o texto copiado de ' + esc(ant) + '; confira com a equipe.') +
+        (x.esperado ? ' Quando a conferência do SIAC trouxer a ' + x.esperado + 'ª, esta faixa mostra o que mudou.' : ' Quando a conferência do SIAC trouxer a medição, esta faixa mostra o que mudou.') + '</div>';
     }
-    function sugAcao(a, b) {
-      if (mesGrav) { api.toast('Gravando: espere terminar.', 3000); return; }   // (Astra, v384)
-      var cid = b.getAttribute('data-cid'), g = mpSug(cid, mesSel); if (!g.itens) return;
-      if (a === 'sug-oae') {
-        var se = f.querySelector('select[data-mt="oaeTeve"]'); if (!se) return;
-        se.value = b.getAttribute('data-v'); se.dispatchEvent(new Event('change', { bubbles: true }));
-        if (se.value === 'sim' && f) { var ta = f.querySelector('textarea[data-mt="oae"]'); if (ta && !ta.value.trim()) { ta.value = g.oae.map(function (x) { return x.d; }).join('; ') + '.'; ta.dispatchEvent(new Event('input', { bubbles: true })); } }   // (Neon, 3ª) o change redesenha na hora
-        return;
+    var SS_CAT = { mat: 'material', aq: 'material', transp: 'transporte', adm: 'administração', mob: 'mobilização e canteiro', ress: 'ressarcimento', oae: 'pontes de madeira' };
+    var SS_CATT = { mat: 'Material do tapa-buraco', aq: 'Aquisição de material', transp: 'Transportes', adm: 'Administração local', mob: 'Mobilização e canteiro', ress: 'Ressarcimento' };
+    var SS_TIPOS = ['placas', 'cones', 'cavaletes', 'cilindros', 'bandeirola'];
+    function ssDesc(e) {
+      if (e.k === 'sinal-obra') { var tp = SS_TIPOS.filter(function (w) { return e.tipos[w]; }); return e.desc + ' · ' + e.n + (e.n > 1 ? ' itens' : ' item') + (tp.length ? ' (' + tp.join(', ') + ')' : ''); }
+      return e.cod + ' · ' + e.desc + ' · ' + ssQ(e.q, e.un);
+    }
+    function ssHtml(cid, t, ed) {
+      if (!ssVale(cid, mesSel)) return '';
+      var est = ssE(cid), x = ssRascunho(cid, mesSel, est);
+      if (x.lendo) return '<p class="sup-nota sup-cinza sup-ss-lendo" data-cid="' + esc(cid) + '">Lendo a medição do SIAC para montar a lista do mês…</p>';
+      if (x.erro) return '<p class="sup-nota sup-falta">Não deu para ler a medição do SIAC agora: fica o texto de baixo.</p>';
+      if (x.sem || x.semSv) return ssFaixa(cid, mesSel, x, t);
+      var txt = ssTexto(cid, mesSel), s = ssBate(x, txt), md = x.md, emp = ssEmp(cid);
+      var cab = '<div class="sup-ss-h"><b id="ssT-' + esc(cid) + '">Medido no SIAC · ' + x.n + 'ª medição' + (emp ? ' da ' + esc(emp) : '') + (md.ini ? ' · ' + esc(dBr(md.ini).slice(0, 5)) + ' a ' + esc(dBr(md.fim || md.ini)) : '') + '</b>' +
+        '<span class="sup-cinza">relatórios A e C' + (x.sv.lido ? ' lidos em ' + esc(dBr(x.sv.lido)) : '') + ' · ' + x.g.linhas + (x.g.linhas === 1 ? ' item' : ' itens') + ' com quantidade</span>' + ssSelo(s) + '</div>';
+      if (!ed) {
+        var falta = x.nomes.filter(function (n) { return txt.map(SS.letras).indexOf(SS.letras(n)) < 0; });
+        return '<div class="sup-ss sup-ss-ver" data-cid="' + esc(cid) + '">' + cab + (falta.length ? '<p class="sup-ss-p">Medido e fora do texto: ' + esc(falta.join('; ')) + '.' + (api.pode() ? ' Para conferir, toque em Editar.' : '') + '</p>' : '') + '</div>';
       }
-      var ta = f.querySelector('textarea[data-mt="servicos"]'); if (!ta) return;
-      var esc1 = g.itens.filter(function (x, i) { var c = f.querySelector('[data-sug="' + i + '"]'); return c && c.checked; }).map(function (x) { return x.d; });
-      if (!esc1.length) { api.toast('Marque ao menos um serviço.', 3000); return; }
-      var hoje1 = ta.value.split('\n').map(function (x) { return x.trim(); }).filter(Boolean);
-      var nova = a === 'sug-junta' ? hoje1.concat(esc1.filter(function (x) { return hoje1.map(function (y) { return y.toLowerCase(); }).indexOf(x.toLowerCase()) < 0; })) : esc1;
+      var lin = x.ent.map(function (e) {
+        var on = est.k[e.k] !== false, nm = x.nomeDe(e);
+        return '<input type="checkbox" data-ssk="' + esc(e.k) + '"' + (on ? ' checked' : '') + ' aria-label="' + esc(nm || e.desc) + ': entra no texto">' +
+          '<input type="text" data-ssn="' + esc(e.k) + '" value="' + esc(nm) + '" aria-label="Nome no texto (' + esc(e.k === 'sinal-obra' ? 'sinalização de obra' : e.cod) + ')"' + (on ? '' : ' disabled') + '>' +
+          '<span class="sup-ss-d">' + esc(ssDesc(e)) + (e.subiu ? ' <small>(veio de "Ficam de fora")</small>' : '') + '</span>';
+      }).join('');
+      var rt = x.g.rotina, rotH = '';
+      if (rt) {
+        lin += '<input type="checkbox" data-ssrot="1"' + (est.rotOn !== false ? ' checked' : '') + ' aria-label="Rotina por desempenho: entra no texto"><span class="sup-ss-rt">Rotina por desempenho</span>' +
+          '<span class="sup-ss-d">' + esc(rt.cod + ' · ' + rt.desc + ' · ' + ssQ(rt.q, rt.un)) + '</span>';
+        rotH = '<div class="sup-ss-rot"><span>O SIAC mede a rotina como pacote, sem dizer quais serviços. Ficam os ' + esc(x.rotDe) + '; tire o que não houve:</span>' +
+          (x.rot.length ? '<div class="sup-ss-rotl">' + x.rot.map(function (r1) { var l = SS.letras(r1); return '<label><input type="checkbox" data-ssr="' + esc(l) + '"' + (est.rot[l] !== false ? ' checked' : '') + (est.rotOn === false ? ' disabled' : '') + '> ' + esc(r1) + '</label>'; }).join('') + '</div>'
+            : '<small class="sup-cinza">Nenhum serviço da rotina ' + esc(x.rotDe) + ': escreva no campo de baixo.</small>') + '</div>';
+      }
+      var cats = [], porCat = {};
+      x.fora.forEach(function (y) { if (!porCat[y.cat]) { porCat[y.cat] = []; cats.push(y.cat); } porCat[y.cat].push(y); });
+      var palavras = cats.map(function (k) { return SS_CAT[k]; }).filter(function (v, i, a) { return a.indexOf(v) === i; });
+      var foraH = x.fora.length ? '<details class="sup-ss-fora"' + (est.foraAb ? ' open' : '') + '><summary>Ficam de fora · ' + x.fora.length + (x.fora.length === 1 ? ' item' : ' itens') + ' (' + esc(palavras.length > 1 ? palavras.slice(0, -1).join(', ') + ' e ' + palavras[palavras.length - 1] : palavras[0]) + ')</summary><ul>' +
+        cats.map(function (k) {
+          return '<li><b>' + esc(k === 'oae' ? 'Pontes de madeira (vão para a pergunta do Produto 07)' : SS_CATT[k]) + '</b>' + porCat[k].map(function (y) {
+            return '<label><input type="checkbox" data-ssup="' + esc(y.cod) + '"> ' + esc(y.cod + ' · ' + y.desc + ' · ' + ssQ(y.q, y.un)) + '</label>';
+          }).join('') + '</li>';
+        }).join('') + '</ul><span class="sup-cinza">Quer pôr algum no texto? Marque aqui e ele sobe para "Entram no texto".</span></details>' : '';
+      return '<div class="sup-ss" data-cid="' + esc(cid) + '" role="group" aria-labelledby="ssT-' + esc(cid) + '">' + cab +
+        '<div class="sup-ss-ent"><div class="sup-ss-tt">Entram no texto</div>' + (lin ? '<div class="sup-ss-g">' + lin + '</div>' : '<small class="sup-cinza">Nenhum serviço desta medição entra no texto.</small>') + rotH + '</div>' + foraH +
+        '<div class="sup-ss-bts"><button type="button" class="btn primary" data-s="ss-usar" data-cid="' + esc(cid) + '">Usar esta lista no texto</button><button type="button" class="btn" data-s="ss-junta" data-cid="' + esc(cid) + '">Só juntar o que falta</button>' +
+        '<span class="sup-cinza">o texto de baixo continua editável; o nome escrito em cada serviço fica guardado para os meses seguintes</span></div></div>';
+    }
+    // Produto 07 (437 e 438): a sugestão do SIAC para "Houve serviço de OAE no mês?", pelos grupos PONTES DE MADEIRA
+    function ssOae(cid) {
+      if (!temOae(cid) || !ssVale(cid, mesSel)) return '';
+      var x = ssRascunho(cid, mesSel, null), mN = mesNome(mesSel).split(' de ')[0];
+      if (x.lendo || x.erro) return '';
+      if (x.sem || x.semSv) return '<span class="sup-ss-oae">Sugestão do SIAC: sem a medição de ' + esc(mN) + ' no SIAC, o site não sugere. A escolha continua com vocês.</span>';
+      var gs = x.g.gruposOae.length ? ' (' + x.g.gruposOae.join('; ') + ')' : '';
+      if (!x.g.oae.length) return '<span class="sup-ss-oae">Sugestão do SIAC: <b>Não</b>. Nenhum item dos grupos PONTES DE MADEIRA' + esc(gs) + ' foi medido na ' + x.n + 'ª. Quando houver, a sugestão vira "Sim" e lista o serviço da ponte. A escolha continua com vocês.</span>';
+      var l = [], vis = {}; x.g.oae.forEach(function (o) { var nm = SS.nome(o.cod, o.desc, x.G); if (vis[nm]) return; vis[nm] = 1; l.push(nm + ' (' + ssQ(o.q, o.un) + ')'); });
+      return '<span class="sup-ss-oae">Sugestão do SIAC: <b>Sim</b>. Medido na ' + x.n + 'ª nos grupos PONTES DE MADEIRA' + esc(gs) + ': ' + esc(l.join('; ')) + '. A escolha continua com vocês.</span>';
+    }
+    // o selo e o que depende do que está marcado, sem redesenhar o que se digita
+    function ssAtualiza(cid) {
+      var q = f && f.querySelector('.sup-ss[data-cid="' + cid + '"]'); if (!q) return;
+      var x = ssRascunho(cid, mesSel, ssE(cid)); if (!x.nomes) return;
+      var sl = q.querySelector('.sup-ss-selo'); if (sl) sl.outerHTML = ssSelo(ssBate(x, ssTexto(cid, mesSel)));
+    }
+    function ssRefaz(cid, foco) {
+      var q = f && f.querySelector('.sup-ss[data-cid="' + cid + '"]'); if (!q) return;
+      var dt = q.querySelector('.sup-ss-fora'); if (dt) ssE(cid).foraAb = dt.open;
+      q.outerHTML = ssHtml(cid, mesR && mesR.textos, !!mesR);
+      var n = foco && f.querySelector(foco); if (n) { try { n.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
+    }
+    function ssCampo(t) {
+      var q = t.closest('.sup-ss'); if (!q || !mesR) return false;
+      var cid = q.getAttribute('data-cid'), est = ssE(cid);
+      if (t.hasAttribute('data-ssk')) { est.k[t.getAttribute('data-ssk')] = t.checked; var nn = q.querySelector('[data-ssn="' + t.getAttribute('data-ssk') + '"]'); if (nn) nn.disabled = !t.checked; }
+      else if (t.hasAttribute('data-ssn')) est.nome[t.getAttribute('data-ssn')] = t.value;
+      else if (t.hasAttribute('data-ssrot')) { est.rotOn = t.checked; [].forEach.call(q.querySelectorAll('[data-ssr]'), function (z) { z.disabled = !t.checked; }); }
+      else if (t.hasAttribute('data-ssr')) est.rot[t.getAttribute('data-ssr')] = t.checked;
+      else if (t.hasAttribute('data-ssup')) { if (!t.checked) return true; est.up[t.getAttribute('data-ssup')] = 1; ssRefaz(cid, '.sup-ss[data-cid="' + cid + '"] [data-ssn="' + t.getAttribute('data-ssup') + '"]'); api.toast('Subiu para "Entram no texto".', 2500); return true; }
+      else return false;
+      ssAtualiza(cid); return true;
+    }
+    function ssAcao(a, b) {
+      if (mesGrav) { api.toast('Gravando: espere terminar.', 3000); return; }
+      var cid = b.getAttribute('data-cid'), est = ssE(cid), x = ssRascunho(cid, mesSel, est), ta = f.querySelector('textarea[data-mt="servicos"]');
+      if (!x.nomes || !ta || !mesR || !mesR.textos) return;
+      if (!x.nomes.length) { api.toast('Marque ao menos um serviço.', 3000); return; }
+      var hoje = ta.value.split('\n').map(function (y) { return y.trim(); }).filter(Boolean), hl = hoje.map(SS.letras), nova;
+      if (a === 'ss-junta') nova = hoje.concat(x.nomes.filter(function (n) { return hl.indexOf(SS.letras(n)) < 0; }));
+      else {   // troca a lista; o que já estava no texto fica na ordem de antes, o novo vem depois
+        var nl = x.nomes.map(SS.letras);
+        nova = hoje.filter(function (h, i) { return nl.indexOf(hl[i]) >= 0 && hl.indexOf(hl[i]) === i; }).concat(x.nomes.filter(function (n) { return hl.indexOf(SS.letras(n)) < 0; }));
+      }
       ta.value = nova.join('\n'); ta.dispatchEvent(new Event('input', { bubbles: true }));
-      api.toast(a === 'sug-junta' ? 'Serviços juntados à lista (salve o mês para guardar).' : 'Lista trocada pelos serviços marcados (salve o mês para guardar).', 4000);
+      // o mês guarda qual medição foi conferida e o que a pessoa tirou de propósito (o aviso do Painel não volta a pedir esses)
+      mesR.textos.siac = { n: x.n, sem: x.ent.filter(function (e) { return est.k[e.k] === false; }).map(function (e) { return e.k; }) };
+      // o nome curto: um por código, para todos os contratos (só o que mudou)
+      var G = ssNomes(), novo = JSON.parse(JSON.stringify(G)), mud = 0;
+      x.ent.forEach(function (e) { var v = est.nome[e.k]; if (v == null) return; v = String(v).replace(/\s+/g, ' ').trim(); if (v && v !== SS.nome(e.k, e.desc, G)) { novo[e.k] = v; mud++; } });
+      var gu = !mud || (api.gravarSup && api.gravarSup('servNomes', novo));
+      api.toast((a === 'ss-junta' ? 'Juntados ao texto os serviços que faltavam' : 'A lista do texto foi trocada pela do SIAC') + ' (salve o mês para guardar).' + (mud ? (gu ? ' ' + mud + (mud > 1 ? ' nomes guardados' : ' nome guardado') + ' para os meses seguintes.' : ' O nome não ficou guardado (sem permissão, ou o site está só para consulta nesta aba).') : ''), 5000);
+      ssAtualiza(cid);
+    }
+    // o aviso do Painel do mês (decisão 3 de 18/12, sem travar): o texto já conferido e o SIAC com um serviço que não está nele
+    function ssAvisos(iso) {
+      var cs = relCts('05A', iso).concat(relCts('05B', iso)).filter(function (id, i, a) { return a.indexOf(id) === i && ctX(id); }), out = [];
+      cs.forEach(function (cid) {
+        var r = mesRow(cid, iso), t = r && r.dados && r.dados.textos; if (!t || !t.conf) return;
+        var x = ssRascunho(cid, iso, null); if (!x.nomes) return;
+        var sem = t.siac && t.siac.n === x.n ? t.siac.sem || [] : [], txt = limpaServ(t.servicos).map(SS.letras);
+        var falta = x.ent.filter(function (e) { return sem.indexOf(e.k) < 0 && txt.indexOf(SS.letras(x.nomeDe(e))) < 0; }).map(x.nomeDe);
+        if (falta.length) out.push({ cid: cid, falta: falta });
+      });
+      return out;
+    }
+    function ssAvisosHtml(rf) {
+      var l = ssAvisos(rf.iso), mN = mesNome(rf.iso).split(' de ')[0]; if (!l.length) return '';
+      return l.map(function (a) {
+        var c = ctX(a.cid), num = c ? n3(c) : a.cid.replace('ct-', '');
+        return '<div class="sup-ss-faixa sup-ss-av" data-cid="' + esc(a.cid) + '"><b>CT ' + esc(num) + ' · ' + esc(mN) + ':</b> o SIAC trouxe ' + (a.falta.length > 1 ? a.falta.length + ' serviços que não estão' : 'um serviço que não está') + ' no texto (exemplo: "' + esc(a.falta[0]) + '"). ' +
+          '<button type="button" class="sup-ss-link" data-s="pg" data-v="mes:' + esc(a.cid) + '" data-mes="' + esc(rf.iso) + '" data-rola="textos">Abrir os textos de ' + esc(mN) + '</button></div>';
+      }).join('');
     }
     function mesTextos(cid, d) {
       var t = d && d.textos, ed = !!mesR, ant = mesSoma(mesSel, -1), r0 = mesRow(cid, ant), c = ct(cid);
@@ -5157,15 +5357,15 @@
       var prev = '<div class="sup-prev sup-txt-prev"><b>Produto ' + (temOae(cid) ? '05B' : '05A') + ' · Serviços executados</b>' + txtPrev(cid, t, mesSel) + '</div>' + dif +
         (semSnv ? '<p class="sup-nota">Sem o SNV na ficha, o parágrafo sai sem ele. <button type="button" class="btn small" data-s="pg" data-v="ficha:' + esc(cid) + '">Abrir a ficha</button></p>' : '');
       if (!ed) {
-        return prev + '<div class="sup-txt"><b>Produto 02 · Componente ambiental</b><p>' + (t.ambiental ? esc(t.ambiental) : '<em class="sup-falta">em branco</em>') + '</p></div>' +
-          (temOae(cid) ? '<div class="sup-txt"><b>Produto 07 · Serviços executados (OAE)</b><p>' + (t.oaeTeve === 'nao' ? esc(oaeNao(cid, mesSel)) : t.oae && t.oaeTeve === 'sim' ? esc(t.oae) : t.oaeTeve === 'sim' ? '<em class="sup-falta">em branco</em>' : '<em class="sup-falta">a definir</em>') + '</p><p>' + (t.oaeTeve === 'sim' ? 'Houve serviço de OAE no mês' : t.oaeTeve === 'nao' ? 'Não houve serviço de OAE no mês' : '<em class="sup-falta">Houve serviço de OAE? a definir</em>') + '</p></div>' : '') +
+        return ssHtml(cid, t, false) + prev + '<div class="sup-txt"><b>Produto 02 · Componente ambiental</b><p>' + (t.ambiental ? esc(t.ambiental) : '<em class="sup-falta">em branco</em>') + '</p></div>' +
+          (temOae(cid) ? '<div class="sup-txt"><b>Produto 07 · Serviços executados (OAE)</b><p>' + (t.oaeTeve === 'nao' ? esc(oaeNao(cid, mesSel)) : t.oae && t.oaeTeve === 'sim' ? esc(t.oae) : t.oaeTeve === 'sim' ? '<em class="sup-falta">em branco</em>' : '<em class="sup-falta">a definir</em>') + '</p><p>' + (t.oaeTeve === 'sim' ? 'Houve serviço de OAE no mês' : t.oaeTeve === 'nao' ? 'Não houve serviço de OAE no mês' : '<em class="sup-falta">Houve serviço de OAE? a definir</em>') + '</p>' + ssOae(cid) + '</div>' : '') +
           '<div class="sup-txt"><b>Controle tecnológico no mês</b><p>' + (t.ctrl === 'sim' ? 'Houve ensaios (entram como anexo)' : t.ctrl === 'nao' ? 'Não houve serviço que precise de controle tecnológico' : '<em class="sup-falta">a definir</em>') + '</p></div>';
       }
-      return prev + sugHtml(cid, t) + '<label class="sup-txt-ed"><b>Serviços executados no mês</b><span class="sup-cinza">um por linha; o site põe o ponto e vírgula e o ponto final</span>' +
+      return ssHtml(cid, t, true) + prev + '<label class="sup-txt-ed"><b>Serviços executados no mês</b><span class="sup-cinza">um por linha; o site põe o ponto e vírgula e o ponto final</span>' +
         '<textarea data-mt="servicos" rows="' + Math.max(4, (t.servicos || []).length + 1) + '">' + esc((t.servicos || []).join('\n')) + '</textarea></label>' +
         '<label class="sup-txt-ed"><b>Produto 02 · Componente ambiental</b><textarea data-mt="ambiental" rows="3">' + esc(t.ambiental || '') + '</textarea></label>' +
         (temOae(cid) ? '<label class="sup-txt-ed"><b>Produto 07 · Houve serviço de OAE no mês?</b><span class="sup-cinza">decide o texto, o registro fotográfico e as considerações</span><select data-mt="oaeTeve"><option value=""' + (!t.oaeTeve ? ' selected' : '') + '>A definir</option>' +
-          '<option value="sim"' + (t.oaeTeve === 'sim' ? ' selected' : '') + '>Sim (descreva o serviço; as fotos entram como anexo)</option><option value="nao"' + (t.oaeTeve === 'nao' ? ' selected' : '') + '>Não houve serviço de OAE</option></select></label>' +
+          '<option value="sim"' + (t.oaeTeve === 'sim' ? ' selected' : '') + '>Sim (descreva o serviço; as fotos entram como anexo)</option><option value="nao"' + (t.oaeTeve === 'nao' ? ' selected' : '') + '>Não houve serviço de OAE</option></select>' + ssOae(cid) + '</label>' +
           (t.oaeTeve === 'sim' ? '<label class="sup-txt-ed"><b>Produto 07 · Serviços executados (OAE)</b><textarea data-mt="oae" rows="3">' + esc(t.oae || '') + '</textarea></label>'
             : '<div class="sup-txt"><b>Produto 07 · Serviços executados (OAE)</b><p>' + (t.oaeTeve === 'nao' ? esc(oaeNao(cid, mesSel)) : '<em class="sup-cinza">escolha acima: com "Sim" abre o campo para descrever o serviço; com "Não" o site escreve a frase</em>') + '</p></div>') : '') +
         // v361: controle tecnológico do mês (Produtos 05A e 05B): com ensaio, as páginas entram como anexo; sem, o texto padrão
@@ -5535,6 +5735,7 @@
         if (mk === 'servicos') d.textos.servicos = t.value.split('\n'); else d.textos[mk] = t.value;
         if (mk === 'oaeTeve' && t.value === 'sim' && OAE_NEG.test(d.textos.oae || '')) d.textos.oae = '';   // v367 (Sol): não reabre com a frase de ausência
         var pv = f.querySelector('.sup-txt-prev'), cx = cidAt(); if (pv && mk === 'servicos') pv.innerHTML = '<b>Produto ' + (temOae(cx) ? '05B' : '05A') + ' · Serviços executados</b>' + txtPrev(cx, { servicos: limpaServ(d.textos.servicos) }, mesSel);
+        if (mk === 'servicos') ssAtualiza(cx);   // v434
       }
       else return;
       mesSujo = true;
@@ -6549,7 +6750,7 @@
       var req = {}; pvVai[cid] = req; pvErr[cid] = '';   // (Neon, 2ª) a resposta de uma leitura antiga não sobrescreve a nova
       api.medLer(cid).then(function (r) { if (pvVai[cid] === req) pvDados[cid] = r || { mps: [] }; }, function (e) { if (pvVai[cid] === req) pvErr[cid] = String((e && e.message) || e || 'erro'); })
         .then(function () { if (pvVai[cid] !== req) return; pvVai[cid] = false; anxDfpMemo = {};
-          var sl = f && f.isConnected && f.querySelector('.sup-sug-lendo[data-cid="' + cid + '"]'); if (sl && sugT[cid]) sl.outerHTML = sugHtml(cid, sugT[cid]); /* v376: só a caixa de sugestões, sem redesenhar o que está sendo digitado */ if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || (pg.indexOf('rel:') === 0 && !sujo) || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); });
+          var sl = f && f.isConnected && f.querySelector('.sup-ss-lendo[data-cid="' + cid + '"]'); if (sl) { var rT = mesRow(cid, mesSel); sl.outerHTML = ssHtml(cid, mesR ? mesR.textos : rT && rT.dados && rT.dados.textos, !!mesR); var so = f.querySelector('[data-mt="oaeTeve"]'); if (so && mesR && !so.parentNode.querySelector('.sup-ss-oae')) so.insertAdjacentHTML('afterend', ssOae(cid)); } /* v376/v434: só o quadro do SIAC, sem redesenhar o que está sendo digitado */ if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || (pg.indexOf('rel:') === 0 && !sujo) || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); });
     }
     function pvMeses(ini, fim) { var d = Number(dias(ini, fim)); return d > 0 ? Math.max(1, Math.round(d / 30.4375)) : 0; }   // 558: 1.095 dias = 36 meses
     // v386 (N07): o ponto só é de milhar quando há vírgula ou mais de um ponto em grupos de 3; "1250.75" é decimal; "1.250" (sem vírgula) é ambíguo e é recusado
@@ -7124,11 +7325,11 @@
         if (a === 'pn-todos') { pnTodos[b.dataset.v] = !pnTodos[b.dataset.v]; desenha('manter'); var bt3 = f.querySelector('[data-s="pn-todos"][data-v="' + b.dataset.v + '"]'); if (bt3) { bt3.focus({ preventScroll: true }); bt3.scrollIntoView({ block: 'nearest' }); } return; }
         if (a === 'pg-folha-x') { fechaFolha(); return; }
         if (a === 'pg' && b.closest('.sup-folha')) { if (b.dataset.v === pg) { fechaFolha(); return; } var dv = dmVolta, pg0 = pg; pgFolha = false; dmVolta = false; ir(b.dataset.v); if (pg === pg0) { dmVolta = dv; fechaFolha(); } return; }   /* a página aberta: só fecha (N14); a de cima de uma subpágina volta a ela, como na coluna do computador; troca recusada: a folha fecha e nada mais muda */
-        if (a === 'pg') { if (b.closest('.sup-nav, .sup-abas')) dmVolta = false; if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) return; if (!relOcupado()) selMed(b.dataset.mes); } ir(b.dataset.v); }
+        if (a === 'pg') { if (b.closest('.sup-nav, .sup-abas')) dmVolta = false; if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) return; if (!relOcupado()) selMed(b.dataset.mes); } var ro = b.dataset.rola; ir(b.dataset.v); if (ro && f) { var sc0 = f.querySelector('#supSec-' + ro); if (sc0) sc0.scrollIntoView({ block: 'start' }); } }   // v434: o aviso do Painel abre já nos Textos do mês
         else if (a === 'gravar') gravar(b.dataset.cid);
         else if (a === 'cert-salvar') certSalvar();
         else if (/^s3-/.test(a)) s3Acao(a);
-        else if (/^sug-/.test(a)) sugAcao(a, b);
+        else if (/^ss-/.test(a)) ssAcao(a, b);   // v434
         else if (a === 'conc-dec') concGrava(b);
         else if (a === 'aj-usa' || a === 'aj-volta') ajGrava(b, a === 'aj-usa');
         else if (a === 'hist-ver') histVer(b.getAttribute('data-a'), b.getAttribute('data-k'));
@@ -7190,6 +7391,7 @@
       });
       f.addEventListener('change', function (e) {
         var t = e.target;
+        if (t.hasAttribute && t.type === 'checkbox' && (t.hasAttribute('data-ssk') || t.hasAttribute('data-ssrot') || t.hasAttribute('data-ssr') || t.hasAttribute('data-ssup'))) { ssCampo(t); return; }   // v434: o quadro do SIAC
         if (t.hasAttribute && t.hasAttribute('data-evt-pdf')) {   // v376 (melhoria 15): o PDF do evento vai para o Drive da medição do 393 (entra no pacote)
           var cP = t.getAttribute('data-evt-pdf'), rP = relRef(), fP = t.files, cc = ctX(cP);
           if (rP && rP.iso !== mesSel) api.toast('Escolha no alto a medição de ' + mesNome(mesSel) + ' para anexar o PDF deste mês.', 6000);
@@ -7241,6 +7443,7 @@
         if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (r.dataset.s === 'icm-ct') { icmCt = r.dataset.cid; desenha('manter'); } else ir(r.dataset.v); }
       });
       f.addEventListener('input', function (e) {
+        if (e.target.hasAttribute('data-ssn')) { ssCampo(e.target); return; }   // v434: o nome curto do serviço
         if (e.target.hasAttribute('data-pac-ent')) { if (pacObj()) pacObj().muda(e.target); return; }   // v392 (N15): o processo SEI fica guardado a cada letra
         if (e.target.hasAttribute('data-oa')) { if (window.SupOaes) window.SupOaes.campo(oaCtx(), e.target); return; }   // v376
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
