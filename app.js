@@ -7028,6 +7028,7 @@
   function mdAberto() { return (medicoes && medicoes.aberto && medicoes.aberto()) || ''; }
   function abrirMedicoes() {
     if (!temMedicoes()) return;
+    assentaPend = false;   // v433 (Neon, 6ª)
     ctsMedicoes().forEach(function (c) { if (parte(c, 'med') && analise.estado[c.id] === 'erro') delete analise.estado[c.id]; });
     var ja = medicoesOn, hs = history.state || {}, casa = visaoOn ? !!hs.tela : !!hs.casa;
     setVisao(false); medicoesOn = true;
@@ -7044,8 +7045,11 @@
   // medicoes.js avisa: um contrato foi aberto (da lista: passo novo; de outro contrato: a mesma entrada)
   // v433 (Neon, 2ª): a entrada de uma folha de Medições aberta não passa a marca (mdFolha) para a entrada que o app reaproveita
   function semMdFolha(s) { if (s.mdFolha) { delete s.mdFolha; delete s.sub; } return s; }   // (3ª) e o sub: abaixo dela não está a lista
-  // v433 (Neon, 5ª): a tela nova fica na entrada de uma folha de Medições que fechou (o app não empilha): ela perde a marca
-  function tiraMdFolhaEntrada() { var s = history.state; if (s && s.mdFolha) { try { history.replaceState(semMdFolha(Object.assign({}, s)), ''); } catch (e) { /* segue sem histórico */ } } }
+  // v433 (Neon, 6ª): a troca de pessoa com uma camada por cima (janela, Ctrl+K): a entrada de Medições de quem saiu fica embaixo
+  // dela; quando a camada sai do histórico, essa entrada vira a da Visão geral, sem o #medicoes (o popstate cuida, antes do
+  // hashchange). Some quando a pessoa nova entra em Medições
+  var assentaPend = false;
+  function camadaEntrada(s) { return !!(s && (s.modal || s.escolha || s.glFolha || s.glJan || s.mpFoto)); }
   function mdAbriu(id, daLista) {
     if (!medicoesOn) return;
     var hs = semMdFolha(Object.assign({}, history.state || {}));
@@ -8038,16 +8042,22 @@
       if (!tp) { modalErr(f, 'Escolha o tipo do contrato.'); return; }
       var dup = numeroRepetido(numero);
       if (dup) { modalErr(f, 'Já existe o ' + ctNome(dup) + ' com este número.'); return; }
-      closeModal(tiraMdFolhaEntrada);   // v433 (Neon, 5ª): o contrato novo fica na entrada de baixo (sem passo novo): com uma folha de Medições aberta, ela perde a marca
-      var nc = novoContrato(tp.value, ref, numero, lote);
-      state.contracts.push(nc);
-      state.activeId = nc.id;
-      ui.contractOpen = true; ui.open = {}; ui.ctEdit = nc.id;   // contrato novo: já abre no formulário
-      var ncVisao = visaoOn;
-      setVisao(false);
-      renderAll();
-      if (ncVisao) window.scrollTo(0, 0);
-      afterEdit('new-contract', nc);
+      // v433 (Neon, 6ª): a tela troca depois que a janela sai do histórico (closeModal é assíncrono). Antes, o setVisao(false) tirava o
+      // #medicoes da entrada da janela, o Voltar dela caía na de baixo (ainda #medicoes) e o hashchange devolvia a pessoa a Medições.
+      // O contrato novo continua na entrada de baixo (sem passo novo, como sempre); se ela é de Medições, passa a dizer o contrato
+      var tipoNc = tp.value, ncVisao = visaoOn;
+      closeModal(function () {
+        var hs = history.state || {};
+        var nc = novoContrato(tipoNc, ref, numero, lote);
+        state.contracts.push(nc);
+        state.activeId = nc.id;
+        ui.contractOpen = true; ui.open = {}; ui.ctEdit = nc.id;   // contrato novo: já abre no formulário
+        setVisao(false);
+        renderAll();
+        if (hs.md || hs.mdFolha) { try { history.replaceState({ pg: pg, id: nc.id, casa: !!hs.casa, n: hs.n || 0 }, ''); } catch (eH) { /* segue sem histórico */ } }
+        if (ncVisao) window.scrollTo(0, 0);
+        afterEdit('new-contract', nc);
+      });
     });
   }
 
@@ -10496,11 +10506,13 @@
     if (ncPag) { if (ncPag.aberta()) closeModal(); ncPag = null; }
     ncqCad = {}; try { localStorage.removeItem(NCQ_KEY); } catch (e) { /* sem armazenamento */ }   // v415: o croqui guardado para o campo
     if (window.NcCroqui) window.NcCroqui.limpa();
+    if (folhaCt) folhaCtFecha(false);   // v433 (Neon, 6ª): o Ctrl+K aberto por quem saiu também fecha
     setVisao(true);
     // v433 (Neon, 5ª): quem entra vê a Visão geral: a entrada vira a dela (antes ficava a de Medições de quem saiu, até com a
-    // folha). Uma janela por cima fica com a dela
+    // folha). (6ª) Com uma camada por cima, a de baixo vira a da Visão geral quando a camada sai do histórico (assentaPend)
     var hsL = history.state || {};
-    if (!hsL.modal && !hsL.escolha && !hsL.glFolha && !hsL.glJan && !hsL.mpFoto) { try { history.replaceState({ tela: 'geral', n: 0 }, ''); } catch (eL) { /* segue sem histórico */ } }
+    if (!camadaEntrada(hsL)) { try { history.replaceState({ tela: 'geral', n: 0 }, ''); } catch (eL) { /* segue sem histórico */ } }
+    else assentaPend = true;
     keepSync();
   }
   // classes do corpo conforme o papel e o contrato aberto (o CSS esconde o que o papel não usa)
@@ -11814,6 +11826,11 @@
     // Voltar (Android e navegador): a janela aberta e a escolha do contrato aberta só fecham; tela inicial e suas partes; páginas do contrato.
     // Uma página de contrato antiga com a tela inicial na tela (o app abriu dentro do contrato): pula para trás
     window.addEventListener('popstate', function (e) {
+      var sAs = null;
+      if (assentaPend && !camadaEntrada(e.state)) {   // v433 (Neon, 6ª): a camada de quem saiu deixou o histórico
+        assentaPend = false;
+        if (e.state && (e.state.md || e.state.mdFolha)) { try { history.replaceState({ tela: 'geral', n: 0 }, '', location.pathname + location.search); sAs = history.state; } catch (eA) { /* segue sem histórico */ } }
+      }
       if (modalPula) { modalPula = false; var fm = modalDepois; modalDepois = null; if ($('modal')) modalPoeHist(); if (fm) fm(); return; }
       if (escPula) { escPula = false; var f = escDepois; escDepois = null; if (f) f(); return; }
       var vp = voltaPend; voltaPend = null;   // v227: "Voltar ao mapa" pediu este passo
@@ -11833,7 +11850,7 @@
       if ($('modal')) { modalHist = false; if ($('modal').dataset.ocupado) modalPoeHist(); else if (modalCancela && modalCancela() === false) modalPoeHist(); return; }   // v336: barrou (não salvo): a entrada volta
       if (folhaCt) { folhaCtFecha(true); return; }   // v277: a folha de contratos do celular
       if (escolha) { fechaEsc(true); return; }
-      var s = e.state || {};
+      var s = sAs || e.state || {};
       if (s.glJan && glJanAberta()) return;
       if (s.modal || s.glFolha || s.mpFoto || s.glJan) { try { history.back(); } catch (er) { /* segue */ } return; }   // entrada de uma janela que ficou por baixo de outra tela
       // v226: entrada de Medições (sem as medições liberadas, passa adiante)
