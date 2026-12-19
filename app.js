@@ -6857,6 +6857,9 @@
       // v306: o 393 fica fora de state.contracts, então o campo vai direto para a fila (applyOps o reaplica até subir)
       sup393: function () { return (banco.sup || []).filter(function (x) { return x.id === 'ct-393'; })[0] || (banco.sup || [])[0] || null; },
       gravarSup: function (campo, v) { return supGrava(campo, v); },
+      // v434 (Neon, 1ª): um subcampo só (servNomes.<código>), para duas pessoas renomeando códigos diferentes não se apagarem;
+      // online: se o aparelho está com o banco agora (sem rede, a gravação fica na fila e sobe quando a conexão voltar)
+      gravarSupSub: function (campo, sub, v) { return supGravaSub(campo, sub, v); }, online: function () { return !!banco.online && navigator.onLine !== false; },
       // v374 (Sol, F5): a ficha do 393 já chegou ao banco (nada dela esperando na fila de envio)
       // (Sol, 20ª) a situação da gravação que acrescentou a entrada `em` em ficha[chave] do 393: 'pendente' (na fila), 'recusada'
       // (guardada à parte) ou '' (subiu, ou não é desta aba). Olha só a operação que mudou essa chave e trouxe essa entrada
@@ -6995,12 +6998,30 @@
   }
   function supGrava(campo, v) {
     var c = (banco.sup || []).filter(function (x) { return x.id === 'ct-393'; })[0];
-    if (!c || !banco.on || !banco.login || nivel() < 2 || readOnly()) return false;
+    if (!c || !banco.on || !banco.login || nivel() < 2 || banco.login.papel === 'equipe' || readOnly()) return false;   // v434 (Neon, 1ª): a equipe de campo não grava cadastro da supervisora
     var a = {}, b = {}; a[campo] = c[campo]; b[campo] = v;
     var cf = fieldDiff(a, b, false, new Date().toISOString());
     if (!cf) return true;
     c[campo] = clone(v);
     enqueue([{ t: 'contrato_campos', id: c.id, nome: ctNome(c), campos: cf }]);
+    keepSync();
+    scheduleFlush(300);
+    return true;
+  }
+  // v434: grava ct-393.dados.<campo>.<sub> sozinho; o banco (_mesclar) aceita o caminho de dois níveis e o que outra pessoa
+  // gravou nos outros subcampos fica. v = undefined apaga o subcampo
+  function supGravaSub(campo, sub, v) {
+    var c = (banco.sup || []).filter(function (x) { return x.id === 'ct-393'; })[0];
+    if (!c || !banco.on || !banco.login || nivel() < 2 || banco.login.papel === 'equipe' || readOnly() || !sub || /\./.test(sub)) return false;
+    var o = c[campo] && typeof c[campo] === 'object' && !Array.isArray(c[campo]) ? c[campo] : null, a = o ? o[sub] : undefined;
+    if (same(a === undefined ? null : a, v === undefined ? null : v)) return true;
+    var f = { em: new Date().toISOString() }, cp = {};
+    if (v !== undefined) f.v = clone(v);
+    if (a !== undefined) f.a = clone(a);
+    cp[campo + '.' + sub] = f;
+    if (!o) o = c[campo] = {};
+    if (v === undefined) delete o[sub]; else o[sub] = clone(v);
+    enqueue([{ t: 'contrato_campos', id: c.id, nome: ctNome(c), campos: cp }]);
     keepSync();
     scheduleFlush(300);
     return true;
@@ -9522,7 +9543,8 @@
     kmContrato: 'KM do contrato', kmConferir: 'KM a conferir', localRelatorio: 'local (relatório fotográfico)',
     kmLocal: 'km local (fora do eixo)', ramal: 'segmento do SNV do km local', estaca: 'km por estaca',
     kmIniContrato: 'KM inicial do contrato', kmFimContrato: 'KM final do contrato', snvContrato: 'SNV do contrato', snvVersao: 'versão do SNV do contrato', superficie: 'superfície da pista', rotuloTipo: 'nome do tipo na lista', rotuloKmContrato: 'rótulo do km do contrato', gruposExtras: 'grupos só deste contrato', kmFimMapa: 'fim do desenho no mapa', posEixo: 'posição no eixo', prazos: 'prazos', valores: 'valores (PI)',
-    obsFolha: 'observações da folha', trechos: 'limites dos trechos', descricao: 'descrição', classe: 'classe do item', ficha: 'ficha dos relatórios'
+    obsFolha: 'observações da folha', trechos: 'limites dos trechos', descricao: 'descrição', classe: 'classe do item', ficha: 'ficha dos relatórios',
+    servNomes: 'nomes curtos dos serviços do SIAC', equipeSup: 'equipe da supervisora'
   };
   // cid: o contrato do campo, quando se sabe. Na conservação, a mesma chave pode ter nome diferente na pista de revestimento
   // primário e na pavimentada (erosao: "Aterros e erosões" x "Aterros, erosões, barreiras"): vale o grupo do contrato
@@ -9532,6 +9554,7 @@
       var s = (c ? servicesOf(c) : []).find(function (x) { return x.key === ck; }) || GRUPOS_TODOS.find(function (x) { return x.key === ck; });
       return s ? s.short : ck;
     }
+    if (k.indexOf('servNomes.') === 0) return k === 'servNomes.sinal-obra' ? 'nome curto da sinalização de obra (SIAC)' : 'nome curto do serviço ' + k.slice(10) + ' do SIAC';   // v434
     return FIELD_NAMES[k] || k;
   }
   // nome de tela do contrato pelo id, buscado neste aparelho (histórico, conflitos, propostas, lixeira); sem ele, o texto que veio
@@ -9763,6 +9786,8 @@
     if (campo === 'trechos' && Array.isArray(v)) return v.length ? v.map(fmtKm).join('; ') : '(nenhum)';
     if (Array.isArray(v)) return v.length + (v.length === 1 ? ' item' : ' itens');
     if (typeof v === 'number') return fmt(v, v % 1 ? 2 : 0);
+    if (campo === 'servNomes' && typeof v === 'object') { var nN = Object.keys(v).length; return nN + (nN === 1 ? ' nome' : ' nomes'); }   // v434
+    if (typeof v === 'object') return '(dados)';   // v434 (Neon, 1ª): nunca "[object Object]"
     var s = String(v);
     return '"' + (s.length > 60 ? s.slice(0, 57) + '…' : s) + '"';
   }
