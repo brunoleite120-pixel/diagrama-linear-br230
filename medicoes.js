@@ -566,7 +566,7 @@
       var el = host.querySelector('.md-folha'), d = dado(contrato(cid)), l = host.querySelector('.md-lista .md-etapas');
       if (el) el.parentNode.removeChild(el);
       if (d && l) l.innerHTML = etapasHtml(d);
-      if (folhaHist && !viaVoltar) { folhaPula = true; try { history.back(); } catch (e) { folhaPula = false; } }
+      if (folhaHist && !viaVoltar && history.state && history.state.mdFolha) { folhaPula = true; try { history.back(); } catch (e) { folhaPula = false; } }
       folhaHist = false;
       focaSeletor();
     }
@@ -2012,7 +2012,7 @@
     // no SEI. Os dois últimos ficam no Drive da equipe (pasta "Documentos das medições BR-230" / contrato / "08ª medição (2026-05)" /
     // assunto), lidos e enviados pelo script do Drive (docs_*). Veem: Administrador, engenheiro, auxiliar e analista (nos contratos
     // dele); enviam: Administrador e engenheiro. Ver abre por cima da tela; Baixar salva; .zip junta os documentos.
-    var docs = {}, docsCache = {}, docsVelhas = {}, envia = null, envPlano = null, docBusy = '';
+    var docs = {}, docsCache = {}, docsVelhas = {}, envia = null, envPlano = null, docBusy = '', verFecha = null;   // verFecha: fecha o visor aberto (v433: o limpar() fecha)
     var ASSUNTOS = [['0 SIAC', 'Do SIAC'], ['1 Cálculo e desempenho', 'Cálculo e desempenho'], ['2 Execução', 'Execução'], ['3 Pagamento', 'Pagamento'],
       ['4 Relatórios do SIAC', 'Relatórios do SIAC no processo'], ['5 Documentos da empresa', 'Documentos da empresa'], ['6 Trâmite no DNIT', 'Trâmite no DNIT'], ['7 Anexos dos relatórios', 'Anexos dos relatórios (página Anexos da Supervisão)'], ['9 Outros', 'Outros']];
     var DOC_PESADO = 10 * 1048576, ENV_PARTE = 4 * 1048576;
@@ -2172,10 +2172,11 @@
       p.l.forEach(function (x) { tot += x.f.size; });
       envPlano = null; envia = { txt: 'Começando…', parar: false }; render();
       var g = geracao;
+      function aviso(t) { if (g === geracao) envAviso(t); }   // v433 (Neon, 2ª): o andamento de quem saiu não vai para a tela de quem entrou
       function um() {
         if (i >= p.l.length || !envia || envia.parar || g !== geracao) return Promise.resolve();   // v433: outra pessoa entrou, o envio para
         var x = p.l[i++], f = x.f, n0 = docNum(f.name);
-        envAviso('Arquivo ' + i + ' de ' + p.l.length + ' (' + x.n + 'ª medição): ' + f.name + ' · ' + tamTxt(bytes) + ' de ' + tamTxt(tot));
+        aviso('Arquivo ' + i + ' de ' + p.l.length + ' (' + x.n + 'ª medição): ' + f.name + ' · ' + tamTxt(bytes) + ' de ' + tamTxt(tot));
         return tentar(function () {
           return postOk({ acao: 'docs_enviar_inicio', contrato: c.id, pasta: op.docs.pasta(c), n: x.n, ref: x.ref, processo: x.processo, assunto: x.assunto, nome: f.name, tamanho: f.size,
             mime: f.type || 'application/octet-stream', descricao: (n0 != null ? '[' + dois(n0) + '] ' : '') + (x.processo ? 'SEI ' + x.processo + ' · ' : '') + x.n + 'ª medição de ' + nome(c) }, 120000);
@@ -2183,13 +2184,13 @@
           if (r.ja) { ja++; bytes += f.size; return; }
           var desde = 0;
           function parte() {
-            if (desde >= f.size) return Promise.resolve();
+            if (desde >= f.size || g !== geracao) return Promise.resolve();   // v433 (Neon, 2ª): outra pessoa entrou, para no pedaço
             var fim = Math.min(f.size, desde + ENV_PARTE);
             return tentar(function () {
               return b64De(f.slice(desde, fim)).then(function (s) { return postOk({ acao: 'docs_enviar_parte', up: r.up, desde: desde, total: f.size, dados: s }, 300000); });
             }, 3).then(function (r2) {
               bytes += fim - desde; desde = fim;
-              envAviso('Arquivo ' + i + ' de ' + p.l.length + ' (' + x.n + 'ª medição): ' + f.name + ' · ' + tamTxt(bytes) + ' de ' + tamTxt(tot));
+              aviso('Arquivo ' + i + ' de ' + p.l.length + ' (' + x.n + 'ª medição): ' + f.name + ' · ' + tamTxt(bytes) + ' de ' + tamTxt(tot));
               if (r2.fim) { desde = f.size; return; }
               return parte();
             });
@@ -2198,12 +2199,14 @@
         }).then(um);
       }
       um().then(function () {
+        if (g !== geracao) return;   // v433 (Neon, 2ª): o fim de um envio de quem saiu não mexe na lista nem avisa quem entrou
         var t = feitos + (feitos === 1 ? ' arquivo enviado' : ' arquivos enviados') + (ja ? ', ' + ja + ' já estava' + (ja === 1 ? '' : 'm') + ' no Drive' : '') + (envia.parar ? '. Parado no meio: o resto fica para depois.' : '.');
         envia = null; docs = {}; op.toast(t, 7000);
       }, function (e) {
+        if (g !== geracao) return;
         var t = 'O envio parou no arquivo ' + i + ' de ' + p.l.length + ': ' + ((e && e.message) || 'erro') + '. O que subiu fica; mande de novo para continuar.';
         envia = null; docs = {}; op.toast(t, 9000);
-      }).then(function () { if (op.ativa()) render(); });
+      }).then(function () { if (g === geracao && op.ativa()) render(); });
     }
     function docsDe(k) { return (docs[k] && docs[k].l) || []; }
     function docBlob(c, f, prog) {
@@ -2241,11 +2244,13 @@
     function docAcha(id) { var r = null; Object.keys(docs).forEach(function (k) { docsDe(k).forEach(function (f) { if (f.id === id) r = f; }); }); return r; }
     function docBaixar(c, f, ver) {
       if (docBusy) { op.toast('Espere o arquivo que está vindo do Drive.'); return; }
+      var g = geracao;   // v433 (Neon, 2ª): o que chega depois de outra pessoa entrar não mexe no andamento nem avisa quem entrou
       ocupa('Trazendo do Drive: ' + docBonito(f.nome) + '…');
-      docBlob(c, f, function (a, t) { ocupa('Trazendo do Drive: ' + docBonito(f.nome) + ' · ' + tamTxt(a) + ' de ' + tamTxt(t)); }).then(function (b) {
+      docBlob(c, f, function (a, t) { if (g === geracao) ocupa('Trazendo do Drive: ' + docBonito(f.nome) + ' · ' + tamTxt(a) + ' de ' + tamTxt(t)); }).then(function (b) {
+        if (g !== geracao) return;
         ocupa('');
         if (ver) verDoc(f, b); else op.salvar(f.nome, b, 'Arquivo pronto: ' + f.nome);
-      }, function (e) { ocupa(''); op.toast('Não consegui trazer o arquivo do Drive: ' + ((e && e.message) || 'erro') + '.', 7000); });
+      }, function (e) { if (g !== geracao) return; ocupa(''); op.toast('Não consegui trazer o arquivo do Drive: ' + ((e && e.message) || 'erro') + '.', 7000); });
     }
     // Ver: PDF e imagem no visor do navegador; a página do SEI (HTML) num quadro sem scripts e sem acesso ao site
     function verDoc(f, b) {
@@ -2256,7 +2261,7 @@
       cx.innerHTML = '<div class="md-ver-top"><b>' + esc(docBonito(f.nome)) + '</b><span>' + esc(tamTxt(b.size)) + '</span><button type="button" class="btn small" data-v="baixar">Baixar</button><button type="button" class="btn small" data-v="fechar">Fechar</button></div><div class="md-ver-corpo"></div>';
       var corpo = cx.querySelector('.md-ver-corpo');
       function tecla(ev) { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); fecha(); } }
-      function fecha() { document.removeEventListener('keydown', tecla, true); cx.remove(); if (url) URL.revokeObjectURL(url); if (volta && volta.focus && document.contains(volta)) volta.focus({ preventScroll: true }); }
+      function fecha() { if (verFecha === fecha) verFecha = null; document.removeEventListener('keydown', tecla, true); cx.remove(); if (url) URL.revokeObjectURL(url); if (volta && volta.focus && document.contains(volta)) volta.focus({ preventScroll: true }); }
       cx.addEventListener('click', function (ev) { var v = ev.target.closest('[data-v]'); if (!v) return; if (v.dataset.v === 'fechar') fecha(); else op.salvar(f.nome, b, 'Arquivo pronto: ' + f.nome); });
       document.addEventListener('keydown', tecla, true);
       if (t === 'SEI') {
@@ -2270,7 +2275,8 @@
         if (t === 'IMG') corpo.innerHTML = '<img alt="' + esc(docBonito(f.nome)) + '" src="' + url + '">';
         else { var fr2 = document.createElement('iframe'); fr2.setAttribute('title', docBonito(f.nome)); fr2.src = url; corpo.appendChild(fr2); }
       }
-      document.body.appendChild(cx);
+      if (verFecha) verFecha();   // um visor por vez
+      document.body.appendChild(cx); verFecha = fecha;
       cx.querySelector('[data-v="fechar"]').focus();
     }
     function ctSlug(c) { var r = /(\d+)/.exec(nome(c)); return r ? 'CT' + r[1] : slug(nome(c)); }
@@ -2278,18 +2284,20 @@
       var gs = docsGrupos(docsDe(docsKey(c, m))), l = [];
       gs.forEach(function (g) { g.atuais.forEach(function (f) { if (!leve || (f.tamanho || 0) <= DOC_PESADO) l.push({ f: f, pasta: g.nome }); }); });
       if (!l.length || docBusy) return;
-      var arqs = [], i = 0;
+      var arqs = [], i = 0, g = geracao;   // v433 (Neon, 2ª): outra pessoa entrou no meio, o .zip para sem tocar no andamento dela
       function vai() {
+        if (g !== geracao) { var e0 = new Error('outra pessoa entrou'); e0.fatal = true; return Promise.reject(e0); }
         if (i >= l.length) return Promise.resolve();
         var x = l[i++];
         ocupa('Juntando os documentos: ' + i + ' de ' + l.length + ' · ' + docBonito(x.f.nome));
         return docBlob(c, x.f).then(function (b) { return b.arrayBuffer(); }).then(function (ab) { arqs.push([x.pasta + '/' + x.f.nome, new Uint8Array(ab)]); }).then(vai);
       }
       vai().then(function () { return comPlanilha(); }).then(function (P) {
+        if (g !== geracao) return;
         ocupa('');
         var nm = [ctSlug(c), m.n + 'a_medicao', String(m.ref || '').slice(0, 7), leve ? 'leves' : 'documentos'].filter(Boolean).join('_') + '.zip';
         return op.salvar(nm, P.zip(arqs), 'Pacote pronto: ' + nm);
-      }).catch(function (e) { ocupa(''); op.toast('Não consegui montar o .zip: ' + ((e && e.message) || 'erro') + '.', 7000); });
+      }).catch(function (e) { if (g !== geracao) return; ocupa(''); op.toast('Não consegui montar o .zip: ' + ((e && e.message) || 'erro') + '.', 7000); });
     }
     // ---------------- v433 (item 17, prancha Downloads 5): botão "Baixar e ver (N)" na ponta da barra das abas da medição aberta.
     // N é o total da aba Arquivos (o mesmo número). No computador abre uma janelinha presa ao botão; no celular, uma folha de baixo.
@@ -2454,7 +2462,7 @@
       var era = bv; bv = false; bvChave = '';
       if (era === 'folha') {
         var el = host.querySelector('.md-bv-folha'); if (el) el.parentNode.removeChild(el);
-        if (bvHist && !viaVoltar) { folhaPula = true; try { history.back(); } catch (e) { folhaPula = false; } }
+        if (bvHist && !viaVoltar && history.state && history.state.mdFolha) { folhaPula = true; try { history.back(); } catch (e) { folhaPula = false; } }
         bvHist = false;
       } else { var p = host.querySelector('.md-bv-pop'); if (p) p.parentNode.removeChild(p); }
       if (aba === 'arquivos' && docBusy && op.ativa() && cid) render();   // a linha do andamento volta para a aba Arquivos
@@ -2475,6 +2483,8 @@
         if (x) return x.blob.arrayBuffer().then(function (ab) { arqs.push([x.nome, new Uint8Array(ab)]); });
       }, function (e) { semPlan = (e && e.message) || 'erro'; }) : Promise.resolve();
       function vai() {
+        // v433 (Neon, 2ª): outra pessoa entrou no meio: para antes do passo (sem ocupa nem docBlob na vez dela; o docBusy fica livre)
+        if (g !== geracao) { var e0 = new Error('outra pessoa entrou'); e0.fatal = true; return Promise.reject(e0); }
         if (i >= info.leves.length) return Promise.resolve();
         var x = info.leves[i++];
         ocupa(qual + 'juntando os documentos, ' + i + ' de ' + info.leves.length + ' · ' + docBonito(x.f.nome));
@@ -2749,6 +2759,12 @@
         b.focus({ preventScroll: true });
       }, 0);
     }
+    function tiraMdFolha() {
+      var s = history.state;
+      if (!s || !s.mdFolha) return;
+      s = Object.assign({}, s); delete s.mdFolha;
+      try { history.replaceState(s, ''); } catch (e) { /* segue sem histórico */ }
+    }
     function abrir(id, n, ab) {
       if (!contrato(id)) return;
       if (id !== cid) { secao = 'med'; pagTodas = false; pagAbertas = false; }
@@ -2756,7 +2772,9 @@
       if (ab === 'pag' || ab === 'ct' || ab === 'serv') secao = ab;
       if (id !== cid) { servAte = null; servTodos = false; }
       // v226: o app guarda o passo no histórico (da lista para o contrato) antes de a tela mudar
-      if (bv) fechaBv(false, true);   // v433 (Neon): antes do passo novo no histórico (a entrada da folha que fica é pulada pelo voltar)
+      // v433 (Neon, 2ª): a folha fecha antes do passo do app; trocando de contrato, a entrada da folha perde o mdFolha (o app a
+      // reaproveita para o contrato novo e o Voltar cai no contrato de antes); no mesmo contrato a folha tira a própria entrada
+      if (bv) { var outro = id !== cid && !!op.abriu; if (outro) tiraMdFolha(); fechaBv(false, outro); }
       if (op.abriu && id !== cid) op.abriu(id, !cid);
       cid = id; med = n == null ? null : n; etapas = {}; grupo = null; aba = 'grupos'; semValor = false; segAberto = ''; segTodas = false; segServ = false; segXls = false; segSem = null; segOrdem = 'km';
       var d = dado(contrato(id));
@@ -2962,6 +2980,9 @@
       tem: function (id) { var c = contrato(id); return !!c && !semMedicoes(c) && !!dado(c); },
       irContrato: function (id, ab) {
         if (!contrato(id)) return false;
+        // v433 (Neon, 2ª): uma folha aberta fecha antes. Outro contrato (pela lista do app ou pela busca): a entrada da folha perde a
+        // marca e o app a reaproveita para o contrato novo; o mesmo contrato (a busca abre outra medição dele): a folha tira a entrada
+        if (folha || bv) { if (id !== cid) { tiraMdFolha(); fechaFolha(true); fechaBv(false, true); } else { fechaFolha(); fechaBv(false); } }
         if (id !== cid) { pagTodas = false; pagAbertas = false; }
         secao = ab === 'pag' || ab === 'ct' || ab === 'serv' ? ab : 'med';
         if (id !== cid) { servAte = null; servTodos = false; }
@@ -3009,6 +3030,7 @@
       irPara: function (id) {
         id = id && contrato(id) ? id : '';
         if (id === cid) return;
+        if (folha || bv) tiraMdFolha();   // v433 (Neon, 2ª): a entrada da folha aberta vira a do contrato novo, sem a marca
         fechaFolha(true); fechaBv(false, true);
         if (!id) { cid = ''; med = null; segAberto = ''; return; }
         this.irContrato(id, '');
@@ -3021,14 +3043,17 @@
         if (bv === 'folha') { fechaBv(true, true); return true; }   // v433: a folha do "Baixar e ver"
         // o Avançar do navegador caiu na entrada de uma folha já fechada: volta sem sair da tela
         if (!history.state || !history.state.mdFolha) return false;
-        folhaPula = true;
-        try { history.back(); } catch (e) { folhaPula = false; }
+        // v433 (Neon, 2ª): só engole o próximo passo quando a entrada é da tela de Medições que está aberta; fora dela (a folha
+        // ficou para trás ao sair de Medições) volta mais um sem pular, e o app redesenha a entrada de baixo (mdRestaura)
+        var aqui = op.ativa() && (history.state.cid || '') === cid;
+        if (aqui) folhaPula = true;
+        try { history.back(); } catch (e) { folhaPula = false; return false; }
         return true;
       },
       // v433 (Neon): os documentos do Drive (lista, arquivos guardados, versões abertas) são de quem saiu; antes (v299) ficavam
       // v433: as escolhas do "Baixar e ver" sem tela, para o teste (c17): os cinco de uma lista do Drive e o plano do .zip
-      _t: { bvEscolhe: bvEscolhe, bvZipPlano: bvZipPlano },
-      limpar: function () { fechaFolha(); fechaBv(false, true); clearTimeout(bvTimer); docs = {}; docsCache = {}; docsVelhas = {}; envPlano = null; if (envia) envia.parar = true; docBusy = ''; geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; abertos = {}; host.innerHTML = ''; }
+      _t: { bvEscolhe: bvEscolhe, bvZipPlano: bvZipPlano, estado: function () { return { docBusy: docBusy, envia: !!envia, ver: !!verFecha }; } },
+      limpar: function () { fechaFolha(); fechaBv(false, true); clearTimeout(bvTimer); docs = {}; docsCache = {}; docsVelhas = {}; envPlano = null; if (envia) envia.parar = true; envia = null; if (verFecha) verFecha(); docBusy = ''; geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; abertos = {}; host.innerHTML = ''; }
     };
   };
 })();

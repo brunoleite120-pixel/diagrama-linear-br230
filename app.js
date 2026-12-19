@@ -7034,15 +7034,17 @@
     medObj();
     try {
       // já em Medições (toque no botão de novo), entrada já marcada, ou criada pelo próprio link #medicoes: só acerta a entrada
-      if (ja || hs.md || location.hash === '#medicoes') history.replaceState(hs.md ? Object.assign({}, hs, { cid: mdAberto() }) : { md: 1, cid: mdAberto(), casa: casa, n: casa ? (hs.n || 0) + 1 : 1 }, '', mdUrl());
+      if (ja || hs.md || location.hash === '#medicoes') history.replaceState(hs.md ? semMdFolha(Object.assign({}, hs, { cid: mdAberto() })) : { md: 1, cid: mdAberto(), casa: casa, n: casa ? (hs.n || 0) + 1 : 1 }, '', mdUrl());
       else history.pushState({ md: 1, cid: mdAberto(), casa: casa, n: casa ? (hs.n || 0) + 1 : 1 }, '', mdUrl());
     } catch (e) { hashMedicoes(true); }
     closeMenu(); renderAll(); syncTopbar(); window.scrollTo(0, 0);
   }
   // medicoes.js avisa: um contrato foi aberto (da lista: passo novo; de outro contrato: a mesma entrada)
+  // v433 (Neon, 2ª): a entrada de uma folha de Medições aberta não passa a marca (mdFolha) para a entrada que o app reaproveita
+  function semMdFolha(s) { delete s.mdFolha; return s; }
   function mdAbriu(id, daLista) {
     if (!medicoesOn) return;
-    var hs = history.state || {};
+    var hs = semMdFolha(Object.assign({}, history.state || {}));
     if (daLista) mdListaY = window.scrollY || 0;
     setTimeout(function () { if (medicoesOn) { renderTabs(); aplicaPg(); } }, 0);   // v246: o botão do contrato acompanha o que Medições abriu (v275: a barra também)
     try {
