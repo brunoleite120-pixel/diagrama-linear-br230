@@ -7041,7 +7041,7 @@
   }
   // medicoes.js avisa: um contrato foi aberto (da lista: passo novo; de outro contrato: a mesma entrada)
   // v433 (Neon, 2ª): a entrada de uma folha de Medições aberta não passa a marca (mdFolha) para a entrada que o app reaproveita
-  function semMdFolha(s) { delete s.mdFolha; return s; }
+  function semMdFolha(s) { if (s.mdFolha) { delete s.mdFolha; delete s.sub; } return s; }   // (3ª) e o sub: abaixo dela não está a lista
   function mdAbriu(id, daLista) {
     if (!medicoesOn) return;
     var hs = semMdFolha(Object.assign({}, history.state || {}));

@@ -542,6 +542,15 @@
     function folhaHtml(c, d) {
       return '<div class="esc md-folha"><div class="esc-f" role="dialog" aria-modal="true" aria-labelledby="mdFolhaT" tabindex="-1"><div class="esc-top"><div><h2 id="mdFolhaT">Escolher a medição</h2><p>' + esc(nome(c) + ' · ' + nMed(d.ms.length)) + '</p></div><button type="button" class="esc-x" data-md="folha-x" aria-label="Fechar">×</button></div><div class="md-etapas">' + etapasHtml(d) + '</div></div></div>';
     }
+    // v433 (Neon, 3ª): a entrada de uma folha (a de escolher a medição e a do "Baixar e ver") é um passo a mais no histórico: n
+    // (passos desde a base, a Visão geral quando casa) soma 1, como em toda entrada empilhada pelo app (mdAbriu, irPg, marcaEntrada).
+    // Assim, se a entrada ficar para trás ou for reaproveitada (sair de Medições ou trocar de contrato com a folha aberta), o
+    // history.go(-n) de "Geral" (irInicio) e de irParteGeral ainda chega à Visão geral
+    function estadoFolha() {
+      var s = Object.assign({}, history.state || {}, { mdFolha: 1 });
+      if (typeof s.n === 'number') s.n++;
+      return s;
+    }
     function abreFolha() {
       var c = contrato(cid), d = dado(c), m = d && aberta(d);
       if (!m || folha) return;
@@ -549,7 +558,7 @@
       etapas = {}; etapas[String(d.ult.etapa)] = false; etapas[String(m.etapa)] = true;
       folha = true;
       // o Voltar do Android fecha a folha (e não sai da tela)
-      try { history.pushState(Object.assign({}, history.state || {}, { mdFolha: 1 }), ''); folhaHist = true; } catch (e) { folhaHist = false; }
+      try { history.pushState(estadoFolha(), ''); folhaHist = true; } catch (e) { folhaHist = false; }
       host.insertAdjacentHTML('beforeend', folhaHtml(c, d));
       var f = host.querySelector('.md-folha .esc-f'), s = f.querySelector('.md-med-row[aria-pressed="true"]');
       f.focus({ preventScroll: true });
@@ -2451,7 +2460,7 @@
       var x0 = docs[docsKey(c, m)];
       if (docsOk() && (!x0 || (x0.estado === 'erro' && x0.erro !== 'sem_permissao'))) docsCarregar(c, m, true);
       // o Voltar do Android fecha a folha (e não sai da tela), como na folha de escolher a medição
-      if (bv === 'folha') { try { history.pushState(Object.assign({}, history.state || {}, { mdFolha: 1 }), ''); bvHist = true; } catch (e) { bvHist = false; } }
+      if (bv === 'folha') { try { history.pushState(estadoFolha(), ''); bvHist = true; } catch (e) { bvHist = false; } }
       render();
       if (bv === 'folha') { var f = host.querySelector('.md-bv-folha .esc-f'); if (f) f.focus({ preventScroll: true }); }
       else { var p = host.querySelector('.md-bv-pop button'); if (p) p.focus({ preventScroll: true }); }
@@ -2763,6 +2772,7 @@
       var s = history.state;
       if (!s || !s.mdFolha) return;
       s = Object.assign({}, s); delete s.mdFolha;
+      delete s.sub;   // v433 (Neon, 3ª): abaixo dela está o contrato de antes, não a lista: "← Medições" troca a entrada pela lista (mdVoltou)
       try { history.replaceState(s, ''); } catch (e) { /* segue sem histórico */ }
     }
     function abrir(id, n, ab) {
@@ -3029,7 +3039,7 @@
       // v226: o Voltar do app caiu numa entrada de Medições: a lista ('') ou o contrato dela, sem desenhar (o app desenha)
       irPara: function (id) {
         id = id && contrato(id) ? id : '';
-        if (id === cid) return;
+        if (id === cid) { fechaFolha(); fechaBv(false); return; }   // v433 (Neon, 3ª): Ctrl+K → Medições do mesmo contrato com a folha aberta
         if (folha || bv) tiraMdFolha();   // v433 (Neon, 2ª): a entrada da folha aberta vira a do contrato novo, sem a marca
         fechaFolha(true); fechaBv(false, true);
         if (!id) { cid = ''; med = null; segAberto = ''; return; }
@@ -3039,8 +3049,11 @@
       voltar: function () {
         if (folhaPula) { folhaPula = false; return true; }
         if (document.querySelector('.modal')) return false;
-        if (folha) { fechaFolha(true); return true; }
-        if (bv === 'folha') { fechaBv(true, true); return true; }   // v433: a folha do "Baixar e ver"
+        // v433 (Neon, 3ª): a folha só consome o Voltar que cai na própria tela de Medições (a entrada logo abaixo da folha); um
+        // history.go(-n) de "Geral" ou da Galeria/Mapa da Visão geral com a folha aberta fecha a folha e segue para o app
+        var sv = history.state || {}, mesma = op.ativa() && !!sv.md && (sv.cid || '') === cid;
+        if (folha) { fechaFolha(true); if (mesma) return true; }
+        if (bv === 'folha') { fechaBv(mesma, true); if (mesma) return true; }   // v433: a folha do "Baixar e ver"
         // o Avançar do navegador caiu na entrada de uma folha já fechada: volta sem sair da tela
         if (!history.state || !history.state.mdFolha) return false;
         // v433 (Neon, 2ª): só engole o próximo passo quando a entrada é da tela de Medições que está aberta; fora dela (a folha
