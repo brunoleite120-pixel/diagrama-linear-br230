@@ -1002,7 +1002,7 @@
       var r = artRef(), rt0 = retratoDe(rf.iso), ct = REL_CORTE[prod] && r && rf.n < r.n && relCorte.modo === 'epoca' ? relCorte.data || (rt0 && rt0.corte) || fimMes(mesSoma(rf.iso, 1)) : '';
       return [rf.n, rf.iso, prod || '', ct].join('|');
     }
-    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado()) || a2PedVivo()); }   // v429 (Neon): também o PDF final de uma OAE
+    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado()) || (window.SupSemanais && window.SupSemanais.ocupado(anxSessao)) || a2PedVivo()); }   // v429 (Neon): também o PDF final de uma OAE
     // (Sol, 16ª rodada) a troca de medição num lugar só: só para meses que o seletor tem; o "atual" volta ao automático
     function selMed(iso) {
       var a = artRef(); if (!a || !/^\d{4}-\d{2}-01$/.test(String(iso || ''))) return false;
@@ -1919,8 +1919,8 @@
           } else {
             var sv5 = tx5 ? (tx5.servicos || []).filter(function (x) { return String(x).trim(); }) : [];
             if (sv5.length) cd.servicos = sv5;
-            var semOk5 = semServOk(c.id, iso, sv5);   // v445: a lista conferida na página dos semanais
             var sei5 = seiDe(c.id, iso), foto5 = !sei5 || sei5.fotos !== 'depois'; if (sei5) cd.sei = { serv: sv5.length > 0, foto: foto5 };   // v435
+            var semOk5 = !!sei5 && semServOk(c.id, iso, sv5);   // v445: a lista conferida na página dos semanais (só enquanto a medição está fora do SEI)
             if (sei5 && !sv5.length) bl.push({ k: 'serv', nome: 'Serviços executados no mês', st: 'auto', det: 'sem a lista nos Textos do mês: o aviso diz que ela fica para o relatório seguinte' });
             else bl.push({ k: 'serv', nome: 'Serviços executados no mês', st: !sv5.length ? 'falta' : tx5.conf || semOk5 ? 'auto' : 'copia', det: !sv5.length ? 'sem a lista de serviços de ' + mesNome(iso, true) + ' nos Textos do mês' : sv5.length + (sv5.length > 1 ? ' serviços' : ' serviço') + (tx5.conf ? ' · Textos do mês' : semOk5 ? ' · dos relatórios semanais' : ' · copiados do mês anterior, falta conferir'), html: txtPrev(c.id, tx5, iso) });
           }
@@ -3998,11 +3998,12 @@
           // (Sol, 2ª rodada) todas as medições: um anexo fixo (a ART, por exemplo) vale também nos meses seguintes
           // v375 (Neon, melhoria 3): só os relatórios que usam este anexo; nas outras medições, só se for um anexo fixo (que se repete)
           if (feitos && !(opc && opc.soPacote)) {
-            var tipoK = String(key).replace(/-\d{3}(-.*)?$/, ''), usa = {};
+            var tipoK = String(key).replace(/-\d{3}(-.*)?$/, ''), usa = {}, alvoK = ANX_COMUM[tipoK] ? null : /-\d{3}-(.+)$/.exec(String(key));   // v445 (Neon): o anexo de um relatório só diz na chave qual é; não depende de os outros estarem lidos
             Object.keys(anxPdf).forEach(function (k) {
               if (!(anxPdf[k].fim || anxPdf[k].word)) return;
               var id = k.split('|')[0], nK = Number(k.split('|')[1]), vale = true;
-              if (nK === rf.n) { try { if (!(id in usa)) { var dU = anxDoRel(id, rf); usa[id] = dU.erro ? true : dU.sits.some(function (sx) { return sx.key === key; }); } vale = usa[id]; } catch (e) { vale = true; } }
+              if (nK === rf.n && alvoK) vale = id === alvoK[1];
+              else if (nK === rf.n) { try { if (!(id in usa)) { var dU = anxDoRel(id, rf); usa[id] = dU.erro ? true : dU.sits.some(function (sx) { return sx.key === key; }); } vale = usa[id]; } catch (e) { vale = true; } }
               else vale = !!(ANX_REPETE[tipoK] && nK > rf.n);
               if (vale) { var fimA = anxPdf[k].fim; anxPdf[k] = { fase: 'erro', erro: 'um anexo deste relatório (' + nomeSl + ') foi enviado ou trocado depois: baixe o Word de novo e refaça o PDF' }; guardaApagaPdf(k); fimTira(k, fimA); }
             });
@@ -7720,10 +7721,10 @@
     function semServOk(cid, iso, l) { var x = semDe(cid, iso), k = function (t) { return anxSemAc(t).replace(/[^a-z0-9]/g, ''); }, sv = ((x && x.serv) || []).map(k); return !!(sv.length && l && l.length && l.every(function (t) { return sv.indexOf(k(t)) >= 0; })); }
     // para onde vai o que o semanal traz: o P05A e o P05B sem a medição da construtora (com o aviso do SEI) e os P14 sem o relatório fotográfico
     function semDest(rf) {
-      var o = { l: [], tem: {}, lendo: false, erro: '' }, pos = {}, iso = rf.iso;
+      var o = { l: [], tem: {}, lendo: false, erro: '' }, pos = {}, iso = rf.iso, ve = anxPode();   // ve: quem abre os documentos do Drive
       var um = function (cid, prod, rot, tipo, nome, st) {
-        var c = ctX(cid), a = st || anxSit({ nome: nome, ct: n3(c) }, rf, prod);
-        o.l.push({ cid: cid, n: n3(c), num: String(c.numero || api.ctNumero(c) || '').replace(/^CT\s*/i, ''), emp: empUp(c), prod: prod, rot: rot, tipo: tipo, nome: nome, key: a.key, ok: !!a.ok, lendo: !!a.lendo, envia: !!(a.envia && anxPode()), naoEnvia: a.lendo || a.envia ? '' : a.erro || /não deu para ler/.test(a.txt || '') ? 'O Drive não respondeu: as fotos não podem ser enviadas agora.' : '' });
+        var c = ctX(cid), a = st || (ve ? anxSit({ nome: nome, ct: n3(c) }, rf, prod) : { key: '', ok: false });
+        o.l.push({ cid: cid, n: n3(c), num: String(c.numero || api.ctNumero(c) || '').replace(/^CT\s*/i, ''), emp: empUp(c), prod: prod, rot: rot, tipo: tipo, nome: nome, key: a.key, ok: !!a.ok, lendo: !!a.lendo, envia: !!(a.envia && anxPode()), semVer: !ve, naoEnvia: a.lendo || a.envia || !ve ? '' : a.erro || /não deu para ler/.test(a.txt || '') ? 'O Drive não respondeu: as fotos não podem ser enviadas agora.' : '' });
         pos[cid] = 1;
       };
       ['05A', '05B'].forEach(function (prod) {
@@ -7734,7 +7735,7 @@
           um(cid, prod, 'P' + prod, '05', 'Registro fotográfico dos semanais');
         });
       });
-      RELS.forEach(function (x) {
+      if (ve) RELS.forEach(function (x) {
         var id = x[3] || x[0]; if (!/^14/.test(id) || !relZero(id)) return;
         var d; try { d = anxDoRel(id, rf); } catch (e) { return; }
         if (d.erro) { o.lendo = true; return; }
@@ -7758,7 +7759,7 @@
       var r = mesRow(cid, iso), d = JSON.parse(JSON.stringify((r && r.dados) || {})), ab0 = msAbre;
       mudar(d, { por: api.nome(), em: new Date().toISOString() });
       mesGrav = true;
-      return mesGuarda(cid, d, r ? r.versao : 0).then(function () { if (ab0 !== msAbre) throw new Error('a janela foi fechada'); mesGrav = false; relRes = {}; anxDfpMemo = {}; },
+      return mesGuarda(cid, d, r ? r.versao : 0).then(function () { if (ab0 !== msAbre) { mesCarrega(true); return; } mesGrav = false; relRes = {}; anxDfpMemo = {}; },   // gravou: outra abertura da janela só relê
         function (e) { if (ab0 === msAbre) { mesGrav = false; if (mesVai) mesFila = true; else mesCarrega(true); } throw new Error(erroTxt(e)); });
     }
     function semCtx() {
@@ -7766,7 +7767,9 @@
         usarMes: function (iso) { if (!mesR && !edAberta() && iso && mesSel !== iso && !selMed(iso)) { mesSel = iso; mesAuto = false; } }, entregue: function (n) { return !!medEntregue(n); },
         dest: semDest, salvo: semDe, textos: function (cid, iso) { return relParte(cid, iso, 'textos'); },
         textosNovos: function (cid, iso) { var an = mesSoma(iso, -1), t = relParte(cid, an, 'textos'); return t ? copiaDe(cid, { textos: t }, an).textos : null; },   // o mês ainda sem textos: o resto vem do anterior, a conferir
-        libs: function () { return comFotos().then(comPdfJs); }, grava: semGrava, envia: anxEnviar, enviando: function () { return anxEnv; }, ocupado: function () { return mesGrav || relOcupado(); },
+        libs: function () { return comFotos().then(comPdfJs); }, grava: semGrava, envia: anxEnviar, enviando: function () { return anxEnv; }, ocupado: function () { return mesGrav || relOcupado(); }, aberta: function () { return !!(f && f.isConnected && pg === 'semanais'); },
+        msErr: function () { return msErr; }, reler: function () { msErr = ''; msCarrega(true); desenha('manter'); },
+        podeGravar: function (rf) { return !api.pode() ? 'Sem permissão para gravar.' : medEntregue(rf.n) || seiEnt(rf.iso) ? 'A medição já foi entregue: só leitura.' : mesR ? 'Salve ou cancele a edição do mês antes.' : !mesLido() ? (mesCarrega(true), 'Os meses não foram lidos direito. Lendo de novo: tente em instantes.') : mesSel !== rf.iso ? 'A medição escolhida mudou: abra a página de novo.' : ''; },
         redesenha: function (alto) { if (f && f.isConnected && pg === 'semanais') { desenha('manter'); if (alto) { var p = f.querySelector('.sup-pg'); if (p) p.scrollTop = 0; } } } };
     }
     // v376 (Sup 39–49): OAEs · P09 e P14A em sup-oaes.js (window.SupOaes, carregado na hora, como a grade de Dados do mês)
