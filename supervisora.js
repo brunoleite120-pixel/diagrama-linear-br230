@@ -6530,11 +6530,11 @@
         (pode ? '<div class="sup-ms-mao"><span>Juntar à mão:</span><select data-msm="c">' + opts + '</select><input data-msm="n" inputmode="numeric" placeholder="nº" aria-label="Número da medição"><button type="button" class="btn" data-s="ms-mao-add">Juntar</button></div>' : '') + '</section>';
     }
     // v419 (F1): "OAEs do mês · P09 e P14A" (prancha T04: o cartão com a regra e "Escolher OAEs"; a escolha abre aqui embaixo)
-    var msOaeAb = false, msOaeCand = null, msOaeVai = false, msOaeErr = '', msOaeLe = {};
+    var msOaeAb = false, msOaeCand = null, msOaeVai = false, msOaeErr = '', msOaeLe = {}, msOaeDuas = {};
     function msOaeCarrega(forca) {
       if (msOaeVai || (msOaeCand && !forca) || (msOaeErr && !forca)) return;
       msOaeVai = true; msOaeErr = ''; var ab0 = msAbre;
-      comOaes().then(function (SO) { return SO.candidatos(oaCtx()); }).then(function (r) { if (ab0 === msAbre) msOaeCand = r; }, function (er) { if (ab0 === msAbre) msOaeErr = erroTxt(er); })
+      comOaes().then(function (SO) { return SO.candidatos(oaCtx()); }).then(function (r) { if (ab0 === msAbre) { msOaeCand = r; msOaeDuas = {}; } }, function (er) { if (ab0 === msAbre) msOaeErr = erroTxt(er); })
         .then(function () { if (ab0 !== msAbre) return; msOaeVai = false; if (msVivo()) desenha('manter'); });
     }
     function m2(v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }); }
@@ -6560,7 +6560,7 @@
           (p14.length ? '<ul>' + p14.map(function (x) { return '<li>' + esc(x.nome) + ' · inspeção de ' + esc(dBr(x.data)) + (x.nota ? ' <small>' + esc(x.nota) + '</small>' : '') + tira('p14', x.k + '|' + x.id) + '</li>'; }).join('') + '</ul>' : '') +
           '<small class="sup-cinza">' + saldo(b14) + '</small></div></div>';
       if (msOaeAb && pode) h += msOaeEscolha(u, e);
-      return h + '<p class="sup-nota sup-cinza">Decidido em 14/12: fica a regra de hoje (P09 pela área de campo, senão croqui, senão cadastro do site; P14A por demanda, de qualquer mês).</p></section>';
+      return h + '<p class="sup-nota sup-cinza">Decidido em 14/12: fica a regra de hoje (P09 pela área de campo, senão croqui, senão cadastro do site; P14A por demanda, de qualquer mês). Desde 22/12: croqui e cadastro com mais de 10% de diferença pedem uma escolha na página da OAE.</p></section>';
     }
     function msOaeEscolha(u, e) {
       msOaeCarrega();
@@ -6571,7 +6571,7 @@
       var l9 = msOaeCand.p09.map(function (x) {
         var ja = us['p09|' + x.k], on = !!tem9[x.k], lendo = msOaeLe[x.k];
         return '<tr' + (ja ? ' class="sup-cinza"' : '') + '><td><label class="sup-ms-oae-ck"><input type="checkbox" data-mso9="' + esc(x.k) + '"' + (on ? ' checked' : '') + (ja && !on || lendo ? ' disabled' : trav) + '> <b>' + esc(x.nome) + '</b></label><small>' + esc(x.ct) + (x.de ? ' · ' + esc(x.de) : '') + '</small></td>' +
-          '<td class="n">' + (x.km != null ? kmTxt(x.km) : '—') + '</td><td class="n">' + (lendo ? 'lendo a medida…' : x.area ? m2(x.area) : '<span class="sup-falta">sem medidas</span>') + '</td><td>' + (ja ? (on ? '<span class="sup-falta">já entrou na ' + ordinal(ja) + ': tire daqui</span>' : 'já entrou na ' + ordinal(ja)) : x.cad ? '' : '<span class="sup-cinza">sem cadastro (Anexo A)</span>') + '</td></tr>';
+          '<td class="n">' + (x.km != null ? kmTxt(x.km) : '—') + '</td><td class="n">' + (lendo ? 'lendo a medida…' : x.area ? m2(x.area) : '<span class="sup-falta">sem medidas</span>') + '</td><td>' + (ja ? (on ? '<span class="sup-falta">já entrou na ' + ordinal(ja) + ': tire daqui</span>' : 'já entrou na ' + ordinal(ja)) : x.pend === true || msOaeDuas[x.k] ? '<span class="sup-falta">duas medidas muito diferentes</span> <button type="button" class="sup-lnk" data-s="pg" data-v="oae:' + esc(x.k) + '">Escolher a medida ›</button>' : x.cad ? '' : '<span class="sup-cinza">sem cadastro (Anexo A)</span>') + '</td></tr>';
       }).join('');
       var l14 = msOaeCand.p14.map(function (x) {
         var kk = x.k + '|' + x.id, ja = us['p14|' + kk], on = !!tem14[kk];
@@ -6604,6 +6604,7 @@
             delete msOaeLe[v];
             if (abre0 !== msAbre || ses0 !== anxSess() || msR !== e0 || e0.dados !== d0 || msGrav) { if (abre0 === msAbre) api.toast('A área de ' + cd.nome + ' chegou depois que a medição mudou: marque de novo.', 6000); if (msVivo()) desenha('manter'); return; }
             if (msOaeUsadas()['p09|' + v]) { api.toast(cd.nome + ' já entrou numa medição fechada.', 5000); if (msVivo()) desenha('manter'); return; }
+            delete msOaeDuas[v]; ((msOaeCand && msOaeCand.p09) || []).forEach(function (x) { if (x.k === v) { x.area = m.area; x.de = m.de; x.pend = false; } });   // v440
             var o2 = msOaeObj(e0), km = {};
             ((msOaeCand && msOaeCand.p09) || []).forEach(function (x) { km[x.k] = x.km; }); km[v] = cd.km;
             if (!o2.p09.some(function (x) { return x.k === v; })) o2.p09.push({ k: v, nome: cd.nome, area: m.area, de: m.de });
@@ -6612,7 +6613,8 @@
             aviso(msOaeTiraDigitado(e0, 'p09', it), 'P09'); msSujo = true; if (msVivo()) desenha('manter');
           }, function (er) {
             if (msOaeLe[v] !== tok) return;
-            delete msOaeLe[v]; if (abre0 === msAbre) api.toast('Não deu para ler a medida de ' + cd.nome + ': ' + erroTxt(er) + '.', 6000); if (msVivo()) desenha('manter');
+            delete msOaeLe[v]; if (er && er.pend) msOaeDuas[v] = 1;   // v440 (correção 4): sem a escolha, não entra no P09
+            if (abre0 === msAbre) api.toast(er && er.pend ? cd.nome + ' ainda não entra no P09: ' + er.message + '.' : 'Não deu para ler a medida de ' + cd.nome + ': ' + erroTxt(er) + '.', er && er.pend ? 9000 : 6000); if (msVivo()) desenha('manter');
           });
           return;
         }
@@ -7002,7 +7004,7 @@
       }
     }
     // v389 (Neon, 2ª): sair da Nossa medição larga a edição; se era a seguinte começada só na tela, o mês automático volta para a de trabalho
-    function msLarga() { var novo = !!(msR && msR.novo); msR = null; msSujo = false; msLevAb = null; msLevTx = null; if (novo && mesAuto) mesSel = mesPadrao(); }
+    function msLarga() { var novo = !!(msR && msR.novo); msR = null; msSujo = false; msLevAb = null; msLevTx = null; if (!msOaeVai) { msOaeCand = null; msOaeDuas = {}; } if (novo && mesAuto) mesSel = mesPadrao(); }   // (Neon, 2ª) ao voltar, a medida escolhida na OAE já aparece
     function msSai() { return !msSujo || window.confirm('A medição tem mudanças não salvas. Sair sem salvar?'); }
 
     // ---------------- previsto e realizado (v314): a tabela "valores previstos e realizados" e a Curva S de cada contrato do Produto 02.

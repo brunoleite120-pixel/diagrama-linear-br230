@@ -252,17 +252,39 @@
   function cadDe(k) { var r = (linhas(k) || []).filter(function (r) { return r.id === 'cad'; })[0]; return r || null; }
   function inspsDe(k) { return (linhas(k) || []).filter(function (r) { return r.id !== 'cad'; }).sort(function (a, b) { return a.id < b.id ? 1 : a.id > b.id ? -1 : 0; }); }
 
+  // v440 (correção 4): sem medida de campo, croqui e cadastro do site com mais de 10% de diferença na área pedem uma escolha (o croqui pode ser da
+  // ponte antiga). A escolha fica em cad.medEsc = { de: 'croqui' | 'site', a, b, por, em } (a, b: as duas áreas na hora) e só vale para aquelas áreas.
+  var DIF_P09 = 0.10;
+  function areaR(e, l) { return Math.round(e * l * 10000) / 10000; }
+  function muitoDif(a, b) { return Math.abs(a - b) > DIF_P09 * b; }
+  function escVale(z, a, b) { return !!z && typeof z === 'object' && (z.de === 'croqui' || z.de === 'site') && Math.abs(Number(z.a) - a) < 0.01 && Math.abs(Number(z.b) - b) < 0.01; }
   // as medidas que valem (P09: a de campo; sem ela, a do croqui; sem ele, a do cadastro do site)
   function medidas(o, cad) {
     var d = cad || {}, i = d.ident || {}, c = d.croqui || {};
     if (pos(i.ext) && pos(i.larg)) return { ext: i.ext, larg: i.larg, de: 'medida em campo (Norma 010/2024)' };
-    if (pos(c.comp) && pos(c.larg)) return { ext: c.comp, larg: c.larg, de: 'croqui cadastral' + (c.data ? ' de ' + dBr(c.data) : '') };
+    if (pos(c.comp) && pos(c.larg)) {
+      var mc = { ext: c.comp, larg: c.larg, de: 'croqui cadastral' + (c.data ? ' de ' + dBr(c.data) : '') };
+      if (!(o && pos(o.ext) && pos(o.larg))) return mc;
+      var ms = { ext: o.ext, larg: o.larg, de: 'cadastro do site' }, aC = areaR(c.comp, c.larg), aS = areaR(o.ext, o.larg);
+      if (!muitoDif(aC, aS)) return mc;
+      var r = escVale(d.medEsc, aC, aS) ? (d.medEsc.de === 'site' ? ms : mc) : mc;
+      r.duas = { croqui: mc.de, ce: c.comp, cl: c.larg, a: aC, se: o.ext, sl: o.larg, b: aS };
+      if (escVale(d.medEsc, aC, aS)) r.esc = d.medEsc; else r.pend = true;
+      return r;
+    }
     if (o && pos(o.ext) && pos(o.larg)) return { ext: o.ext, larg: o.larg, de: 'cadastro do site' };
     return null;
   }
   function resMedidas(o, r) {   // a mesma conta com o resumo da lista
     var s = r && r.resumo ? r.resumo : null;
-    if (s && pos(s.ext) && pos(s.larg)) return { ext: s.ext, larg: s.larg, de: typeof s.de === 'string' && s.de ? s.de : 'campo ou croqui' };
+    var tO = !!o && pos(o.ext) && pos(o.larg), aS = tO ? areaR(o.ext, o.larg) : 0;
+    if (s && pos(s.ext) && pos(s.larg)) {
+      var m0 = { ext: s.ext, larg: s.larg, de: typeof s.de === 'string' && s.de ? s.de : 'campo ou croqui' }, aC = areaR(s.ext, s.larg);
+      // v440: a lista só sabe com certeza quando o resumo diz que é do croqui; sem origem (carga de 12/12), "talvez": a OAE aberta decide
+      if (tO && !/^medida em campo/.test(m0.de) && muitoDif(aC, aS) && !escVale(s.medEsc, aC, aS)) { m0.pend = /^croqui/.test(m0.de) ? true : 'talvez'; m0.b = aS; }
+      return m0;
+    }
+    if (tO && s && s.medEsc && s.medEsc.de === 'site' && Math.abs(Number(s.medEsc.b) - aS) >= 0.01) return { ext: o.ext, larg: o.larg, de: 'cadastro do site', pend: muitoDif(Number(s.medEsc.a), aS) ? true : 'talvez', b: Number(s.medEsc.a) };   // o cadastro do ponto mudou depois da escolha
     return o && pos(o.ext) && pos(o.larg) ? { ext: o.ext, larg: o.larg, de: 'cadastro do site' } : null;
   }
 
@@ -303,7 +325,7 @@
       var cr = rs.cad && rs.cad.resumo && rs.cad.resumo.croqui ? '<span class="sup-sel ok">desenhado</span>' : '<span class="sup-sel cin">' + (carregada ? 'faltam números' : '…') + '</span>';
       var cod = sge ? x.esc(sge) : o.codigo ? '<span class="sup-cinza">' + x.esc(o.codigo) + '</span><small>sem SGE</small>' : '<em class="sup-falta">sem código</em>';   // v408 (O14): o código do ponto em cinza; laranja só quando não há nenhum
       return '<tr role="row" data-s="pg" data-v="oae:' + x.esc(o.k) + '" tabindex="0"><td role="cell" data-r="Código SGE">' + cod + '</td><td role="cell" data-r="OAE"><b>' + x.esc(o.nome) + '</b><small>' + x.esc(o.ct) + (o.codigo && !/^\d{6}$/.test(o.codigo) && sge ? ' · ' + x.esc(o.codigo) : '') + (o.inc ? ' · <span class="sup-falta">cadastro incompleto</span>' : '') + '</small></td>' +
-        '<td role="cell" class="n" data-r="km">' + (o.km != null ? nBr(o.km, 2) : '—') + '</td><td role="cell" class="n" data-r="Ext. × larg. (m)">' + (m ? nBr(m.ext) + ' × ' + nBr(m.larg) : '—') + '</td><td role="cell" class="n" data-r="Área P09 (m²)">' + (m && !o.inc ? nBr(m.ext * m.larg) + '<small>' + x.esc(m.de) + (m.de !== 'cadastro do site' && pos(o.ext) && pos(o.larg) && Math.abs(m.ext * m.larg - o.ext * o.larg) > 0.005 * o.ext * o.larg ? ' · <span class="sup-falta">difere do cadastro do site (' + nBr(o.ext * o.larg) + ')</span>' : '') + '</small>' : '—') + '</td>' +   // v419 (T12): de onde veio, com aviso quando difere
+        '<td role="cell" class="n" data-r="km">' + (o.km != null ? nBr(o.km, 2) : '—') + '</td><td role="cell" class="n" data-r="Ext. × larg. (m)">' + (m ? nBr(m.ext) + ' × ' + nBr(m.larg) : '—') + '</td><td role="cell" class="n" data-r="Área P09 (m²)">' + (m && !o.inc ? nBr(m.ext * m.larg) + '<small>' + x.esc(m.de) + (m.pend === true ? ' · <span class="sup-falta">escolher a medida: o ' + (m.de === 'cadastro do site' ? 'croqui' : 'cadastro do site') + ' dá ' + nBr(m.b) + '</span>' : m.de !== 'cadastro do site' && pos(o.ext) && pos(o.larg) && Math.abs(m.ext * m.larg - o.ext * o.larg) > 0.005 * o.ext * o.larg ? ' · <span class="sup-falta">difere do cadastro do site (' + nBr(o.ext * o.larg) + ')</span>' : '') + '</small>' : '—') + '</td>' +   // v419 (T12): de onde veio, com aviso quando difere
         '<td role="cell" data-r="Última nota">' + nt + '</td><td role="cell" data-r="Inspeção">' + ins + '</td><td role="cell" data-r="Croqui">' + cr + '</td>' +
         '<td role="cell" data-r="' + (mt ? 'Na ' + mt.n + 'ª' : 'Na medição') + '">' + (naMedDe(mt, o.k).map(function (z) { return '<span class="sup-sel ok">' + z + ' · escolhida</span>'; }).join(' ') || '<span class="sup-cinza">—</span>') + '</td></tr>';   // v419 (T12)
     }).join('');
@@ -329,7 +351,7 @@
       '<button type="button" class="btn' + (esc0 ? ' primary' : '') + '" data-s="ms-oae-ir">' + (esc0 ? 'Escolher as OAEs e as inspeções da ' + n : 'Ver na Nossa medição') + '</button></div>' +
       '<div class="sup-oa-na-c"><div><small>P09 · cadastro (Anexo A + croqui), em m²</small><b>' + (o.p09.length ? o.p09.length + (o.p09.length === 1 ? ' OAE · ' : ' OAEs · ') + Number(ar).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }) + ' m²' : 'nenhuma OAE escolhida · — m²') + '</b><small class="sup-cinza">' + sd(mt.b09, 'm²') + '</small></div>' +
       '<div><small>P14A · inspeção por demanda, em unidades</small><b>' + o.p14.length + ' un. ' + (o.p14.length === 1 ? 'escolhida' : 'escolhidas') + '</b><small>' + (carregada ? 'aptas: ' + aptas + (aptas === 1 ? ' inspeção' : ' inspeções') + ' na Norma 010/2024, de qualquer mês, que ainda não entraram' : '…') + '</small><small class="sup-cinza">' + sd(mt.b14, 'un.') + '</small></div></div>' +
-      '<p class="sup-nota sup-cinza">Área pela regra de hoje: vale a medida de campo; sem ela, a do croqui cadastral; sem ele, a do cadastro do site. A origem fica escrita.</p></section>';
+      '<p class="sup-nota sup-cinza">Área pela regra de hoje: vale a medida de campo; sem ela, a do croqui cadastral; sem ele, a do cadastro do site. Quando croqui e cadastro diferem mais de 10%, alguém escolhe antes. A origem fica escrita.</p></section>';
   }
   // v419 (F1): para a Nossa medição. As OAEs de cadastro completo (com a área da lista) e as inspeções na Norma 010/2024, de qualquer mês
   function candidatos(x) {
@@ -338,7 +360,7 @@
       rs.forEach(function (z) { if (z && z.oae) (por[z.oae] = por[z.oae] || []).push(z); });
       oaes(x).filter(function (o) { return !o.inc; }).forEach(function (o) {
         var l = por[o.k] || [], cad = l.filter(function (z) { return z.id === 'cad'; })[0] || null, m = resMedidas(o, cad);
-        p09.push({ k: o.k, nome: o.nome, km: o.km, ct: o.ct, area: m ? Math.round(m.ext * m.larg * 10000) / 10000 : null, de: m ? m.de : '', cad: !!cad });
+        p09.push({ k: o.k, nome: o.nome, km: o.km, ct: o.ct, area: m ? Math.round(m.ext * m.larg * 10000) / 10000 : null, de: m ? m.de : '', cad: !!cad, pend: m && m.pend ? m.pend : false });
         l.filter(function (z) { return z.id !== 'cad' && /^i-\d{4}-\d{2}-\d{2}(?:-\d{1,2})?$/.test(z.id) && z.resumo && z.resumo.tipo !== 'antiga'; }).forEach(function (z) {
           p14.push({ k: o.k, id: z.id, nome: o.nome, km: o.km, data: String(z.resumo.data || z.id.slice(2, 12)), nota: z.resumo.nota != null ? String(z.resumo.nota) : '' });
         });
@@ -354,6 +376,7 @@
     return x.api.oaeLer(k).then(function (r) {
       var cad = (Array.isArray(r) ? r : []).filter(function (z) { return z && z.id === 'cad'; })[0], m = medidas(o, cad && cad.dados);
       if (!m) throw new Error('sem extensão e largura no cadastro');
+      if (m.pend) { var ep = new Error('o croqui dá ' + nBr(m.duas.a) + ' m² e o cadastro do site ' + nBr(m.duas.b) + ' m²; escolha a medida na página da OAE'); ep.pend = true; throw ep; }   // v440
       return { area: Math.round(m.ext * m.larg * 10000) / 10000, ext: m.ext, larg: m.larg, de: m.de };
     });
   }
@@ -426,13 +449,54 @@
       '<section class="sup-pcard"><div class="sup-oa-h"><b>Na medição</b><small>P09</small></div>' + p09(x, o, d, m) + '</section>';
     return '<div class="sup-oa-2"><div>' + esq + (edita ? '' : x.histHtml('sup_oae', k + '|cad', 'do cadastro')) + '</div><div>' + dir + '</div></div>';
   }
+  // v440 (correção 4): as duas medidas, para escolher
+  function medCaixa(x, o, m) {
+    var z = m.duas, pode = x.api.pode() && !S.ed && !S.ie, oc = !!S.medGrava, at = S.medSel && S.medSel.k === o.k ? S.medSel.v : m.esc ? m.esc.de : '';
+    var op = function (v, rot, e, l, ar) { return '<label><input type="radio" name="oa-med" data-oa-ck="med|' + x.esc(o.k) + '|' + v + '"' + (at === v ? ' checked' : '') + (pode && !oc ? '' : ' disabled') + '> <span>' + x.esc(rot) + ': ' + nBr(e) + ' × ' + nBr(l) + ' = <b>' + nBr(ar) + ' m²</b></span></label>'; };
+    return '<div class="sup-ms-lcx sup-oa-med" role="group" aria-label="Escolher a medida do P09"><p><b>Duas medidas muito diferentes: qual é a ponte de hoje?</b></p>' +
+      op('croqui', m.duas.croqui.replace(/^c/, 'C'), z.ce, z.cl, z.a) + op('site', 'Cadastro do site', z.se, z.sl, z.b) +
+      '<p>' + (m.pend ? 'Sem a escolha, a ponte não entra no P09.' : 'A escolha de hoje fica até você trocar.') + (S.ed || S.ie ? ' Salve ou saia da edição aberta para escolher.' : '') + '</p>' +
+      (pode ? '<div class="sup-ms-lb"><button type="button" class="btn small primary" data-s="oa-med-ok" data-v="' + x.esc(o.k) + '"' + (oc ? ' disabled' : '') + '>' + (oc ? 'Gravando…' : 'Usar esta medida') + '</button>' +
+        (m.pend ? '<button type="button" class="btn small" data-s="oa-med-campo" data-v="' + x.esc(o.k) + '"' + (oc ? ' disabled' : '') + '>Medir em campo</button>' : '<button type="button" class="btn small" data-s="oa-med-nao"' + (oc ? ' disabled' : '') + '>Cancelar</button>') + '</div>' : '') + '</div>';
+  }
+  function resumoCad(o, d) {
+    var m = medidas(o, d), cr = d.croqui || {}, mm = m && m.de !== 'cadastro do site' ? m : null;   // a medida do site não se copia: ela pode mudar no cadastro do ponto
+    var r = { sge: (d.ident || {}).sge || '', croqui: !!(cr.comp || cr.apoios || cr.vigas), ext: mm ? mm.ext : null, larg: mm ? mm.larg : null, de: mm ? mm.de : '', elementos: (d.elementos || []).length };   // v419: e de onde veio a medida
+    if (m && m.esc) r.medEsc = { de: m.esc.de, a: m.esc.a, b: m.esc.b };
+    return r;
+  }
+  function medGrava(x, k) {
+    var o = acha(x, k), cr = cadDe(k); if (!o || !cr || !cr.dados || !x.api.pode() || S.ed || S.ie || S.medGrava) return;
+    var m = medidas(o, cr.dados), v = S.medSel && S.medSel.k === k ? S.medSel.v : m && m.esc ? m.esc.de : '';
+    if (!m || !m.duas) return;
+    if (v !== 'croqui' && v !== 'site') { x.api.toast('Marque qual das duas medidas é a da ponte de hoje.', 4000); return; }
+    var h = new Date(), d = clone(cr.dados), se = S.ses;
+    d.medEsc = { de: v, a: m.duas.a, b: m.duas.b, por: x.api.nome(), em: h.getFullYear() + '-' + String(h.getMonth() + 1).padStart(2, '0') + '-' + String(h.getDate()).padStart(2, '0') };
+    d.resumo = resumoCad(o, d); var tk = S.medGrava = {}; x.redesenha();
+    x.api.oaeGravar(k, 'cad', d, cr.versao || 0, 'medida do P09: ' + (v === 'site' ? 'cadastro do site' : 'croqui') + ', escolhida').then(function (r) {
+      if (se !== S.ses) return;
+      gravouRow(x, k, 'cad', { oae: k, id: 'cad', dados: d, versao: r && r.versao ? r.versao : (cr.versao || 0) + 1, em: new Date().toISOString(), por: x.api.nome() }, r);
+      S.medSel = null; S.medMuda = ''; if (S.rel && S.rel.k === k && S.rel.id === 'p09' && !S.rel.ocupado) S.rel = null; x.histLimpa('sup_oae', k + '|cad'); x.api.toast('Medida do P09 escolhida: ' + (v === 'site' ? 'cadastro do site' : 'croqui') + '.', 4000); carregaLista(x, true);
+    }, function (e) {
+      if (se !== S.ses) return;
+      if (incerto(e) || /conflito/.test(e && e.message || '')) { emDuvida(x, k); carregaLista(x, true); }
+      x.api.toast('Não deu para guardar a escolha (' + x.erroOae(e) + '). A OAE está sendo relida: confira e escolha de novo.', 8000);
+    }).then(function () { if (se === S.ses && S.medGrava === tk) { S.medGrava = false; x.redesenha(); } });
+  }
   function p09(x, o, d, m) {
     if (o && o.inc) return '<p class="sup-nota"><em class="sup-falta">Fora da medição enquanto o cadastro estiver incompleto (' + x.esc(o.inc) + '). As medidas continuam no cadastro, para consulta.</em></p>';   // v408 (O13)
     if (!m) return '<p class="sup-nota"><em class="sup-falta">Faltam a extensão e a largura.</em></p>';
-    var a = m.ext * m.larg, h = '<p class="sup-oa-p09">Área: ' + nBr(m.ext) + ' × ' + nBr(m.larg) + ' = <b>' + nBr(a) + ' m²</b><small>' + x.esc(m.de) + '</small></p>';
-    if (pos(o.ext) && pos(o.larg) && m.de !== 'cadastro do site') {
-      var b = o.ext * o.larg;
-      if (Math.abs(a - b) / b > 0.01) h += '<p class="sup-nota sup-falta">O cadastro do site diz ' + nBr(o.ext) + ' × ' + nBr(o.larg) + ' = ' + nBr(b) + ' m². Vale a medida de campo (decisão de 12/12/2026).</p>';
+    var a = m.ext * m.larg, h = '';
+    if (m.duas && (m.pend || S.medMuda === o.k)) h = medCaixa(x, o, m);
+    else {
+      h = '<p class="sup-oa-p09">Área: ' + nBr(m.ext) + ' × ' + nBr(m.larg) + ' = <b>' + nBr(a) + ' m²</b><small>' + x.esc(m.de) + (m.esc ? ' · escolha de ' + x.esc(m.esc.por || '') + ' em ' + x.esc(dBr(m.esc.em)) : '') + '</small></p>';
+      if (m.esc) {
+        var ou = m.esc.de === 'site' ? ['O ' + m.duas.croqui, m.duas.ce, m.duas.cl, m.duas.a] : ['O cadastro do site', m.duas.se, m.duas.sl, m.duas.b];
+        h += '<p class="sup-nota">' + x.esc(ou[0]) + ' diz ' + nBr(ou[1]) + ' × ' + nBr(ou[2]) + ' = ' + nBr(ou[3]) + ' m².' + (x.api.pode() && !S.ed && !S.ie ? ' <button type="button" class="sup-lnk" data-s="oa-med-muda" data-v="' + x.esc(o.k) + '">Mudar a escolha</button>' : '') + '</p>';
+      } else if (pos(o.ext) && pos(o.larg) && m.de !== 'cadastro do site') {
+        var b = o.ext * o.larg;
+        if (Math.abs(a - b) / b > 0.01) h += '<p class="sup-nota sup-falta">O cadastro do site diz ' + nBr(o.ext) + ' × ' + nBr(o.larg) + ' = ' + nBr(b) + ' m². Vale ' + (/^medida em campo/.test(m.de) ? 'a medida de campo' : 'o croqui') + ' (decisão de 12/12/2026).</p>';
+      }
     }
     // v427 (F5): o relatório do P09 (Anexo A + croqui), sem inspeção. O status fica sempre na tela (vazio até montar), para o leitor de tela anunciar
     var R0 = S.rel && S.rel.k === o.k && S.rel.id === 'p09' ? S.rel : null, oc = !!((S.rel && S.rel.ocupado) || (S.vol && S.vol.ocupado)), meu = !!(R0 && R0.ocupado);
@@ -492,6 +556,7 @@
       v = cadSig(nr); o = acha(x, k); cad = clone(rc.dados);
       if (!o) throw new Error('sumiu');
       var m = medidas(o, cad);
+      if (m && m.pend) throw new Error('o croqui e o cadastro do site têm medidas muito diferentes; escolha qual vale em "Na medição"');   // v440
       if (o.inc || !m) throw new Error(o.inc ? 'o cadastro está incompleto (' + o.inc + ')' : 'faltam a extensão e a largura');
       var i = cad.ident || {}, cE = pos(i.extCad) ? i.extCad : o.ext, cL = pos(i.largCad) ? i.largCad : o.larg;
       R = { oae: { nome: i.nome || o.nome, km: o.km != null ? o.km : i.km, sge: i.sge || o.codigo, municipio: i.municipio || o.municipio, snv: i.snv || o.snv, versaoSnv: i.versaoSnv || '', lat: i.lat, lon: i.lon },
@@ -1783,9 +1848,7 @@
     ['c1', 'c2'].forEach(function (p) { var c = d.croqui && d.croqui[p]; if (c && !String(c[0] || '').trim() && !String(c[1] || '').trim()) d.croqui[p] = null; });
     d.tramos = (d.tramos || []).filter(function (r) { return r && TRAMO.some(function (c) { return String(r[c[0]] || '').trim(); }); });
     d.elementos = (d.elementos || []).filter(function (r) { return r && ELEM.some(function (c) { return String(r[c[0]] || '').trim(); }); });
-    var m = medidas(o, d), cr = d.croqui || {};
-    var mm = m && m.de !== 'cadastro do site' ? m : null;   // a medida do site não se copia: ela pode mudar no cadastro do ponto
-    d.resumo = { sge: (d.ident || {}).sge || '', croqui: !!(cr.comp || cr.apoios || cr.vigas), ext: mm ? mm.ext : null, larg: mm ? mm.larg : null, de: mm ? mm.de : '', elementos: d.elementos.length };   // v419: e de onde veio a medida
+    d.resumo = resumoCad(o, d);
     var se = S.ses; S.grav = true; S.edMsg = ''; x.redesenha();
     x.api.oaeGravar(k, 'cad', d, S.edVer || 0).then(function (r) {
       if (x.api.oaeElLimpa) x.api.oaeElLimpa(k);   // v381: o "Onde" das NCs passa a usar o cadastro novo
@@ -2922,6 +2985,11 @@
     else if (a === 'oa-insp') { if (v && S.cqp && S.cqp.id !== v) cqpPara(); S.aba = 'insp'; S.insp = v || ''; S.iaba = 'notas'; x.redesenha(); }
     else if (a === 'oa-iaba') { S.iaba = v; x.redesenha(); }
     else if (a === 'oa-ed' && S.ie) { x.api.toast('Salve ou cancele a inspeção antes de editar o cadastro.', 5000); }
+    else if ((a === 'oa-ed' || a === 'oa-med-campo') && S.medGrava) { x.api.toast('Gravando a medida: espere terminar.', 3000); }
+    else if (a === 'oa-med-ok') medGrava(x, v);   // v440
+    else if (a === 'oa-med-muda') { S.medMuda = v; S.medSel = null; x.redesenha(); }
+    else if (a === 'oa-med-nao') { S.medMuda = ''; S.medSel = null; x.redesenha(); }
+    else if (a === 'oa-med-campo') { acao0(x, 'oa-ed', b, v); var eC = document.querySelector('.sup-pg [data-oa="ident.ext"]'); if (eC) { eC.scrollIntoView({ block: 'center' }); eC.focus({ preventScroll: true }); } }
     else if (a === 'oa-ed') { if (!x.api.pode()) return; var cr = cadDe(v); S.ed = clone(cr ? cr.dados : { origem: 'cadastro pelo site', ident: {}, tramos: [], elementos: [], croqui: {} }); S.ed.croqui = S.ed.croqui || {}; S.edOae = v; S.edVer = cr ? cr.versao : 0; S.edSujo = false; S.edBad = {}; S.edMsg = ''; x.redesenha(); }
     else if (S.grav && /^oa-(cancela|mais|tira)$/.test(a)) return;
     else if (a === 'oa-cancela') { if (S.edSujo && !window.confirm('Descartar as mudanças do cadastro?')) return; S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; x.redesenha(); }
@@ -3046,6 +3114,7 @@
     else if (a === 'oa-cgrava') cargaGrava(x);
   }
   function muda(x, t) {
+    if (/^med\|/.test(t.getAttribute('data-oa-ck') || '')) { var md = t.getAttribute('data-oa-ck').split('|'); if (t.checked) S.medSel = { k: md[1], v: md[2] }; return; }   // v440
     if (t.hasAttribute('data-oa-arq')) { var fl = t.files && t.files[0]; t.value = ''; cargaLe(x, fl); return; }
     if (t.hasAttribute('data-oa-ck') && /^vol\|/.test(t.getAttribute('data-oa-ck'))) {   // v380: as inspeções do volume
       var vk = t.getAttribute('data-oa-ck'), vkk = vk.slice(4), vo = vkk.split('|')[0];
@@ -3077,7 +3146,7 @@
   }
   function sujo() { return !!((S.ed && S.edSujo) || (S.ie && S.ieSujo)); }
   function editando() { return !!(S.ed || S.ie || S.cVai); }
-  function sai() { if (ARR) arrLimpa(true); volPara(); pedLarga(); cqpPara(); S.ncVai = null; S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; ieSai(); }
+  function sai() { if (ARR) arrLimpa(true); volPara(); pedLarga(); cqpPara(); S.ncVai = null; S.ed = null; S.edOae = ''; S.edSujo = false; S.edBad = {}; S.edMsg = ''; S.medSel = null; S.medMuda = ''; S.medGrava = false; ieSai(); }
 
   // v415 (Campo 2A e 2B): o croqui das fotos das não conformidades, no cartão da NC e na tela da foto (nc-croqui.js). O mesmo desenho
   // da Supervisão › OAEs; o toque nas partes e nos números vem com data-ncq (e não data-s), para a página da Supervisão não pegar o toque
