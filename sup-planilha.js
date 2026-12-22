@@ -3,10 +3,12 @@
  * O modelo é a planilha oficial da medição anterior (a N-1), do jeito que foi enviada. O site troca só as células de entrada:
  *   Capa (número e período), Boletim (executado anterior = acumulado da N-1, quantidade do mês, valor por extenso),
  *   memórias (número da medição de cada construtora; v348: quantidade mudada à mão), Curva S (a fórmula do mês vai para a casa do mês).
+ *   v437: e as células velhas que vinham de modelo em modelo ("34ª medição", datas de 2025, contrato com o ano errado, a memória do 08A
+ *   olhando a etapa errada do Boletim, #REF! no Resumo). Cada uma só muda quando está errada; o que mudou vai na lista de trocas.
  * Tudo o mais (fórmulas, formatação, desenhos, abas escondidas) fica como está; o Excel recalcula ao abrir.
  * Mesmo método da prova de 07/12 (revisoes/2026-12-07-393-proposta/reproducao/planilha/gerar.py), que reproduziu a 46ª.
  * med = { n, ref: 'aaaa-mm', ini: 'aaaa-mm-dd', fim, itens: [{ l, d, k, m, n }] (do site), base: [{ l, m, n }] (acumulado da N-1 no site),
- *         citadas: { 'ct-558': 9, ... }, total }
+ *         citadas: { 'ct-558': 9, ... }, total, cts: { '558': '558/2025', ... }, fimContrato: 'aaaa-mm-dd' }   (v437: os dois últimos são opcionais)
  * Funciona no navegador e no node (teste), sem DOMParser: o XML é tratado como texto, como na prova.
  */
 (function (raiz) {
@@ -262,6 +264,72 @@
       x = poe(x, 'F150', extenso(total2)); mexidas++;
       poeTx(ABA[BOL], x);
       trocas.push('Boletim: executado anterior da ' + (N - 1) + 'ª, quantidades do mês e o valor por extenso (' + mexidas + ' células)');
+
+      // ---- v437: células velhas do modelo (passavam da 34ª para a 35ª, e assim por diante)
+      (function () {
+        var velhas = [], cts = med.cts || {}, xb = tx(ABA[BOL]), mudouB = false, CAPA_N = N + 'ª MEDIÇÃO PARCIAL', CAPA_P = 'PERÍODO: ' + dBr(med.ini) + ' A ' + dBr(med.fim);
+        var diz = function (aba, ref, oque) { velhas.push({ aba: aba, ref: ref, oque: oque }); };
+        // o rodapé das memórias e do Resumo: o número e o período passam a puxar a capa
+        ORDEM.forEach(function (nome) {
+          if (!/^(RESUMO|Produto)\b/i.test(nome) || !A[ABA[nome]]) return;
+          var xm = tx(ABA[nome]), x0 = xm;
+          var a = valor(xm, 'A29', ss), b = valor(xm, 'A33', ss);
+          if (!a.f && typeof a.v === 'string' && /^\s*\d+ª MEDIÇÃO PARCIAL\s*$/i.test(a.v) && norm(a.v) !== CAPA_N) { xm = poeFv(xm, 'A29', 'CAPA!A29', CAPA_N); diz(nome, 'A29', 'número da medição'); }
+          if (!b.f && typeof b.v === 'string' && /^\s*PER[IÍ]ODO: ?\d\d\/\d\d\/\d{4} A \d\d\/\d\d\/\d{4}\s*$/i.test(b.v) && norm(b.v) !== CAPA_P) { xm = poeFv(xm, 'A33', 'CAPA!A33', CAPA_P); diz(nome, 'A33', 'período'); }
+          // contrato de construtora com o ano errado (as memórias do P09 e do P14A guardam o histórico: ficam como estão)
+          if (/^Produto/i.test(nome) && !/^Produto (9|14-A)$/i.test(nome)) for (var r = 12; r <= 40; r++) celulasDaLinha(xm, r).forEach(function (c) {
+            var v = valor(xm, c.ref, ss), m = /^\s*(\d{3})\/20\d\d\s*$/.exec(String(v.v == null ? '' : v.v));
+            if (!m || v.f || !cts[m[1]] || m[1] === '393' || norm(v.v) === cts[m[1]]) return;
+            xm = poe(xm, c.ref, cts[m[1]]); diz(nome, c.ref, 'contrato ' + norm(v.v) + ' → ' + cts[m[1]]);
+          });
+          if (xm !== x0) poeTx(ABA[nome], xm);
+        });
+        // contrato escrito à mão numa linha em que a medição já puxa outra memória (o 08A dizia 517/2018 e puxava a medição do 558): puxa os dois
+        ORDEM.forEach(function (nome) {
+          if (!/^Produto/i.test(nome) || !A[ABA[nome]]) return;
+          var xm = tx(ABA[nome]), x0 = xm;
+          for (var r = 12; r <= 40; r++) {
+            var vc = valor(xm, 'C' + r, ss), vd = valor(xm, 'D' + r, ss), m = vd.f && /^'?(Produto [^'!]+)'?!\$?D\$?(\d+)$/.exec(vd.ftxt || '');
+            if (!m || vc.f || !/^\s*\d{3}\/20\d\d\s*$/.test(String(vc.v == null ? '' : vc.v)) || !ABA[m[1]] || !A[ABA[m[1]]]) continue;
+            var o = valor(tx(ABA[m[1]]), 'C' + m[2], ss).v;
+            if (!/^\s*\d{3}\/20\d\d\s*$/.test(String(o == null ? '' : o)) || norm(o) === norm(vc.v)) continue;
+            xm = poeFv(xm, 'C' + r, "'" + m[1] + "'!C" + m[2], norm(o)); diz(nome, 'C' + r, 'contrato ' + norm(vc.v) + ' → ' + norm(o));
+          }
+          // o pé da memória: acumulado e anterior têm de olhar a mesma linha do Boletim (o 08A somava a etapa antiga e dizia 10.480,8 km no mês)
+          var ac = null, an = null, me = null;
+          for (r = 12; r <= 49; r++) { var f = norm(valor(xm, 'F' + r, ss).v).toUpperCase(); if (/^MEDIDO ACUMULADO/.test(f)) ac = r; else if (/^MEDIDO ANTERIOR/.test(f)) an = r; else if (/^A MEDIR NESTA MEDI/.test(f)) me = r; }
+          if (ac && an && me) {
+            var ga = valor(xm, 'G' + ac, ss), gn = valor(xm, 'G' + an, ss), ra = /^'?Boletim nº 01'?!\$?M\$?(\d+)$/.exec(ga.ftxt || ''), rn = /^'?Boletim nº 01'?!\$?I\$?(\d+)$/.exec(gn.ftxt || '');
+            var cod = function (t) { var m9 = /PRODUTO\s*0*([0-9]+[A-Z]?)/i.exec(String(t || '')); return m9 ? m9[1].toUpperCase() : null; };
+            if (ra && rn && ra[1] !== rn[1]) {
+              var kA = K[ra[1]] || 0, kN = K[rn[1]] || 0, cA = cod(texto[ra[1]]), cN = cod(texto[rn[1]]);
+              var num = function (cel) { var v9 = valor(xb, cel, ss).v; return typeof v9 === 'number' ? v9 : 0; };
+              if (cA && cA === cN && kN > 0 && !kA) { xm = poeFv(xm, 'G' + ac, "'Boletim nº 01'!M" + rn[1], p15(num('I' + rn[1]) + kN)); diz(nome, 'G' + ac, 'acumulado na linha ' + rn[1] + ' do Boletim'); }
+              else if (cA && cA === cN && kA > 0 && !kN) { xm = poeFv(xm, 'G' + an, "'Boletim nº 01'!I" + ra[1], num('I' + ra[1])); diz(nome, 'G' + an, 'anterior na linha ' + ra[1] + ' do Boletim'); }
+              else if (kA || kN) av.push(nome + ': o acumulado olha a linha ' + ra[1] + ' do Boletim e o anterior a linha ' + rn[1] + '; confira a memória à mão.');
+            }
+            // a quantidade ajustada à mão no mês passado ficou escrita no pé: volta a ser a conta
+            var fr = norm(valor(xm, 'F' + me, ss).v), limpo = fr.replace(/ \((?:ajustada à mão|levantado no mês);[^)]*\)$/, '');
+            if (limpo !== fr) { xm = poe(xm, 'F' + me, limpo); xm = poe(xm, 'G' + me, null, 'G' + ac + '-G' + an); diz(nome, 'G' + me, 'a medir volta a ser a conta'); }
+          }
+          if (xm !== x0) poeTx(ABA[nome], xm);
+        });
+        // o cabeçalho do Boletim: contratada (coluna escondida) e o fim do contrato, pela ficha do 393
+        var c4 = valor(xb, 'C4', ss); if (!c4.f && /MAIA MELO/i.test(String(c4.v || ''))) { xb = poe(xb, 'C4', 'CONTRATADA: CONSÓRCIO MAGNA/ENECON.'); mudouB = true; diz(BOL, 'C4', 'contratada'); }
+        var n6 = valor(xb, 'N6', ss), mp = !n6.f && /^(\s*Per[ií]odo do contrato: ?\d\d\/\d\d\/\d{4} a )(\d\d)\/(\d\d)\/(\d{4})\s*$/i.exec(String(n6.v || ''));
+        if (mp && /^\d{4}-\d\d-\d\d$/.test(med.fimContrato || '') && med.fimContrato > mp[4] + '-' + mp[3] + '-' + mp[2]) { xb = poe(xb, 'N6', mp[1] + dBr(med.fimContrato)); mudouB = true; diz(BOL, 'N6', 'fim do contrato: ' + dBr(med.fimContrato)); }
+        else if (mp && mp[4] + '-' + mp[3] + '-' + mp[2] < String(med.ini || '')) av.push('Boletim: o período do contrato termina em ' + mp[2] + '/' + mp[3] + '/' + mp[4] + ', antes deste mês; confira a ficha do 393.');
+        if (mudouB) poeTx(ABA[BOL], xb);
+        // o #REF! do Resumo (fora da área impressa): a mesma coluna das linhas de baixo
+        if (ABA.RESUMO && A[ABA.RESUMO]) {
+          var xr = tx(ABA.RESUMO), l13 = valor(xr, 'L13', ss), l14 = valor(xr, 'L14', ss);
+          if (l13.f && /#REF!/.test(l13.ftxt || '') && /^'?Boletim nº 01'?!Q14$/.test(l14.ftxt || '')) { xr = poe(xr, 'L13', null, "'Boletim nº 01'!Q13"); poeTx(ABA.RESUMO, xr); diz('RESUMO', 'L13', '#REF!'); }
+        }
+        if (velhas.length) {
+          var porAba = {}; velhas.forEach(function (v) { (porAba[v.aba] = porAba[v.aba] || []).push(v.ref + ' (' + v.oque + ')'); });
+          trocas.push('Células velhas do modelo corrigidas: ' + velhas.length + '. ' + Object.keys(porAba).map(function (k) { return k + ': ' + porAba[k].join(', '); }).join(' · '));
+        }
+      })();
 
       // ---- memórias: número da medição de cada construtora
       var cit = med.citadas || {}, nMem = 0, semMed = [];

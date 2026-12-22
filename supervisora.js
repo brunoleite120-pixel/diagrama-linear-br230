@@ -6558,7 +6558,7 @@
         '<label class="btn' + (fechada ? '' : ' primary') + ' sup-up"' + (x && x.vai ? ' aria-disabled="true"' : '') + '>' + (x && x.vai ? 'Montando…' : 'Escolher a planilha da ' + ordinal(n - 1)) +
         '<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-ms-xlsx="' + n + '"' + (x && x.vai ? ' disabled' : '') + '></label></div>' +
         '<p class="sup-nota">Escolha a planilha oficial da ' + ordinal(n - 1) + ', do jeito que foi enviada. O site monta a da ' + ordinal(n) + ' trocando só o que muda de um mês para o outro: ' +
-        'capa, executado anterior e quantidade do mês no Boletim, valor por extenso, número da medição de cada construtora nas memórias e a casa do mês na Curva S. ' +
+        'capa, executado anterior e quantidade do mês no Boletim, valor por extenso, número da medição de cada construtora nas memórias e a casa do mês na Curva S. Também corrige as células velhas do modelo (número, período, ano do contrato) e mostra quais foram. ' +
         'O resto (fórmulas, abas, formatação) fica igual e o Excel recalcula ao abrir.' + (fechada ? '' : ' Vale o que está na tela, mesmo antes de salvar.') + '</p>' +
         (x && x.err ? '<p class="sup-nota sup-falta">' + esc(x.err) + '</p>' : '') +
         (x && x.res ? '<p class="sup-nota"><b>' + esc(x.res.nome) + '</b> · total ' + dinheiro(x.res.total) + '</p><ul class="sup-ms-feito">' + x.res.trocas.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
@@ -6591,6 +6591,8 @@
         var c = msConta(u, e.dados);
         med = { n: e.n, ref: e.ref, ini: e.ini, fim: e.fim, itens: c.itens, citadas: c.citadas, total: c.total, base: u.dados.itens || [], oae: msOaeExcel(c.itens, e.dados) };   // v420 (F4)
       }
+      med.cts = {}; lista().forEach(function (c) { var m = /(\d{3})\/(20\d\d)/.exec(String(c.numero || api.ctNumero(c) || '')); if (m) med.cts[m[1]] = m[1] + '/' + m[2]; });   // v437: os anos certos dos contratos e o fim do 393
+      var s3x = ctX('ct-393'); med.fimContrato = s3x ? String(prazo(s3x, 'exec') || '').slice(0, 10) : '';
       // (Sol, F5 1ª rodada) o Excel guarda de que medição saiu (estado, versão, valor): o Pacote só aceita o da fechada de agora
       var mX = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0], xInfo = { estado: mX ? mX.estado : 'novo', versao: mX ? mX.versao || 0 : 0, total: med.total };
       msXl = { n: n, vai: true }; desenha('manter');
