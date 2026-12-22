@@ -263,7 +263,7 @@
       cs.forEach(function (c) {
         c.itens.map(function (r, i) { return { r: r, i: i, km: r && typeof r[5] === 'number' && isFinite(r[5]) ? r[5] : 1e9 }; }).filter(function (y) { return Array.isArray(y.r) && y.r[2]; }).sort(function (a, b) { return a.km - b.km || a.i - b.i; }).forEach(function (y) {
           var r = y.r, i = api.ctInfo(c.cid) || {};
-          ctaL.push({ k: 'c' + c.cid + '|' + c.n + '|' + (r[0] == null ? 'i' + y.i : r[0]), carta: c, cid: c.cid, ct: i.ct || c.cid, ctNome: i.nome || '', num: r[0], cat: r[1] == null ? '' : String(r[1]).trim(), slabel: fraseBr(r[2]), lat: r[3], lon: r[4], kmTxt: kmBr(r[5]), pnome: '', data: r[6] || '', fotos: typeof r[7] === 'string' && r[7] ? [r[7]] : [] });
+          ctaL.push({ k: 'c' + c.cid + '|' + c.n + '|' + (r[0] == null ? '' : r[0]) + '|' + y.i, carta: c, cid: c.cid, ct: i.ct || c.cid, ctNome: i.nome || '', num: r[0], cat: r[1] == null ? '' : String(r[1]).trim(), slabel: fraseBr(r[2]), lat: r[3], lon: r[4], kmTxt: kmBr(r[5]), pnome: '', data: r[6] || '', fotos: typeof r[7] === 'string' && r[7] ? [r[7]] : [] });
         });
       });
       ctaDe = cs;
@@ -762,10 +762,13 @@
       ls = f.querySelector('.ncp-lista, .ncp-rel-l'); dt = f.querySelector('.ncp-det, .ncp-rel-r'); mn = f.querySelector('.ncp-main, .ncp-rel');
       if (foco !== 'topo') { if (ls) ls.scrollTop = y.l; if (dt && !foco) dt.scrollTop = y.d; if (mn) mn.scrollTop = y.m; }
       if (fq) { var el = f.querySelector(fq); if (el) try { el.focus({ preventScroll: true }); if (sq && el.setSelectionRange) el.setSelectionRange(sq[0], sq[1]); } catch (e) { /* sem foco */ } }
-      var abS = f.querySelector('.ncp-abas [aria-selected=true]'), abB = abS && abS.parentNode;   // v436: no celular a aba escolhida fica à vista
-      if (abB && abB.scrollWidth > abB.clientWidth) abB.scrollLeft = Math.max(0, abS.offsetLeft - abB.offsetLeft - 40);
+      abaVista();
       travaRel();
       api.minis();
+    }
+    function abaVista() {   // v436: no celular a aba escolhida fica à vista
+      var s0 = f && f.querySelector('.ncp-abas [aria-selected=true]'), b0 = s0 && s0.parentNode;
+      if (b0 && b0.scrollWidth > b0.clientWidth) b0.scrollLeft = Math.max(0, s0.offsetLeft - b0.offsetLeft - 40);
     }
     function fcs(sel) { var el = f && f.querySelector(sel); if (el) try { el.focus({ preventScroll: true }); } catch (e) { /* sem foco */ } }
     function copiar() {
@@ -937,6 +940,7 @@
       f.addEventListener('change', muda);
       f.addEventListener('input', digita);
       f.addEventListener('keydown', tecla);
+      abaVista();
       api.minis();
     }
     return {
