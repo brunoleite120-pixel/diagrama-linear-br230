@@ -127,8 +127,8 @@
   }
   // as referências de linha numa fórmula andam k linhas a partir de "at" (só as da aba "aba": sem nome de aba quando "mesma")
   function moveF(f, at, k, aba, mesma) {
-    var ult = null, fimUlt = -1;
-    return String(f).replace(/("(?:[^"]|"")*")|((?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(A-Za-z_!])/g, function (m0, str, pre, d1, col, d2, lin, pos, tudo) {
+    var ult = null, fimUlt = -1;   // 1E5 é número, não a célula E5
+    return String(f).replace(/("(?:[^"]|"")*"|\d+(?:\.\d+)?[Ee][+-]?\d+)|((?:'(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?(\$?)([A-Z]{1,3})(\$?)(\d+)(?![\d(A-Za-z_!])/g, function (m0, str, pre, d1, col, d2, lin, pos, tudo) {
       if (str) return m0;
       var nome = pre ? pre.slice(0, -1).replace(/^'|'$/g, '').replace(/''/g, "'") : (tudo.charAt(pos - 1) === ':' && fimUlt === pos - 1 ? ult : null);
       ult = nome; fimUlt = pos + m0.length;
@@ -140,8 +140,11 @@
   // v442: a fórmula compartilhada (o Excel guarda só a primeira e "as outras são iguais") vira fórmula escrita em cada célula: dá para trocar ou
   // tirar uma sem quebrar as vizinhas
   function andaF(f, dl, dc) {
-    return String(f).replace(/"(?:[^"]|"")*"|'(?:[^']|'')+'!|[A-Za-z_][A-Za-z0-9_.]*!|[A-Za-z_][A-Za-z0-9_.]*\(|(\$?)([A-Z]{1,3})(\$?)(\d{1,7})(?![\w(.!])|[A-Za-z_][A-Za-z0-9_.]*/g, function (m0, d1, col, d2, lin) {
-      return col ? d1 + (d1 ? col : colLetra(colNum(col) + dc)) + d2 + (d2 ? lin : Number(lin) + dl) : m0;
+    var col1 = function (d, c) { return d + (d ? c : colLetra(colNum(c) + dc)); }, lin1 = function (d, l) { return d + (d ? l : Number(l) + dl); };
+    return String(f).replace(/"(?:[^"]|"")*"|'(?:[^']|'')+'!|[A-Za-zÀ-ú_][\wÀ-ú.]*!|[A-Za-z_][A-Za-z0-9_.]*\(|(\$?)([A-Z]{1,3}):(\$?)([A-Z]{1,3})(?![\w(.!])|(\$?)(\d{1,7}):(\$?)(\d{1,7})(?![\w(.!])|\d+(?:\.\d+)?[Ee][+-]?\d+|(\$?)([A-Z]{1,3})(\$?)(\d{1,7})(?![\w(.!])|[A-Za-zÀ-ú_][\wÀ-ú.]*/g, function (m0, a1, a2, a3, a4, b1, b2, b3, b4, d1, col, d2, lin) {
+      if (a2) return col1(a1, a2) + ':' + col1(a3, a4);   // coluna inteira (B:B)
+      if (b2) return lin1(b1, b2) + ':' + lin1(b3, b4);   // linha inteira (5:5)
+      return col ? col1(d1, col) + lin1(d2, lin) : m0;
     });
   }
   function semCompart(xml) {
@@ -154,11 +157,13 @@
       var o = me[s[1]]; return o ? cab + '<f>' + esc(andaF(o.f, Number(lin) - o.l, colNum(col) - o.c)) + '</f>' : m0;
     });
   }
-  // o que uma fórmula olha: [{ aba, c0, l0, c1, l1 }] (só referências de célula; nomes não são usados nas fórmulas desta planilha)
+  // o que uma fórmula olha: [{ aba, c0, l0, c1, l1 }] (células, colunas e linhas inteiras)
   function olhaF(f, aba) {
-    var out = [], re = /"(?:[^"]|"")*"|(?:('(?:[^']|'')+'|[A-Za-z_][A-Za-z0-9_.]*)!)?\$?([A-Z]{1,3})\$?(\d{1,7})(?::\$?([A-Z]{1,3})\$?(\d{1,7}))?(?![\w(!])/g, m;
-    while ((m = re.exec(String(f)))) if (m[2]) {
-      var a = m[1] ? m[1].replace(/^'|'$/g, '').replace(/''/g, "'") : aba, c0 = colNum(m[2]), l0 = Number(m[3]), c1 = m[4] ? colNum(m[4]) : c0, l1 = m[5] ? Number(m[5]) : l0;
+    var out = [], ABA = "(?:('(?:[^']|'')+'|[A-Za-zÀ-ú_][\\wÀ-ú.]*)!)?", FIM = '(?![\\w(!])', m;
+    var re = new RegExp('"(?:[^"]|"")*"|' + ABA + '(?:\\$?([A-Z]{1,3})\\$?(\\d{1,7})(?::\\$?([A-Z]{1,3})\\$?(\\d{1,7}))?' + FIM + '|\\$?([A-Z]{1,3}):\\$?([A-Z]{1,3})' + FIM + '|\\$?(\\d{1,7}):\\$?(\\d{1,7})' + FIM + ')', 'g');
+    while ((m = re.exec(String(f)))) if (m[2] || m[6] || m[8]) {
+      var a = m[1] ? m[1].replace(/^'|'$/g, '').replace(/''/g, "'") : aba, c0 = m[2] ? colNum(m[2]) : m[6] ? colNum(m[6]) : 1, l0 = m[2] ? Number(m[3]) : m[6] ? 1 : Number(m[8]);
+      var c1 = m[2] ? (m[4] ? colNum(m[4]) : c0) : m[6] ? colNum(m[7]) : 16384, l1 = m[2] ? (m[5] ? Number(m[5]) : l0) : m[6] ? 1048576 : Number(m[9]);
       out.push({ aba: a, c0: Math.min(c0, c1), l0: Math.min(l0, l1), c1: Math.max(c0, c1), l1: Math.max(l0, l1) });
     }
     return out;
@@ -188,6 +193,7 @@
     return xml.replace('</mergeCells>', '<mergeCell ref="' + rf + '"/></mergeCells>');
   }
   function contaMesclas(xml) { var n = (xml.match(/<mergeCell ref=/g) || []).length; return xml.replace(/<mergeCells count="\d+"/, '<mergeCells count="' + n + '"'); }
+  function escondeTag(t) { return t.replace(/ state="[^"]*"/, '').replace('<sheet ', '<sheet state="hidden" '); }   // há planilha que grava state="visible": não pode ficar duas vezes
   function colNum(c) { var n = 0; for (var i = 0; i < c.length; i++) n = n * 26 + c.charCodeAt(i) - 64; return n; }
   function colLetra(n) { var s = ''; while (n > 0) { var m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = (n - m - 1) / 26; } return s; }
   // ---------------------------------------------------------------- dinheiro por extenso e o corte de centavos (iguais ao site e à prova)
@@ -266,7 +272,7 @@
       });
       var baseL = {}; (med.base || []).forEach(function (b) { baseL[b.l] = b; });
       var difBase = 0, G = {}, semValor = 0, contas = [];
-      for (r = 13; r <= 148; r++) { var vs = valor(x, 'M' + r, ss); if (vs.f && typeof vs.v !== 'number') semValor++; }
+      for (r = 13; r <= 148; r++) { if (['M', 'N'].some(function (c) { var vs = valor(x, c + r, ss); return vs.f && typeof vs.v !== 'number'; })) semValor++; }
       if (semValor) throw new Error('a planilha escolhida está sem os números calculados (acumulado em branco em ' + semValor + ' linhas do Boletim): abra no Excel, salve e escolha de novo');   // v442: senão o executado anterior ficaria o de antes, sem aviso
       for (r = 13; r <= 148; r++) {
         var vi = valor(x, 'I' + r, ss), vj = valor(x, 'J' + r, ss), vm = valor(x, 'M' + r, ss), vn = valor(x, 'N' + r, ss), vk = valor(x, 'K' + r, ss);
@@ -567,7 +573,7 @@
           }
           if (mede || historico || cf.soma) xm = peGuardado(xm, tot, tAnt, tMed);
           if (!mede && historico) {
-            wbx = wbx.replace(new RegExp('<sheet [^>]*name="' + escRe(esc(cf.aba)) + '"[^>]*/>'), function (t0) { return /state=/.test(t0) ? t0 : t0.replace('<sheet ', '<sheet state="hidden" '); });
+            wbx = wbx.replace(new RegExp('<sheet [^>]*name="' + escRe(esc(cf.aba)) + '"[^>]*/>'), function (t0) { return / state="(hidden|veryHidden)"/.test(t0) ? t0 : escondeTag(t0); });
             trocas.push(cf.aba + ': sem medição na ' + N + 'ª, a aba volta a ficar escondida');
           }
           poeTx(ABA[cf.aba], xm);
@@ -580,7 +586,7 @@
       (function () {
         var mem = med.mem || {}, FIXAS = { 1: 1, 2: 1, '5A': 1, '5B': 1, 6: 1, 7: 1, '8A': 1, '8B': 1, 9: 1, '14A': 1 }, bx = tx(ABA[BOL]), saiu = [], temAba = {};
         var codAba = function (n) { var m = /^Produto\s*0*(\d+)\s*-?\s*([A-Z])?$/i.exec(n); return m ? m[1] + (m[2] || '').toUpperCase() : null; };
-        var codLin = function (t) { var m = /^PRODUTO\s*0*(\d+)(?:\s*-?([A-Z])(?![A-Za-zÀ-ú]))?/i.exec(t || ''); return m ? m[1] + (m[2] || '').toUpperCase() : null; };
+        var codLin = function (t) { var m = /^PRODUTO\s*0*(\d+)(?:(?:\s*-\s*)?([A-Z])(?![A-Za-zÀ-ú]))?/i.exec(t || ''); return m ? m[1] + (m[2] || '').toUpperCase() : null; };
         var B = "'" + BOL + "'!", qx = function (v) { return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 }); };
         var tagDe = function (nome) { return new RegExp('<sheet [^>]*name="' + escRe(esc(nome)) + '"[^>]*/>'); };
         var visivel = function (nome) { return !/ state="(hidden|veryHidden)"/.test((tagDe(nome).exec(wbx) || [''])[0]); };
@@ -590,7 +596,7 @@
           temAba[cod] = 1; if (FIXAS[cod] || !linhas[cod]) return;
           var kR = linhas[cod].filter(function (r) { return K[r] > 0; });
           if (!kR.length) {
-            if (visivel(nome)) { wbx = wbx.replace(tagDe(nome), function (t0) { return t0.replace('<sheet ', '<sheet state="hidden" '); }); saiu.push(nome); }
+            if (visivel(nome)) { wbx = wbx.replace(tagDe(nome), function (t0) { return escondeTag(t0); }); saiu.push(nome); }
             return;
           }
           var w0 = wbx, b0 = bx, nT = trocas.length, nA = av.length;
@@ -603,7 +609,12 @@
 
         function garante(xm, ref) {   // a célula existe (com o estilo que tiver); senão entra na linha, na ordem das colunas
           if (achaCel(xm, ref)) return xm;
-          var m = /^([A-Z]+)(\d+)$/.exec(ref), l = linhaTxt(xm, m[2]); if (!l) throw new Error('a linha ' + m[2] + ' não existe no modelo');
+          var m = /^([A-Z]+)(\d+)$/.exec(ref), l = linhaTxt(xm, m[2]);
+        if (!l) {   // o Excel não grava a linha vazia e sem estilo: entra na ordem
+          var rl = /<row\b[^>]*?\sr="(\d+)"/g, w, pl = -1; while ((w = rl.exec(xm))) if (Number(w[1]) > Number(m[2])) { pl = w.index; break; }
+          if (pl < 0) pl = xm.indexOf('</sheetData>');
+          xm = xm.slice(0, pl) + '<row r="' + m[2] + '"></row>' + xm.slice(pl); l = linhaTxt(xm, m[2]);
+        }
           var t = l.txt, nova = '<c r="' + ref + '"/>', re = /<c r="([A-Z]+)\d+"/g, k, pos = -1;
           if (/^<row [^>]*\/>$/.test(t)) return xm.slice(0, l.ini) + t.replace(/\/>$/, '>') + nova + '</row>' + xm.slice(l.fim);
           while ((k = re.exec(t))) if (colNum(k[1]) > colNum(m[1])) { pos = k.index; break; }
@@ -629,7 +640,9 @@
             if (!tot && /^MEDIDO ACUMULADO/.test(fv)) tot = r; else if (tot && !tAnt && /^MEDIDO ANTERIOR/.test(fv)) tAnt = r; else if (tot && /^A MEDIR/.test(fv)) { tMed = r; break; }
           }
           if (!tot || !tAnt || !tMed) throw new Error('não achei o pé: medido acumulado, anterior e a medir');
-          for (r = 19; r < tot && !h; r++) if (valor(xm, 'D' + r, ss).f) h = r;
+          var oculta = function (r9) { var l9 = linhaTxt(xm, r9); return !!l9 && / hidden="1"/.test(/^<row [^>]*>/.exec(l9.txt)[0]); }, hO = null;
+      for (r = 19; r < tot; r++) if (valor(xm, 'D' + r, ss).f) { if (oculta(r)) hO = r; else h = r; }   // o bloco do mês é o último à vista; só o escondido se não houver outro
+      h = h || hO;
           if (!h) throw new Error('não achei o bloco do mês');
           var fim = h;
           (xm.match(/<mergeCell ref="[^"]+"\/>/g) || []).forEach(function (t) { var m = /ref="([A-G])(\d+):([A-Z]+)(\d+)"/.exec(t); if (m && Number(m[2]) === h) fim = Math.max(fim, Number(m[4])); });
@@ -648,7 +661,7 @@
 
           // o histórico dos meses antigos fica guardado em linhas escondidas, como a equipe deixa (senão a folha impressa sai com 4 páginas)
           for (r = 19; r < h; r++) if (r < h - 1 || ['A', 'C', 'D', 'E'].some(function (c) { return valor(xm, c + r, ss).v != null; })) xm = linhaOculta(xm, r, true);
-          var gh = valor(xm, 'G' + h, ss), fh = valor(xm, 'F' + h, ss), eK = /Boletim[^!]*'?!\$?K\$?\d+/, soma = null, n = Math.max(1, li.length), ult = fim;
+          var gh = valor(xm, 'G' + h, ss), fh = valor(xm, 'F' + h, ss), eK = /Boletim[^!]*'?!\$?K\$?\d+/, eB = /Boletim[^!]*'?!/, soma = null, n = Math.max(1, li.length), ult = fim;
           if (!mantem) {
             // as linhas do mês: cabem no bloco do modelo, no espaço vazio até o pé ou em linhas novas
             var livre = fim; for (r = fim + 1; r < tot - 1; r++) { if (['A', 'B', 'C', 'D', 'E', 'F', 'G'].some(function (c) { var v = valor(xm, c + r, ss); return v.f || (v.v != null && String(v.v).trim()); })) break; livre = r; }
@@ -681,13 +694,13 @@
               if (typeof x.q === 'number') xm = poe(xm, 'F' + (h + i), x.q); else if (n === 1) xm = fK ? poeFv(xm, 'F' + h, kF, kt) : poeFv(xm, 'F' + h, 'G' + h, kt);
             });
           } else {
-            var fs0 = []; for (r = h; r <= fim; r++) { var f9 = valor(xm, 'F' + r, ss); if (f9.f && eK.test(f9.ftxt || '')) { xm = poeFv(xm, 'F' + r, kF, kt); fs0.push(kt); } else if (typeof f9.v === 'number') fs0.push(f9.f && r === h ? kt : f9.v); }
+            var fs0 = []; for (r = h; r <= fim; r++) { var f9 = valor(xm, 'F' + r, ss); if (f9.f && eK.test(f9.ftxt || '')) { xm = poeFv(xm, 'F' + r, kF, kt); fs0.push(kt); } else if (typeof f9.v === 'number') { if (!f9.f && fim === h && Math.abs(f9.v - kt) > 1e-9) { xm = poeFv(xm, 'F' + h, 'G' + h, kt); fs0.push(kt); } else fs0.push(f9.f && f9.ftxt === 'G' + h ? kt : f9.v); } }   // uma linha só: a quantidade é a do mês
             if (fs0.length) soma = p15(fs0.reduce(function (a, v) { return a + v; }, 0));
           }
           // a altura: a descrição e as linhas cabem inteiras na folha impressa
-          var lE = largura(xm, 5, 5), lA = largura(xm, 1, 2), hs = [], tH = 0, umE = new RegExp('<mergeCell ref="E' + h + ':E' + ult + '"').test(xm), puxaK = false;
+          var lE = largura(xm, 5, 5), lA = largura(xm, 1, 2), hs = [], tH = 0, tocaB = false, umE = new RegExp('<mergeCell ref="E' + h + ':E' + ult + '"').test(xm), puxaK = false;
           for (r = h; r <= ult; r++) {
-            var e8 = valor(xm, 'E' + r, ss), f8 = valor(xm, 'F' + r, ss); if (f8.f && eK.test(f8.ftxt || '')) puxaK = true;
+            var e8 = valor(xm, 'E' + r, ss), f8 = valor(xm, 'F' + r, ss); if (f8.f && eK.test(f8.ftxt || '')) puxaK = true; if (f8.f && eB.test(f8.ftxt || '')) tocaB = true;
             hs.push(Math.max(alturaDe(xm, r), precisa(e8.f ? desc : e8.v, lE) / (umE ? ult - h + 1 : 1))); tH += hs[r - h];
           }
           var mais = Math.max(0, precisa(desc, lA) - tH) / hs.length;
@@ -695,15 +708,16 @@
           // o total do bloco: a soma das linhas (e o Boletim puxa a memória, como a equipe faz no P13) ou a quantidade do Boletim
           var fecha = soma != null && Math.abs(soma - kt) < 1e-9, somaF = gh.f && /^SUM\(F\d+:F\d+\)$/.test(gh.ftxt || '');
           if (somaF && puxaK) xm = poeFv(xm, 'G' + h, 'SUM(F' + h + ':F' + ult + ')', kt);   // F já puxa o Boletim: o Boletim não pode puxar a memória (daria volta)
-          else if (somaF && fecha && kR.length === 1) { xm = poeFv(xm, 'G' + h, 'SUM(F' + h + ':F' + ult + ')', kt); bx = poeFv(bx, 'K' + kR[0], "'" + nome + "'!G" + h, kt); }
-          else if (gh.f && gh.ftxt === 'F' + h && valor(xm, 'F' + h, ss).f && valor(xm, 'F' + h, ss).ftxt !== 'G' + h) xm = poeFv(xm, 'G' + h, 'F' + h, kt);
+          else if (somaF && fecha && !tocaB && kR.length === 1) { xm = poeFv(xm, 'G' + h, 'SUM(F' + h + ':F' + ult + ')', kt); bx = poeFv(bx, 'K' + kR[0], "'" + nome + "'!G" + h, kt); }
+          else if ((puxaK || fecha) && gh.f && gh.ftxt === 'F' + h && valor(xm, 'F' + h, ss).f && valor(xm, 'F' + h, ss).ftxt !== 'G' + h) xm = poeFv(xm, 'G' + h, 'F' + h, kt);
           else xm = poeFv(xm, 'G' + h, kF, kt);
-          if (soma != null && !fecha && (li.length > 1 || (mantem && ult > h))) av.push(nome + ': as linhas da memória somam ' + qx(soma) + ' e o Boletim mede ' + qx(kt) + '; confira.');
+          if (soma != null && !fecha) av.push(nome + ': as linhas da memória somam ' + qx(soma) + ' e o Boletim mede ' + qx(kt) + '; confira.');
           // o pé: anterior e acumulado de todas as etapas do produto
           var rI = rows.filter(function (r9) { var v9 = valor(bx, 'I' + r9, ss).v; return K[r9] > 0 || (typeof v9 === 'number' && Math.abs(v9) > 1e-12); });
           var iv = p15(rI.reduce(function (a, r9) { var v9 = valor(bx, 'I' + r9, ss).v; return a + (typeof v9 === 'number' ? v9 : 0); }, 0));
           var de = function (c) { return rI.map(function (r9) { return B + c + r9; }).join('+'); };
           var gt = valor(xm, 'G' + tot, ss), ft = gt.ftxt || '', sm = /SUM\(G(\d+)(?::G(\d+))?\)/.exec(ft), local = gt.f && sm && !/!/.test(ft) && new RegExp('(^|\\+)G' + tAnt + '(\\+|$)').test(ft) && Number(sm[1]) <= h && Number(sm[2] || sm[1]) >= h && Number(sm[2] || sm[1]) < tot;
+      if (local) for (r = Number(sm[1]); r <= Number(sm[2] || sm[1]); r++) if (r !== h && typeof valor(xm, 'G' + r, ss).v === 'number') local = false;   // a soma não pode pegar o histórico escondido
           xm = poeFv(xm, 'G' + tAnt, de('I'), iv);
           xm = poeFv(xm, 'G' + tot, local ? ft : de('M'), p15(iv + kt));
           var gm = valor(xm, 'G' + tMed, ss); xm = poeFv(xm, 'G' + tMed, gm.f && (gm.ftxt === 'G' + tot + '-G' + tAnt || gm.ftxt === 'G' + h) ? gm.ftxt : 'G' + tot + '-G' + tAnt, kt);
@@ -734,7 +748,9 @@
           trocas.push('Curva S: o valor do mês saiu de ' + atual + ' (fica o número) e foi para ' + destino);
         }
         // v442: o acumulado e os dois percentuais do mês, com as fórmulas da equipe; e o quadro da direita (coluna W) olhando o mês da medição
-        var ant = lD === 26 && cD === 'F' ? 'X18' : colLetra(colNum(cD) - 1) + (lD + 2), feitas = [];
+        if (lD === 16 && colNum(cD) <= 6) av.push('Curva S: o mês é o primeiro do quadro; confira o acumulado e os percentuais.');
+      else {
+      var ant = lD === 26 && cD === 'F' ? 'X18' : colLetra(colNum(cD) - 1) + (lD + 2), feitas = [];
         [[2, ant + '+' + cD + lD], [4, cD + lD + '*100000/$W$25'], [6, cD + (lD + 2) + '/$T$27*100']].forEach(function (p) {
           var ref = cD + (lD + p[0]), v0 = valor(xc, ref, ss);
           if (!v0.existe) { av.push('Curva S: a casa ' + ref + ' não existe no modelo; escreva =' + p[1] + ' à mão.'); return; }
@@ -746,9 +762,10 @@
         [26, 27, 28, 29, 31, 32].forEach(function (l) {
           var w = valor(xc, 'W' + l, ss), m = w.f && /^\$?([A-Z]{1,2})\$?(\d+)(\*1000)?$/.exec(w.ftxt || '');
           if (!m) { if (w.existe) av.push('Curva S: a casa W' + l + ' não tem a fórmula de sempre; confira o quadro da direita.'); return; }
-          var novo = cD + (l - 26 + lD) + (m[3] || ''); if (novo !== w.ftxt) { xc = poe(xc, 'W' + l, null, novo); feitas.push('W' + l); }
+          var novo = cD + (l - 26 + lD) + (m[3] || ''); if (novo !== w.ftxt && novo.replace('*1000', '') !== 'W' + l) { xc = poe(xc, 'W' + l, null, novo); feitas.push('W' + l); }
         });
         if (feitas.length) trocas.push('Curva S: acumulado, percentuais e quadro da direita do mês (' + feitas.join(', ') + ')');
+      }
       }
       if (achaCel(xc, 'R33') && typeof valor(xc, 'R33', ss).v === 'string') xc = poe(xc, 'R33', MESES[mes - 1] + ' / ' + ano);
       poeTx(ABA['CURVA S'], xc);
@@ -769,34 +786,38 @@
             var c = colNum(m[1]), l = Number(m[2]), fm = /<f[^>]*>([^<]*)<\/f>/.exec(m[4]), erro = / t="e"/.test(m[3]) || (fm && /#REF!/.test(fm[1]));
             var fora = !!(ar && ar.length) && !ar.some(function (a) { return c >= a.c0 && c <= a.c1 && l >= a.l0 && l <= a.l1; });
             if (nome === BOL && m[1] === 'Q' && l >= 13 && !fm) fora = false;
-            if ((vis && fora) || (!vis && erro && fm)) { cand[nome + '|' + m[1] + m[2]] = 1; (porAba[nome] = porAba[nome] || []).push({ k: nome + '|' + m[1] + m[2], c: c, l: l, f: fm ? desesc(fm[1]) : null, e: !(vis && fora) }); }
+            if ((vis && fora) || (!vis && fm && (/#REF!/.test(fm[1]) || (erro && !/^Produto /i.test(nome))))) { cand[nome + '|' + m[1] + m[2]] = 1; (porAba[nome.toUpperCase()] = porAba[nome.toUpperCase()] || []).push({ aba: nome, r: m[1] + m[2], k: nome + '|' + m[1] + m[2], c: c, l: l, f: fm ? desesc(fm[1]) : null, e: !(vis && fora) }); }
             else if (fm) vivas.push([nome, desesc(fm[1])]);
           }
           (xm.match(/<(?:formula\d?|xm:f)>[^<]+</g) || []).forEach(function (t) { vivas.push([nome, desesc(/>([^<]+)</.exec(t)[1])]); });
         });
         lista.forEach(function (a) { if (/^xl\/charts\/chart\d+\.xml$/.test(a.nome)) (td.decode(a.bytes).match(/<c:f>[^<]+</g) || []).forEach(function (t) { vivas.push(['', desesc(t.slice(5, -1))]); }); });
-        while (vivas.length) {   // o que uma fórmula que fica olha também fica (e o que essa célula olha, idem)
-          var v = vivas.pop();
-          olhaF(v[1], v[0]).forEach(function (o) { (porAba[o.aba] || []).forEach(function (p) { if (cand[p.k] && p.c >= o.c0 && p.c <= o.c1 && p.l >= o.l0 && p.l <= o.l1) { delete cand[p.k]; if (p.f) vivas.push([o.aba, p.f]); } }); });
-        }
-        Object.keys(porAba).forEach(function (nome) {
-          var s = {}; porAba[nome].forEach(function (p) { if (cand[p.k]) { s[p.k.slice(nome.length + 1)] = 1; if (p.e) qtE++; else qtF++; } });
-          if (Object.keys(s).length) poeTx(ABA[nome], tx(ABA[nome]).replace(/<c r="([A-Z]+\d+)"([^>]*?)(?:\/>|>[\s\S]*?<\/c>)/g, function (m0, ref, at) { return s[ref] ? '<c r="' + ref + '"' + (/ s="\d+"/.exec(at) || [''])[0] + '/>' : m0; }));
-        });
         // nomes quebrados (#REF!) ou de outro arquivo ([n]) que nenhuma fórmula usa (na fórmula: sem textos, abas, células nem funções)
-        var usa = {}, OUTRO = /\[[1-9]\d*\]/, vinc = false, qtN = 0;
+        var usa = {}, OUTRO = /\[[1-9]\d*\]/, vinc = false, qtN = 0, DEFS = [];
+        var anota = function (f) { (f.replace(/"(?:[^"]|"")*"|'(?:[^']|'')+'!|\$?[A-Za-z]{1,3}\$?\d+(?![\w(.])|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![\w(.])|[A-Za-z_][\w.]*\(/g, ' ').match(/[A-Za-z_\\À-ú][\wÀ-ú.]*/g) || []).forEach(function (w) { usa[w.toUpperCase()] = 1; }); };
         lista.forEach(function (a) {
           if (!/^xl\/(worksheets\/sheet|charts\/chart|drawings\/drawing)\d+\.xml$/.test(a.nome)) return;
           var s = td.decode(a.bytes);
-          (s.match(/<(?:c:)?(?:f|formula\d?)(?: [^>]*)?>[^<]+</g) || []).forEach(function (t) { var f = desesc(/>([^<]+)</.exec(t)[1]); if (OUTRO.test(f)) vinc = true; (f.replace(/"(?:[^"]|"")*"|'(?:[^']|'')+'!|\$?[A-Za-z]{1,3}\$?\d+(?![\w(.])|\$?[A-Za-z]{1,3}:\$?[A-Za-z]{1,3}(?![\w(.])|[A-Za-z_][\w.]*\(/g, ' ').match(/[A-Za-z_\\À-ú][\wÀ-ú.]*/g) || []).forEach(function (w) { usa[w.toUpperCase()] = 1; }); });
-          if (/ textlink="[^"]*\[[1-9]\d*\]/.test(s)) vinc = true;
+          (s.match(/<(?:[a-z]\w*:)?(?:f|formula\d?|sqref)(?: [^>]*)?>[^<]+</g) || []).forEach(function (t) { var f = desesc(/>([^<]+)</.exec(t)[1]); if (OUTRO.test(f)) vinc = true; anota(f); });
+          (s.match(/ textlink="[^"]+"/g) || []).forEach(function (t) { var f = desesc(t.slice(11, -1)); if (OUTRO.test(f)) vinc = true; anota(f); vivas.push(['', f]); });
         });
-        wbx = wbx.replace(/<definedName ([^>]*)>([^<]*)<\/definedName>/g, function (m0, at, f) {
-          var nm = desesc((/(?:^| )name="([^"]+)"/.exec(at) || [])[1] || '');
-          if (/^_xlnm\./.test(nm) && !/#REF!/.test(f) || !(/#REF!/.test(f) || OUTRO.test(f))) return m0;
-          if (usa[nm.toUpperCase()]) { if (OUTRO.test(f)) vinc = true; return m0; }
-          qtN++; return '';
+        (wbx.match(/<definedName [^>]*>[^<]*<\/definedName>/g) || []).forEach(function (d) {
+          var p = /<definedName ([^>]*)>([^<]*)</.exec(d), f = desesc(p[2]), nm = desesc((/(?:^| )name="([^"]+)"/.exec(p[1]) || [])[1] || ''), i = / localSheetId="(\d+)"/.exec(p[1]);
+          DEFS.push({ nm: nm.toUpperCase(), f: f, aba: i ? ORDEM[Number(i[1])] : '', ruim: /#REF!/.test(f) || (OUTRO.test(f) && !/^_xlnm\./.test(nm)) });
         });
+        // o nome que fica pode usar outro nome: anda até não achar mais; o que um nome em uso olha também não se limpa
+        for (var andou = true; andou;) { andou = false; DEFS.forEach(function (d) { if (!d.ok && (!d.ruim || usa[d.nm])) { d.ok = andou = true; anota(d.f); if (OUTRO.test(d.f)) vinc = true; } }); }
+        DEFS.forEach(function (d) { if (usa[d.nm]) vivas.push([d.aba, d.f]); });
+        while (vivas.length) {   // o que uma fórmula que fica olha também fica (e o que essa célula olha, idem)
+          var v = vivas.pop();
+          olhaF(v[1], v[0]).forEach(function (o) { (porAba[String(o.aba).toUpperCase()] || []).forEach(function (p) { if (cand[p.k] && p.c >= o.c0 && p.c <= o.c1 && p.l >= o.l0 && p.l <= o.l1) { delete cand[p.k]; if (p.f) vivas.push([p.aba, p.f]); } }); });
+        }
+        Object.keys(porAba).forEach(function (u) {
+          var s = {}, nome = porAba[u][0].aba; porAba[u].forEach(function (p) { if (cand[p.k]) { s[p.r] = 1; if (p.e) qtE++; else qtF++; } });
+          if (Object.keys(s).length) poeTx(ABA[nome], tx(ABA[nome]).replace(/<c r="([A-Z]+\d+)"([^>]*?)(?:\/>|>[\s\S]*?<\/c>)/g, function (m0, ref, at) { return s[ref] ? '<c r="' + ref + '"' + (/ s="\d+"/.exec(at) || [''])[0] + '/>' : m0; }));
+        });
+        var nD = 0;
+        wbx = wbx.replace(/<definedName [^>]*>[^<]*<\/definedName>/g, function (m0) { if (DEFS[nD++].ok) return m0; qtN++; return ''; });
         var qtV = lista.filter(function (a) { return /^xl\/externalLinks\/externalLink\d+\.xml$/.test(a.nome); }).length;
         if (qtV && !vinc) {
           wbx = wbx.replace(/<externalReferences>[\s\S]*?<\/externalReferences>/, '');
@@ -815,7 +836,7 @@
         var s = td.decode(a.bytes), s2 = s.replace(/<c r="[A-Z]+\d+"[^>]*[^\/]>[\s\S]*?<\/c>/g, function (cc) {
           if (cc.indexOf('<f') < 0) return cc;
           // v442: o texto guardado do número e do período da anterior (fórmulas que puxam a capa) já sai o deste mês: sem isso a conferência do site e a prévia do celular mostravam a anterior
-          if (/^<c [^>]*? t="str"/.test(cc)) return cc.replace(/<v>([^<]*)<\/v>/, function (m0, v) { v = norm(desesc(v)); return v === a29 ? '<v>' + esc(N + 'ª MEDIÇÃO PARCIAL') + '</v>' : perAnt && v === perAnt ? '<v>' + esc('PERÍODO: ' + dBr(med.ini) + ' A ' + dBr(med.fim)) + '</v>' : m0; });
+          if (/^<c [^>]*? t="str"/.test(cc)) return cc.replace(/<v>([^<]*)<\/v>/, function (m0, v) { v = norm(desesc(v)); return mNum && v === a29 ? '<v>' + esc(N + 'ª MEDIÇÃO PARCIAL') + '</v>' : perAnt && v === perAnt ? '<v>' + esc('PERÍODO: ' + dBr(med.ini) + ' A ' + dBr(med.fim)) + '</v>' : m0; });
           if (/^<c [^>]*? t="/.test(cc)) return cc;
           return cc.replace(/<v>[^<]*<\/v>/g, '');
         });

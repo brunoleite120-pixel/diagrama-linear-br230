@@ -6439,7 +6439,7 @@
       });
       return tem ? o : null;
     }
-    function msMemCod(d) { var m = /^PRODUTO\s*0*(\d+)(?:\s*-?([A-Z])(?![A-Za-zÀ-ú]))?/i.exec(String(d || '').trim()), c = m ? m[1] + (m[2] || '').toUpperCase() : ''; return /^(1|2|5A|5B|6|7|8A|8B|9|14A)$/.test(c) ? '' : c; }
+    function msMemCod(d) { var m = /^PRODUTO\s*0*(\d+)(?:(?:\s*-\s*)?([A-Z])(?![A-Za-zÀ-ú]))?/i.exec(String(d || '').trim()), c = m ? m[1] + (m[2] || '').toUpperCase() : ''; return /^(1|2|5A|5B|6|7|8A|8B|9|14A)$/.test(c) ? '' : c; }
     function msMemDe(itens) {   // os produtos por demanda medidos no mês: [{ c: '13', k, un }]
       var o = {}, l = []; (itens || []).forEach(function (it) { var c = it.k > 0 ? msMemCod(it.d) : ''; if (!c) return; if (!o[c]) l.push(o[c] = { c: c, k: 0, un: it.un, d: it.d }); o[c].k = p15(o[c].k + it.k); }); return l;
     }
@@ -6914,7 +6914,7 @@
               return pode ? '<div class="sup-ms-mem-l"><input data-msd="e|' + x.c + '|' + i + '" value="' + esc(z.e || '') + '" maxlength="300" placeholder="Trecho, lote ou local" aria-label="' + nm + ', linha ' + (i + 1) + ': trecho, lote ou local"' + trav + '><input data-msd="q|' + x.c + '|' + i + '" inputmode="decimal" value="' + (z.q != null ? esc(qtd(z.q)) : '') + '" placeholder="Qtd." aria-label="' + nm + ', linha ' + (i + 1) + ': quantidade"' + trav + '><button type="button" class="sup-x" data-s="ms-mem-tira" data-c="' + x.c + '" data-i="' + i + '" aria-label="Tirar a linha ' + (i + 1) + ' do ' + nm + '"' + trav + '>×</button></div>'
                 : '<p>' + esc(z.e || '—') + (z.q != null ? ' · ' + qtd(z.q) : '') + '</p>';
             }).join('') +
-            (li.length > 1 && cheias.length === li.length && Math.abs(so - x.k) > 1e-6 ? '<small class="sup-falta">As linhas somam ' + qtd(so) + ' e o Boletim mede ' + qtd(x.k) + '.</small>' : '') +
+            (li.length && cheias.length === li.length && Math.abs(so - x.k) > 1e-6 ? '<small class="sup-falta">' + (li.length > 1 ? 'As linhas somam ' : 'A linha tem ') + qtd(so) + ' e o Boletim mede ' + qtd(x.k) + '.</small>' : '') +
             (pode && li.length < 40 ? '<button type="button" class="btn small" data-s="ms-mem-mais" data-c="' + x.c + '"' + trav + '>+ Linha</button>' : '') + '</div>';
         }).join('') + '</div></section>';
     }
@@ -7956,6 +7956,9 @@
           mpOrdena(); desenha('manter');
         }
       });
+      var msDedo = false, msDepois = false, msSolto = function () { if (!msDedo) return; msDedo = false; setTimeout(function () { if (msDepois) { msDepois = false; desenha('manter'); } }, 0); };   // v442
+      f.addEventListener('pointerdown', function () { msDedo = true; }, true);
+      f.addEventListener('pointerup', msSolto, true); f.addEventListener('pointercancel', msSolto, true); f.addEventListener('pointerleave', msSolto);
       f.addEventListener('change', function (e) {
         var t = e.target;
         if (t.hasAttribute && t.type === 'checkbox' && (t.hasAttribute('data-ssk') || t.hasAttribute('data-ssrot') || t.hasAttribute('data-ssr') || t.hasAttribute('data-ssup'))) { ssCampo(t); return; }   // v434: o quadro do SIAC
@@ -7971,7 +7974,7 @@
         if (t.hasAttribute && t.hasAttribute('data-chuva-up')) { var fs = t.files; chuvaImporta(t.getAttribute('data-chuva-up'), fs, t.getAttribute('data-ant')); t.value = ''; return; }
         if (t.hasAttribute && t.hasAttribute('data-pva')) { pvAte[t.getAttribute('data-pva')] = Number(t.value); desenha('manter'); return; }
         if (t.hasAttribute && (t.hasAttribute('data-mss') || t.hasAttribute('data-mso9') || t.hasAttribute('data-mso14') || t.hasAttribute('data-mso'))) { msCampo(t); return; }   // v419: e as OAEs do mês
-        if (t.hasAttribute && (t.hasAttribute('data-msk') || t.hasAttribute('data-msr') || t.hasAttribute('data-msp') || t.hasAttribute('data-msd'))) { msCampo(t); desenha('manter'); return; }
+        if (t.hasAttribute && (t.hasAttribute('data-msk') || t.hasAttribute('data-msr') || t.hasAttribute('data-msp') || t.hasAttribute('data-msd'))) { msCampo(t); if (msDedo) msDepois = true; else desenha('manter'); return; }   // v442: com o dedo num botão, redesenha depois do clique (antes o botão sumia e o clique se perdia)
         if (t.hasAttribute && t.hasAttribute('data-rel-mod')) { var fm = t.files && t.files[0]; t.value = ''; if (fm) { relModelo[t.getAttribute('data-rel-mod')] = fm; relRes[t.getAttribute('data-rel-mod')] = null; desenha('manter'); } return; }
         if (t.hasAttribute && t.hasAttribute('data-mp-ct')) { mpSel = t.value; mpFolha = false; desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-mp-ck')) { var idc = t.getAttribute('data-mp-ck'); mpIds = mpIds.filter(function (x) { return x !== idc; }); if (t.checked) mpIds.push(idc); mpOrdena(); desenha('manter'); return; }
@@ -8021,7 +8024,7 @@
         if (e.target.hasAttribute('data-oa')) { if (window.SupOaes) window.SupOaes.campo(oaCtx(), e.target); return; }   // v376
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
         if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mbd') || e.target.hasAttribute('data-mt') || e.target.hasAttribute('data-mtc') || e.target.hasAttribute('data-mtp')) { mesCampo(e.target); return; }
-        if (e.target.hasAttribute('data-msk') || (e.target.hasAttribute('data-msd') && e.target.getAttribute('data-msd').charAt(0) !== 'q')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
+        if (e.target.hasAttribute('data-msk') || e.target.hasAttribute('data-msd')) { if (/^q/.test(e.target.getAttribute('data-msd') || '')) { var vq = kmN(e.target.value); if (vq == null || (isFinite(vq) && vq >= 0)) msCampo(e.target); } else msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3p')) e.target.dataset.mexeu = '1';
         if (e.target.hasAttribute('data-aj')) { var rA = relRef(), kA = (rA ? rA.iso : '') + '|' + (e.target.getAttribute('data-p') || '') + '|' + e.target.getAttribute('data-aj'); if (e.target.value.trim()) ajR[kA] = e.target.value; else delete ajR[kA]; sujo = Object.keys(ajR).length > 0; return; }
         if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3cola') || e.target.hasAttribute('data-s3p')) { sujo = true; var sa = f.querySelector(e.target.hasAttribute('data-af') ? '.sup-st-af' : e.target.hasAttribute('data-s3p') ? '.sup-st-pl' : '.sup-st-ch');   /* v404: o aviso vai para a barra da própria parte */ if (sa) sa.textContent = 'Mudanças não salvas'; return; }
