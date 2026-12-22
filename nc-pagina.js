@@ -10,6 +10,7 @@
  *   var p = NcPagina(api); p.abrir({ cid }); p.aberta();
  * api (do app.js): modal, closeModal, esc, toast, abertas() -> [item], contratos() -> [ct], pend() -> {n, quem, novas, pode, rot},
  *   aprovar(), eventos() -> Promise<[evento]>, ir(cid, pid), galeria(cid, ids, nome), minis(), servNome(cid, chave),
+ *   cartas() -> [{cid, n, data, itens: [[id, categoria, tipo, lat, lon, km, data, foto]]}] (v436),
  *   oque(cid, chave, sv), ctInfo(cid) -> {ct, nome, cor}, traf: {T, R, I, NV: {name, fill, ink}}, copiar(texto) -> Promise
  */
 (function () {
@@ -59,6 +60,7 @@
     '.ncp-dl{margin:0;display:grid;grid-template-columns:130px minmax(0,1fr);border-top:1px solid var(--line-2)}.ncp-dl dt,.ncp-dl dd{margin:0;padding:6px 0;border-bottom:1px solid var(--line-2);font-size:13.5px;line-height:1.4}.ncp-dl dt{color:var(--ink-3)}.ncp-dl dd{overflow-wrap:anywhere}',
     '.ncp-fotos{display:flex;gap:8px}.ncp-big{flex:1;min-width:0;max-width:520px;aspect-ratio:4/3;padding:0;border:0;border-radius:10px;overflow:hidden;background:#DCE3DF;cursor:zoom-in}',
     '.ncp-big .nc-ft{width:100%;height:100%;border-radius:0}.ncp-big img{display:block;width:100%;height:100%;object-fit:cover}.ncp-big img:not([src]){visibility:hidden}',
+    '.ncp-big.ncp-int{aspect-ratio:16/9;background:#1C2320}.ncp-big.ncp-int img{object-fit:contain}',   // v436: a foto da carta inteira, com o carimbo
     '.ncp-tbs{flex:none;display:flex;flex-direction:column;gap:6px;max-height:390px;overflow:auto}.ncp-tbs button{padding:0;border:2px solid transparent;border-radius:8px;background:none;cursor:pointer}.ncp-tbs button[aria-current=true]{border-color:var(--dnit)}',
     '.ncp-tbs .nc-ft{width:76px;height:57px;border-radius:6px}.ncp-tbs img{display:block;width:100%;height:100%;object-fit:cover}.ncp-tbs img:not([src]){visibility:hidden}',
     '.ncp-semft{padding:12px 14px;border:1px dashed var(--line);border-radius:10px;font-size:13.5px;color:var(--ink-3)}',
@@ -127,12 +129,13 @@
   ].join('\n');
 
   var DIAS_TRAF = 8;
-  var ABAS = [['ab', 'Abertas'], ['co', 'Em correção'], ['corr', 'Corrigidas'], ['traf', 'Trafegabilidade'], ['hist', 'Histórico']];
+  var ABAS = [['ab', 'Abertas'], ['co', 'Em correção'], ['corr', 'Corrigidas'], ['traf', 'Trafegabilidade'], ['cartas', 'Das cartas'], ['hist', 'Histórico']];
+  var CARTAS_PASSO = 60;
   var COR_EV = { abriu: '#D93025', em_correcao: '#1D4F91', reabriu: '#D93025', corrigida: '#1E9E55', saiu: '#8A938E', mudou: '#5C6661' };
 
   window.NcPagina = function (api) {
     var esc = api.esc, f = null, cel = null, mqF = null;
-    var st = { aba: 'ab', cid: '', serv: '', traf: '', aberta: '', q: '', sel: '', ver: '', seg: '', hCid: '', hO: '', hP: '7', foto: null, marc: {}, rel: null };
+    var st = { aba: 'ab', cid: '', serv: '', traf: '', aberta: '', q: '', sel: '', ver: '', seg: '', hCid: '', hO: '', hP: '7', cCat: '', cQ: '', cN: CARTAS_PASSO, foto: null, marc: {}, rel: null };
     var ev = { lista: null, erro: null, p: null, em: 0 };
 
     if (!document.getElementById('ncpCss')) {
@@ -247,6 +250,35 @@
     }
     function evsDaNc(cid, pid, campo) { return evs().filter(function (e) { return e.cid === cid && e.pid === pid && e.campo === campo; }); }
 
+    // ---------------- v436: as NC registradas nas cartas da supervisora às construtoras (contratos.dados.ncCartas), como histórico:
+    // valem como estão na carta e não entram na contagem das abertas nem no relatório fotográfico
+    function kmBr(v) { return typeof v === 'number' && isFinite(v) ? 'km ' + v.toFixed(2).replace('.', ',') : ''; }
+    function coordBr(v) { return typeof v === 'number' && isFinite(v) ? v.toFixed(5).replace('.', ',') : ''; }
+    function fraseBr(t) { t = String(t || '').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase().replace(/\((ld|le)\)/g, function (m) { return m.toUpperCase(); }) : ''; }
+    var ctaDe = null, ctaL = [];
+    function cartasTodas() {
+      var cs = api.cartas ? api.cartas() : [], ch = cs.map(function (c) { return c.cid + '|' + c.n + '|' + c.itens.length; }).join(';');
+      if (ctaDe && ctaDe.ch === ch && ctaDe.r0 === (cs[0] && cs[0].itens)) return ctaL;
+      ctaL = [];
+      cs.forEach(function (c) {
+        c.itens.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) { return a.r[5] - b.r[5] || a.i - b.i; }).forEach(function (y) {
+          var r = y.r, i = api.ctInfo(c.cid) || {};
+          ctaL.push({ k: 'c' + c.cid + '|' + c.n + '|' + r[0], carta: c, cid: c.cid, ct: i.ct || c.cid, ctNome: i.nome || '', num: r[0], cat: r[1] || '', slabel: fraseBr(r[2]), lat: r[3], lon: r[4], kmTxt: kmBr(r[5]), pnome: '', data: r[6] || '', fotos: r[7] ? [r[7]] : [] });
+        });
+      });
+      ctaDe = { ch: ch, r0: cs[0] && cs[0].itens };
+      return ctaL;
+    }
+    function abas() { return ABAS.filter(function (a) { return a[0] !== 'cartas' || cartasTodas().length; }); }
+    function cartaRot(c) { return 'Carta ALT ' + c.n; }
+    function cartaCid() { return st.cid && cartasTodas().some(function (x) { return x.cid === st.cid; }) ? st.cid : ''; }   // um contrato sem carta escolhido noutra aba não esvazia esta
+    function cartasFiltra() {
+      var cid = cartaCid();
+      return cartasTodas().filter(function (x) {
+        return (!cid || x.cid === cid) && (!st.cCat || x.cat === st.cCat) && (!st.cQ.trim() || achaPalavras(st.cQ, [x.ct, x.ctNome, cartaRot(x.carta), x.cat, x.slabel, x.kmTxt, dataBr(x.data)]));
+      });
+    }
+
     // ---------------- texto dos eventos
     function evTexto(e) {
       var a = e.antes || {}, d = e.depois || {}, nm = api.servNome(e.cid, e.campo), nt;
@@ -303,21 +335,23 @@
       var todas = api.abertas(), ab = todas.filter(function (x) { return x.st === 'DN'; }).length, co = todas.length - ab;
       var nCorr = ev.lista ? corrigidas(true).length : null;
       var nTraf = 0; cts().forEach(function (c) { if (c.conserva) c.segs.forEach(function (p) { if (p.traf !== 'NV') nTraf++; }); });
-      var cont = { ab: ab, co: co, corr: nCorr, traf: nTraf, hist: null };
+      if (st.aba === 'cartas' && !cartasTodas().length) st.aba = 'hist';
+      var cont = { ab: ab, co: co, corr: nCorr, traf: nTraf, cartas: cartasTodas().length, hist: null };
       var det = ehCel() && st.ver;
-      if (det) { detAtual = (st.aba === 'corr' ? corrigidas() : st.aba === 'ab' || st.aba === 'co' ? itensAba(todas) : []).filter(function (x) { return x.k === st.ver; })[0] || null; if (!detAtual) { st.ver = ''; det = ''; } }
+      if (det) { detAtual = (st.aba === 'cartas' ? cartasFiltra() : st.aba === 'corr' ? corrigidas() : st.aba === 'ab' || st.aba === 'co' ? itensAba(todas) : []).filter(function (x) { return x.k === st.ver; })[0] || null; if (!detAtual) { st.ver = ''; det = ''; } }
       var sub = det ? '' : todas.length ? (ehCel() ? '' : todas.length + (todas.length === 1 ? ' não conformidade' : ' não conformidades') + ' · ') + ab + (ab === 1 ? ' aberta' : ' abertas') + ' · ' + co + ' em correção · só as aprovadas' : 'Nenhuma aberta ou em correção · só as aprovadas';
       var h = '<div class="ncp-top"><span class="ncp-cor" aria-hidden="true"></span>' +
         (det ? '<button type="button" class="ncp-volta" data-n="volta">‹ Voltar</button>' : '') +
         '<div class="ncp-tt"><h2 id="modalTitle">' + (det ? esc(detTitulo()) : 'Não conformidades') + '</h2>' + (sub ? '<small>' + esc(sub) + '</small>' : det ? '<small>' + esc(detSub()) + '</small>' : '') + '</div>' +
         (!det && (st.aba === 'ab' || st.aba === 'co') ? '<button type="button" class="btn ncp-copiar" data-n="copiar">Copiar lista</button>' : '') +
         '<button type="button" class="ncp-x" data-close aria-label="Fechar">×</button></div>';
-      if (!det) h += '<div class="ncp-abas" role="tablist" aria-label="Não conformidades">' + ABAS.map(function (a) {
+      if (!det) h += '<div class="ncp-abas" role="tablist" aria-label="Não conformidades">' + abas().map(function (a) {
         var n = cont[a[0]];
         return '<button type="button" role="tab" id="ncpAba-' + a[0] + '" aria-controls="ncpPainel" tabindex="' + (st.aba === a[0] ? '0' : '-1') + '" data-n="aba" data-v="' + a[0] + '" aria-selected="' + (st.aba === a[0]) + '">' + a[1] + (n != null ? '<small>' + n + '</small>' : '') + '</button>';
       }).join('') + '</div>';
       var pn = det ? '' : ' id="ncpPainel" role="tabpanel" aria-labelledby="ncpAba-' + st.aba + '"';
       if (st.aba === 'traf') h += '<div class="ncp-main rola"' + pn + '>' + trafHtml() + '</div>';
+      else if (st.aba === 'cartas') h += '<div class="ncp-main"' + pn + '>' + cartasHtml() + '</div>';
       else if (st.aba === 'hist') h += '<div class="ncp-main rola"' + pn + '>' + histHtml() + '</div>';
       else h += '<div class="ncp-main"' + pn + '>' + listaHtml(todas) + '</div>';
       if (!det && nMarc() && (st.aba === 'ab' || st.aba === 'co' || st.aba === 'corr')) h += barraMarc();
@@ -478,6 +512,48 @@
       });
       return h + '<div class="ncp-cx">' + corpo + '</ul></div>' + (fl.length > 600 ? '<p class="ncp-nota">Mostrando as 600 mudanças mais recentes. Escolha um contrato ou um período menor para ver as outras.</p>' : '') +
         '<p class="ncp-nota">O registro começou em 17/12/2026 e é gravado pelo próprio banco a cada mudança de NC ou de trafegabilidade. Antes disso, só aparece o que passou por aprovação.</p>';
+    }
+    // v436: "Das cartas": contrato e carta no cabeçalho, os registros na ordem do km, o aberto ao lado (no celular, por cima)
+    function cartasHtml() {
+      var tudo = cartasTodas(), l = cartasFiltra(), cid = cartaCid();
+      if (st.sel && !l.some(function (x) { return x.k === st.sel; })) st.sel = '';
+      if (!st.sel && l.length && !ehCel()) st.sel = l[0].k;
+      if (ehCel() && st.ver) { var xv = l.filter(function (x) { return x.k === st.ver; })[0]; if (xv) { detAtual = xv; return '<div class="ncp-det">' + cartaCorpo(xv) + '</div>'; } st.ver = ''; }
+      var cids = [], vC = {}, cats = [], vK = {}, nCt = {};
+      tudo.forEach(function (x) {
+        if (!vC[x.cid]) { vC[x.cid] = 1; cids.push([x.cid, jn(x.ct, x.ctNome)]); }
+        if (x.cat && !vK[x.cat] && (!cid || x.cid === cid)) { vK[x.cat] = 1; cats.push([x.cat, x.cat]); }
+      });
+      cats.sort(function (a, b) { return a[1].localeCompare(b[1], 'pt-BR'); });
+      if (st.cCat && !vK[st.cCat]) cats.push([st.cCat, st.cCat + ' (nenhuma aqui)']);
+      l.forEach(function (x) { var q = x.cid + '|' + x.carta.n; nCt[q] = (nCt[q] || 0) + 1; });
+      var h = '<div class="ncp-fil">' + (cids.length > 1 ? sel('f-cid', 'Contrato', cid, [['', 'Todos']].concat(cids)) : '') + sel('c-cat', 'Categoria', st.cCat, [['', 'Todas']].concat(cats)) +
+        '<div class="bf ncp-busca"><label class="bf-p fl"><span class="bf-t" style="flex:1"><span class="bf-r">Buscar</span><input class="bf-in" type="search" data-n="c-q" value="' + esc(st.cQ) + '" placeholder="km, tipo ou nº da carta" aria-label="Buscar por km, tipo ou número da carta"></span></label></div></div>';
+      var li = '', ult = '';
+      l.slice(0, st.cN).forEach(function (x) {
+        var q = x.cid + '|' + x.carta.n;
+        if (q !== ult) {
+          var ci = api.ctInfo(x.cid) || {};
+          li += '<div class="ncp-ct"><i style="background:' + esc(ci.cor || '#59615D') + '"></i><span><b>' + esc(x.ct) + '</b> · ' + esc(cartaRot(x.carta)) + ' <small>de ' + esc(dataBr(x.carta.data)) + '</small></span><small style="margin-left:auto;white-space:nowrap">' + nCt[q] + (nCt[q] === 1 ? ' registro' : ' registros') + '</small></div>';
+          ult = q;
+        }
+        li += '<div class="ncp-itw" role="listitem"><button type="button" class="ncp-it" data-n="sel" data-k="' + esc(x.k) + '" aria-current="' + (!ehCel() && st.sel === x.k) + '">' + (x.fotos.length ? '<span class="ncp-fts">' + ft(x.fotos[0]) + '</span>' : '') +
+          '<span class="ncp-it-c"><span class="ncp-it-h"><b>' + esc(x.slabel) + '</b></span><span class="ncp-it-o">' + esc(jn(x.kmTxt, dataBr(x.data), x.cat)) + '</span></span>' + (ehCel() ? '<span class="ncp-seta" aria-hidden="true">›</span>' : '') + '</button></div>';
+      });
+      if (!l.length) li = '<div class="ncp-vazio">Nenhum registro com estes filtros.</div>';
+      else if (l.length > st.cN) li += '<div class="ncp-vazio"><button type="button" class="btn" data-n="c-mais">Mostrar mais ' + Math.min(CARTAS_PASSO, l.length - st.cN) + ' de ' + (l.length - st.cN) + '</button></div>';
+      var cx = l.filter(function (x) { return x.k === st.sel; })[0];
+      return h + '<div class="ncp-split"><div class="ncp-lista" role="list">' + li + '</div>' + (ehCel() ? '' : '<div class="ncp-det">' + (cx ? cartaCorpo(cx) : '<div class="ncp-vazio">Escolha um registro na lista.</div>') + '</div>') + '</div>' +
+        '<p class="ncp-nota">Histórico das não conformidades registradas nas cartas da supervisora às construtoras. Não entram na contagem das abertas.</p>';
+    }
+    function cartaCorpo(x) {
+      detAtual = x;
+      var h = ehCel() ? '' : '<div class="ncp-dh"><h3>' + esc(x.slabel) + '</h3></div>';
+      if (x.fotos.length) h += '<div class="ncp-fotos"><button type="button" class="ncp-big ncp-int" data-n="foto" data-i="0" aria-label="Ver a foto em tamanho grande">' + ft(x.fotos[0]) + '</button></div>';
+      var dl = [['Contrato', jn(x.ct, x.ctNome)], ['Carta', cartaRot(x.carta) + ' · ' + dataBr(x.carta.data)], ['Registrada em', dataBr(x.data)], ['Local', x.kmTxt], ['Coordenadas', coordBr(x.lat) + ' / ' + coordBr(x.lon)]];
+      if (x.cat) dl.splice(2, 0, ['Categoria', x.cat]);
+      dl.push(['Nº na carta', String(x.num)]);
+      return h + '<dl class="ncp-dl">' + dl.map(function (d) { return '<dt>' + esc(d[0]) + '</dt><dd>' + esc(d[1]) + '</dd>'; }).join('') + '</dl>';
     }
     function fvHtml() {
       var fo = st.foto, id = fo.ids[fo.i];
@@ -680,11 +756,13 @@
       var ls = f.querySelector('.ncp-lista, .ncp-rel-l'), dt = f.querySelector('.ncp-det, .ncp-rel-r'), mn = f.querySelector('.ncp-main, .ncp-rel');
       var y = { l: ls ? ls.scrollTop : 0, d: dt ? dt.scrollTop : 0, m: mn ? mn.scrollTop : 0 };
       var ae = document.activeElement, fq = foco === 'topo' ? '' : foco || (ae && f.contains(ae) && ae.getAttribute('data-n') ? '[data-n="' + ae.getAttribute('data-n') + '"]' + ['v', 'k', 'id', 'pid', 'i'].map(function (a) { return ae.dataset[a] != null ? '[data-' + a + '="' + cssEsc(ae.dataset[a]) + '"]' : ''; }).join('') : '');
-      var sq = ae && ae.matches && ae.matches('input[data-n="f-q"], input[data-n="rf-desc"]') ? [ae.selectionStart, ae.selectionEnd] : null;
+      var sq = ae && ae.matches && ae.matches('input[data-n="f-q"], input[data-n="c-q"], input[data-n="rf-desc"]') ? [ae.selectionStart, ae.selectionEnd] : null;
       f.innerHTML = html();
       ls = f.querySelector('.ncp-lista, .ncp-rel-l'); dt = f.querySelector('.ncp-det, .ncp-rel-r'); mn = f.querySelector('.ncp-main, .ncp-rel');
       if (foco !== 'topo') { if (ls) ls.scrollTop = y.l; if (dt && !foco) dt.scrollTop = y.d; if (mn) mn.scrollTop = y.m; }
       if (fq) { var el = f.querySelector(fq); if (el) try { el.focus({ preventScroll: true }); if (sq && el.setSelectionRange) el.setSelectionRange(sq[0], sq[1]); } catch (e) { /* sem foco */ } }
+      var abS = f.querySelector('.ncp-abas [aria-selected=true]'), abB = abS && abS.parentNode;   // v436: no celular a aba escolhida fica à vista
+      if (abB && abB.scrollWidth > abB.clientWidth) abB.scrollLeft = Math.max(0, abS.offsetLeft - abB.offsetLeft - 40);
       travaRel();
       api.minis();
     }
@@ -705,7 +783,7 @@
       var b = e.target.closest('[data-n]');
       if (!b || !f || !f.contains(b) || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
       var n = b.getAttribute('data-n');
-      if (n === 'aba') { if (st.aba !== b.dataset.v) { st.aba = b.dataset.v; st.sel = ''; st.ver = ''; st.seg = ''; if (st.aba !== 'ab' && st.aba !== 'co') carregaEv(); desenha('topo'); var ba = f.querySelector('[data-n="aba"][data-v="' + st.aba + '"]'); if (ba) ba.focus({ preventScroll: true }); } return; }
+      if (n === 'aba') { if (st.aba !== b.dataset.v) { st.aba = b.dataset.v; st.sel = ''; st.ver = ''; st.seg = ''; st.cN = CARTAS_PASSO; if (st.aba !== 'ab' && st.aba !== 'co' && st.aba !== 'cartas') carregaEv(); desenha('topo'); var ba = f.querySelector('[data-n="aba"][data-v="' + st.aba + '"]'); if (ba) ba.focus({ preventScroll: true }); } return; }
       if (n === 'sel') { var k = b.dataset.k; st.fotoI = null; if (ehCel()) { st.ver = k; desenha('topo'); var vt = f.querySelector('[data-n="volta"]'); if (vt) vt.focus({ preventScroll: true }); } else { st.sel = k; desenha(); var dt = f.querySelector('.ncp-det'); if (dt) dt.scrollTop = 0; } return; }
       if (n === 'volta') { var k0 = st.ver; st.ver = ''; desenha(); var it = f.querySelector('[data-n="sel"][data-k="' + cssEsc(k0) + '"]'); if (it) { it.focus({ preventScroll: true }); it.scrollIntoView({ block: 'center' }); } return; }
       if (n === 'seg') {
@@ -718,6 +796,7 @@
         return;
       }
       if (n === 'ir') { var cid = b.dataset.cid, pid = b.dataset.pid; api.ir(cid, pid); return; }
+      if (n === 'c-mais') { var i0 = st.cN; st.cN += CARTAS_PASSO; desenha(); var nv = f.querySelectorAll('.ncp-lista [data-n="sel"]')[i0]; if (nv) nv.focus({ preventScroll: true }); return; }
       if (n === 'aprovar') { api.aprovar(); return; }
       if (n === 'copiar') { copiar(); return; }
       if (n === 'ev-tenta') { ev.erro = null; carregaEv(true); desenha(); return; }
@@ -771,7 +850,8 @@
     function muda(e) {
       var t = e.target, n = t.getAttribute && t.getAttribute('data-n');
       if (!n) return;
-      if (n === 'f-cid') { st.cid = t.value; st.serv = ''; st.seg = ''; st.sel = ''; }
+      if (n === 'f-cid') { st.cid = t.value; st.serv = ''; st.seg = ''; st.sel = ''; st.cN = CARTAS_PASSO; }
+      else if (n === 'c-cat') { st.cCat = t.value; st.sel = ''; st.cN = CARTAS_PASSO; }
       else if (n === 'f-serv') { st.serv = t.value; st.sel = ''; }
       else if (n === 'f-traf') { st.traf = t.value; st.sel = ''; }
       else if (n === 'f-ab') { st.aberta = t.value; st.sel = ''; }
@@ -786,6 +866,7 @@
     var qT = null;
     function digita(e) {
       if (st.rel && e.target.matches && e.target.matches('input[data-n="rf-desc"]')) { if (st.rel.gerando) { e.target.value = st.rel.desc[e.target.dataset.k] || ''; return; } st.rel.desc[e.target.dataset.k] = e.target.value; clearTimeout(flT); flT = setTimeout(folhasRefaz, 300); return; }
+      if (e.target.matches && e.target.matches('input[data-n="c-q"]')) { st.cQ = e.target.value; st.sel = ''; st.cN = CARTAS_PASSO; clearTimeout(qT); qT = setTimeout(function () { if (f && f.isConnected) desenha('input[data-n="c-q"]'); }, 220); return; }
       if (!e.target.matches || !e.target.matches('input[data-n="f-q"]')) return;
       st.q = e.target.value; st.sel = ''; clearTimeout(qT);
       qT = setTimeout(function () { if (f && f.isConnected) desenha('input[data-n="f-q"]'); }, 220);
@@ -797,8 +878,8 @@
         var ab = e.target.closest && e.target.closest('[role=tab]');
         if (ab && (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Home' || e.key === 'End')) {
           e.preventDefault();
-          var i = ABAS.map(function (a) { return a[0]; }).indexOf(ab.dataset.v), nI = e.key === 'Home' ? 0 : e.key === 'End' ? ABAS.length - 1 : (i + (e.key === 'ArrowLeft' ? -1 : 1) + ABAS.length) % ABAS.length;
-          var bt0 = f.querySelector('[data-n="aba"][data-v="' + ABAS[nI][0] + '"]'); if (bt0) bt0.click();
+          var AB = abas(), i = AB.map(function (a) { return a[0]; }).indexOf(ab.dataset.v), nI = e.key === 'Home' ? 0 : e.key === 'End' ? AB.length - 1 : (i + (e.key === 'ArrowLeft' ? -1 : 1) + AB.length) % AB.length;
+          var bt0 = f.querySelector('[data-n="aba"][data-v="' + AB[nI][0] + '"]'); if (bt0) bt0.click();
         }
         return;
       }

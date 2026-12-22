@@ -3994,6 +3994,15 @@
           }) };
         });
       },
+      // v436: as NC das cartas da supervisora (contratos.dados.ncCartas), só dos contratos que a pessoa acompanha
+      cartas: function () {
+        var l = [];
+        ctOrdem(state.contracts).forEach(function (c) {
+          if (!Array.isArray(c.ncCartas) || !parte(c, 'acomp')) return;
+          c.ncCartas.forEach(function (x) { if (x && x.n && Array.isArray(x.itens) && x.itens.length) l.push({ cid: c.id, n: String(x.n), data: x.data || '', itens: x.itens }); });
+        });
+        return l;
+      },
       // as mudanças de NC e de trafegabilidade que ainda esperam aprovação (o fiscal vê só as dele)
       pend: function () {
         var all = banco.propostas || [];
