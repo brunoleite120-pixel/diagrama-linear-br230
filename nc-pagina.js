@@ -257,16 +257,16 @@
     function fraseBr(t) { t = String(t || '').trim(); return t ? t.charAt(0).toUpperCase() + t.slice(1).toLowerCase().replace(/\((ld|le)\)/g, function (m) { return m.toUpperCase(); }) : ''; }
     var ctaDe = null, ctaL = [];
     function cartasTodas() {
-      var cs = api.cartas ? api.cartas() : [], ch = cs.map(function (c) { return c.cid + '|' + c.n + '|' + c.itens.length; }).join(';');
-      if (ctaDe && ctaDe.ch === ch && ctaDe.r0 === (cs[0] && cs[0].itens)) return ctaL;
+      var cs = api.cartas ? api.cartas() : [];
+      if (ctaDe && ctaDe.length === cs.length && cs.every(function (c, i) { var o = ctaDe[i]; return o.itens === c.itens && o.cid === c.cid && o.n === c.n && o.data === c.data; })) return ctaL;   // a mesma leitura dos contratos
       ctaL = [];
       cs.forEach(function (c) {
-        c.itens.map(function (r, i) { return { r: r, i: i }; }).sort(function (a, b) { return a.r[5] - b.r[5] || a.i - b.i; }).forEach(function (y) {
+        c.itens.map(function (r, i) { return { r: r, i: i, km: r && typeof r[5] === 'number' ? r[5] : 1e9 }; }).filter(function (y) { return Array.isArray(y.r) && y.r[2]; }).sort(function (a, b) { return a.km - b.km || a.i - b.i; }).forEach(function (y) {
           var r = y.r, i = api.ctInfo(c.cid) || {};
           ctaL.push({ k: 'c' + c.cid + '|' + c.n + '|' + r[0], carta: c, cid: c.cid, ct: i.ct || c.cid, ctNome: i.nome || '', num: r[0], cat: r[1] || '', slabel: fraseBr(r[2]), lat: r[3], lon: r[4], kmTxt: kmBr(r[5]), pnome: '', data: r[6] || '', fotos: r[7] ? [r[7]] : [] });
         });
       });
-      ctaDe = { ch: ch, r0: cs[0] && cs[0].itens };
+      ctaDe = cs;
       return ctaL;
     }
     function abas() { return ABAS.filter(function (a) { return a[0] !== 'cartas' || cartasTodas().length; }); }
@@ -550,9 +550,10 @@
       detAtual = x;
       var h = ehCel() ? '' : '<div class="ncp-dh"><h3>' + esc(x.slabel) + '</h3></div>';
       if (x.fotos.length) h += '<div class="ncp-fotos"><button type="button" class="ncp-big ncp-int" data-n="foto" data-i="0" aria-label="Ver a foto em tamanho grande">' + ft(x.fotos[0]) + '</button></div>';
-      var dl = [['Contrato', jn(x.ct, x.ctNome)], ['Carta', cartaRot(x.carta) + ' · ' + dataBr(x.carta.data)], ['Registrada em', dataBr(x.data)], ['Local', x.kmTxt], ['Coordenadas', coordBr(x.lat) + ' / ' + coordBr(x.lon)]];
+      var dl = [['Contrato', jn(x.ct, x.ctNome)], ['Carta', cartaRot(x.carta) + ' · ' + dataBr(x.carta.data)], ['Registrada em', dataBr(x.data)], ['Local', x.kmTxt], ['Coordenadas', coordBr(x.lat) && coordBr(x.lon) ? coordBr(x.lat) + ' / ' + coordBr(x.lon) : '']];
       if (x.cat) dl.splice(2, 0, ['Categoria', x.cat]);
-      dl.push(['Nº na carta', String(x.num)]);
+      dl.push(['Nº na carta', String(x.num == null ? '' : x.num)]);
+      dl = dl.filter(function (d) { return d[1]; });
       return h + '<dl class="ncp-dl">' + dl.map(function (d) { return '<dt>' + esc(d[0]) + '</dt><dd>' + esc(d[1]) + '</dd>'; }).join('') + '</dl>';
     }
     function fvHtml() {
