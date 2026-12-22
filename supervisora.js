@@ -573,7 +573,7 @@
         if (conf.length) add('Cadastros', 'aviso', 'Construtoras em ' + mesNome(iso) + ' com partes a conferir (copiadas ou de rascunho): ' + fala(conf) + '.', relUne(conf.map(function (x) { return x[0]; }), iso), 'constr');
         if (!falta.length && !conf.length) add('Cadastros', 'ok', 'Construtoras em ' + mesNome(iso) + ': equipe, avaliação, check lists e textos conferidos.', ['01', '02'], 'constr');
         // chuva (conferência 6)
-        var semCh = lista().filter(function (c) { if (ctSaiu(c, iso)) return false; var r = mesRow(c.id, iso), ra = mesRow(c.id, mesSoma(iso, -1)); return !(r && r.dados && r.dados.chuva) && ra && ra.dados && ra.dados.chuva; });
+        var semCh = lista().filter(function (c) { if (ctSaiu(c, iso)) return false; var r = mesRow(c.id, iso), ra = mesRow(c.id, mesSoma(iso, -1)); return !(r && r.dados && (r.dados.chuva || r.dados.chuvaEsc)) && ra && ra.dados && ra.dados.chuva; });
         if (semCh.length) add('Cadastros', 'aviso', 'Chuva de ' + mesNome(iso) + ' que falta: ' + semCh.map(relRot).join(', ') + '.', relUne(semCh, iso), 'siac');
       }
       // ICM (08A, 08B) e ICMNP ruim + péssimo (conferência 12)
@@ -1708,6 +1708,91 @@
       return [{ c: c, k3: k3, bl: bl, cd: cd }];
     }
     // os blocos de cada contrato, com a origem de cada um (o que a coluna da esquerda mostra e o que o Word recebe)
+    // v439 (correção 3): a chuva que falta. A escolha fica no mês do contrato (sup_mes.dados.chuvaEsc = { esc: 'ant' | 'prox', mes, por, em })
+    // e deixa de valer sozinha quando a chuva do mês chega.
+    function chuvaUlt(cid, iso) { for (var k = 1; k <= 3; k++) { var m = mesSoma(iso, -k), c = relParte(cid, m, 'chuva'); if (c) return { iso: m, ch: c }; } return null; }
+    function chuvaEscDe(cid, iso) { var x = relParte(cid, iso, 'chuvaEsc'); return x && (x.esc === 'prox' || (x.esc === 'ant' && x.mes && relParte(cid, x.mes, 'chuva'))) ? x : null; }
+    function chuvaN(iso) { var a = artRef(); return a ? a.n + (Number(iso.slice(0, 4)) - Number(a.ref.slice(0, 4))) * 12 + Number(iso.slice(5, 7)) - Number(a.ref.slice(5, 7)) : 0; }
+    function chuvaAntTxt(x, iso) { return 'Dados de ' + mesNome(x.mes) + '. Os de ' + mesNome(iso) + ' não estavam no SIAC em ' + dBr(String(x.em || '').slice(0, 10)) + '.'; }
+    function chuvaProxTxt(x, iso) { return 'Os dados de pluviometria de ' + mesNome(iso) + ' não estavam no SIAC em ' + dBr(String(x.em || '').slice(0, 10)) + ' e serão apresentados no relatório da ' + ordinal(chuvaN(iso) + 1) + ' medição.'; }
+    var chCola = '', chColaT = '', chTodos = false;   // chColaT: o que se digita na caixa, para não sumir num redesenho nem num erro
+    // (Neon, v439) a chuva que ficou para este relatório é guardada no mês DESTE relatório (sup_mes.dados.chuvaAnt): o mês dela já pode estar entregue
+    function chuvaAntDe(cid, iso) { var x = relParte(cid, iso, 'chuvaAnt'), iA = mesSoma(iso, -1); return x && x.mes === iA ? x : medEntregue(chuvaN(iA)) ? relParte(cid, iA, 'chuva') : null; }
+    function chuvaColaCx(c, bt, colar, nm, ant) {
+      return '<label class="sup-ms-lm">Cole a manhã, a tarde e a noite, uma linha para cada, do dia 1 ao fim do mês (B tempo bom, C chuva, I impraticável, - sem lançamento).<textarea data-ch-cola="' + esc(c.id) + '" rows="3" spellcheck="false">' + esc(chColaT) + '</textarea></label>' +
+        '<div class="sup-ms-lb">' + bt(colar, chGrav ? 'Gravando…' : 'Guardar a chuva de ' + nm, 1) + '<label class="btn small sup-up">Usar o arquivo do SIAC<input type="file" accept=".xlsx" data-chuva-up="' + esc(c.id) + '"' + (ant ? ' data-ant="' + ant + '"' : '') + (chGrav ? ' disabled' : '') + '></label>' + bt('fecha', 'Cancelar') + '</div>';
+    }
+    function chuvaAntCx(c, iso) {
+      if (!api.pode() || medEntregue(chuvaN(iso))) return '';
+      var iA = mesSoma(iso, -1), nm = MESES[Number(iA.slice(5, 7)) - 1], tem = chuvaAntDe(c.id, iso), meu = relParte(c.id, iso, 'chuvaAnt');
+      var bt = function (v, t, p) { return '<button type="button" class="btn small' + (p ? ' primary' : '') + '" data-s="ch-esc" data-c="' + esc(c.id) + '" data-v="' + v + '"' + (chGrav ? ' disabled' : '') + '>' + t + '</button>'; };
+      if (tem) return meu && meu.mes === iA ? '<div class="sup-ms-lcx neu sup-ch-dec"><p><b>A chuva de ' + mesNome(iA) + ' entra neste relatório.</b> ' + esc(String(meu.arquivo || '')) + '</p><div class="sup-ms-lb">' + bt('tiraAnt', 'Tirar e pôr outra') + '</div></div>' : '';
+      return '<div class="sup-ms-lcx sup-ch-dec"><p><b>A chuva de ' + mesNome(iA) + ' do CT ' + esc(relRot(c)) + ' ficou para este relatório.</b> Enquanto ela não chegar, sai uma marca amarela no Word.</p>' +
+        (chCola === c.id + '|' + iA ? chuvaColaCx(c, bt, 'colarAnt', nm, iA) : '<div class="sup-ms-lb">' + bt('abreAnt', 'Colar a chuva de ' + nm, 1) + '</div>') + '</div>';
+    }
+    function chuvaDecide(c, iso, bs) {
+      if (relParte(c.id, iso, 'chuva') || medEntregue(chuvaN(iso))) return '';
+      var x = chuvaEscDe(c.id, iso), u = chuvaUlt(c.id, iso), m = mesNome(iso), nm = MESES[Number(iso.slice(5, 7)) - 1], pode = api.pode(), rot = relRot(c), px = ordinal(chuvaN(iso) + 1);
+      var out = bs.filter(function (y) { return y.c.id !== c.id && y.bl.some(function (b) { return b.k === 'chuva' && b.dec && b.st === 'falta'; }); }).length;
+      var bt = function (v, t, p, dis) { return '<button type="button" class="btn small' + (p ? ' primary' : '') + '" data-s="ch-esc" data-c="' + esc(c.id) + '" data-v="' + v + '"' + (dis || chGrav ? ' disabled' : '') + '>' + t + '</button>'; };
+      if (x) return '<div class="sup-ms-lcx neu sup-ch-dec"><p><b>' + (x.esc === 'prox' ? 'A chuva de ' + m + ' fica para a ' + px + '.' : 'Entra a chuva de ' + mesNome(x.mes) + '.') + '</b> O relatório diz: “' + esc(x.esc === 'prox' ? chuvaProxTxt(x, iso) : chuvaAntTxt(x, iso)) + '”</p>' + (pode ? '<div class="sup-ms-lb">' + bt('nada', 'Mudar') + '</div>' : '') + '</div>';
+      var h = '<div class="sup-ms-lcx sup-ch-dec"><p><b>A chuva de ' + m + ' do CT ' + esc(rot) + ' ainda não está no SIAC.</b> Enquanto ninguém decidir, este bloco conta como falta' + (u ? ' e a de ' + MESES[Number(u.iso.slice(5, 7)) - 1] + ' não entra' : '') + '.</p>';
+      if (!pode) return h + '</div>';
+      if (chCola === c.id + '|' + iso) return h + chuvaColaCx(c, bt, 'colar', nm) + '</div>';
+      return h + '<div class="sup-ms-lb">' + bt('abre', 'Colar a chuva de ' + nm, 1) + (u ? bt('ant', 'Usar a de ' + MESES[Number(u.iso.slice(5, 7)) - 1] + ', com aviso') : '') + bt('prox', 'Deixar para a ' + px) + '</div>' +
+        (out ? '<label class="sup-ch-td"><input type="checkbox" data-ch-todos' + (chTodos ? ' checked' : '') + '> Usar a mesma escolha nos outros ' + out + ' contratos sem a chuva de ' + nm + '</label>'.replace('nos outros 1 contratos', 'no outro contrato') : '') +
+        (u ? '<p class="sup-nota">Com a de ' + MESES[Number(u.iso.slice(5, 7)) - 1] + ', o relatório diz: “' + esc(chuvaAntTxt({ mes: u.iso, em: hoje() }, iso)) + '”</p>' : '') + '</div>';
+    }
+    function chuvaLinhas(txt, iso) {   // as três linhas coladas (do Excel, do Word ou digitadas)
+      var nd = new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0).getDate(), l = String(txt || '').split(/\r?\n/).filter(function (x) { return x.trim(); }).map(function (x) { return x.replace(/^\s*(?:manh[ãa]|tarde|noite)(?=[\s:]|$) *:? *\t?/i, '').toUpperCase(); });   // (Neon, 4ª) o turno todo em branco, com o rótulo, continua sendo uma linha
+      if (l.length !== 3) return { erro: 'cole três linhas: manhã, tarde e noite (vieram ' + l.length + ')' };
+      var o = [], er = '';
+      l.forEach(function (x, i) {
+        var p = x.indexOf('\t') >= 0 ? x.replace(/\t+$/, '').split('\t') : x.replace(/[\s,;|]+/g, '').split(''), nome = ['manhã', 'tarde', 'noite'][i];
+        p = p.map(function (v) { v = v.trim(); return v === '' || /^[-–·.]$/.test(v) ? '-' : v; });
+        while (p.length < nd && x.indexOf('\t') >= 0) p.push('-');
+        if (p.length !== nd) er = er || 'a linha da ' + nome + ' tem ' + p.length + ' dias, e o mês tem ' + nd;
+        else if (p.some(function (v) { return !/^[BCI-]$/.test(v); })) er = er || 'a linha da ' + nome + ' tem letra que não é B, C, I ou -';
+        while (p.length < 31) p.push('-');
+        o.push(p.join(''));
+      });
+      if (!er && !o.join('').replace(/-/g, '')) er = 'não há nenhum dia lançado';
+      return er ? { erro: er } : { m: o[0], t: o[1], n: o[2], fim: iso.slice(0, 8) + String(nd).padStart(2, '0') };
+    }
+    function chuvaEscolhe(cid, v) {
+      var rf = relRef(); if (!rf || !mesRows || chGrav || !api.pode()) return;
+      var iso = rf.iso, ab0 = msAbre;
+      var deA = /Ant$/.test(v), isoC = deA ? mesSoma(iso, -1) : iso;   // o mês da chuva (o da gravação é sempre o do relatório)
+      if (v === 'abre' || v === 'abreAnt' || v === 'fecha') { chCola = v === 'fecha' ? '' : cid + '|' + isoC; chColaT = ''; desenha('manter'); if (chCola) { var ta = f && f.querySelector('[data-ch-cola]'); if (ta) ta.focus(); } return; }
+      if (mesR) { api.toast('Salve ou cancele a edição do mês da construtora antes.', 5000); return; }
+      var alvo = [cid], lin = null;
+      if (v === 'colar' || v === 'colarAnt') { var tx = f && f.querySelector('[data-ch-cola]'); if (tx) chColaT = tx.value; lin = chuvaLinhas(chColaT, isoC); if (lin.erro) { api.toast('Não deu: ' + lin.erro + '.', 7000); return; } }
+      else if (chTodos && (v === 'ant' || v === 'prox')) relBlocos('02', iso).forEach(function (y) { if (y.c.id !== cid && y.bl.some(function (b) { return b.k === 'chuva' && b.dec && b.st === 'falta'; })) alvo.push(y.c.id); });
+      chGrav = true; desenha('manter');
+      var ok = 0, sem = [], er = [];
+      alvo.reduce(function (p, id) {
+        return p.then(function () {
+          if (ab0 !== msAbre) return;
+          var row = mesRow(id, iso), d = JSON.parse(JSON.stringify((row && row.dados) || {})), u = chuvaUlt(id, iso);
+          if (v === 'ant' && !u) { sem.push(ctRot(id)); return; }
+          if (v === 'nada') delete d.chuvaEsc;
+          else if (v === 'tiraAnt') delete d.chuvaAnt;
+          else if (v === 'colarAnt') d.chuvaAnt = { mes: isoC, ini: isoC, fim: lin.fim, m: lin.m, t: lin.t, n: lin.n, med: null, arquivo: 'colada por ' + api.nome() + ' em ' + dBr(hoje()), fonte: 'colada' };
+          else if (v === 'colar') { d.chuva = { ini: iso, fim: lin.fim, m: lin.m, t: lin.t, n: lin.n, med: null, arquivo: 'colada por ' + api.nome() + ' em ' + dBr(hoje()), fonte: 'colada' }; delete d.chuvaEsc; }
+          else { d.chuvaEsc = { esc: v, por: api.nome(), em: hoje() }; if (v === 'ant') d.chuvaEsc.mes = u.iso; }
+          return mesGravarH(id, iso, d, row ? row.versao : 0).then(function (y) {
+            if (ab0 !== msAbre || !mesRows) return;
+            mesRows[id + '|' + iso] = { contrato: id, mes: iso, dados: d, versao: (y && y.versao) || (row ? row.versao + 1 : 1), por: api.nome(), em: new Date().toISOString() }; ok++;
+          }, function (e) { er.push(ctRot(id) + ': ' + erroTxt(e)); });
+        });
+      }, Promise.resolve()).then(function () {
+        if (ab0 !== msAbre) return; chGrav = false;   // (Neon) a trava é desta abertura da janela
+        if (!er.length) { chCola = ''; chColaT = ''; chTodos = false; }
+        var r = []; if (ok) r.push(lin ? 'chuva de ' + mesNome(isoC) + ' guardada' : v === 'tiraAnt' ? 'chuva de ' + mesNome(isoC) + ' tirada deste relatório' : v === 'nada' ? 'escolha desfeita' : ok === 1 ? 'escolha guardada' : 'escolha guardada em ' + ok + ' contratos');
+        if (sem.length) r.push('sem chuva nos 3 meses antes: ' + sem.join(', ')); if (er.length) { r.push('não gravou: ' + er.join('; ')); mesCarrega(true); }
+        api.toast(r.join(' · ').replace(/^./, function (x) { return x.toUpperCase(); }) + '.', er.length || sem.length ? 9000 : 4000); desenha('manter');
+      });
+    }
     function relBlocos(prod, iso) {
       relProdCur = prod;
       if (P14[prod]) { var o14 = rel14(prod, iso); (o14 || []).forEach(function (x) { var e14 = x.c && x.c.id ? evtDe(x.c.id, iso) : []; if (e14.length && x.bl) x.bl.push({ k: 'evt', nome: 'Eventos do mês', st: 'copia', det: e14.map(function (y) { return y.tipo + ': ' + y.txt; }).join('; ') + ' (citar no texto)' }); }); return o14; }   // v350; (Neon, 5ª) eventos do mês também nos P14
@@ -1747,12 +1832,22 @@
             : bd ? { k: 'bdp', nome: 'Boletim de desempenho', st: 'auto', det: 'km ' + km(bd.kk[0]) + ' a ' + km(bd.kk[1]) + ' · ' + km(Math.max(bd.ext[0], bd.ext[1], bd.ext[2])) + ' km · ' +
             (bd.nNao ? bd.nNao + ' km com item não atendido (marcado na Avaliação do mês)' : 'todos atendidos (nada marcado como não atendido na Avaliação do mês)'), m: bd.m }
             : { k: 'bdp', nome: 'Boletim de desempenho', st: relZero(prod) ? 'mao' : 'igual', det: relZero(prod) ? 'sem o km do contrato na ficha: fica para preencher no Word' : 'sem o km do contrato na ficha: fica o do mês anterior' });
-          var ch = relParte(c.id, iso, 'chuva'), chIso = iso, kk2;
-          // v337: sem a chuva do mês (a medição da construtora ainda não entrou no SIAC), vai a do último mês que tem, com o período dela (como a equipe fez no RT-02 de junho/2026)
-          for (kk2 = 1; !ch && kk2 <= 3; kk2++) { var mA2 = mesSoma(iso, -kk2), ch2 = relParte(c.id, mA2, 'chuva'); if (ch2) { ch = ch2; chIso = mA2; } }
-          if (ch) cd.blocos.chuva = { m: relModChuva(c, ch, chIso), nome: 'controle pluviométrico', legMes: chIso !== iso ? MESES[Number(chIso.slice(5, 7)) - 1].toUpperCase() + '/' + chIso.slice(0, 4) : null };
-          bl.push({ k: 'chuva', nome: 'Controle pluviométrico', st: !ch ? 'falta' : chIso !== iso ? 'copia' : 'auto', det: !ch ? 'sem a chuva de ' + mesNome(iso, true) + ' nem dos 3 meses antes'
-            : chIso !== iso ? 'a de ' + mesNome(iso, true) + ' ainda não está no SIAC; vai a de ' + mesNome(chIso, true) + ', com o período dela' : /^RDO/.test(ch.fonte || '') ? 'tirado do RDO' : 'pluviometria do SIAC', m: cd.blocos.chuva && cd.blocos.chuva.m });
+          // v439 (correção 3): sem a chuva do mês, a de outro mês só entra por escolha de alguém, e o relatório diz isso (antes entrava sozinha, "copiado, a conferir")
+          var ch = relParte(c.id, iso, 'chuva'), ce = ch ? null : chuvaEscDe(c.id, iso), cu = ch ? null : chuvaUlt(c.id, iso);
+          var mE = !ch && !ce && cu && medEntregue(chuvaN(iso)); if (mE) ce = { esc: 'ant', mes: cu.iso, por: '', em: mE.entregue_data || mE.entregue_em };   // medição já entregue (só leitura): vale a regra de antes, com a frase
+          if (ce && ce.esc === 'prox') cd.chuvaProx = ce; else if (ce) cd.chuvaDe = ce;
+          if (ch) cd.blocos.chuva = { m: relModChuva(c, ch, iso), nome: 'controle pluviométrico', legMes: null };
+          else if (ce && ce.esc === 'ant') cd.blocos.chuva = { m: relModChuva(c, relParte(c.id, ce.mes, 'chuva'), ce.mes), nome: 'controle pluviométrico', legMes: mesNome(ce.mes).toUpperCase().replace(' DE ', '/') };
+          bl.push({ k: 'chuva', nome: 'Controle pluviométrico', st: ch || ce ? 'auto' : 'falta', dec: !ch, rot: !ch && !ce ? 'falta decidir' : null,
+            det: ch ? (/^RDO/.test(ch.fonte || '') ? 'tirado do RDO' : ch.fonte === 'colada' ? ch.arquivo : 'pluviometria do SIAC') : ce ? (ce.esc === 'prox' ? 'fica para o relatório da ' + ordinal(chuvaN(iso) + 1) : 'a de ' + mesNome(ce.mes, true) + '') + ', por escolha' + (ce.por ? ' de ' + ce.por : '') + '; o relatório diz isso'
+              : 'a de ' + mesNome(iso, true) + ' ainda não está no SIAC: decida o que fazer', m: cd.blocos.chuva ? cd.blocos.chuva.m : cu && !ce ? relModChuva(c, cu.ch, cu.iso) : null, txt: ce && ce.esc === 'prox' ? chuvaProxTxt(ce, iso) : '' });
+          // a que ficou do mês passado para este relatório
+          var iA = mesSoma(iso, -1), cA = relParte(c.id, iA, 'chuvaEsc');
+          if (cA && cA.esc === 'prox' && (medEntregue(chuvaN(iA)) || relParte(c.id, iso, 'chuvaAnt') || !relParte(c.id, iA, 'chuva'))) {   // (Neon) se a chuva chegou antes da entrega, ela saiu no relatório do mês dela: não repete aqui
+            var chA = chuvaAntDe(c.id, iso);
+            if (chA) cd.blocos.chuvaAnt = { m: relModChuva(c, chA, iA), nome: 'controle pluviométrico de ' + mesNome(iA) }; else cd.chuvaAntFalta = iA;
+            bl.push({ k: 'chuvaAnt', dec: true, nome: 'Controle pluviométrico de ' + mesNome(iA, true), st: chA ? 'auto' : 'mao', det: chA ? 'ficou do relatório anterior e entra neste' : 'ficou para este relatório, mas ainda não está no site: sai com marca amarela', m: cd.blocos.chuvaAnt && cd.blocos.chuvaAnt.m });
+          }
           var tx = relParte(c.id, iso, 'textos'), amb = tx && String(tx.ambiental || '').trim();
           if (amb) { cd.ambiental = amb; cd.ambCopia = !tx.conf; }
           bl.push({ k: 'ambtx', nome: 'Componente ambiental', st: amb ? (tx.conf ? 'auto' : 'copia') : relZero(prod) ? 'mao' : 'igual', det: amb ? (tx.conf ? 'texto do mês' : 'texto copiado do mês anterior') : relZero(prod) ? 'sem texto no site: fica para preencher no Word' : 'sem texto no site: fica o do modelo', txt: amb || '' });
@@ -2385,14 +2480,17 @@
         if (b.bdp && b.bdp.mCab) C.push({ t: 'leg', x: 'BOLETIM DE DESEMPENHO – CONTRATO Nº ' + num }, { t: 'tab', m: b.bdp.mCab }, { t: 'tab', m: b.bdp.mGrade, cab: 1 });
         else if (b.bdp) C.push({ t: 'leg', x: 'BOLETIM DE DESEMPENHO – CONTRATO Nº ' + num }, { t: 'tab', m: b.bdp.m, cab: 2 });
         else C.push({ t: 'mao', x: 'boletim de desempenho do ' + num + ' (sem o km do contrato na ficha)' });
-        var lc = b.chuva && larga(b.chuva.m);
+        var lc = b.chuva && larga(b.chuva.m) || b.chuvaAnt && larga(b.chuvaAnt.m);
         if (lc) C.push({ t: 'paisagem', on: true });
         C.push({ t: 'h2', x: 'CONTROLE PLUVIOMÉTRICO' });
         P('O controle pluviométrico objetiva informar diariamente as condições do tempo relativas às chuvas no trecho onde estão sendo executadas as obras e serviços.');
         if (b.chuva) {
           C.push({ t: 'leg', x: 'CONTROLE PLUVIOMÉTRICO – ' + E + (b.chuva.legMes ? ' (' + b.chuva.legMes + ')' : '') }, { t: 'tab', m: b.chuva.m, cab: 2 });
-          if (b.chuva.legMes) P('A pluviometria de ' + mesNome(rf.iso) + ' ainda não estava no SIAC no fechamento deste relatório; a tabela traz a de ' + b.chuva.legMes.toLowerCase() + ', o último mês disponível.');
-        } else C.push({ t: 'mao', x: 'controle pluviométrico de ' + mesNome(rf.iso, true) + ' do ' + num });
+          if (cd.chuvaDe) P(chuvaAntTxt(cd.chuvaDe, rf.iso));   // v439
+        } else if (cd.chuvaProx) P(chuvaProxTxt(cd.chuvaProx, rf.iso));
+        else C.push({ t: 'mao', x: 'controle pluviométrico de ' + mesNome(rf.iso, true) + ' do ' + num });
+        if (b.chuvaAnt) C.push({ t: 'leg', x: 'CONTROLE PLUVIOMÉTRICO – ' + E + ' (' + mesNome(mesSoma(rf.iso, -1)).toUpperCase().replace(' DE ', '/') + ', QUE FICOU DO RELATÓRIO ANTERIOR)' }, { t: 'tab', m: b.chuvaAnt.m, cab: 2 });   // v439
+        else if (cd.chuvaAntFalta) C.push({ t: 'mao', x: 'controle pluviométrico de ' + mesNome(cd.chuvaAntFalta, true) + ' do ' + num + ' (ficou para este relatório)' });
         if (lc) C.push({ t: 'paisagem', on: false });
         C.push({ t: 'h2', x: 'COMPONENTE AMBIENTAL' });
         if (cd.ambiental && cd.ambCopia) C.push({ t: 'mao', x: 'conferir: o componente ambiental do ' + num + ' foi copiado do mês anterior e ainda não foi conferido em Textos do mês' });
@@ -2956,8 +3054,6 @@
       var bs = relBlocos(prod, rf.iso), faltas = [];
       bs.forEach(function (x) { x.bl.forEach(function (b) { if (b.st === 'falta' || b.lendo) faltas.push(x.k3 + ' · ' + b.nome); }); });
       if (faltas.length) return { erro: 'ainda falta: ' + faltas.join('; '), faltas: faltas };
-      // v348: chuva de outro mês só com um "sim" de quem monta
-      var chOut = []; bs.forEach(function (x) { var ch = x.cd && x.cd.blocos && x.cd.blocos.chuva; if (ch && ch.legMes) chOut.push(x.k3 + ' (' + ch.legMes.toLowerCase() + ')'); });
       var cts = {}; bs.forEach(function (x) { cts[x.k3] = x.cd; });
       var plano = { produto: prod, nAnt: rf.n - 1, n: rf.n, mesAnt: mesSoma(rf.iso, -1).slice(0, 7), mes: rf.ref, modo: modo, fonte: prod === '02' || prod === '01' ? 'Calibri' : 'Times New Roman', cts: cts, png: relPng, mapa: relMapa(rf.ref) };
       // v349: o ano de cada contrato (cadastro), para corrigir títulos com o ano errado ("00437/2017" no 07)
@@ -2972,7 +3068,7 @@
       if (prod === '08A' && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = '08A'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA PAVIMENTADA – ICM'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }   // v359
       if (prod === '08B' && zero) { plano.corpo = relCorpo(prod, bs, rf); plano.cod = '08B'; plano.titulo = 'RELATÓRIO DE LEVANTAMENTO DO ÍNDICE DE CONDIÇÃO DA MANUTENÇÃO DA MALHA RODOVIÁRIA NÃO PAVIMENTADA – ICMNP'; plano.sepLeg = ' – '; plano.fonte = 'Times New Roman'; }
       if (p14c) { plano.corpo = ajAplica(prod, bs[0].cd.corpo, rf.iso); plano.cod = p14c.cod; plano.titulo = p14c.titulo; plano.subtitulo = 'CONTRATO Nº ' + p14c.ctNum + ' – ' + p14c.ctEmp; plano.tituloIndice = 'SUMÁRIO'; plano.numMiolo = true; plano.pagina = 'pag'; plano.ctNum = p14c.ctNum; plano.ctEmp = p14c.ctEmp; plano.fonte = 'Times New Roman'; plano.mapa = relMapa(rf.ref); }
-      return { plano: plano, chOut: chOut, zero: zero, mod: mod };
+      return { plano: plano, zero: zero, mod: mod };
     }
     // o nome dos arquivos como os da equipe (47_393_ R. PROD.02 JUNHO-26)
     function relNomeBase(prod, rf) { return rf.n + '_393_ R. PROD.' + prod + ' ' + MESES[Number(rf.ref.slice(5, 7)) - 1].toUpperCase() + '-' + rf.ref.slice(2, 4); }
@@ -2982,7 +3078,6 @@
       var pp = relPlano(prod, modo, rf);
       if (pp.faltas) { api.toast('Ainda falta: ' + pp.faltas.join('; ') + '.', 6000); return; }
       if (pp.erro) { if (pp.erro !== 'sem modelo') api.toast(pp.erro.charAt(0).toUpperCase() + pp.erro.slice(1) + '.', 6000); return; }
-      if (pp.chOut.length && !window.confirm('A chuva de ' + mesNome(rf.iso) + ' ainda não está no SIAC para ' + pp.chOut.join(', ') + '.\n\nMontar assim mesmo, com a chuva do último mês que tem e a legenda dizendo de que mês ela é?')) return;
       var plano = pp.plano, zero = pp.zero, mod = pp.mod;
       relGera = modo; relRes[prod] = null; desenha('manter');
       (zero ? comDocx().then(function (SD) { return SD.gerar(plano); }) : comRelatorios().then(function (SR) { return SR.montar(mod, plano); })).then(function (r) {
@@ -4122,7 +4217,6 @@
       }
       if (pp.faltas) { api.toast('Ainda falta no relatório: ' + pp.faltas.join('; ') + '.', 7000); return; }
       if (pp.erro) { api.toast('Não dá para montar o P' + id + ': ' + pp.erro + '.', 6000); return; }
-      if (pp.chOut.length && !window.confirm('A chuva de ' + mesNome(rf.iso) + ' ainda não está no SIAC para ' + pp.chOut.join(', ') + '.\n\nMontar assim mesmo, com a chuva do último mês que tem e a legenda dizendo de que mês ela é?')) return;
       var d; try { d = anxProntos(id, rf); } catch (e) { api.toast('P' + id + ': ' + e.message + '.', 6000); return; }
       var k0 = id + '|' + rf.n, ns, ant0 = anxPdf[k0] || {}, gid = anxGid(), prog = function (t) { if (anxSess() === se) anxProg(t); };
       anxPdf[k0] = { fase: 'word', fim: ant0.fim, word: ant0.word }; prog('Preparando o P' + id + '…');
@@ -4410,7 +4504,7 @@
       var col = bs.map(function (x) {
         return '<div class="sup-rb-ct"><span class="sup-ct"><i style="background:' + api.ctCor(x.c) + '"></i><b>' + esc(numCt(x.c)) + '</b></span><small>' + esc(emp(x.c)) + '</small></div>' + x.bl.map(function (b) {
           var on = sel && sel[0] === x && sel[1] === b, e = EST_REL[b.st];
-          return '<button type="button" class="sup-rb' + (on ? ' on' : '') + '" data-s="rel-bl" data-p="' + prod + '" data-v="' + esc(x.k3 + ':' + b.k) + '"' + (on ? ' aria-current="true"' : '') + '><span><b>' + esc(b.nome) + '</b><small>' + esc(b.det) + '</small></span><span class="sup-sel ' + e[1] + '">' + e[0] + '</span></button>';
+          return '<button type="button" class="sup-rb' + (on ? ' on' : '') + '" data-s="rel-bl" data-p="' + prod + '" data-v="' + esc(x.k3 + ':' + b.k) + '"' + (on ? ' aria-current="true"' : '') + '><span><b>' + esc(b.nome) + '</b><small>' + esc(b.det) + '</small></span><span class="sup-sel ' + e[1] + '">' + (b.rot || e[0]) + '</span></button>';
         }).join('');
       }).join('');
       var prev = '';
@@ -4419,6 +4513,7 @@
         prev = '<div class="sup-rb-pg"><div class="sup-rb-pt">' + esc(numCt(c)) + ' · ' + esc(b.nome) + '</div>' +
           (b.m ? '<div class="sup-rb-tab">' + modHtml(b.m) + '</div>' : b.svg ? '<div class="sup-rb-svg">' + b.svg + '</div>' : b.html ? '<div class="sup-rb-txt sup-txt-prev">' + b.html + '</div>' : b.st === 'anexo' ? '<p class="sup-nota">' + esc(b.det) + '. No Word do miolo fica uma marca "[Anexo · …]" no lugar das páginas; o PDF final junta as páginas do mês ali.</p>' : b.txt ? '<p class="sup-rb-txt">' + esc(b.txt) + '</p>' :
             '<p class="sup-nota">' + (b.st === 'igual' ? 'Este bloco fica como está no Word do mês anterior: ' + esc(b.det) + '.' : esc(b.det)) + '</p>') + '</div>';
+        if (b.dec) prev = (b.k === 'chuvaAnt' ? chuvaAntCx(c, rf.iso) : chuvaDecide(c, rf.iso, bs)) + prev;   // v439
         if (prod === '02' && b.k === 'dren') prev = '<div class="sup-rb-lado">' + prev + relIcmLado(c, rf.iso) + '</div>';
       }
       var mod = relModelo[prod], res = relRes[prod], nF = cont.falta + todos.filter(function (t) { return t[1].lendo; }).length;
@@ -5652,7 +5747,7 @@
     function chuvaFrase(ch, iso) {
       var r = chuvaConta(ch), n = function (v, um, mais) { return v === 0 ? 'nenhum ' + um : v + ' ' + (v === 1 ? um : mais); };
       return 'Em ' + mesNome(iso) + ', ' + n(r.b, 'dia de tempo bom', 'dias de tempo bom') + ', ' + n(r.c, 'dia com chuva', 'dias com chuva') + ' e ' + n(r.i, 'dia impraticável', 'dias impraticáveis') +
-        ' (' + (/^RDO/.test(ch.fonte || '') ? 'tirada do RDO da construtora no SEI, porque o SIAC está sem a pluviometria' : 'pluviometria do SIAC') + (ch.med ? ', ' + ch.med + 'ª medição da construtora' : '') + ').';
+        ' (' + (/^RDO/.test(ch.fonte || '') ? 'tirada do RDO da construtora no SEI, porque o SIAC está sem a pluviometria' : ch.fonte === 'colada' ? 'dados da construtora; o SIAC ainda estava sem a pluviometria' : 'pluviometria do SIAC') + (ch.med ? ', ' + ch.med + 'ª medição da construtora' : '') + ').';
     }
     function chuvaSecao(cid, d, semBt) {
       var ch = d && d.chuva, pode = api.pode() && !mesR && !semBt;
@@ -5687,7 +5782,8 @@
       var md = /Medicao_(\d+)/i.exec(nome || '');
       return { mes: ini.slice(0, 7) + '-01', chuva: { ini: ini, fim: fim, m: str(g.m), t: str(g.t), n: str(g.n), med: md ? Number(md[1]) : null, arquivo: String(nome || '').slice(0, 120), fonte: 'SIAC (arquivo)' } };
     }
-    function chuvaImporta(cid, files) {
+    function chuvaImporta(cid, files, soMes) {   // soMes (v439): a chuva que ficou do relatório anterior
+      var abI = msAbre;
       files = Array.prototype.slice.call(files || []);
       if (!files.length || chGrav || !api.pode() || mesR) return;
       if (!mesRows) { api.toast('Espere a tela terminar de ler os meses e escolha o arquivo de novo.', 5000); return; }   // v342: sem isso gravava com versão 0
@@ -5700,13 +5796,16 @@
         return files.reduce(function (p, file) {
           return p.then(function () {
             return L.ler(file).then(function (x) { return chuvaDaPlanilha(x.abas, file.name); }).then(function (r) {
-              var row = mesRow(cid, r.mes), d = JSON.parse(JSON.stringify((row && row.dados) || {}));
+              if (soMes && r.mes !== soMes) { er.push(file.name + ': é de ' + mesNome(r.mes) + ', e aqui falta a de ' + mesNome(soMes)); return; }
+              // (Neon, v439) a que ficou para o relatório seguinte, com o mês dela já entregue, é guardada no mês seguinte
+              var atr = !!soMes || (relParte(cid, r.mes, 'chuvaEsc') || {}).esc === 'prox' && !!medEntregue(chuvaN(r.mes)), mD = atr ? mesSoma(r.mes, 1) : r.mes;
+              var row = mesRow(cid, mD), d = JSON.parse(JSON.stringify((row && row.dados) || {}));
               if (!r.chuva.m.replace(/-/g, '') && !r.chuva.t.replace(/-/g, '') && !(r.chuva.n || '').replace(/-/g, '')) { er.push(file.name + ': sem lançamento no SIAC'); return; }   // v385 (N28): os três turnos
               // v385 (N08): o número da medição do arquivo tem de ser o da construtora naquele mês; chuva diferente da que já está no site só troca com confirmação
               if (msVai || msErr || !msD) { er.push(file.name + ': as medições das construtoras estavam sendo lidas de novo (ou a leitura falhou); escolha o arquivo outra vez'); return; }   // (Astra, 3ª)
               var mc = (msD && msD.constr || []).filter(function (x) { return x.c === cid && String(x.ref || '').slice(0, 7) === r.mes.slice(0, 7); }).map(function (x) { return Number(x.n); });
               if (r.chuva.med && mc.length && mc.indexOf(r.chuva.med) < 0 && !window.confirm(file.name + ' é da ' + r.chuva.med + 'ª medição, mas a medição de ' + mesNome(r.mes) + ' de ' + ctRot(cid) + ' no site é a ' + mc.join('ª/') + 'ª. Pode ser de outro contrato. Importar mesmo assim?')) { er.push(file.name + ': não importado (medição diferente)'); return; }
-              var c0 = d.chuva, ndm = new Date(Number(r.mes.slice(0, 4)), Number(r.mes.slice(5, 7)), 0).getDate();
+              var c0 = atr ? d.chuvaAnt && d.chuvaAnt.mes === r.mes ? d.chuvaAnt : null : d.chuva, ndm = new Date(Number(r.mes.slice(0, 4)), Number(r.mes.slice(5, 7)), 0).getDate();
               var tur = function (x) { x = String(x || ''); while (x.length < 31) x += '-'; return x; };   // turno ausente = dias sem lançamento (Astra)
               var conta = function (c) { var n = 0; for (var i = 0; i < ndm; i++) if ([c.m, c.t, c.n].some(function (x) { var y = tur(x)[i]; return y !== '-'; })) n++; return n; };
               var difs = function (a, b2) { var n = 0; for (var i = 0; i < ndm; i++) if (tur(a.m)[i] !== tur(b2.m)[i] || tur(a.t)[i] !== tur(b2.t)[i] || tur(a.n)[i] !== tur(b2.n)[i]) n++; return n; };
@@ -5714,16 +5813,17 @@
                 var dif = difs(c0, r.chuva);
                 if (!window.confirm('A chuva de ' + mesNome(r.mes) + ' de ' + ctRot(cid) + ' já está no site (' + conta(c0) + ' dias lançados' + (c0.arquivo ? ', de ' + c0.arquivo : '') + '). ' + file.name + ' traz ' + conta(r.chuva) + ' dias lançados, ' + dif + (dif === 1 ? ' dia diferente' : ' dias diferentes') + '. Trocar pela do arquivo?')) { er.push(file.name + ': mantida a chuva que já estava'); return; }
               } else if (c0) { igual.push(mesNome(r.mes, true)); return; }
-              d.chuva = r.chuva;
-              return mesGravarH(cid, r.mes, d, row ? row.versao : 0).then(function (y) {
-                mesRows[cid + '|' + r.mes] = { contrato: cid, mes: r.mes, dados: d, versao: (y && y.versao) || (row ? row.versao + 1 : 1), por: api.nome(), em: new Date().toISOString() };
-                ok.push(mesNome(r.mes, true)); ultimo = r.mes;
+              if (atr) { d.chuvaAnt = JSON.parse(JSON.stringify(r.chuva)); d.chuvaAnt.mes = r.mes; } else { d.chuva = r.chuva; delete d.chuvaEsc; }
+              return mesGravarH(cid, mD, d, row ? row.versao : 0).then(function (y) {
+                if (abI !== msAbre || !mesRows) return;
+                mesRows[cid + '|' + mD] = { contrato: cid, mes: mD, dados: d, versao: (y && y.versao) || (row ? row.versao + 1 : 1), por: api.nome(), em: new Date().toISOString() };
+                ok.push(mesNome(r.mes, true) + (atr ? ' (entra no relatório da ' + ordinal(chuvaN(mD)) + ')' : '')); if (!atr) ultimo = r.mes; chCola = ''; chColaT = '';
               });
             }).catch(function (e) { er.push(file.name + ': ' + erroTxt(e)); });
           });
         }, Promise.resolve());
       }).catch(function (e) { er.push(erroTxt(e)); }).then(function () {
-        chGrav = false;
+        if (abI !== msAbre) return; chGrav = false;
         if (ultimo && ok.length === 1 && !relOcupado()) selMed(ultimo);   // (Sol, 16ª) só se o mês estiver no seletor
         // v385 (Astra): um aviso só, com o que entrou, o que já estava igual e o que ficou de fora
         var res = [];
@@ -7565,7 +7665,7 @@
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
       icmMesErr = {}; dmErr = ''; pacErr = '';   // (Neon, v390/v391) reabrir a janela tenta de novo
-      mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; msOaeAb = false; msOaeCand = null; msOaeVai = false; msOaeErr = ''; msOaeLe = {}; msLevAb = null; msLevTx = null; icmListaErr = false; pvDados = {}; pvErr = {}; pvVai = {}; ssEst = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
+      mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; msOaeAb = false; msOaeCand = null; msOaeVai = false; msOaeErr = ''; msOaeLe = {}; msLevAb = null; msLevTx = null; icmListaErr = false; chCola = ''; chColaT = ''; chTodos = false; chGrav = false; pvDados = {}; pvErr = {}; pvVai = {}; ssEst = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
       // v402 (C15): virou o aparelho ou mudou a largura da janela: a página se refaz no jeito certo (celular ou computador), sem perder rolagem nem o que se digita
       mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
       try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
@@ -7628,6 +7728,7 @@
         else if (a === 'pv-bdp-img') pvBdpImg(b.dataset.cid);
         else if (a === 'pv-de-novo') { delete pvErr[b.dataset.cid]; pvCarrega(b.dataset.cid); desenha('manter'); }
         else if (a === 'icm-ct') { icmCt = b.dataset.cid; desenha('manter'); }
+        else if (a === 'ch-esc') chuvaEscolhe(b.dataset.c, b.dataset.v);   // v439
         else if (a === 'rel-bl') { relSel[b.dataset.p] = b.dataset.v; desenha('manter'); }
         else if (a === 'rel-word') relMontar(b.dataset.p, b.dataset.v);
         else if (a === 'mp-png' || a === 'mp-pdf' || a === 'mp-zip') mpBaixar(a.slice(3));
@@ -7654,7 +7755,8 @@
           t.value = ''; return;
         }
         if (t.hasAttribute && (t.hasAttribute('data-oa') || t.hasAttribute('data-oa-arq') || t.hasAttribute('data-oa-ck'))) { if (window.SupOaes) window.SupOaes.muda(oaCtx(), t); return; }   // v376
-        if (t.hasAttribute && t.hasAttribute('data-chuva-up')) { var fs = t.files; chuvaImporta(t.getAttribute('data-chuva-up'), fs); t.value = ''; return; }
+        if (t.hasAttribute && t.hasAttribute('data-ch-todos')) { chTodos = t.checked; return; }   // v439
+        if (t.hasAttribute && t.hasAttribute('data-chuva-up')) { var fs = t.files; chuvaImporta(t.getAttribute('data-chuva-up'), fs, t.getAttribute('data-ant')); t.value = ''; return; }
         if (t.hasAttribute && t.hasAttribute('data-pva')) { pvAte[t.getAttribute('data-pva')] = Number(t.value); desenha('manter'); return; }
         if (t.hasAttribute && (t.hasAttribute('data-mss') || t.hasAttribute('data-mso9') || t.hasAttribute('data-mso14') || t.hasAttribute('data-mso'))) { msCampo(t); return; }   // v419: e as OAEs do mês
         if (t.hasAttribute && (t.hasAttribute('data-msk') || t.hasAttribute('data-msr') || t.hasAttribute('data-msp'))) { msCampo(t); desenha('manter'); return; }
@@ -7697,6 +7799,7 @@
         if (r && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); if (r.dataset.s === 'icm-ct') { icmCt = r.dataset.cid; desenha('manter'); } else ir(r.dataset.v); }
       });
       f.addEventListener('input', function (e) {
+        if (e.target.hasAttribute && e.target.hasAttribute('data-ch-cola')) { chColaT = e.target.value; return; }   // v439
         if (e.target.hasAttribute && e.target.hasAttribute('data-msl')) { msLevTx = e.target.value; return; }   // v438
         if (e.target.hasAttribute('data-ssn')) { ssCampo(e.target); return; }   // v434: o nome curto do serviço
         if (e.target.hasAttribute('data-pac-ent')) { if (pacObj()) pacObj().muda(e.target); return; }   // v392 (N15): o processo SEI fica guardado a cada letra
