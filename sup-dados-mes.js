@@ -100,6 +100,7 @@
     if (!x.mesLido()) return { st: 'ler', txt: 'lendo…' };
     if (col === 'chuva') {
       if (d && d.chuva) return { st: 'ok', txt: '✓', tt: 'pluviometria do SIAC', ir: 'siac' };
+      if (d && d.chuvaEsc) return { st: 'auto', txt: d.chuvaEsc.esc === 'prox' ? 'fica para depois' : 'usa a anterior', tt: 'decidido' + (d.chuvaEsc.por ? ' por ' + d.chuvaEsc.por : '') + '; o relatório diz isso', ir: 'siac' };   // v448: decidida não é falta (a mesma conta do "O que falta")
       var ra = x.mesRow(cid, x.mesSoma(iso, -1));
       // a mesma regra do "O que falta": só falta quando o mês anterior tinha chuva
       return ra && ra.dados && ra.dados.chuva ? { st: 'falta', txt: 'falta', tt: 'falta a pluviometria do SIAC', ir: 'siac' } : { st: 'na', txt: 'sem no SIAC', tt: 'o mês anterior também não tem chuva no site', ir: 'siac' };
@@ -152,7 +153,7 @@
 
   var CSS = '.sup-dm-volta{margin:0 0 10px}.sup-sel.dm-auto{background:#DCE7FF;color:#1D4ED8}.sup-sel.dm-naoleu{background:#fff;border:1px solid #FCA5A5;color:#B91C1C}' +
     '.sup-dm-tab td{vertical-align:middle}.sup-dm-tab td:first-child,.sup-dm-tab th:first-child{position:sticky;left:0;z-index:1;background:var(--panel,#fff)}.sup-dm-tab thead th:first-child{z-index:2;background:#F7F8FA}' +
-    '.sup-dm-tab th small{display:block;font-weight:600}.sup-dm-tab tr.dm-sem td:first-child b{color:var(--ink-3)}' +
+    '.sup-dm-ct{border:0;background:none;padding:4px 2px;margin:-4px -2px;font:inherit;color:var(--dnit,#223264);cursor:pointer;text-decoration:underline;text-decoration-color:transparent;text-underline-offset:3px}.sup-dm-ct:hover,.sup-dm-ct:focus-visible{text-decoration-color:currentColor}.sup-dm-tab th small{display:block;font-weight:600}.sup-dm-tab tr.dm-sem td:first-child b{color:var(--ink-3)}' +
     '.sup-dm-casa{display:inline-flex;border:0;background:none;padding:3px;margin:-3px;border-radius:999px;font:inherit;cursor:pointer}.sup-dm-casa:hover .sup-sel{box-shadow:inset 0 0 0 1.5px currentColor}.sup-dm-casa:focus-visible{outline:2px solid var(--dnit,#223264);outline-offset:1px}' +
     '.sup-dm-desf{display:block;margin-top:3px;border:0;background:none;padding:0;font:inherit;font-size:12px;font-weight:600;color:#1D4ED8;cursor:pointer;text-decoration:underline;text-underline-offset:2px}' +
     '.sup-dm-leg{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:12px 0 8px;font-size:13px;color:var(--ink-3)}.sup-dm-leg b{color:var(--ink-2,#333)}' +
@@ -182,7 +183,7 @@
     var mk = lido ? cts.map(function (cid) { var r = x.mesRow(cid, iso); return r && r.dados && r.dados.comeco; }).filter(Boolean).sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); })[0] : null;
     var sub = (mk ? 'Começou copiando ' + esc(mk.de ? x.mesNome(mk.de).replace(/ de \d{4}$/, '') : na) + ' em ' + esc(x.dBr(String(mk.em).slice(0, 10)).slice(0, 5)) + ' por ' + esc(String(mk.por || '').split(' ')[0]) + '. '
       : iniciados.length ? cap(nm) + ' já começou em ' + iniciados.length + ' de ' + cts.length + ' contratos. ' : '') +
-      'Medição ' + M.n + 'ª. Toque numa casa para abrir aquele item daquele contrato.';
+      'Medição ' + M.n + 'ª. Toque numa casa para abrir aquele item, ou no contrato para ver tudo dele.';
     var bts = '<div class="sup-hb"><button type="button" class="btn" data-s="dm-ler" title="Lê de novo o que a rotina do SIAC, o ICM e as páginas do mês já gravaram">Ler de novo</button>' +
       '<button type="button" class="btn" data-s="pg" data-v="semanais">Relatórios semanais</button>' +   // v445
       '<button type="button" class="btn" data-s="dm-ir" data-k="icm">' + (pode ? 'Importar ICM' : 'Ver ICM') + '</button>' +   // v392 (N30)
@@ -220,7 +221,7 @@
         return '<td>' + (o.ir ? '<button type="button" class="sup-dm-casa" data-s="dm-ir" data-k="' + c[0] + '" data-cid="' + esc(cid) + '" title="' + esc(tt) + '" aria-label="' + esc(tt + ': ' + o.txt) + '">' + sel + '</button>' : sel) + '</td>';
       }).join('');
       var desf = pode && intacto(d) ? '<button type="button" class="sup-dm-desf" data-s="dm-desfazer" data-cid="' + esc(cid) + '"' + (ocup ? ' disabled' : '') + '>Desfazer o começo</button>' : '';
-      return '<tr' + (x.comecouEm(cid, iso) ? '' : ' class="dm-sem"') + '><td><span class="sup-ct"><i style="background:' + x.ctCorDe(cid) + '"></i><b title="' + esc(x.ctRot(cid)) + '">' + esc(rotCt(x, cid)) + '</b></span><small>' + esc(x.executora(cid)) + '</small>' + desf + '</td>' + cel + '</tr>';
+      return '<tr' + (x.comecouEm(cid, iso) ? '' : ' class="dm-sem"') + '><td><span class="sup-ct"><i style="background:' + x.ctCorDe(cid) + '"></i><button type="button" class="sup-dm-ct" data-s="dm-ct" data-cid="' + esc(cid) + '" title="' + esc(x.ctRot(cid)) + ': tudo do contrato no mês"><b>' + esc(rotCt(x, cid)) + '</b></button></span><small>' + esc(x.executora(cid)) + '</small>' + desf + '</td>' + cel + '</tr>';
     }).join('');
     // v390 (C7): a mesma conta do menu, do Painel e do Pacote (contaGrade); "não leu" e "lendo" não são falta nem pronto
     var leg = '<div class="sup-dm-leg"><span><b>' + (cont.ok + cont.auto) + ' de ' + total + '</b> prontas:</span>' +
@@ -350,9 +351,10 @@
       var k = b.dataset.k, cid = b.dataset.cid || '';
       if (k === 'icm' && !cid) { x.abrirItem('icm', '', iso); return; }
       var o = casa(x, cid, k, iso);
-      if (o.ir) x.abrirItem(o.ir, cid, iso, { avTab: o.av, pvN: o.pvN, pvAte: o.pvAte, pvFalta: o.pvFalta });
+      if (o.ir) x.abrirItem(o.ir, cid, iso, { avTab: o.av, parte: k === 'textos' && x.partesDe(cid).indexOf('tec') >= 0 ? 'tec' : k });   // v448: a página do contrato, na parte da casa
       return;
     }
+    if (a === 'dm-ct') { x.abrirItem('', b.dataset.cid, iso, { ct: 1 }); return; }   // v448: o nome do contrato abre a página dele
     if (a === 'dm-ler') { x.mesCarrega(true); x.msCarrega(true); x.icmCarregaLista(true); if (x.relerGrade) x.relerGrade(iso); x.api.toast('Lendo de novo…', 2500); return; }   // v390: também o SIAC que falhou e o ICM do mês
     if (a === 'dm-fecha') { S.painel = ''; S.escolha = null; S.coluna = ''; S.desfaz = ''; x.desenha('manter'); return; }
     if (a === 'dm-comeca') { copiar(x, iso, null, x.cts()); return; }
