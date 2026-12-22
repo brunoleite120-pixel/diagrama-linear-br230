@@ -321,7 +321,7 @@
     function corpo() { var x = corpo0(); x = /^(painel|dmes|anx|rel)$/.test(pg) ? mpCartao() + x : x; if (/^(painel|dmes|anx|s393|medsup|pacote|mes|constr|aval|siac|textos|icm)$|^(rel|mes|conc):/.test(pg)) x = faixaEntregue() + x; return dmVolta && pg !== 'dmes' ? dmBarra() + x : x; }
     // v376 (melhoria 6): a MP gravada relê o contrato aqui (previsto, controle físico, serviços), invalida o Word já montado dos produtos dela
     // e mostra o cartão "o que esta medição muda" no Painel, em Dados do mês e em Relatórios e anexos, até alguém dispensar
-    function mpProds(cid) { return cid === 'ct-393' ? ['01', '14C', '14D', '14E-314', '14E-385'] : relProds(cid); }   // (Neon, 2ª) o 393 entra na seção 1.2 dos quatro P14
+    function mpProds(cid) { return cid === 'ct-393' ? ['01'].concat(p14Ids()) : relProds(cid); }   // (Neon, 2ª) o 393 entra na seção 1.2 dos P14 (v446: os do mês)
     function mpNova(d) {
       delete pvDados[d.cid]; delete pvErr[d.cid]; delete pvVai[d.cid]; anxDfpMemo = {};
       mpProds(d.cid).forEach(function (p) { if (relRes[p] && !relRes[p].erro) relRes[p] = null; });
@@ -459,7 +459,7 @@
       var deOutra = dn && dn !== art ? '<p class="sup-nota sup-falta">Os dados guardados abaixo são da ART ' + esc(dn) + ', não da ' + esc(art) + ' (a da ficha): confira e salve para valerem para a ART nova.</p>'
         : !dn && ART_CAMPOS.some(function (x) { return String(val(s, x[0]) || '').trim(); }) ? '<p class="sup-nota sup-falta">Os dados abaixo foram guardados sem a ART a que se referem: confira e salve para valerem para a ART ' + esc(art) + '.</p>' : '';
       return '<section class="sup-sec"><h4 class="sup-sub">ART da supervisão · dados do quadro técnico dos P14</h4><p class="sup-nota">ART ' + esc(art) + ' (a da ficha do 393). ' +
-        (deOutra ? '' : cheio === ART_CAMPOS.length ? 'Completa: os quatro P14 usam estes dados.' : P14_ART[art] ? 'Sem preencher aqui, os P14 usam os dados da 46ª desta ART.' : cheio + ' de ' + ART_CAMPOS.length + ' preenchidos: com tudo preenchido os P14 saem sem marca amarela.') + '</p>' +
+        (deOutra ? '' : cheio === ART_CAMPOS.length ? 'Completa: os P14 usam estes dados.' : P14_ART[art] ? 'Sem preencher aqui, os P14 usam os dados da 46ª desta ART.' : cheio + ' de ' + ART_CAMPOS.length + ' preenchidos: com tudo preenchido os P14 saem sem marca amarela.') + '</p>' +
         deOutra + '<div class="sup-tab"><table><tbody>' + ART_CAMPOS.map(function (x) {
           var v = val(s, x[0]) || '';
           return '<tr><td>' + esc(/^(CREA|RNP)/.test(x[1]) ? x[1].replace('Nº', 'nº') : x[1].charAt(0) + x[1].slice(1).toLowerCase()) + '</td><td>' + (ed ? '<input type="text" data-af="' + x[0] + '" value="' + esc(v) + '" placeholder="' + esc(vel[x[1]] || '') + '" aria-label="' + esc(x[1]) + '">' : esc(v || '—')) + '</td></tr>';
@@ -516,9 +516,9 @@
     // "O que falta" com as conferências do Elaborador (core-rt.js: contratos, datas, textos com mês/ano/contrato trocado, avaliação e
     // check lists, chuva, equipes, ICM e ICMNP ruim + péssimo) e a conferência da planilha (as 10 regras AUD, sup-auditoria.js).
     // A montagem de cada relatório chega numa etapa (3 a 7); até lá a lista mostra o que falta e a etapa.
+    // v446: os relatórios de um contrato por vez (P14C, P14D e P14E) mudam de mês para mês: a lista da medição sai de rels(n)
     var RELS = [['01', 'Coordenação geral', 3], ['02', 'Acompanhamento técnico', 3], ['05A', 'Conservação, pavimentada', 3], ['05B', 'Conservação, revestimento primário', 3],
-      ['06', 'Sinalização', 7], ['07', 'OAEs', 3], ['08A', 'ICM, pavimentada', 3], ['08B', 'ICM, revestimento primário', 3], ['14C', 'Contenções (061)', 3],
-      ['14D', 'Geotecnia (267)', 3], ['14E', 'Pontos críticos (314)', 3, '14E-314'], ['14E', 'Pontos críticos (385)', 3, '14E-385']];   // v350: os 14 pelo site
+      ['06', 'Sinalização', 7], ['07', 'OAEs', 3], ['08A', 'ICM, pavimentada', 3], ['08B', 'ICM, revestimento primário', 3]];
     var relAud = null, relAudVai = false, auP = null, relAudN = null;
     // (Sol, 16ª rodada) o parecer vale só para a medição conferida: trocou o seletor, ele some da tela (volta ao voltar)
     function relAudMed(n) { var m = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0]; return n + '|' + (m ? m.estado + '|' + (m.versao || 0) : '-'); }
@@ -536,8 +536,11 @@
       return auP;
     }
     function relProds(cid, iso) {
-      var m = { 'ct-393': [], 'ct-061': ['14C'], 'ct-267': ['14D'], 'ct-314': ['14E-314'], 'ct-315': ['14E-314'], 'ct-385': ['14E-385'] };   // (Neon, 8ª) o 424 pela ficha (sem ficha, o 07 da 46ª)
-      if (m[cid]) return ['01'].concat(m[cid]);
+      if (cid === 'ct-393') return ['01'];
+      if (P14_CAND.indexOf(cid) >= 0) {   // (Neon, 8ª) o 424 pela ficha (sem ficha, o 07 da 46ª); v446: o contrato escolhido no mês
+        var p4 = p14De(p14N(iso)); if (p4.st === 'fixo') return ['01', cid === 'ct-315' ? '14E-314' : p14Id(TEC_CTS[cid], cid)];
+        return ['01'].concat(p14IdsDe(p4, cid));
+      }
       // (Neon, 6ª) os demais pela ficha (melhoria 14; sem ficha, a lista da 46ª); o 709 também no 06
       var c = ctX(cid), rf = relRef(), l = c ? prodsFi(c, iso || (rf ? rf.iso : null)).l : [];
       return l.concat(cid === 'ct-709' && l.length ? ['06'] : []);   // (Neon, 7ª) "nenhum relatório" = nenhum produto (nem o 01)
@@ -563,8 +566,8 @@
       else {
         var falta = [], conf = [];
         supConstr(iso).forEach(function (cid) {
-          var r = mesRow(cid, iso), d = r && r.dados; if (SUP_EQ_OPC[cid] && !(d && (d.equipe || d.tec))) return;
-          var f = SUP_EQ_OPC[cid] ? [] : partesDe(cid, iso).filter(function (k) { return !d || !d[k]; }), cf = mesFalta(cid, d, iso);
+          var r = mesRow(cid, iso), d = r && r.dados; if (p14Opc(cid, iso) && !(d && (d.equipe || d.tec))) return;
+          var f = p14Opc(cid, iso) ? [] : partesDe(cid, iso).filter(function (k) { return !d || !d[k]; }), cf = mesFalta(cid, d, iso);
           if (f.length) falta.push([cid, f]); else if (cf.length) conf.push([cid, cf]);
         });
         var PN = { tec: 'texto técnico', equipe: 'equipe', aval: 'avaliação', check: 'check list', dren: 'drenagem', amb: 'ambiental', textos: 'textos' };
@@ -576,6 +579,7 @@
         var semCh = lista().filter(function (c) { if (ctSaiu(c, iso)) return false; var r = mesRow(c.id, iso), ra = mesRow(c.id, mesSoma(iso, -1)); return !(r && r.dados && (r.dados.chuva || r.dados.chuvaEsc)) && ra && ra.dados && ra.dados.chuva; });
         if (semCh.length) add('Cadastros', 'aviso', 'Chuva de ' + mesNome(iso) + ' que falta: ' + semCh.map(relRot).join(', ') + '.', relUne(semCh, iso), 'siac');
       }
+      if (ref && p14De(ref.n).st === 'decidir') add('Cadastros', 'erro', 'Falta escolher os contratos dos Produtos 14C, 14D e 14E da ' + ref.n + 'ª (ou "Nenhum neste mês"), em Nossa medição.', [], 'medsup');   // v446
       if (ref) ftPend(ref, iso).forEach(function (r) { add('Cadastros', 'aviso', 'P' + r.id + ': ' + ftQt(r.pares.length) + ' no registro fotográfico do CT ' + r.sl.ct + '. Troque o arquivo ou diga por que manter.', [r.id], 'anx'); });   // v441
       // ICM (08A, 08B) e ICMNP ruim + péssimo (conferência 12)
       if (!icmLista) add('Cadastros', 'aviso', 'Lendo o ICM…', ['08A', '08B'], 'icm');
@@ -696,7 +700,7 @@
         if (PAIN_P1[ir] || ir.indexOf('mes:') === 0 || g[0] === 'Textos') p1.push(x); else if (ir === 'medsup' || g[0] === 'Planilha') p2.push(x); else cad.push(x);
       }); });
       var m = msD && (msD.meds || []).filter(function (x) { return x.n === rf.n; })[0];
-      var rels = RELS.filter(function (x) { return x[2] === 3; }).map(function (x) { return x[3] || x[0]; });
+      var pS4 = p14De(rf.n).st, rels = rels4(rf.n).filter(function (x) { return x[2] === 3; }).map(function (x) { return x[3] || x[0]; });
       // (Sol, 16ª rodada) pronto = o PDF que passa na mesma conferência de Anexos (o que ficou velho não conta)
       fimBancoLer(rf.n);   // v421 (C5): os PDFs finais feitos em outro aparelho também contam
       var okPdf = function (id) { var e = anxPdf[id + '|' + rf.n]; return !!(e && e.fim && e.banco && !anxVelho(id, rf, e) && !fimMarca(e)); };   // (2ª revisão) só o que está no banco: todo aparelho conta igual
@@ -704,8 +708,8 @@
       var prontos = rels.filter(okPdf).length;
       var e1 = p1Rot(p1Conta());   // v390 (C7)
       var e2 = !m ? ['não começou', 'lar'] : m.estado === 'fechada' ? ['fechada', 'ok'] : ['rascunho', 'az'];
-      var e3 = prontos === rels.length ? ['pronto', 'ok'] : [prontos + ' de ' + rels.length, prontos ? 'az' : 'lar'];
-      var f2 = !(m && m.estado === 'fechada'), f3 = prontos !== rels.length, ent = pacEntregue(rf.n);
+      var e3 = prontos === rels.length && pS4 !== 'decidir' && pS4 !== 'lendo' ? ['pronto', 'ok'] : [prontos + ' de ' + rels.length, prontos ? 'az' : 'lar'];   // v446: sem os contratos dos 14 decididos, a lista ainda não está completa
+      var f2 = !(m && m.estado === 'fechada'), f3 = e3[1] !== 'ok', ent = pacEntregue(rf.n);
       // v391 (N17): com o 2 e o 3 prontos, o passo 4 diz o que a página do Pacote diz (Excel, DIPs, certidões, ART, produtos de fora)
       var ent0 = pacEntregue(rf.n), pz = !f2 && !f3 && !ent0 && pg === 'painel' ? pacResumo(rf.n) : null;   // (Neon, v391) entregue: não confere mais   // só na página do Painel (o número do menu não lê o Drive)
       var e4 = ent0 ? (ent0.gravando ? ['gravando…', 'az'] : ['entregue', 'ok']) : f2 || f3 ? ['espera ' + (f2 && f3 ? 'o 2 e o 3' : f2 ? 'o 2' : 'o 3'), ''] : !pz || pz.lendo ? (pacErr ? ['o Pacote não abriu', 'lar'] : ['conferindo…', '']) : pz.tudo ? ['pode montar', 'az'] : ['falta' + (pz.falta.length === 1 ? ' 1 peça' : 'm ' + pz.falta.length + ' peças'), 'lar'];
@@ -714,7 +718,7 @@
     }
     // v376 (melhoria 11): a grade contrato × produto no Painel, cada casa com a mesma regra de pendências (relPend), e o que mudou desde a anterior
     function gradePainel(rf) {
-      var ps = RELS.map(function (x) { return x[3] || x[0]; }).filter(function (id) { return relZero(id) && REL_CTS[id]; }), pe = {}, lendo = false, rc = {};
+      var ps = rels4(rf.n).map(function (x) { return x[3] || x[0]; }).filter(function (id) { return relZero(id) && REL_CTS[id]; }), pe = {}, lendo = false, rc = {};
       ps.forEach(function (p) { rc[p] = relCts(p, rf.iso); });
       ps.forEach(function (p) { pe[p] = relPend(p, rf); if (pe[p].lendo) lendo = true; });
       var cids = ['ct-393']; ps.forEach(function (p) { rc[p].forEach(function (cid) { if (cids.indexOf(cid) < 0) cids.push(cid); }); });
@@ -1462,6 +1466,55 @@
       '14E-314': { ct: 'ct-314', cod: '14E', tit: 'Produto 14E - Supervisão e Apoio à Fiscalização de Obras de Pontos Críticos e/ou Pontos Localizados e/ou de Emergência' },
       '14E-385': { ct: 'ct-385', cod: '14E', tit: 'Produto 14E - Supervisão e Apoio à Fiscalização de Obras de Pontos Críticos e/ou Pontos Localizados e/ou de Emergência' }
     };
+    // ---------------- v446 (22/12/2026, canvas "Produtos 14 por contrato"): até a 46ª são sempre os quatro de cima; da 47ª em diante quem monta a
+    // Nossa medição escolhe o contrato de cada produto no mês. A escolha fica em dados.p14x = { '14C': [['ct-267', 1]], '14D': [], '14E': [['ct-314', 1],
+    // ['ct-315', 0]], l: { '14E': 123 } (item do Boletim), ok: 1 (nenhum neste mês) } e manda nos relatórios, no Boletim, na memória e no Pacote.
+    // Os relatórios que já existiam ficam com o nome de antes (14C = 061, 14D = 267): os PDFs e os anexos guardados continuam valendo.
+    var P14_K = ['14C', '14D', '14E'], P14_CAND = ['ct-061', 'ct-267', 'ct-314', 'ct-315', 'ct-385'], P14_TIT = { '14C': 'Contenções', '14D': 'Geotecnia', '14E': 'Pontos críticos' };
+    var P14_FIXO = { '14C': [['ct-061', 0]], '14D': [['ct-267', 0]], '14E': [['ct-314', 0], ['ct-385', 0]] };
+    function p14Id(k, cid) { return k === '14C' && cid === 'ct-061' || k === '14D' && cid === 'ct-267' ? k : k + '-' + cid.replace('ct-', ''); }
+    P14_K.forEach(function (k) {
+      var tK = P14[k === '14E' ? '14E-314' : k].tit;
+      P14_CAND.forEach(function (cid) { var id = p14Id(k, cid); if (!P14[id]) P14[id] = { ct: cid, cod: k, tit: tK }; REL_CTS[id] = [cid]; REL_TIT[id] = P14_TIT[k] + ' (' + cid.replace('ct-', '') + ')'; });
+    });
+    function p14Limpa(x) {   // só passa o que tem o formato da escolha (vem do banco ou de uma cópia guardada no aparelho)
+      if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+      var o = {}, us = {}, tem = false;
+      P14_K.forEach(function (k) {
+        o[k] = [];
+        (Array.isArray(x[k]) ? x[k] : []).forEach(function (y) {   // um contrato entra num produto só
+          if (!Array.isArray(y) || P14_CAND.indexOf(y[0]) < 0 || us[y[0]] || typeof y[1] !== 'number' || !isFinite(y[1]) || y[1] < 0 || y[1] >= 1000) return;
+          us[y[0]] = 1; tem = true; o[k].push([y[0], p15(y[1])]);
+        });
+        var l = x.l && typeof x.l === 'object' ? x.l[k] : null; if (typeof l === 'number' && l > 0 && l < 100000 && Math.floor(l) === l) { o.l = o.l || {}; o.l[k] = l; }
+      });
+      if (!tem) { if (x.ok !== 1) return null; o.ok = 1; }
+      return o;
+    }
+    function p14Sig(x) { x = p14Limpa(x); return x ? JSON.stringify([P14_K.map(function (k) { return x[k].slice().sort(function (a, b) { return a[0] < b[0] ? -1 : 1; }); }), x.l || 0, x.ok || 0]) : ''; }
+    function p14N(iso) { if (iso || mesSel) return mesMed(iso || mesSel); var rf = relRef(); return rf ? rf.n : null; }
+    // os contratos dos 14 na medição n: 'fixo' (até a 46ª), 'ok' (escolhidos, ou nenhum no mês), 'decidir' ou 'lendo'
+    function p14De(n) {
+      var vz = { '14C': [], '14D': [], '14E': [] }, d = null, m = null;
+      if (n == null) return { st: 'lendo', v: vz };
+      if (n <= 46) return { st: 'fixo', v: P14_FIXO };
+      if (msR && msR.n === n) d = msR.dados;
+      else { if (!msD) return { st: 'lendo', v: vz }; m = (msD.meds || []).filter(function (x) { return x.n === n; })[0] || null; d = m && m.dados; }
+      var v = p14Limpa(d && d.p14x);
+      return v ? { st: 'ok', v: v } : m && m.estado === 'fechada' ? { st: 'fixo', v: P14_FIXO } : { st: 'decidir', v: vz };   // fechada antes da v446: os quatro de sempre
+    }
+    function p14IdsDe(p, cid) { var o = []; P14_K.forEach(function (k) { p.v[k].forEach(function (y) { if (!cid || y[0] === cid) o.push(p14Id(k, y[0])); }); }); return o; }
+    function p14Ids() { var rf = relRef(); return p14IdsDe(p14De(rf ? rf.n : null)); }
+    function rels4(n) {   // os relatórios da medição n (sem n, a do seletor)
+      if (n === undefined) { var rf = relRef(); n = rf ? rf.n : null; }
+      return RELS.concat(p14IdsDe(p14De(n)).map(function (id) { return [P14[id].cod, REL_TIT[id], 3, id]; }));
+    }
+    function p14Cod(cid, iso) {   // o Produto 14 do contrato no mês ('' = nenhum)
+      if (P14_CAND.indexOf(cid) < 0) return '';
+      var p = p14De(p14N(iso)); if (p.st === 'fixo') return TEC_CTS[cid] || '';
+      return P14_K.filter(function (k) { return p.v[k].some(function (y) { return y[0] === cid; }); })[0] || '';
+    }
+    function p14Opc(cid, iso) { return cid === 'ct-424' || (cid === 'ct-315' && p14De(p14N(iso)).st === 'fixo'); }   // a equipe que dá para lançar, mas não falta (o 424; até a 46ª, o 315)
     // texto fixo da 46ª (1.1, igual nos quatro relatórios)
     var P14_APRES = ['O trecho da rodovia BR-230 entre Novo Repartimento e Rurópolis, no sudoeste do Pará, é fundamental para o escoamento da produção agropecuária regional. A área é grande produtora de cacau, grãos e pecuária bovina, com intenso fluxo de caminhões escoando esses produtos. Os municípios diretamente atendidos incluem Novo Repartimento, Pacajá, Anapu, Altamira, Brasil Novo, Medicilândia, Uruará, Placas e Rurópolis, segundo o IBGE somando mais de 400 mil habitantes, que correspondem por 86% do cacau paraense. Indiretamente, comunidades rurais e cidades vizinhas também se beneficiarão com a melhoria da mobilidade, fortalecendo a economia local e o intercâmbio de serviços.',
       'Em síntese, os serviços de manutenção da rodovia trarão mais segurança e fluidez ao tráfego. Isso aumentará a competitividade dos produtos regionais e melhorará o acesso da população a serviços públicos essenciais, promovendo o desenvolvimento socioeconômico e a qualidade de vida na região.'];
@@ -1678,7 +1731,7 @@
         B('chuva', 'Controle pluviométrico', 'auto', 'chuva da supervisão de ' + mesNome(iso, true) + ' (Supervisão no mês) · ' + String(Math.round(totS * 10) / 10).replace('.', ',') + ' mm', { m: mC });
       } else {
         MAO('indicador pluviométrico da supervisão de ' + mesNome(iso) + ' (precipitação total em mm, dia a dia, como na 46ª)');
-        B('chuva', 'Controle pluviométrico', 'mao', (lanS ? lanS + ' de ' + ndS + ' dias lançados' : 'a chuva da supervisão de ' + mesNome(iso, true) + ' ainda não foi lançada') + ' em Supervisão no mês (vale para os quatro P14)');
+        B('chuva', 'Controle pluviométrico', 'mao', (lanS ? lanS + ' de ' + ndS + ' dias lançados' : 'a chuva da supervisão de ' + mesNome(iso, true) + ' ainda não foi lançada') + ' em Supervisão no mês (vale para todos os P14)');
       }
       // 10. Avanço físico (etapa 13): o relatório de controle físico do SIAC, a partir dos serviços de cada medição
       H1('AVANÇO FÍSICO'); H2('Relatório de Avanço Físico');
@@ -3554,7 +3607,7 @@
         relAudBt());
       if (!anxPode()) return topo + '<p class="sup-nota">Seu acesso não abre os documentos das medições no Drive (veem o Administrador, o engenheiro, o auxiliar e o analista liberado).</p>';
       var tot = 0, falt = 0, lendo = 0, erros = 0, h = '', semAnx = [], prods = [];
-      RELS.forEach(function (x) {
+      rels4(rf.n).forEach(function (x) {
         var id = x[3] || x[0]; if (!relZero(id)) return;
         var sls = null, err = '', pr = { id: id, x: x, n: 0, falt: 0, lendo: 0, err: '' }; prods.push(pr);
         try { var bs = relBlocos(id, rf.iso), le = bs.some(function (y) { return y.bl.some(function (b) { return b.lendo; }); }); if (le) err = 'lendo os dados do relatório…'; else { var cp = relCorpo(id, bs, rf); sls = (cp || []).filter(function (it) { return it && it.t === 'anexo'; }); } }
@@ -3929,8 +3982,8 @@
         var sel = ap === false ? ['não se aplica', 'cz'] : ap == null ? ['decidir', 'az'] : fs && fs.length && !fs.aviso ? ['PDF enviado', 'ok'] : a && a.estado === 'lendo' ? ['procurando', 'cz'] : ['falta o PDF', 'lar'];
         return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic' + (sel[1] === 'ok' ? ' ok' : sel[1] === 'lar' ? ' falta' : '') + '"></span><span class="sup-anx-t"><b>P' + esc(x[0]) + ' · ' + esc(x[1]) + '</b><small class="sup-cinza">feito fora do site: entra no pacote como PDF pronto</small></span><span class="sup-sel ' + sel[1] + '">' + esc(sel[0]) + '</span><span class="sup-ra-bts"><button type="button" class="btn small" data-s="pg" data-v="pacote">Pacote ›</button></span></li>';
       }).join('');
-      var fora = RELS.filter(function (x) { return false && !relZero(x[3] || x[0]); }).map(function (x) { return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic"></span><span class="sup-anx-t"><b>P' + esc(x[0]) + ' · ' + esc(x[1]) + '</b><small class="sup-anx-arq sup-cinza">ainda não sai pelo site</small></span></li>'; }).join('');
-      return '<section class="sup-anx-g sup-anx-pdf">' +
+      var fora = rels4(rf.n).filter(function (x) { return false && !relZero(x[3] || x[0]); }).map(function (x) { return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic"></span><span class="sup-anx-t"><b>P' + esc(x[0]) + ' · ' + esc(x[1]) + '</b><small class="sup-anx-arq sup-cinza">ainda não sai pelo site</small></span></li>'; }).join('');
+      return '<section class="sup-anx-g sup-anx-pdf">' + p14Linha(rf.n) +
         (cel ? '<p class="sup-nota">Juntar os PDFs só no computador: os anexos chegam a centenas de páginas.</p>' :
           '<p class="sup-nota">1) "Baixar o Word": o site conta as páginas de cada anexo e entrega o Word com essas páginas reservadas (a numeração, o índice e o termo de encerramento já saem certos). 2) Abra no Word, confira, salve em PDF e envie: o site põe cada página de anexo no lugar dela e devolve o PDF final.</p>') +
         '<p class="sup-ra-topo"><button type="button" class="btn small" data-s="anx-todos" aria-pressed="' + anxTodos + '">' + (anxTodos ? 'Fechar todos os anexos' : 'Ver todos os anexos') + '</button></p>' +
@@ -4482,7 +4535,7 @@
       var se = anxSess(), rf = relRef(); if (!rf || anxOcupa) return;
       if (anxEnv) { api.toast('Espere terminar o envio do anexo.', 4000); return; }
       var raiz = rf.n + 'º MP - ' + MESES[Number(rf.ref.slice(5, 7)) - 1].slice(0, 3).toUpperCase() + ' ' + rf.ref.slice(2, 4);
-      var ids = RELS.map(function (x) { return x[3] || x[0]; }).filter(function (id) { var e = anxPdf[id + '|' + rf.n]; return e && e.fim; });
+      var ids = rels4(rf.n).map(function (x) { return x[3] || x[0]; }).filter(function (id) { var e = anxPdf[id + '|' + rf.n]; return e && e.fim; });
       if (!ids.length && !pac) return;
       anxProg('Conferindo os anexos no Drive…');
       var soltar = [];   // (2ª revisão) os trazidos do Drive saem da memória no fim, dê certo ou não
@@ -4490,8 +4543,8 @@
       // (revisão da v421) e o banco: um PDF trocado ou tirado em outro aparelho não entra
       fimBancoAgora(rf.n).then(function (o) { if (anxSess() !== se) throw new Error('a pessoa entrando mudou'); if (o && o.estado === 'erro') throw new Error('não deu para conferir no banco os PDFs feitos em outros aparelhos (' + o.erro + ')'); return anxReconfere(ids, rf, se); }).then(function () {
         var sem = [], velhos = [], itens = [], usados = [];
-        RELS.forEach(function (x) {
-          var id = x[3] || x[0], e = anxPdf[id + '|' + rf.n]; if (!e || !e.fim) return;
+        rels4(rf.n).forEach(function (x) {
+          var id = x[3] || x[0], e = anxPdf[id + '|' + rf.n]; if (!e || !e.fim || ids.indexOf(id) < 0) return;
           var v = anxVelho(id, rf, e); if (v) { velhos.push('P' + x[0] + (v === 'velho' ? ' (anexos ou dados mudaram)' : ' (lista incompleta ou sem resposta do Drive)')); return; }
           if (!e.banco) { velhos.push('P' + x[0] + (api.medSupPdfPode && api.medSupPdfPode() ? ' (guardado só neste aparelho: toque em "Enviar ao Drive")' : ' (guardado só neste aparelho: quem envia ao Drive é o engenheiro ou o Administrador)')); return; }   // (2ª revisão) o .zip leva o que todo aparelho vê
           var mq = fimMarca(e); if (mq) { velhos.push('P' + x[0] + (mq === 'marcas' ? ' (PDF com marca "a preencher")' : ' (as marcas "a preencher" não foram procuradas: toque em "Procurar as marcas")')); return; }
@@ -4560,7 +4613,7 @@
     function pacCtx() {
       return { api: api, esc: esc, auditaXlsx: auditaXlsx, tit: tit, extenso: extenso, desenha: function () { desenha('manter'); }, podeRedesenhar: function () { return !!(f && f.isConnected) && (pg === 'pacote' || pg === 'painel' || (!sujo && !eqR && !mesR && !msSujo && !oaEd())); }, ir: ir,
         meds: function () { return msD ? msD.meds || [] : null; }, msCarrega: msCarrega, msErr: function () { return msErr; }, msUlt: msUlt, msRasc: msRasc, msConta: msConta, msXl: function () { return msXl; },
-        relRef: relRef, artRef: artRef, trabN: trabN, relN: function (n) { var a = artRef(); if (n !== undefined && n !== null && a) { mesSel = mesSoma(a.ref + '-01', n - a.n); mesAuto = n === a.n; relRes = {}; } return mesAuto ? null : (relRef() || {}).n; }, RELS: RELS, relZero: relZero, relNomeBase: relNomeBase, ANX_ZIP: ANX_ZIP,
+        relRef: relRef, artRef: artRef, trabN: trabN, relN: function (n) { var a = artRef(); if (n !== undefined && n !== null && a) { mesSel = mesSoma(a.ref + '-01', n - a.n); mesAuto = n === a.n; relRes = {}; } return mesAuto ? null : (relRef() || {}).n; }, rels: rels4, p14St: function (n) { return p14De(n).st; }, relZero: relZero, relNomeBase: relNomeBase, ANX_ZIP: ANX_ZIP,
         anxPdf: function () { var rf0 = relRef(); if (rf0) fimBancoLer(rf0.n); return anxPdf; }, fimBancoAviso: fimBancoAviso, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel,
         frescos: function () { var rf = relRef(); return dadosFrescos(rf ? rf.iso : null); },   // (Sol, 20ª) relê assinaturas, meses e a medição antes de baixar ou enviar
@@ -4645,11 +4698,19 @@
         (anxOcupa ? '<p class="sup-nota" id="supAnxPdfProg" role="status">' + esc(anxOcupa) + '</p>' : '') +
         '<ul class="sup-anx">' + h + '</ul>' + (prontos && !cel ? '<p><button type="button" class="btn primary" data-s="anx-zip"' + (anxOcupa ? ' disabled' : '') + '>Baixar o .zip da ' + rf.n + 'ª (' + prontos + (prontos === 1 ? ' relatório' : ' relatórios') + ')</button></p>' : '') + '</section>';
     }
+    // v446: quais contratos têm Produto 14 na medição, com o atalho para mudar
+    function p14Linha(n) {
+      var p = p14De(n); if (p.st === 'fixo' || p.st === 'lendo') return '';
+      var l = p14IdsDe(p).map(function (id) { return 'P' + P14[id].cod + ' do CT ' + P14[id].ct.replace('ct-', ''); }), m = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0];
+      return '<p class="sup-nota sup-p14-org">Produtos 14 da ' + n + 'ª: ' + (p.st === 'decidir' ? '<b class="sup-falta">contratos ainda não escolhidos</b>' : '<b>' + esc(l.join(' · ') || 'nenhum neste mês') + '</b>') +
+        ' <button type="button" class="sup-lnk" data-s="pg" data-v="medsup">' + (api.pode() && !(m && m.estado === 'fechada') ? (p.st === 'decidir' ? 'Escolher em Nossa medição ›' : 'Mudar em Nossa medição ›') : 'Ver em Nossa medição ›') + '</button></p>';
+    }
     function relProdPg(prod) {
       if (!REL_CTS[prod]) return tit('Relatórios', 'Relatório desconhecido.');
       msCarrega(); mesCarrega(); icmCarregaLista();
       var rf = relRef();
-      if (!rf || !mesRows) return tit('Produto ' + prod + ' · ' + REL_TIT[prod], rf ? mesEspera('Lendo a medição e os meses…') : 'Lendo a medição e os meses…');
+      if (P14[prod] && rf && p14Ids().indexOf(prod) < 0) return tit('Produto ' + P14[prod].cod + ' · ' + REL_TIT[prod] + ' · ' + rf.n + 'ª', 'Este relatório não entra na ' + rf.n + 'ª: o contrato não foi escolhido neste produto.', '<button type="button" class="btn small" data-s="pg" data-v="anx">‹ Relatórios e anexos</button>') + p14Linha(rf.n);
+      if (!rf || !mesRows) return tit('Produto ' + (P14[prod] ? P14[prod].cod : prod) + ' · ' + REL_TIT[prod], rf ? mesEspera('Lendo a medição e os meses…') : 'Lendo a medição e os meses…');
       icmCarregaMes(rf.iso);
       if (prod === '01' && !window.SUP_LOGOS && !logosErr) carregaLogos().then(function () { if (f && f.isConnected && pg === 'rel:01') desenha('manter'); });   // v395 (N27): sem laço se falhar
       var avLogo = prod === '01' && logosErr && !window.SUP_LOGOS ? '<p class="sup-nota sup-falta">Não deu para carregar as marcas da Magna e da Enecon (' + esc(logosErr) + '): as tabelas saem sem elas. <button type="button" class="btn small" data-s="logos-rele">Tentar de novo</button></p>' : '';
@@ -4700,7 +4761,7 @@
           res.r.trocas.map(function (t) { return '<li class="ok"><i aria-hidden="true">✓</i><span>' + esc(t) + '</span></li>'; }).join('') +
           '</ul><p class="sup-nota">Ao abrir, o Word pergunta se atualiza os campos: responda Sim para o sumário e o termo de encerramento contarem as páginas.</p></section>';
       }
-      return tit('Produto ' + prod + ' · ' + REL_TIT[prod] + ' · ' + rf.n + 'ª', todos.length + ' blocos · ' + cont.auto + ' automáticos, ' + cont.copia + ' copiados, ' + (relZero(prod) ? '' : cont.igual + ' ficam como no mês anterior, ') + (cont.anexo ? cont.anexo + ' vão como anexo · ' : '') +
+      return tit('Produto ' + (P14[prod] ? P14[prod].cod : prod) + ' · ' + REL_TIT[prod] + ' · ' + rf.n + 'ª', todos.length + ' blocos · ' + cont.auto + ' automáticos, ' + cont.copia + ' copiados, ' + (relZero(prod) ? '' : cont.igual + ' ficam como no mês anterior, ') + (cont.anexo ? cont.anexo + ' vão como anexo · ' : '') +
         '<b class="' + (pend.falta.length ? 'sup-falta' : '') + '">' + (pend.falta.length ? pend.falta.length + (pend.falta.length === 1 ? ' falta' : ' faltam') : 'nada falta') + '</b>' + (pend.conferir.length ? ', ' + pend.conferir.length + ' para conferir' : '') + ' (a mesma conta da lista e do Pacote)',
           '<button type="button" class="btn small" data-s="pg" data-v="anx">‹ Relatórios e anexos</button>') +
         avLogo +   // v395 (N27)
@@ -5138,8 +5199,8 @@
     // v343 (etapa 5): as construtoras dos produtos 14 e do 07 entram só com equipe e equipamentos (e as instalações do canteiro)
     var SUP_EQ6 = ['ct-061', 'ct-267', 'ct-314', 'ct-315', 'ct-385', 'ct-424'], SUP_CONSTR = SUP_CTS.concat(SUP_EQ6);
     // 315 e 424: nenhum produto da 46ª traz a equipe deles (o 315 ainda sem 14E próprio; o 07 do 424 sem quadro): dá para lançar, mas não falta
-    var SUP_EQ_OPC = { 'ct-315': 1, 'ct-424': 1 };
-    // v344: texto técnico dos produtos 14 (seção 3.1, resumo e descrição dos pontos), por contrato e mês; o 424 é do Produto 07
+    // v446: da 47ª em diante quem diz é a escolha dos contratos dos Produtos 14 (p14Opc)
+    // v344: texto técnico dos produtos 14 (seção 3.1, resumo e descrição dos pontos), por contrato e mês; o 424 é do Produto 07. v446: vale até a 46ª; depois, p14Cod
     var TEC_CTS = { 'ct-061': '14C', 'ct-267': '14D', 'ct-314': '14E', 'ct-315': '14E', 'ct-385': '14E' };
     var FRENTES = ['CAMPO', 'ESCRITÓRIO', 'ESCRITÓRIO/CAMPO'];
     var PARTE_NOME = { tec: 'texto técnico', equipe: 'equipe', aval: 'avaliação', check: 'check list geral', dren: 'drenagem', amb: 'ambiental', textos: 'textos' };
@@ -5165,7 +5226,7 @@
     function ctCorDe(cid) { var c = ct(cid); return c ? api.ctCor(c) : '#9AA3AF'; }
     // (Neon, 7ª) as partes exigidas do contrato no mês saem dos produtos da ficha (melhoria 14; sem ficha, a lista da 46ª)
     function partesDe(cid, iso) {
-      if (TEC_CTS[cid]) return ['equipe', 'tec'];
+      if (P14_CAND.indexOf(cid) >= 0) return p14Cod(cid, iso) ? ['equipe', 'tec'] : [];   // v446: só o contrato que tem Produto 14 no mês (o que já foi gravado continua no banco e volta se ele for escolhido)
       if (SUP_EQ6.indexOf(cid) >= 0) return ['equipe'];
       var c = ctX(cid); if (!c) return SEM_P02[cid] ? ['equipe'] : ['equipe', 'aval', 'check', 'dren', 'amb', 'textos'];
       var rf = relRef(), l = prodsFi(c, iso || mesSel || (rf && rf.iso)).l, o = [];
@@ -5780,17 +5841,19 @@
     function mesCt(cid) {
       mesCarrega(); msCarrega();
       var r = mesRow(cid, mesSel), ed = !!mesR, d = ed ? mesR : r ? r.dados || {} : null, pode = api.pode(), c = ct(cid), ant = mesSoma(mesSel, -1);
+      if (msD) ant = mesAntDe(cid, mesSel);   // v446
       var bts = '<button type="button" class="btn" data-s="pg" data-v="mes">‹ Todos</button>' + (!ed && pode && r ? '<button type="button" class="btn" data-s="mes-ed" data-cid="' + esc(cid) + '">Editar</button>' : '');
       var cab = tit(ctRot(cid) + ' · ' + mesNome(mesSel), esc([c ? String(c.executora || '').split(' (')[0] : '', mesMed(mesSel) + 'ª medição'].filter(Boolean).join(' · ')) +
         (r && r.por ? ' · salvo por ' + esc(r.por) + (r.em ? ' em ' + esc(dBr(String(r.em))) : '') : ''), bts) + mesNav();
       if (!mesRows) return cab + '<p class="sup-nota">' + mesEspera('Lendo…') + '</p>';
+      if (!ed && P14_CAND.indexOf(cid) >= 0 && !p14Cod(cid)) return cab + '<p class="sup-nota">' + p14Fora(cid) + '</p>' + chuvaSecao(cid, d);   // v446
       if (!ed && !comecou(cid, d)) {
         return cab + seiHtml(cid) + '<p class="sup-nota">Este mês ainda não começou para este contrato.</p>' + (pode ? '<div class="sup-mesbts">' +
           (comecouEm(cid, ant) ? '<button type="button" class="btn primary" data-s="mes-comeca1" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Começar copiando ' + esc(mesNome(ant)) + '</button>' : '') +
           '<button type="button" class="btn" data-s="mes-novo">Começar em branco</button></div>' : '') + chuvaSecao(cid, d);
       }
       var corpoM = mesSecao(cid, 'equipe', 'Equipe e equipamentos da construtora', d, mesEquipe(d));
-      if (TEC_CTS[cid]) corpoM += mesSecao(cid, 'tec', 'Produto ' + TEC_CTS[cid] + ' · Resumo sobre o contrato (texto técnico)', d, mesTec(cid, d));
+      if (p14Cod(cid)) corpoM += mesSecao(cid, 'tec', 'Produto ' + p14Cod(cid) + ' · Resumo sobre o contrato (texto técnico)', d, mesTec(cid, d));
       if (SUP_EQ6.indexOf(cid) >= 0) { /* sem Produto 02 */ }
       else if (!SEM_P02[cid]) corpoM += mesSecao(cid, 'aval', 'Avaliação', d, mesAval(cid, d)) + ['check', 'dren', 'amb'].map(function (k) { return mesSecao(cid, k, CKS[k].nome, d, mesCheck(cid, d, k)); }).join('') +
           seiHtml(cid) + mesSecao(cid, 'textos', 'Textos do mês', d, mesTextos(cid, d));
@@ -5814,14 +5877,14 @@
     function ctsPg(tipo) {
       var sc = supTodos(mesSel);   // (Neon, 5ª e 7ª) os da ficha (melhoria 14), de qualquer relatório
       if (tipo === 'constr') return supConstr(mesSel).filter(function (id) { return partesDe(id).indexOf('equipe') >= 0; });   // (Neon, 8ª)
-      if (tipo === 'textos') return sc.concat(Object.keys(TEC_CTS).concat(['ct-424']).filter(function (id, i, a) { var cc = ctX(id); return sc.indexOf(id) < 0 && a.indexOf(id) === i && !(cc && ctSaiu(cc, mesSel)); })).filter(function (id) { return ct(id); });   // (Neon, 6ª) o 424 também, para os eventos
+      if (tipo === 'textos') return sc.concat(P14_CAND.filter(function (id) { return p14Cod(id); }).concat(['ct-424']).filter(function (id, i, a) { var cc = ctX(id); return sc.indexOf(id) < 0 && a.indexOf(id) === i && !(cc && ctSaiu(cc, mesSel)); })).filter(function (id) { return ct(id); });   // (Neon, 6ª) o 424 também, para os eventos
       if (tipo !== 'siac') return sc.filter(function (id) { return ct(id); });
       return sc.concat(lista().map(function (c) { return c.id; }).filter(function (id) { return sc.indexOf(id) < 0 && id !== 'ct-393'; }));
     }
     function partesPg(tipo, cid) {
       var pd = partesDe(cid);   // (Neon, 7ª) só o que o contrato tem no mês (o 424 entra em Textos-modelo só pelos eventos)
       if (tipo === 'constr') return pd.indexOf('equipe') >= 0 ? ['equipe'] : [];
-      if (tipo === 'textos' && TEC_CTS[cid]) return ['tec'];
+      if (tipo === 'textos' && p14Cod(cid)) return ['tec'];
       if (tipo === 'siac') return [];
       if (tipo === 'aval') return pd.indexOf('aval') >= 0 ? [avTab] : [];
       return pd.indexOf('textos') >= 0 ? ['textos'] : [];
@@ -5842,10 +5905,11 @@
       mesCarrega();
       var cid = mesCid, pode = api.pode(), ant = mesSoma(mesSel, -1), info = PARTE_PG[tipo];
       var lst = chips(tipo); cid = mesCid;
+      var antG = ant; ant = mesAntDe(cid, mesSel);   // v446
       var r = mesRow(cid, mesSel), ed = !!mesR, d = ed ? mesR : r ? r.dados || {} : null, c = ct(cid), ks = partesPg(tipo, cid);
       var bts = '';
-      if (tipo !== 'siac' && pode && mesRows && ctsPg(tipo).some(function (x) { return !comecouEm(x, mesSel) && comecouEm(x, ant); }))
-        bts += '<button type="button" class="btn" data-s="mes-comeca"' + (mesGrav ? ' disabled' : '') + '>Começar ' + esc(mesNome(mesSel)) + ' (copia ' + esc(mesNome(ant, true)) + ')</button>';
+      if (tipo !== 'siac' && pode && mesRows && ctsPg(tipo).some(function (x) { return !comecouEm(x, mesSel) && comecouEm(x, mesAntDe(x, mesSel)); }))
+        bts += '<button type="button" class="btn" data-s="mes-comeca"' + (mesGrav ? ' disabled' : '') + '>Começar ' + esc(mesNome(mesSel)) + ' (copia ' + esc(mesNome(antG, true)) + ')</button>';
       if (tipo === 'constr' && !ed && pode && d && d.equipe && !d.equipe.conf) bts += '<button type="button" class="btn primary" data-s="mes-conf" data-k="equipe" data-cid="' + esc(cid) + '">Sem mudança neste mês</button>';
       if (tipo !== 'siac' && !ed && pode && comecou(cid, d) && ks.length) bts += '<button type="button" class="btn' + (tipo === 'constr' && d && d.equipe && !d.equipe.conf ? '' : ' primary') + '" data-s="mes-ed" data-cid="' + esc(cid) + '">Editar</button>';
       if (tipo === 'siac' && pode && !ed && mesRows) bts += '<label class="btn primary sup-up"' + (chGrav ? ' aria-disabled="true"' : '') + '>' + (chGrav ? 'Importando…' : 'Importar arquivo do SIAC') +
@@ -5866,7 +5930,7 @@
           return '<button type="button" data-s="av-tab" data-v="' + x[0] + '" aria-pressed="' + (avTab === x[0]) + '">' + esc(x[1]) + m + '</button>';
         }).join('') + '</div><p class="sup-leg"><b>3</b> bom · <b>2</b> satisfatório · <b>1</b> insatisfatório · <b>0</b> péssimo · <b>x</b> não se aplica · <span class="sup-leg-az">contorno azul</span> = copiado, ainda não conferido</p>';
         corpoP += ks.map(function (k) {
-          var t = k === 'tec' ? 'Produto ' + TEC_CTS[cid] + ' · Resumo sobre o contrato (texto técnico)' : k === 'equipe' ? 'Equipe e equipamentos da construtora' : k === 'aval' ? 'Avaliação da construtora' : k === 'textos' ? 'Textos do mês' : CKS[k].nome;
+          var t = k === 'tec' ? 'Produto ' + p14Cod(cid) + ' · Resumo sobre o contrato (texto técnico)' : k === 'equipe' ? 'Equipe e equipamentos da construtora' : k === 'aval' ? 'Avaliação da construtora' : k === 'textos' ? 'Textos do mês' : CKS[k].nome;
           var inner = k === 'tec' ? mesTec(cid, d) : k === 'equipe' ? mesEquipe(d, true) : k === 'aval' ? mesAval(cid, d) : k === 'textos' ? mesTextos(cid, d) : mesCheck(cid, d, k);
           return (k === 'textos' ? seiHtml(cid) : '') + mesSecao(cid, k, t, d, inner);
         }).join('');
@@ -5996,6 +6060,16 @@
         desenha('manter');
       });
     }
+    // v446: de que mês copiar. O anterior; nos contratos dos Produtos 14, que não entram todo mês, o último (até 12 meses) com equipe ou texto técnico
+    function mesAntDe(cid, iso) {
+      var a = mesSoma(iso, -1), b = a, i, r; if (P14_CAND.indexOf(cid) < 0) return a;
+      for (i = 0; i < 12; i++) { r = mesRow(cid, b); if (r && r.dados && (r.dados.equipe || r.dados.tec)) return b; b = mesSoma(b, -1); }
+      return a;
+    }
+    function p14Fora(cid) {
+      var dec = p14De(p14N()).st === 'decidir';
+      return (dec ? 'Os contratos dos Produtos 14 da ' + mesMed(mesSel) + 'ª ainda não foram escolhidos.' : esc(ctRot(cid)) + ' não tem Produto 14 na ' + mesMed(mesSel) + 'ª: equipe e texto técnico não são pedidos.') + ' <button type="button" class="sup-lnk" data-s="pg" data-v="medsup">Contratos do mês, em Nossa medição ›</button>';
+    }
     function copiaDe(cid, d0, ant) {
       var d = { copiadoDe: ant };
       partesDe(cid).forEach(function (k) { if (d0 && d0[k]) { d[k] = k === 'textos' ? trocaMes(d0[k], ant, mesSel) : JSON.parse(JSON.stringify(d0[k])); d[k].conf = false; delete d[k].fonte; } });
@@ -6035,7 +6109,8 @@
         .then(function () { if (anxSess() !== se || !f || !f.isConnected || pg !== p0 || mesR || oaEd()) return; if (pg === 's393') s3Captura(); if (pg === 's393' || !sujo) desenha('manter'); });
     }
     function mesComeca(lista) {
-      var ant = mesSoma(mesSel, -1), mes0 = mesSel, l = lista.filter(function (cid) { return !comecouEm(cid, mesSel) && comecouEm(cid, ant); }), ok = 0, er = [];
+      var ant = mesSoma(mesSel, -1), mes0 = mesSel, l = lista.filter(function (cid) { return !comecouEm(cid, mesSel) && comecouEm(cid, mesAntDe(cid, mesSel)); }), ok = 0, er = [];
+      if (l.length === 1) ant = mesAntDe(l[0], mesSel);   // v446: o contrato que ficou meses fora dos 14 copia do último mês em que entrou
       if (!l.length || mesGrav || !api.pode()) return;
       mesGrav = true; desenha('manter');
       var ab0 = msAbre;   // (Astra, v384) fechar e abrir a janela no meio interrompe a cópia
@@ -6043,8 +6118,8 @@
         return p.then(function () {
           if (mesSel !== mes0 || ab0 !== msAbre || !mesRows) return null;
           // a linha do mês pode já existir só com a chuva: junta, sem perder a chuva
-          var ra = mesRow(cid, ant); if (!ra || !ra.dados) { er.push(ctRot(cid) + ': o mês anterior não foi lido'); return null; }
-          var r0 = mesRow(cid, mesSel), d1 = copiaDe(cid, ra.dados, ant);
+          var antC = mesAntDe(cid, mesSel), ra = mesRow(cid, antC); if (!ra || !ra.dados) { er.push(ctRot(cid) + ': o mês anterior não foi lido'); return null; }
+          var r0 = mesRow(cid, mesSel), d1 = copiaDe(cid, ra.dados, antC);
           if (r0 && r0.dados) Object.keys(r0.dados).forEach(function (k) { if (!(k in d1)) d1[k] = r0.dados[k]; });
           return mesGuarda(cid, d1, r0 ? r0.versao : 0).then(function () { ok++; }, function (e) { er.push(ctRot(cid) + ': ' + erroTxt(e)); });
         });
@@ -6436,6 +6511,7 @@
       var dia = /^\d{4}-\d{2}-\d{2}$/;
       o.oae = msOaeLimpa(d.oae); if (!o.oae) delete o.oae;   // v419 (F1)
       o.mem = msMemLimpa(d.mem); if (!o.mem) delete o.mem;   // v442
+      o.p14x = p14Limpa(d.p14x); if (!o.p14x) delete o.p14x;   // v446
       var nm = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0; };   // (Neon, v438) a escolha medido × levantado vai junto
       Object.keys(d.lev && typeof d.lev === 'object' ? d.lev : {}).forEach(function (l) {
         var y = d.lev[l]; if (!lin.test(l) || !y || typeof y !== 'object' || !nm(y.km) || !nm(y.k)) return;
@@ -6451,7 +6527,7 @@
       var o = {}, tem = false;
       Object.keys(m).forEach(function (c) {
         var x = m[c]; if (!/^\d{1,2}[A-Z]?$/.test(c) || !x || typeof x !== 'object') return;
-        var li = (Array.isArray(x.li) ? x.li : []).slice(0, 40).map(function (y) { var z = { e: y && typeof y.e === 'string' ? y.e.slice(0, 300) : '' }; if (y && typeof y.q === 'number' && isFinite(y.q) && y.q >= 0) z.q = y.q; return z; });
+        var li = (Array.isArray(x.li) ? x.li : []).slice(0, 40).map(function (y) { var z = { e: y && typeof y.e === 'string' ? y.e.slice(0, 300) : '' }; if (y && P14_CAND.indexOf(y.ct) >= 0) z.ct = y.ct;   /* v446: a linha veio do contrato escolhido */ if (y && typeof y.q === 'number' && isFinite(y.q) && y.q >= 0) z.q = y.q; return z; });
         var tx0 = typeof x.t === 'string' ? x.t.slice(0, 600) : '';
         if (tx0.trim() || li.length) { o[c] = { t: tx0, li: li }; tem = true; }
       });
@@ -6535,6 +6611,7 @@
       var q = 0; un(a.k, b.k).forEach(function (l) { if (String((a.k || {})[l] == null ? '' : a.k[l]) !== String((b.k || {})[l] == null ? '' : b.k[l])) q++; });
       un(a.kr, b.kr).forEach(function (l) { if ((a.kr || {})[l] !== (b.kr || {})[l]) q++; });
       if (msOaeSig(a.oae) !== msOaeSig(b.oae)) q++;   // v419 (F1)
+      if (p14Sig(a.p14x) !== p14Sig(b.p14x)) q++;   // v446
       var ma = msMemLimpa(a.mem) || {}, mb = msMemLimpa(b.mem) || {}; un(ma, mb).forEach(function (c) { if (JSON.stringify(ma[c] || null) !== JSON.stringify(mb[c] || null)) q++; });   // v442
       un(a.lev, b.lev).forEach(function (l) { if (JSON.stringify((a.lev || {})[l] || null) !== JSON.stringify((b.lev || {})[l] || null)) q++; });   // v437
       var cf = 0; un(a.cop, b.cop).forEach(function (l) { if (!!(a.cop || {})[l] !== !!(b.cop || {})[l]) cf++; });
@@ -6639,7 +6716,8 @@
     function msNovoRasc(u) {
       var p = msProx(u), d = { k: {}, kr: {}, cop: {}, sel: {}, mao: [] }, disp = msDisp(u, p.ref);
       // v419 (F1): P09 e P14A não se copiam (são as OAEs e as inspeções de cada mês, escolhidas de novo)
-      (u.dados.itens || []).forEach(function (b) { if (!msRegra(b) && b.k && !MS_OAE.p09.test(String(b.d || '').trim()) && !MS_OAE.p14.test(String(b.d || '').trim())) { d.k[b.l] = b.k; d.cop[b.l] = true; } });
+      // v446: nem o P14C, o P14D e o P14E (dependem do contrato escolhido no mês)
+      (u.dados.itens || []).forEach(function (b) { if (!msRegra(b) && b.k && P14_K.indexOf(msMemCod(b.d)) < 0 && !MS_OAE.p09.test(String(b.d || '').trim()) && !MS_OAE.p14.test(String(b.d || '').trim())) { d.k[b.l] = b.k; d.cop[b.l] = true; } });
       Object.keys(disp).forEach(function (c) { var l = disp[c].filter(function (x) { return !x.depois; }).map(function (x) { return x.n; }); if (l.length) d.sel[c] = l; });
       return { n: p.n, ref: p.ref, ini: p.ini, fim: p.fim, versao: 0, dados: d, novo: true };
     }
@@ -6648,7 +6726,7 @@
       if (msR) return msR;
       var r = msRasc();
       if (r) msR = { n: r.n, ref: r.ref, ini: String(r.ini || '').slice(0, 10), fim: String(r.fim || '').slice(0, 10), versao: r.versao,
-        dados: msUneMao(JSON.parse(JSON.stringify({ k: r.dados.k || {}, kr: r.dados.kr || {}, cop: r.dados.cop || {}, sel: r.dados.sel || {}, mao: r.dados.mao || [], lev: r.dados.lev || {}, oae: msOaeLimpa(r.dados.oae), mem: msMemLimpa(r.dados.mem) }))), motivo: r.motivo };   // v419: e as OAEs do mês
+        dados: msUneMao(JSON.parse(JSON.stringify({ k: r.dados.k || {}, kr: r.dados.kr || {}, cop: r.dados.cop || {}, sel: r.dados.sel || {}, mao: r.dados.mao || [], lev: r.dados.lev || {}, oae: msOaeLimpa(r.dados.oae), mem: msMemLimpa(r.dados.mem), p14x: p14Limpa(r.dados.p14x) }))), motivo: r.motivo };   // v419: e as OAEs do mês
       return msR;
     }
     function ctCurto(cid) { var c = ct(cid); return c ? (api.ctNumero(c) || api.ctNome(c)) : cid.replace(/^ct-/, 'CT '); }
@@ -6665,7 +6743,7 @@
         return cab + '<p class="sup-nota">Mostrando a <b>' + ordinal(mSel.n) + '</b> (' + esc(refNome(mSel.ref)) + '), escolhida no seletor Medição: fechada' +
           (mSel.fechada_por ? ' por ' + esc(mSel.fechada_por) + (mSel.fechada_em ? ' em ' + esc(dBr(String(mSel.fechada_em))) : '') : '') + ' · ' + dinheiro(mSel.dados.total) + ' no mês · acumulado ' + dinheiro(mSel.dados.acum) + '.' +
           (emCurso ? ' A ' + ordinal(emCurso.n) + ', em montagem, abre escolhendo a ' + ordinal(emCurso.n) + ' no seletor Medição.' : '') + '</p>' +
-          msExcelSec(mSel.n, true) + msResumoItens(mSel.dados.itens, mSel.n) + msOaeResumo(mSel.dados, mSel.n);
+          msExcelSec(mSel.n, true) + msResumoItens(mSel.dados.itens, mSel.n) + p14Resumo(mSel.dados, mSel.n) + msOaeResumo(mSel.dados, mSel.n);
       }
       var hist = '<p class="sup-nota">Última fechada: <b>' + ordinal(u.n) + '</b> (' + esc(refNome(u.ref)) + ') · ' + dinheiro(u.dados.total) + ' no mês · acumulado ' + dinheiro(u.dados.acum) +
         (u.fechada_por ? ' · fechada por ' + esc(u.fechada_por) + (u.fechada_em ? ' em ' + esc(dBr(String(u.fechada_em))) : '') : '') + '.</p>';
@@ -6674,15 +6752,15 @@
         return cab + hist + msRecAviso(null) + (pode ? '<div class="sup-ms-novo"><button type="button" class="btn primary" data-s="ms-novo">Começar a ' + ordinal(p.n) + ' (' + esc(refNome(p.ref)) + ')</button>' +
           (podeReabrir() && msFechadas() > 1 ? '<button type="button" class="btn" data-s="ms-reabrir">Reabrir a ' + ordinal(u.n) + '</button>' : '') + '</div>' +
           (podeReabrir() && msFechadas() === 1 ? '<p class="sup-nota">A ' + ordinal(u.n) + ' é a base carregada da planilha oficial; não se reabre pelo site.</p>' : '') +
-          '<p class="sup-nota">O site copia da ' + ordinal(u.n) + ' as quantidades que são decisão do mês (para você conferir), calcula as de regra fixa e lista as medições das construtoras que ainda não entraram.</p>' : '<p class="sup-nota">Nenhuma medição em andamento.</p>') +
-          msExcelSec(u.n, true) + msResumoItens(u.dados.itens, u.n) + msOaeResumo(u.dados, u.n);
+          '<p class="sup-nota">O site copia da ' + ordinal(u.n) + ' as quantidades que são decisão do mês (para você conferir; os contratos dos Produtos 14 e as OAEs se escolhem de novo), calcula as de regra fixa e lista as medições das construtoras que ainda não entraram.</p>' : '<p class="sup-nota">Nenhuma medição em andamento.</p>') +
+          msExcelSec(u.n, true) + msResumoItens(u.dados.itens, u.n) + p14Resumo(u.dados, u.n) + msOaeResumo(u.dados, u.n);
       }
       var e = msEdita(), c = msConta(u, e.dados), disp = msDisp(u, e.ref);
       return cab + hist + msRecAviso(e) + (e.motivo ? '<p class="sup-nota sup-falta">Reaberta: ' + esc(e.motivo) + '</p>' : '') +
         '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(e.n) + ' medição · ' + esc(refNome(e.ref)) + '</h4><span class="sup-sel' + (e.novo ? ' lar">ainda não salva' : '">rascunho') + '</span></div>' +
           (pode ? '<div class="sup-ms-per"><label>Período <input type="date" data-msp="ini" value="' + esc(e.ini) + '"></label><label>a <input type="date" data-msp="fim" value="' + esc(e.fim) + '"></label></div>'
             : '<p class="sup-nota">Período: ' + esc(dBr(e.ini)) + ' a ' + esc(dBr(e.fim)) + '.</p>') + '</section>' +
-        msFila(u, e, disp, pode) + msOaeSec(u, e, c, pode) + msBoletim(u, e, c, pode) + msMemSec(u, e, c, pode) +
+        msFila(u, e, disp, pode) + p14Sec(u, e, c, pode) + msOaeSec(u, e, c, pode) + msBoletim(u, e, c, pode) + msMemSec(u, e, c, pode) +
         '<section class="sup-mes-sec sup-ms-tot"><div class="sup-ms-num"><span>Valor desta medição</span><strong>' + dinheiro(c.total) + '</strong><small>' + esc(c.extenso) + '</small></div>' +
           '<div class="sup-ms-num"><span>Acumulado</span><strong>' + dinheiro(c.acum) + '</strong><small>' + ordinal(u.n) + ': ' + dinheiro(u.dados.acum) + '</small></div></section>' +
         (c.avisos.length ? '<ul class="sup-ms-av">' + c.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') +
@@ -6724,6 +6802,93 @@
     }
     function m2(v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 4 }); }
     function kmTxt(v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 2 }); }
+    // ---- v446: os contratos do mês dos Produtos 14C, 14D e 14E. Cada contrato escolhido vira um relatório; a quantidade do Boletim é a soma deles
+    function p14Lin(u, k) { return ((u.dados && u.dados.itens) || []).filter(function (b) { return msMemCod(b.d) === k; }); }
+    function p14Saldo(b) { return p15((b.qc || 0) - (b.m || 0)); }
+    function p14Item(u, e, k) {   // o item do Boletim que recebe a quantidade: o escolhido; senão o primeiro com saldo
+      var ls = p14Lin(u, k), l = ((e.dados.p14x || {}).l || {})[k]; if (l != null && ls.some(function (b) { return b.l === l; })) return l;
+      var c = ls.filter(function (b) { return b.qc > 0 && p14Saldo(b) > 1e-9; })[0] || ls.filter(function (b) { return b.qc > 0; })[0] || ls[0]; return c ? c.l : null;
+    }
+    function p14Soma(e, k) { return p15((((e.dados.p14x || {})[k]) || []).reduce(function (a, y) { return a + y[1]; }, 0)); }
+    function p14Km(c) { return c && c.kmIni != null && c.kmFim != null ? 'km ' + kmTxt(c.kmIni) + ' a ' + kmTxt(c.kmFim) : ''; }
+    function p14Rot(cid) { var c = ctX(cid); return 'CT ' + (c ? numCt(c) : cid.replace('ct-', '')); }
+    function p14Qtd(u, e) {
+      e.dados.k = e.dados.k || {}; e.dados.cop = e.dados.cop || {};
+      P14_K.forEach(function (k) {
+        var q = p14Soma(e, k), l = p14Item(u, e, k);
+        p14Lin(u, k).forEach(function (b) { delete e.dados.k[b.l]; delete e.dados.cop[b.l]; });
+        if (q && l != null) e.dados.k[l] = q;
+      });
+    }
+    function p14Mem(e, k) {   // a linha do contrato na memória de cálculo; o que a pessoa escreveu (descrição e outras linhas) fica
+      var v = e.dados.p14x[k], x = msMemObj(e, k), z;
+      x.li = x.li.filter(function (y) { return !y.ct || v.some(function (w) { return w[0] === y.ct; }); });
+      v.forEach(function (w) {
+        z = x.li.filter(function (y) { return y.ct === w[0]; })[0];
+        if (z) z.q = w[1]; else { var km4 = p14Km(ctX(w[0])); x.li.push({ e: p14Rot(w[0]) + (km4 ? ' - ' + km4 : ''), q: w[1], ct: w[0] }); }
+      });
+      if (!x.li.length && !String(x.t || '').trim()) delete e.dados.mem[k];
+    }
+    // a escolha mudou: nova = a de agora; ks = os produtos mexidos
+    function p14Muda(e, nova, ks) {
+      var u = msUlt(); if (!u || !e || e.n <= 46) return;
+      var antes = p14Limpa(e.dados.p14x), sai = antes ? [] : P14_K.filter(function (k) { return p14Lin(u, k).some(function (b) { return e.dados.k[b.l]; }); });
+      e.dados.p14x = nova; p14Qtd(u, e); ks.forEach(function (k) { p14Mem(e, k); });
+      msSujo = true;
+      if (sai.length) api.toast('As quantidades copiadas da ' + ordinal(u.n) + ' em ' + sai.map(function (k) { return 'P' + k; }).join(', ') + ' saíram: agora vale a escolha do mês.', 6000);
+    }
+    function p14Copia(e) { var v = p14Limpa(e.dados.p14x) || {}, o = {}; P14_K.forEach(function (k) { o[k] = (v[k] || []).map(function (y) { return y.slice(); }); }); if (v.l) o.l = JSON.parse(JSON.stringify(v.l)); return o; }
+    function p14Campo(t, e) {
+      var nv = p14Copia(e), k, u = msUlt();
+      if (t.hasAttribute('data-p14c')) {
+        k = t.getAttribute('data-p14c'); var cid = t.value; if (!cid || !nv[k] || P14_CAND.indexOf(cid) < 0) return;
+        if (P14_K.some(function (z) { return nv[z].some(function (y) { return y[0] === cid; }); })) return;
+        nv[k].push([cid, 1]); delete nv.ok;
+      } else if (t.hasAttribute('data-p14q')) {
+        var pq = t.getAttribute('data-p14q').split('|'), y4 = (nv[k = pq[0]] || []).filter(function (y) { return y[0] === pq[1]; })[0], q4 = kmN(t.value); if (!y4) return;
+        if (q4 == null || !isFinite(q4) || q4 < 0 || q4 >= 1000) { t.value = qtd(y4[1]); api.toast('Quantidade inválida: use número com vírgula (ex.: 0,5). Com 0, o relatório sai sem ser medido.', 5000); return; }
+        y4[1] = p15(q4);
+      } else {
+        k = t.getAttribute('data-p14l'); var l4 = Number(t.value); if (!nv[k] || !u || !p14Lin(u, k).some(function (b) { return b.l === l4; })) return;
+        nv.l = nv.l || {}; nv.l[k] = l4;
+      }
+      p14Muda(e, nv, [k]);
+    }
+    function p14Sec(u, e, c, pode) {
+      if (e.n <= 46) return '';
+      var v = p14Limpa(e.dados.p14x), x = v || p14Copia(e), nr = P14_K.reduce(function (a, k) { return a + x[k].length; }, 0), us = {}, trav = msGrav ? ' data-trav-grav disabled' : '';
+      P14_K.forEach(function (k) { x[k].forEach(function (y) { us[y[0]] = 1; }); });
+      var cop = v ? [] : P14_K.map(function (k) { var q = p15(p14Lin(u, k).reduce(function (a, b) { return a + (Number(e.dados.k[b.l]) || 0); }, 0)); return q ? 'P' + k + ' ' + qtd(q) : ''; }).filter(Boolean);
+      var chip = nr ? '<span class="sup-sel ok">' + nr + (nr === 1 ? ' relatório' : ' relatórios') + '</span>' : v ? '<span class="sup-sel az">nenhum neste mês</span>' : '<span class="sup-sel lar">decidir</span>';
+      var card = function (k) {
+        var ls = p14Lin(u, k), nome = k === '14E' ? 'Pontos críticos e emergência' : P14_TIT[k], cab = '<b>P' + k + ' · ' + nome + '</b>';
+        if (!ls.length) return '<div>' + cab + '<small class="sup-falta">O Boletim da ' + ordinal(u.n) + ' não tem este item.</small></div>';
+        var l = p14Item(u, e, k), b = ls.filter(function (y) { return y.l === l; })[0], it = c.itens.filter(function (y) { return y.l === l; })[0], q = p14Soma(e, k), resta = Math.max(0, p14Saldo(b)), livre = ls.filter(function (y) { return p14Saldo(y) > 1e-9; });
+        var et = function (y) { var t = String(y.d).split(' - ')[0].replace(/^PRODUTO\s*\d+\s*-?\s*[A-Z]?\s*-?\s*/i, '').trim(); return t || 'contrato original'; };
+        var ops = P14_CAND.filter(function (id) { var ci = ctX(id); return ci && !us[id] && !ctSaiu(ci, e.ref.slice(0, 7) + '-01'); }).map(function (id) { var km4 = p14Km(ctX(id)); return '<option value="' + id + '">' + esc(p14Rot(id) + (km4 ? ' · ' + km4 : '')) + '</option>'; }).join('');
+        return '<div>' + cab +
+          (x[k].length ? '<span class="sup-p14-v">' + qtd(q) + ' un. · ' + dinheiro(it ? it.lv : 0) + '</span>' : '<span class="sup-p14-v sup-cinza">' + (v ? 'nenhum contrato: fica fora da ' + ordinal(e.n) : 'nenhum contrato escolhido') + '</span>') +
+          x[k].map(function (y) {
+            var ci = ctX(y[0]), det = [ci ? String(ci.executora || '').split(' (')[0] : '', p14Km(ci)].filter(Boolean).join(' · ');
+            return '<div class="sup-p14-l"><i style="background:' + ctCorDe(y[0]) + '"></i><span><b>' + esc(p14Rot(y[0])) + '</b><small>' + esc(det) + '</small></span>' +
+              (pode ? '<label>Qtd. <input data-p14q="' + k + '|' + y[0] + '" inputmode="decimal" value="' + esc(qtd(y[1])) + '" aria-label="Quantidade do ' + esc(p14Rot(y[0])) + ' no P' + k + '"' + trav + '></label><button type="button" class="sup-x" data-s="ms-p14-tira" data-k="' + k + '" data-v="' + y[0] + '" aria-label="Tirar o ' + esc(p14Rot(y[0])) + ' do P' + k + '"' + trav + '>×</button>'
+                : '<b>' + qtd(y[1]) + ' un.</b>') + '</div>';
+          }).join('') +
+          (pode && livre.length && ops ? '<select class="sup-p14-add" data-p14c="' + k + '" aria-label="Juntar contrato no P' + k + '"' + trav + '><option value="">+ Juntar contrato…</option>' + ops + '</select>' : '') +
+          (pode && x[k].length && livre.length > 1 ? '<label class="sup-ms-oae-it">Entra no item <select data-p14l="' + k + '"' + trav + '>' + ls.filter(function (y) { return y.qc > 0; }).map(function (y) { return '<option value="' + y.l + '"' + (y.l === l ? ' selected' : '') + '>' + esc(et(y) + ' · saldo ' + qtd(Math.max(0, p14Saldo(y)))) + '</option>'; }).join('') + '</select></label>' : '') +
+          (q > resta + 1e-9 ? '<small class="sup-falta">Passa do saldo: restam ' + qtd(resta) + ' un.</small>' : '') +
+          (livre.length || !(b.qc > 0) ? '<small class="sup-cinza">' + esc(et(b) === 'contrato original' ? '' : et(b) + ' · ') + 'contratado ' + qtd(b.qc || 0) + ' un. · executado até a ' + ordinal(u.n) + ': ' + qtd(b.m) + ' · restam ' + qtd(resta) + '</small>'
+            : '<small class="sup-falta">Sem saldo: as ' + qtd(b.qc) + ' un. já foram medidas até a ' + ordinal(u.n) + '.</small>') + '</div>';
+      };
+      return '<section class="sup-mes-sec sup-ms-oae" id="supMs14"><div class="sup-mes-sh"><h4>Contratos do mês · P14C, P14D e P14E</h4>' + chip + (pode && !v ? '<button type="button" class="btn" data-s="ms-p14-nada"' + trav + '>Nenhum neste mês</button>' : '') + '</div>' +
+        (cop.length ? '<p class="sup-nota sup-falta">Este rascunho ainda tem quantidades copiadas da ' + ordinal(u.n) + ' (' + esc(cop.join(' · ')) + '). Elas contam no valor até alguém escolher.</p>' : '') +
+        '<p class="sup-nota">Cada contrato escolhido vira um relatório em Relatórios e anexos. A quantidade começa em 1 e aceita fração; com 0, o relatório sai sem ser medido.</p><div class="sup-ms-oae-p">' + P14_K.map(card).join('') + '</div></section>';
+    }
+    function p14Resumo(d, n) {   // a medição fechada diz de que contratos foram os 14
+      var v = n > 46 ? p14Limpa(d && d.p14x) : null; if (!v) return '';
+      var l = []; P14_K.forEach(function (k) { v[k].forEach(function (y) { l.push('<li><b>P' + k + '</b> · ' + esc(p14Rot(y[0])) + ' · ' + (y[1] ? qtd(y[1]) + ' un.' : 'relatório sem medir') + '</li>'); }); });
+      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(n) + ' · Contratos dos Produtos 14</h4></div>' + (l.length ? '<ul class="sup-plist">' + l.join('') + '</ul>' : '<p class="sup-nota">Nenhum neste mês.</p>') + '</section>';
+    }
     function msOaeSec(u, e, c, pode) {
       var o = e.dados.oae || null, p09 = (o && o.p09) || [], p14 = (o && o.p14) || [], it = u.dados.itens || [];
       var l9 = msOaeItem(it, 'p09', e.dados), l14 = msOaeItem(it, 'p14', e.dados), area = p15(p09.reduce(function (a, x) { return a + x.area; }, 0));
@@ -6900,6 +7065,12 @@
           return '<tr><td>' + esc(it.d) + '</td><td class="n">' + esc(it.un) + '</td><td class="n sup-ms-q"><b>' + qtd(it.k) + '</b><small>' + (p9 ? no + (no === 1 ? ' OAE' : ' OAEs') + ' do mês (soma das áreas)' : no + (no === 1 ? ' inspeção escolhida' : ' inspeções escolhidas')) + ' · <a href="#supMsOae" class="sup-lnk">OAEs do mês</a></small></td>' +
             '<td class="n">' + dinheiro(it.lv) + '</td><td class="n">' + qtd(it.m) + (it.qc ? ' <small>de ' + qtd(it.qc) + '</small>' : '') + '</td></tr>';
         }
+        if (e.n > 46 && P14_K.indexOf(msMemCod(it.d)) >= 0) {   // v446: vem dos contratos do mês, não se digita
+          var k4 = msMemCod(it.d), n4 = ((e.dados.p14x || {})[k4] || []).length;
+          return '<tr' + (it.k ? '' : ' class="sup-cinza"') + '><td>' + esc(it.d) + '</td><td class="n">' + esc(it.un) + '</td><td class="n sup-ms-q"><b>' + (it.k ? qtd(it.k) : '—') + '</b><small>' +
+            (p14Limpa(e.dados.p14x) ? (n4 && p14Item(u, e, k4) === it.l ? n4 + (n4 === 1 ? ' contrato' : ' contratos') + ' · ' : '') : it.k ? '<span class="sup-falta">copiado da ' + ordinal(u.n) + ': escolher</span> · ' : '') + '<a href="#supMs14" class="sup-lnk">Contratos do mês</a></small></td>' +
+            '<td class="n">' + dinheiro(it.lv) + '</td><td class="n">' + qtd(it.m) + (it.qc ? ' <small>de ' + qtd(it.qc) + '</small>' : '') + '</td></tr>';
+        }
         if (!rg && msOaeProdTem(e.dados, it)) {   // (Neon, v419) outra etapa do mesmo produto: a quantidade do mês vem das OAEs, na linha escolhida
           return '<tr><td>' + esc(it.d) + '</td><td class="n">' + esc(it.un) + '</td><td class="n sup-ms-q">—<small>vem das OAEs do mês (outro item)</small></td><td class="n">' + dinheiro(0) + '</td><td class="n">' + qtd(it.m) + (it.qc ? ' <small>de ' + qtd(it.qc) + '</small>' : '') + '</td></tr>';
         }
@@ -6936,7 +7107,7 @@
             (pode && li.length < 40 ? '<button type="button" class="btn small" data-s="ms-mem-mais" data-c="' + x.c + '"' + trav + '>+ Linha</button>' : '') + '</div>';
         }).join('') + '</div></section>';
     }
-    var msMemT = null;
+    var msMemT = null, p14T = null;
     function msMemAvisos() {   // só os avisos e o selo da seção mudam de texto; os campos e os botões ficam os mesmos
       var s = f && f.isConnected && f.querySelector('#supMsMem'), u = msUlt(), e = msR; if (!s || !u || !e) return;
       var d = document.createElement('div'); d.innerHTML = msMemSec(u, e, msConta(u, e.dados), api.pode()); var n = d.firstChild, a = s.querySelectorAll('.sup-ms-mem > div'), b = n ? n.querySelectorAll('.sup-ms-mem > div') : [];
@@ -7040,8 +7211,13 @@
       if (dup0.length) { msOaeAb = true; api.toast('Já entraram numa medição fechada: ' + dup0.join('; ') + '. Tire da escolha das OAEs do mês antes de salvar.', 9000); desenha('manter'); return; }
       var oz0 = msOaeLimpa(e.dados.oae); if (oz0) { if (oz0.p09.length) msOaeTiraDigitado(e, 'p09', u.dados.itens || []); if (oz0.p14.length) msOaeTiraDigitado(e, 'p14', u.dados.itens || []); }
       msUneMao(e.dados);   // v389 (N12): uma vez só, antes da conta
+      if (e.n > 46 && p14Limpa(e.dados.p14x)) p14Qtd(u, e);   // v446: a quantidade gravada é sempre a soma dos contratos escolhidos
       var c = msConta(u, e.dados);
       if (fechar) {
+        if (p14De(e.n).st === 'decidir') {   // v446: sem a escolha, os relatórios e o Boletim não saberiam de que contrato são
+          api.toast('Escolha os contratos dos Produtos 14C, 14D e 14E da ' + ordinal(e.n) + ', ou toque em "Nenhum neste mês", antes de fechar.', 7000);
+          var e4 = f && f.querySelector('#supMs14'); if (e4) e4.scrollIntoView({ block: 'start' }); return;
+        }
         // v343 (Neon): a lista do que falta só vale com os meses das construtoras e o ICM já lidos
         if (mesErr || icmErr) { mesCarrega(true); icmCarregaLista(true); api.toast('Não deu para conferir o que falta (' + (mesErr || icmErr) + '). Tente fechar de novo daqui a pouco.', 7000); return; }
         if (!mesRows || !icmLista) { mesCarrega(); icmCarregaLista(); api.toast('Conferindo o que falta para a ' + ordinal(e.n) + '… toque em Fechar de novo em instantes.', 5000); return; }
@@ -7062,6 +7238,7 @@
       var dados = { k: e.dados.k, kr: e.dados.kr || {}, cop: e.dados.cop, sel: e.dados.sel, mao: e.dados.mao, itens: c.itens, citadas: c.citadas, total: c.total, acum: c.acum, extenso: c.extenso };
       var lv0 = msLevVale(e.ref, e.dados, c.itens); if (e.dados.lev) e.dados.lev = lv0; if (Object.keys(lv0).length) dados.lev = lv0;   // v437: a escolha medido × levantado
       var me0 = msMemLimpa(e.dados.mem); if (me0) dados.mem = me0;   // v442
+      var p40 = e.n > 46 ? p14Limpa(e.dados.p14x) : null; if (p40) dados.p14x = p40;   // v446
       var oa0 = msOaeLimpa(e.dados.oae); if (oa0) dados.oae = oa0;   // v419 (F1): as OAEs do mês ficam na medição (e, fechada, valem como já medidas)
       if (fechar) {
         // v376 (melhoria 13): o retrato da época, guardado no fechamento: a data de corte e os empenhos do SIAC de cada contrato do P01 naquele dia
@@ -7129,6 +7306,13 @@
       if (msGrav && a !== 'ms-salvar' && a !== 'ms-fechar') { api.toast('Gravando a medição: espere terminar.', 3000); return; }   // v384 (N13)
       if (a === 'ms-oae-ab') { msOaeAb = !msOaeAb; if (msOaeAb) msOaeCarrega(); desenha('manter'); return; }   // v419 (F1)
       if (a === 'ms-oae-rele') { msOaeCand = null; msOaeErr = ''; msOaeCarrega(true); desenha('manter'); return; }
+      if (a === 'ms-p14-tira' || a === 'ms-p14-nada') {   // v446
+        var eP = msEdita(); if (!eP || eP.n <= 46) return;
+        var nP = p14Copia(eP), kP = b.dataset.k;
+        if (a === 'ms-p14-nada') { nP = { '14C': [], '14D': [], '14E': [], ok: 1 }; p14Muda(eP, nP, P14_K); }
+        else { if (!nP[kP]) return; nP[kP] = nP[kP].filter(function (y) { return y[0] !== b.dataset.v; }); p14Muda(eP, nP, [kP]); }
+        desenha('manter'); return;
+      }
       if (a === 'ms-oae-tira') { msOaeMarca(b.dataset.t, b.dataset.v, false); return; }
       if (a === 'ms-regra') { var er = msEdita(); if (er && er.dados.kr) { delete er.dados.kr[b.dataset.l]; msSujo = true; desenha('manter'); } return; }
       if (a === 'ms-lev-icm') { var eI = msEdita(); if (eI) selMed(eI.ref.slice(0, 7) + '-01'); ir('icm'); return; }
@@ -7198,6 +7382,7 @@
         l.sort(function (a, b) { return a - b; });
         msSujo = true; desenha('manter'); return;
       }
+      if (t.hasAttribute('data-p14c') || t.hasAttribute('data-p14q') || t.hasAttribute('data-p14l')) { p14Campo(t, e); return; }   // v446
       if (t.hasAttribute('data-mso9')) { msOaeMarca('p09', t.getAttribute('data-mso9'), t.checked); return; }   // v419 (F1)
       if (t.hasAttribute('data-mso14')) { msOaeMarca('p14', t.getAttribute('data-mso14'), t.checked); return; }
       if (t.hasAttribute('data-mso')) {
@@ -7620,7 +7805,7 @@
             return '<td class="n"><label class="sup-s3p" title="' + (pv ? 'previsto' : 'não previsto') + '"><input type="checkbox" data-s3p="' + a + ':' + sx + '"' + (dr && dr.plano ? ' data-mexeu="1"' : '') + (on ? ' checked' : '') + (ed ? '' : ' disabled') + ' aria-label="' + esc(t) + ', ' + sx + 'ª semana: realizado"> ' + (pv ? '<small>prev.</small>' : '') + '</label></td>';
           }).join('') + '</tr>';
         }).join('') + '</tbody></table></div>';
-      return tit('Supervisão no mês · ' + mesNome(iso), 'O que é da supervisão no mês e entra nos relatórios sem passar pelo Word: a chuva da supervisão (os quatro P14), o retrato da equipe (P01 e P14) e o realizado do plano de trabalho (P01). Vale para ' + esc(mesNome(iso)) + ' (' + mesMed(iso) + 'ª medição); troque o mês no seletor Medição.') +
+      return tit('Supervisão no mês · ' + mesNome(iso), 'O que é da supervisão no mês e entra nos relatórios sem passar pelo Word: a chuva da supervisão (os P14), o retrato da equipe (P01 e P14) e o realizado do plano de trabalho (P01). Vale para ' + esc(mesNome(iso)) + ' (' + mesMed(iso) + 'ª medição); troque o mês no seletor Medição.') +
         (s3Msg ? '<p class="sup-nota sup-falta">' + esc(s3Msg) + '</p>' : '') + avMes +
         '<section class="sup-sec"><h4 class="sup-sub">Chuva da supervisão (mm por dia)</h4><p class="sup-nota">' + (lanc ? lanc + ' de ' + nd + ' dias lançados · total ' + String(Math.round(tot * 10) / 10).replace('.', ',') + ' mm · ' + dc + (dc === 1 ? ' dia com chuva' : ' dias com chuva') : 'Nada lançado ainda.') + ' Dia sem chuva: 0. "Colar do Excel" aceita a linha ou a coluna dos dias.' + (ch.por ? ' Última gravação: ' + esc(ch.por) + ', ' + esc(dBr(String(ch.em || '').slice(0, 10))) + '.' : '') + '</p>' +
         '<div class="sup-s3g">' + cel + '</div>' +
@@ -7738,7 +7923,7 @@
         mesSel: function () { return mesSel; }, concSit: concSit, usarMes: function (iso) { if (!mesR && !edAberta() && iso && mesSel !== iso && !selMed(iso)) { mesSel = iso; mesAuto = false; } },   // v383 (C20)
         ocupado: function () { return mesGrav || chGrav; }, setOcupado: function (b) { mesGrav = !!b; },
         cts: function () { return supConstr(mesSel); },
-        partesDe: partesDe, opcional: function (cid) { return !!SUP_EQ_OPC[cid]; }, tecDe: function (cid) { return TEC_CTS[cid] || ''; },
+        partesDe: partesDe, opcional: function (cid) { return p14Opc(cid); }, tecDe: function (cid) { return p14Cod(cid); }, mesAntDe: mesAntDe, foraP14: function (cid) { return P14_CAND.indexOf(cid) >= 0 && !p14Cod(cid) ? p14De(p14N()).st === 'decidir' ? 'os contratos dos Produtos 14 deste mês ainda não foram escolhidos em Nossa medição' : 'este contrato não tem Produto 14 neste mês (Nossa medição · Contratos do mês)' : ''; },
         comecouEm: comecouEm, seiDe: seiDe, seiEnt: seiEnt, copiaDe: copiaDe, mesGuarda: mesGuarda, erroTxt: erroTxt, tecOk: tecOk, PARTE_NOME: PARTE_NOME,
         ctRot: ctRot, ctCorDe: ctCorDe, executora: function (cid) { var c = ct(cid); return c ? String(c.executora || '').split(' (')[0] : ''; },
         constr: function () { return msD ? (msD.constr || []) : null; }, msErr: function () { return msErr; },
@@ -7949,7 +8134,7 @@
         else if (a === 'anx-usar') anxUsar(b.dataset.cid, b.dataset.tipo, b.dataset.id, b.dataset.nome);
         else if (a === 'anx-abre') { anxAberto[b.dataset.p] = !anxAberto[b.dataset.p]; if (!anxAberto[b.dataset.p]) anxTodos = false; desenha('manter'); }
         // (Sol, F5 1ª rodada) "Ver todos" abre linha por linha: cada uma fecha pelo próprio botão
-        else if (a === 'anx-todos') { anxTodos = !anxTodos; anxAberto = {}; if (anxTodos) RELS.forEach(function (x) { if (x[2] === 3) anxAberto[x[3] || x[0]] = true; }); desenha('manter'); }
+        else if (a === 'anx-todos') { anxTodos = !anxTodos; anxAberto = {}; if (anxTodos) rels4().forEach(function (x) { if (x[2] === 3) anxAberto[x[3] || x[0]] = true; }); desenha('manter'); }
         else if (a === 'anx-word') anxWord(b.dataset.p);
         else if (a === 'anx-mk') fimReconfere(b.dataset.p);
         else if (a === 'anx-baixa') anxBaixaPdf(b.dataset.p);
@@ -8001,6 +8186,8 @@
         if (t.hasAttribute && t.hasAttribute('data-chuva-up')) { var fs = t.files; chuvaImporta(t.getAttribute('data-chuva-up'), fs, t.getAttribute('data-ant')); t.value = ''; return; }
         if (t.hasAttribute && t.hasAttribute('data-pva')) { pvAte[t.getAttribute('data-pva')] = Number(t.value); desenha('manter'); return; }
         if (t.hasAttribute && (t.hasAttribute('data-mss') || t.hasAttribute('data-mso9') || t.hasAttribute('data-mso14') || t.hasAttribute('data-mso'))) { msCampo(t); return; }   // v419: e as OAEs do mês
+        if (t.hasAttribute && (t.hasAttribute('data-p14c') || t.hasAttribute('data-p14l'))) { msCampo(t); desenha('manter'); return; }   // v446
+        if (t.hasAttribute && t.hasAttribute('data-p14q')) { msCampo(t); clearTimeout(p14T); p14T = setTimeout(function () { if (pg === 'medsup') desenha('manter'); }, 250); return; }   // sem redesenhar na hora: o clique logo depois de digitar não se perde
         if (t.hasAttribute && (t.hasAttribute('data-msk') || t.hasAttribute('data-msr') || t.hasAttribute('data-msp'))) { msCampo(t); desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-msd')) { msCampo(t); clearTimeout(msMemT); msMemT = setTimeout(msMemAvisos, 250); return; }   // v442: sem redesenhar a página: o clique logo depois de digitar não se perde
         if (t.hasAttribute && t.hasAttribute('data-rel-mod')) { var fm = t.files && t.files[0]; t.value = ''; if (fm) { relModelo[t.getAttribute('data-rel-mod')] = fm; relRes[t.getAttribute('data-rel-mod')] = null; desenha('manter'); } return; }

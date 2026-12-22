@@ -13,7 +13,7 @@
 
    var P = window.SupPacote(X); P.pagina(); P.acao(a, botao); P.muda(input); P.entregue(n)
    X: a ponte com o supervisora.js (pacCtx): api, esc, tit, extenso, desenha, ir, meds, msCarrega, msErr, msUlt, msRasc, msConta,
-      relRef, relN, RELS, relZero, relNomeBase, ANX_ZIP, anxPdf, anxVelho, anxOcupa, anxEnv, anxPode, anxLer, anxMeds, anxDaSup,
+      relRef, relN, rels, p14St, relZero, relNomeBase, ANX_ZIP, anxPdf, anxVelho, anxOcupa, anxEnv, anxPode, anxLer, anxMeds, anxDaSup,
       anxSess, anxBaixa, anxNomeVer, anxTam, anxEnviar, anxZip, anxProg, anxCel, CERTS, certSit, hist, eqAtual, OBJETO, msXl, s93, val,
       comPdf, comRel, faltas */
 (function (raiz) {
@@ -226,7 +226,7 @@
 
     // ---------------------------------------------------------------- o estado de cada peça
     function relProntos(n) {
-      var pdf = X.anxPdf(), ids = X.RELS.map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0, marcas = [], semConf = [], okIds = {}, soAqui = [];
+      var pdf = X.anxPdf(), ids = X.rels(n).map(function (x) { return x[3] || x[0]; }).filter(X.relZero), ok = 0, velhos = 0, marcas = [], semConf = [], okIds = {}, soAqui = [];
       // v375 (melhoria 2): o PDF com marca "a preencher" que sobrou do Word não conta como pronto
       ids.forEach(function (id) { var e = pdf[id + '|' + n]; if (e && e.fim) { var vx = X.anxVelho(id, X.relRef(), e); if (vx) { if (vx === 'velho') velhos++; } else if (e.fim.marcas == null) semConf.push('P' + id); else if (e.fim.marcas.length) marcas.push('P' + id + ' (pág. ' + e.fim.marcas.map(function (x) { return x && x.pg != null ? x.pg : x; }).join(', ') + ')'); else if (!e.banco) soAqui.push('P' + id); else { ok++; okIds[id] = 1; } } });   // (2ª revisão) só conta o que está no banco
       // v391 (N21): os relatórios sem PDF final pronto, pelo nome (o LEIA do .zip parcial e o Painel dizem quais)
@@ -268,7 +268,8 @@
     function estado(m, estrito) {
       var n = m.n, fech = m.estado === 'fechada', E = {};
       var rp = relProntos(n);
-      E.rel = { ok: rp.ok === rp.tot, rp: rp };
+      var s14 = X.p14St(n), d14 = s14 === 'decidir' || s14 === 'lendo';   // v446: sem os contratos dos Produtos 14 escolhidos, a lista de relatórios não está completa
+      E.rel = { ok: rp.ok === rp.tot && !d14, rp: rp, d14: d14 };
       var pl = planilha(m);
       E.med = { ok: fech && !!pl.xlsx && pl.xlsxEsc && pl.audOk && !!pl.pdf, pl: pl, fech: fech };
       var dd0 = ehAdm() && dipPodeMontar(m) ? st.dip[n] || null : null, dd = dd0 && dd0.chave === dipChave(m) ? dd0 : null, dr = drv('decl-393-01', n, false);
@@ -306,7 +307,8 @@
     // v391 (N17): a lista do que falta para o .zip completo, a mesma na página do Pacote e no Painel
     function faltaDe(m, E) {
       var faltaZip = [];
-      if (!E.rel.ok) faltaZip.push('PDF final de ' + (E.rel.rp.tot - E.rel.rp.ok) + ' relatórios');
+      if (E.rel.d14) faltaZip.push('escolher os contratos dos Produtos 14, em Nossa medição');   // v446
+      if (E.rel.rp.ok !== E.rel.rp.tot) faltaZip.push('PDF final de ' + (E.rel.rp.tot - E.rel.rp.ok) + ' relatórios');
       if (!E.ext.ok && !E.ext.lido) faltaZip.push(E.ext.erro ? 'produtos de fora (não deu para ler o mês do 393)' : 'produtos de fora (lendo o mês do 393)');
       else if (E.ext.drvErr) faltaZip.push('produtos de fora (o Drive da medição não respondeu: ' + E.ext.drvErr + ')');
       else if (E.ext.evErr.length) faltaZip.push('PDF de evento do mês: ' + E.ext.evErr.map(function (x) { return (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'; }).join('; '));

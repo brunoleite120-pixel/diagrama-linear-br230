@@ -105,7 +105,7 @@
       return ra && ra.dados && ra.dados.chuva ? { st: 'falta', txt: 'falta', tt: 'falta a pluviometria do SIAC', ir: 'siac' } : { st: 'na', txt: 'sem no SIAC', tt: 'o mês anterior também não tem chuva no site', ir: 'siac' };
     }
     if (col === 'equipe') {
-      if (ps.indexOf('equipe') < 0) return { st: 'na', txt: 'não se aplica' };
+      if (ps.indexOf('equipe') < 0) return { st: 'na', txt: 'não se aplica', tt: x.foraP14(cid) };
       if (x.opcional(cid) && !(d && d.equipe)) return { st: 'opc', txt: 'opcional', tt: 'nenhum produto da 46ª traz a equipe deste contrato: dá para lançar, mas não falta', ir: 'constr' };
       o = estParte(d, 'equipe'); o.ir = 'constr'; o.ks = ['equipe']; return o;
     }
@@ -123,7 +123,7 @@
     }
     if (col === 'textos') {
       var k = ps.indexOf('tec') >= 0 ? 'tec' : ps.indexOf('textos') >= 0 ? 'textos' : '';
-      if (!k) return { st: 'na', txt: 'não se aplica' };
+      if (!k) return { st: 'na', txt: 'não se aplica', tt: x.foraP14(cid) };
       o = estParte(d, k); o.ir = 'textos'; o.ks = [k]; if (k === 'tec') o.tt = 'texto técnico do Produto ' + x.tecDe(cid); return o;
     }
     return { st: 'na', txt: '' };
@@ -131,7 +131,7 @@
 
   // o que ainda dá para copiar do mês anterior: por contrato, as partes que faltam no mês e existem no anterior
   function copiaveis(x, cid, iso, ks) {
-    var r = x.mesRow(cid, iso), d = (r && r.dados) || {}, a = x.mesRow(cid, x.mesSoma(iso, -1)), d0 = a && a.dados;
+    var r = x.mesRow(cid, iso), d = (r && r.dados) || {}, a = x.mesRow(cid, x.mesAntDe(cid, iso)), d0 = a && a.dados;   // v446: nos contratos dos 14, o último mês em que entraram
     if (!d0) return [];
     return x.partesDe(cid).filter(function (k) { return (!ks || ks.indexOf(k) >= 0) && !d[k] && d0[k]; });
   }
@@ -254,7 +254,7 @@
       var r = x.mesRow(S.desfaz, iso), d = r && r.dados;
       if (!intacto(d)) { S.painel = ''; return ''; }
       return '<section class="sup-dm-cx al" aria-label="Desfazer o começo"><h4>Desfazer o começo de ' + esc(rotCt(x, S.desfaz)) + '</h4>' +
-        '<p>Tira de ' + esc(x.mesNome(iso)) + ' o que foi copiado de ' + esc(na) + ' (' + esc(nomesPartes(x, d.comeco.ks)) + '). A chuva e o resto do mês ficam. Ninguém conferiu nem mudou o que foi copiado.</p>' +
+        '<p>Tira de ' + esc(x.mesNome(iso)) + ' o que foi copiado de ' + esc(d.comeco.de ? x.mesNome(d.comeco.de) : na) + ' (' + esc(nomesPartes(x, d.comeco.ks)) + '). A chuva e o resto do mês ficam. Ninguém conferiu nem mudou o que foi copiado.</p>' +
         '<div class="sup-dm-bts"><button type="button" class="btn primary" data-s="dm-desfaz-ok" data-cid="' + esc(S.desfaz) + '"' + (ocup ? ' disabled' : '') + '>' + (S.vai ? 'Desfazendo…' : 'Desfazer') + '</button>' +
         '<button type="button" class="btn" data-s="dm-fecha">Não</button></div></section>';
     }
@@ -284,14 +284,14 @@
     var l = cts.filter(function (cid) { return copiaveis(x, cid, iso, ks).length; });
     if (!l.length || S.vai || x.ocupado() || !x.api.pode()) return;
     emFila(x, iso, l, function (cid, r) {
-      var a = x.mesRow(cid, ant), add = copiaveis(x, cid, iso, ks);
+      var antC = x.mesAntDe(cid, iso), a = x.mesRow(cid, antC), add = copiaveis(x, cid, iso, ks);
       if (!a || !add.length) return null;
-      var c = x.copiaDe(cid, a.dados, ant), d = clone((r && r.dados) || {}), m0 = d.comeco, junta = intacto(d);
+      var c = x.copiaDe(cid, a.dados, antC), d = clone((r && r.dados) || {}), m0 = d.comeco, junta = intacto(d);
       add = add.filter(function (k) { if (!c[k]) return false; d[k] = c[k]; return true; });
       if (!add.length) return null;
-      if (!d.copiadoDe) d.copiadoDe = ant;
+      if (!d.copiadoDe) d.copiadoDe = antC;
       var todas = (junta ? m0.ks : []).concat(add.filter(function (k) { return !junta || m0.ks.indexOf(k) < 0; }));
-      d.comeco = { de: ant, por: quem, em: agora, ks: todas };
+      d.comeco = { de: antC, por: quem, em: agora, ks: todas };
       d.comeco.h = impressao(d, todas);
       return d;
     }, function (ok) {

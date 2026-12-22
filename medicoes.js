@@ -1490,7 +1490,7 @@
       var acum = abaAcum(P, c, d, m);   // v315b: a aba do acumulado logo depois do resumo
       var r14 = c.tipo !== 'oae' && c.tipo !== 'conserva' && P.E.i2 != null ? abaRel14(P, c, d, m) : null;   // v317: a relação de serviços no texto do Produto 14E
       var todasAbas = [{ nome: 'Resumo', cols: [34, 10, 11, 11, 10, 17, 24], linhas: linhasR, paisagem: true }].concat(acum ? [acum] : [], r14 ? [r14] : [], abasProdutos(P, c, d, m, sup), abas);   // v319: as abas dos produtos antes das dos pontos
-      comProduto(c, todasAbas);
+      comProduto(c, m, todasAbas);
       P.nomes(todasAbas);   // nomes finais das abas (sem repetir), para a coluna "Aba" do resumo
       linhasR.forEach(function (l) { l.forEach(function (x) { if (x && x.aba) { var lk = P.link(x.aba.nome); x.f = lk.f; x.v = lk.v; delete x.aba; } }); });
       return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : ''), c.tipo === 'oae' ? 'OAEs' : c.tipo === 'conserva' ? 'segmentos' : 'pontos'].join('_') + '.xlsx', abas: todasAbas };
@@ -1555,7 +1555,7 @@
       L.push([]);
       var semNada = ordem.filter(function (id) { return !comAlgo[id]; }).length;
       if (semNada) L.push([{ v: (semNada === 1 ? '1 ' + rot.toLowerCase() + ' do contrato não tem serviço medido ' : semNada + ' ' + rots + ' do contrato não têm serviço medido ') + deAteTxt(m, ns).replace(/ \(.*\)$/, '') + '.', e: E.sub }]);
-      L.push([{ v: 'Fora daqui ficam administração local, mobilização e canteiro, que a memória não localiza em ' + (oae ? 'OAE' : 'ponto') + (oae ? ' (estão no total da medição).' : ' (estão na aba ' + nomeAba14(c) + ' e no total da medição).'), e: E.sub }]);
+      L.push([{ v: 'Fora daqui ficam administração local, mobilização e canteiro, que a memória não localiza em ' + (oae ? 'OAE' : 'ponto') + (oae ? ' (estão no total da medição).' : ' (estão na aba ' + nomeAba14(c, m) + ' e no total da medição).'), e: E.sub }]);
       L.push([{ v: 'Medição registra quantidade e valor; não comprova execução.', e: E.sub }]);
       return { nome: 'Acumulado', cols: [10, 62, 6, 10, 14, 15, 16, 18], linhas: L, filtro: 'A' + (r0 - 1) + ':H' + r1, paisagem: true };
     }
@@ -1830,20 +1830,20 @@
     }
     // v326 (pedido de 08/12/2026): o nome da aba diz também em que produto ela entra (P01 e P02 da conservação, P05 dos serviços,
     // P07 das OAEs, P14C/D/E dos pontos críticos), como nos relatórios enviados ao SEI da 46ª; sem produto conhecido, fica só o nome
-    function prodsDe(c) {
-      var p14 = { 'ct-267': 'P14D', 'ct-061': 'P14C' }[c.id] || 'P14E';
+    function prodsDe(c, m) {
+      var p14 = m && String(m.ref || '').slice(0, 7) > '2026-05' ? 'P14' : { 'ct-267': 'P14D', 'ct-061': 'P14C' }[c.id] || 'P14E';   // v446: a letra depende do contrato escolhido no mês
       if (c.tipo === 'oae') return { 'Acumulado': 'P07' };
       if (c.tipo === 'conserva' && sinal(c)) return { 'Informações adm.': 'P01', 'Acomp. financeiro': 'P01', 'Empenho': 'P01', 'Equipe': 'P01' };
       if (c.tipo === 'conserva') return { 'Informações adm.': 'P01', 'Acomp. financeiro': 'P01 e P02', 'Curva S': 'P02', 'Empenho': 'P01', 'BDP': 'P01 e P02', 'Pluviometria': 'P02',
         'Avaliações': 'P02', 'Check list geral': 'P02', 'Check list drenagem': 'P02', 'Check list ambiental': 'P02', 'Equipe': 'P01', 'Textos do mês': 'P02 e P05' };
       return { 'Informações adm.': p14, 'Serviços': p14, 'Acumulado': p14, 'Pluviometria': p14, 'Equipe': p14 };
     }
-    function comProduto(c, abas) {
-      var pr = prodsDe(c);
+    function comProduto(c, m, abas) {
+      var pr = prodsDe(c, m);
       abas.forEach(function (a) { if (a && pr[a.nome]) a.nome = a.nome + ' (' + pr[a.nome] + ')'; });
       return abas;
     }
-    function nomeAba14(c) { var p = prodsDe(c)['Serviços']; return 'Serviços' + (p ? ' (' + p + ')' : ''); }
+    function nomeAba14(c, m) { var p = prodsDe(c, m)['Serviços']; return 'Serviços' + (p ? ' (' + p + ')' : ''); }
     // v342: aba que dá erro não some mais em silêncio: o aviso aparece quando a planilha fica pronta
     var abaErros = [];
     function abaFalhou(nome, e) { abaErros.push(nome + (e && e.message ? ' (' + e.message + ')' : '')); }
@@ -2000,7 +2000,7 @@
       var linhasX = [[{ v: [nome(c), tipo(c), m.n + 'ª medição', mesTxt(idx(m.ref))].join(' · '), e: E.sTitulo }], [], ['Código', 'Serviço', 'Unidade', 'Quantidade'].map(function (t) { return { v: t, e: E.sCab }; })];
       rows.forEach(function (r) { linhasX.push([{ v: codXls(r.i.cod), e: E.sCentro }, { v: r.i.nome, e: E.sTxt }, { v: r.i.un, e: E.sCentro }, { v: r.q, e: E.sQtd }]); });
       var ref = String(m.ref || '').slice(0, 7), num = /(\d+)/.exec(nome(c));
-      return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : '')].join('_') + '.xlsx', abas: [{ nome: m.n + 'ª medição', cols: [10, 62, 10, 14], linhas: linhasX, mesclar: ['A1:D1'] }].concat(comProduto(c, [abaAcumCto(P, c, d, m)].filter(Boolean).concat(abasProdutos(P, c, d, m, sup)))) };
+      return { nome: [num ? 'CT' + num[1] : slug(nome(c)), m.n + 'a' + (ref ? '_' + ref : '')].join('_') + '.xlsx', abas: [{ nome: m.n + 'ª medição', cols: [10, 62, 10, 14], linhas: linhasX, mesclar: ['A1:D1'] }].concat(comProduto(c, m, [abaAcumCto(P, c, d, m)].filter(Boolean).concat(abasProdutos(P, c, d, m, sup)))) };
     }
     // v433: soMontar devolve {nome, blob} sem salvar (o .zip do "Baixar e ver" leva a mesma planilha do "Baixar Excel")
     function baixarXls(c, d, pid, m, todas, soMontar) {
