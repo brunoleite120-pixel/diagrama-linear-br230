@@ -8,6 +8,7 @@
  *   v442: o executado anterior escrito como conta (=7.7132+0.9672) também é trocado; as memórias por demanda (P12, P13, P14B a P18) são montadas
  *   com a descrição e as linhas do mês (med.mem), e só aparecem as abas do que foi medido; a Curva S ganha o acumulado e os percentuais do mês;
  *   sai o que está fora da área de impressão e nada usa, os nomes quebrados e os vínculos com outros arquivos.
+ *   v447: o TOTAL GERAL do anterior e do acumulado soma o estorno, e a memória do P06 traz os trechos pavimentados do P05A (fecha com o Boletim).
  * Tudo o mais (fórmulas, formatação, desenhos, abas escondidas) fica como está; o Excel recalcula ao abrir.
  * Mesmo método da prova de 07/12 (revisoes/2026-12-07-393-proposta/reproducao/planilha/gerar.py), que reproduziu a 46ª.
  * med = { n, ref: 'aaaa-mm', ini: 'aaaa-mm-dd', fim, itens: [{ l, d, k, m, n }] (do site), base: [{ l, m, n }] (acumulado da N-1 no site),
@@ -310,6 +311,15 @@
       }
       var total2 = Math.floor(p15(total) * 100 + 0.5) / 100;
       if (med.total != null && Math.abs(total2 - med.total) > 0.005) av.push('O total pela planilha (' + total2.toFixed(2) + ') difere do total do site (' + Number(med.total).toFixed(2) + ').');
+      // v447: o TOTAL GERAL do anterior e do acumulado pulava a linha do estorno (=SUM(J13:J57)+SUM(J59:J148)); da 50ª em diante a equipe soma tudo
+      // (=SUM(J13:J148)), como o acumulado do site. Só troca quando a única linha pulada é a do ESTORNO
+      ['J', 'N'].forEach(function (c) {
+        var vt = valor(x, c + '149', ss), mt = new RegExp('^SUM\\(' + c + '13:' + c + '(\\d+)\\)\\+SUM\\(' + c + '(\\d+):' + c + '148\\)$').exec(String(vt.ftxt || '').replace(/[\s$]/g, ''));
+        if (!mt || +mt[2] !== +mt[1] + 2 || !/^ESTORNO/i.test(texto[+mt[1] + 1] || '')) return;
+        var le = +mt[1] + 1, so = 0; for (var q = 13; q <= 148; q++) { var vq = valor(x, 'J' + q, ss).v; so += typeof vq === 'number' ? vq : 0; }
+        x = c === 'J' ? poeFv(x, 'J149', 'SUM(J13:J148)', so) : poe(x, 'N149', null, 'SUM(N13:N148)'); mexidas++;
+        if (c === 'J') trocas.push('Boletim: o TOTAL GERAL do anterior e do acumulado passa a somar o estorno da linha ' + le + ' (R$ ' + Number(valor(x, 'J' + le, ss).v || 0).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + '), como a equipe faz da 50ª em diante');
+      });
       x = poe(x, 'F150', extenso(total2)); mexidas++;
       poeTx(ABA[BOL], x);
       trocas.push('Boletim: executado anterior da ' + (N - 1) + 'ª, quantidades do mês e o valor por extenso (' + mexidas + ' células)');
@@ -385,6 +395,40 @@
           var porAba = {}; velhas.forEach(function (v) { (porAba[v.aba] = porAba[v.aba] || []).push(v.ref + ' (' + v.oque + ')'); });
           trocas.push('Células velhas do modelo corrigidas: ' + velhas.length + '. ' + Object.keys(porAba).map(function (k) { return k + ': ' + porAba[k].join(', '); }).join(' · '));
         }
+      })();
+
+      // ---- v447: a memória do P06 punha o trecho inteiro do 709 (km 308,40 a 1.006,90 = 698,50 km, com a parte sem pavimento) e dizia 713,72 km no mês;
+      // o Boletim mede só o pavimentado, o mesmo do P05A (451,92). As linhas passam a ser os trechos do P05A, e só quando a soma bate com o medido
+      (function () {
+        var P6 = 'Produto 6', P5 = 'Produto 5A'; if (!ABA[P6] || !A[ABA[P6]] || !ABA[P5] || !A[ABA[P5]]) return;
+        var rs = Object.keys(texto).map(Number).filter(function (r) { return /^PRODUTO\s*0?6(?!\d)/i.test(texto[r]); }), k6 = p15(rs.reduce(function (a, r) { return a + (K[r] || 0); }, 0));
+        if (!k6) return;
+        var br = function (v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+        var xm = tx(ABA[P6]), x5 = tx(ABA[P5]), nu = function (ref) { var v = valor(xm, ref, ss).v; return typeof v === 'number' ? v : null; };
+        var soma = 0, q; for (q = 19; q <= 27; q++) soma += nu('H' + q) || 0;
+        soma = p15(soma);
+        if (Math.abs(soma - k6) < 0.005) return;   // já fecha
+        var c19 = norm(valor(xm, 'C19', ss).v), c20 = norm(valor(xm, 'C20', ss).v);
+        var livre = [21, 22].every(function (r) { return ['A', 'C', 'D', 'E', 'F', 'G', 'H'].every(function (c) { var v = valor(xm, c + r, ss); return v.existe && !v.f && (v.v == null || !String(v.v).trim()); }); });
+        var tr = []; for (q = 19; q <= 23; q++) { var t5 = /^km\s*([\d.,]+)\s*-\s*km\s*([\d.,]+)/i.exec(norm(valor(x5, 'E' + q, ss).v)); if (t5) tr.push([t5[1], t5[2]].map(function (t) { return Number(t.replace(/\./g, '').replace(',', '.')); })); }
+        tr.sort(function (a, b) { return a[0] - b[0]; });
+        var e19 = nu('E19'), f19 = nu('F19'), e20 = nu('E20'), f20 = nu('F20'), novo = p15(tr.reduce(function (a, t) { return a + t[1] - t[0]; }, 0) + ((f20 || 0) - (e20 || 0)));
+        // só mexe na memória que conhece: 709 na 19, 731 na 20, duas linhas livres embaixo e três trechos do P05A dentro do trecho do 709
+        if (!/^709\//.test(c19) || !/^731\//.test(c20) || !livre || tr.length !== 3 || e19 == null || f19 == null || e20 == null || f20 == null || tr[0][0] < e19 - 0.005 || tr[2][1] > f19 + 0.005 || Math.abs(novo - k6) > 0.005) {
+          av.push(P6 + ': a memória soma ' + br(soma) + ' km e o Boletim mede ' + br(k6) + '; não reconheci os trechos para acertar, confira à mão.'); return;
+        }
+        var d20 = valor(xm, 'D20', ss), a19 = String(valor(xm, 'A19', ss).v || ''), a20 = String(valor(xm, 'A20', ss).v || ''), g19 = String(valor(xm, 'G19', ss).v || ''), d19 = String(valor(xm, 'D19', ss).v || ''), d5 = valor(x5, 'D24', ss).v;
+        [21, 22].forEach(function (r) { ['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].forEach(function (c) { xm = poeEstilo(xm, c + r, estiloDe(xm, c + '19')); }); });
+        // a 731 desce para a linha 22
+        xm = poe(xm, 'A22', a20); xm = poe(xm, 'C22', c20); xm = d20.f ? poeFv(xm, 'D22', d20.ftxt, String(d5 != null ? d5 : d20.v || '')) : poe(xm, 'D22', String(d20.v || ''));
+        xm = poe(xm, 'E22', e20); xm = poe(xm, 'F22', f20); xm = poe(xm, 'G22', g19); xm = poeFv(xm, 'H22', 'F22-E22', p15(f20 - e20));
+        tr.forEach(function (t, i) {
+          var r = 19 + i;
+          if (i) { xm = poe(xm, 'A' + r, a19); xm = poe(xm, 'C' + r, c19); xm = poe(xm, 'D' + r, d19); xm = poe(xm, 'G' + r, g19); }
+          xm = poe(xm, 'E' + r, t[0]); xm = poe(xm, 'F' + r, t[1]); xm = poeFv(xm, 'H' + r, 'F' + r + '-E' + r, p15(t[1] - t[0]));
+        });
+        poeTx(ABA[P6], xm);
+        trocas.push(P6 + ': a memória somava ' + br(soma) + ' km (o trecho inteiro do 709, com a parte sem pavimento); agora traz os trechos pavimentados do Produto 5A e fecha com o Boletim (' + br(k6) + ' km)');
       })();
 
       // ---- memórias: número da medição de cada construtora

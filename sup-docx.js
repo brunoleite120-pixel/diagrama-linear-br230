@@ -252,6 +252,8 @@
             (ult ? FIMANX : ''));
         }
         saida[pos] = x;
+      } else if (it.t === 'anexo' && aP && aP[it._k] && aP[it._k].falta) {   // v447: o anexo que ainda não chegou sai com a marca, sem página reservada
+        saida[pos] = falta('anexo ' + it.nome + ' do CT ' + it.ct + ' (ainda não chegou ao site)');
       } else if (it.t === 'anexo') {
         anexos.push({ ct: it.ct, nome: it.nome, paginas: 0 });
         saida[pos] = par('<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/>', T('[Anexo · ' + it.nome + ' · CT ' + it.ct + ']', { b: true })) +
@@ -353,7 +355,8 @@
       ].concat(imgs.map(function (x) { return { nome: x.nome, bytes: x.bytes }; }));
       trocas.unshift('Escrito do zero pelo site: capa (' + plano.n + 'º relatório RT-' + plano.cod + ', ' + MESES[Number(plano.mes.slice(5, 7)) - 1] + '/' + plano.mes.slice(0, 4) + '), folha de rosto, índice, ' +
         (plano.corpo || []).filter(function (x) { return x.t === 'h1'; }).length + ' capítulos, ' + nTab + ' tabelas e ' + nFig + ' figuras com legenda' + (anexos.length ? ', ' + anexos.length + (aP ? ' anexos com ' + anexos.reduce(function (a, x) { return a + x.paginas; }, 0) + ' páginas reservadas' : ' marcas de anexo') : '') + ' e termo de encerramento (páginas contadas pelo Word).');
-      return SR.zip(lista).then(function (bytes) { return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, anexos: anexos, slots: [] }; });
+      var nMarcas = (doc.match(/\[A preencher no Word/g) || []).length;   // v447: quantas marcas amarelas o Word leva
+      return SR.zip(lista).then(function (bytes) { return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, anexos: anexos, slots: [], nMarcas: nMarcas }; });
     });
   }
   raiz.SupDocx = { gerar: gerar, CAPA: CAPA, LARG: LARG, LARG_P: LARG_P };

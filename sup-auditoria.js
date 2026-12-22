@@ -82,13 +82,14 @@
     // 5 a 10, no Boletim
     var bn = abas.map(function (a) { return a.nome; }).filter(function (s) { return /boletim/i.test(s); })[0], res = { total: null, ant: null, acum: null };
     if (bn) {
-      var L = A[bn].linhas, mes = null, ant = 0, acu = 0, ext = '', itens = {}, neg = [], mat = [], soma = 0, din = [], nLin = 0, temTot = false, va0 = null, vc0 = null;
+      var L = A[bn].linhas, mes = null, ant = 0, acu = 0, ext = '', itens = {}, neg = [], mat = [], soma = 0, din = [], nLin = 0, temTot = false, va0 = null, vc0 = null, est = 0;   // est (v447): o executado anterior das linhas de ESTORNO
       for (var r = 12; r < L.length; r++) {
         var l = L[r] || [], ca = String(l[0] == null ? '' : l[0]).trim().toUpperCase(), cb = String(l[1] == null ? '' : l[1]).trim(), ub = cb.toUpperCase();
         if (ca.indexOf('TOTAL GERAL') >= 0 || ub.indexOf('TOTAL GERAL') >= 0) { temTot = true; ant = nz(l[9]); mes = num(l[11]) != null ? l[11] : null; acu = nz(l[13]); va0 = num(l[9]); vc0 = num(l[13]); }   // (Neon, fase A) sem valor: total null, não 0
         else if (ca.indexOf('VALOR DESTA MEDI') >= 0) { for (var c = 1; c < 14; c++) if (typeof l[c] === 'string' && l[c].indexOf('(') >= 0) { ext = l[c].trim(); break; } }
         else if (/^(PRODUTO|ESTORNO)/.test(ub)) {
           var qa = l[8], qm = l[10], vm = l[11], qc = l[12], sq = l[14]; nLin++;
+          if (ub.indexOf('ESTORNO') === 0) est += nz(l[9]);
           // v387 (N05): o dinheiro da linha fecha (valor anterior + valor do mês = valor acumulado), com 2 centavos de folga do arredondamento
           if (num(l[13]) != null ? Math.abs(nz(l[9]) + nz(vm) - l[13]) > 0.02 : Math.abs(nz(l[9]) + nz(vm)) > 0.02) din.push('linha ' + (r + 1) + ' (' + cb.slice(0, 25) + '): ' + brl(nz(l[9])) + ' + ' + brl(nz(vm)) + ' ≠ ' + (num(l[13]) != null ? brl(l[13]) : 'acumulado em branco'));
           if (num(vm) != null) {
@@ -109,7 +110,7 @@
       else if (pe == null) add('AUD-05', 'Valor por extenso × valor da medição', 'aviso', 'Não deu para ler o extenso ("' + ext.slice(0, 80) + '"): confira à mão com ' + brl(mes) + '.');
       else add('AUD-05', 'Valor por extenso × valor da medição', Math.abs(pe - Math.round(mes * 100) / 100) > 0.05 ? 'erro' : 'ok', Math.abs(pe - Math.round(mes * 100) / 100) > 0.05 ? 'O Boletim soma ' + brl(mes) + ', mas o extenso diz ' + brl(pe) + '.' : 'O extenso confere com ' + brl(mes) + '.');
       if (mes != null) add('AUD-06', 'Soma das linhas × TOTAL GERAL', Math.abs(soma - mes) > 0.1 ? 'erro' : 'ok', Math.abs(soma - mes) > 0.1 ? 'As linhas somam ' + brl(soma) + ' e o TOTAL GERAL é ' + brl(mes) + '.' : 'As linhas somam o TOTAL GERAL (' + brl(mes) + ').');
-      if (ctx.acumAnt != null) add('AUD-07', 'Executado anterior × acumulado da anterior', Math.abs(ant - ctx.acumAnt) > 0.5 ? 'erro' : 'ok', Math.abs(ant - ctx.acumAnt) > 0.5 ? 'O executado anterior é ' + brl(ant) + ' e o acumulado da ' + (N ? (N - 1) + 'ª' : 'anterior') + ' no site é ' + brl(ctx.acumAnt) + '.' : 'Executado anterior igual ao acumulado da anterior (' + brl(ant) + ').');
+      if (ctx.acumAnt != null) add('AUD-07', 'Executado anterior × acumulado da anterior', Math.abs(ant - ctx.acumAnt) > 0.5 ? 'erro' : 'ok', Math.abs(ant - ctx.acumAnt) > 0.5 ? 'O executado anterior é ' + brl(ant) + ' e o acumulado da ' + (N ? (N - 1) + 'ª' : 'anterior') + ' no site é ' + brl(ctx.acumAnt) + '.' + (est && Math.abs(ant + est - ctx.acumAnt) <= 0.5 ? ' A diferença é o estorno (' + brl(est) + '): a fórmula do TOTAL GERAL pula a linha dele.' : '') : 'Executado anterior igual ao acumulado da anterior (' + brl(ant) + ').');
       else add('AUD-07', 'Executado anterior × acumulado da anterior', 'aviso', 'Sem a medição anterior no site para comparar (executado anterior: ' + brl(ant) + ').');
       add('AUD-08', 'Saldo negativo', neg.length ? 'erro' : 'ok', neg.length ? neg.slice(0, 6).join('; ') + '.' : 'Nenhum produto com saldo negativo.');
       var totConf = temTot && mes != null;
