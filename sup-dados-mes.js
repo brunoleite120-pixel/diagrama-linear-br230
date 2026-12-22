@@ -184,6 +184,7 @@
       : iniciados.length ? cap(nm) + ' já começou em ' + iniciados.length + ' de ' + cts.length + ' contratos. ' : '') +
       'Medição ' + M.n + 'ª. Toque numa casa para abrir aquele item daquele contrato.';
     var bts = '<div class="sup-hb"><button type="button" class="btn" data-s="dm-ler" title="Lê de novo o que a rotina do SIAC, o ICM e as páginas do mês já gravaram">Ler de novo</button>' +
+      '<button type="button" class="btn" data-s="pg" data-v="semanais">Relatórios semanais</button>' +   // v445
       '<button type="button" class="btn" data-s="dm-ir" data-k="icm">' + (pode ? 'Importar ICM' : 'Ver ICM') + '</button>' +   // v392 (N30)
       (pode && iniciados.length ? '<button type="button" class="btn" data-s="dm-marcar"' + (S.painel === 'marcar' ? ' aria-expanded="true"' : '') + '>Marcar a coluna como conferida</button>' : '') + '</div>';
     var h = x.tit('Dados do mês · ' + nm, sub, bts);

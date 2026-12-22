@@ -109,5 +109,5 @@
     agora.forEach(function (x, i) { var m = null; antes.forEach(function (y, j) { var d = dist(x[2], y[2], LIM); if (d <= LIM && (!m || d < m.d)) m = { a: i, b: j, d: d }; }); if (m) out.push(m); });
     return out;
   }
-  raiz.SupFotos = { ler: ler, minis: minis, pares: pares, dist: dist, LIM: LIM };
+  raiz.SupFotos = { ler: ler, abre: abre, minis: minis, pares: pares, dist: dist, LIM: LIM };
 })(typeof window !== 'undefined' ? window : globalThis);
