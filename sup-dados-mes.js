@@ -197,7 +197,7 @@
       h += '<section class="sup-dm-cx"><h4>Antes de começar<span>' + esc(cap(na)) + ' é o mês anterior</span></h4>' +
         (cop.length ? '<p>' + esc(cap(nm.replace(/ de \d{4}$/, ''))) + ' ainda não começou. O site copia de ' + esc(deMeses(x, iso, cop)) + ', para os ' + cop.length + ' contratos: equipes e equipamentos, notas de avaliação, check lists, textos do mês e o texto técnico dos Produtos 14. ' +
           'A chuva e a medição de cada construtora aparecem sozinhas quando a rotina do SIAC gravar; o ICM entra quando você importar.</p>' +
-          (pode ? '<div class="sup-dm-bts"><button type="button" class="btn primary" data-s="dm-comeca"' + (ocup ? ' disabled' : '') + '>' + (S.vai ? 'Copiando…' : 'Começar ' + esc(nm.replace(/ de \d{4}$/, '')) + ' copiando ' + esc(na)) + '</button>' +
+          (pode ? '<div class="sup-dm-bts"><button type="button" class="btn primary" data-s="dm-comeca"' + (ocup ? ' disabled' : '') + '>' + (S.vai ? 'Copiando…' : 'Começar ' + esc(nm.replace(/ de \d{4}$/, '')) + ' copiando ' + esc(deMeses(x, iso, cop))) + '</button>' +
             '<button type="button" class="btn" data-s="dm-escolher"' + (ocup ? ' disabled' : '') + '>Escolher o que copiar…</button></div>' : '<p class="sup-nota">Quem começa o mês: Administrador, engenheiro e auxiliar.</p>')
           : '<p>' + esc(cap(na)) + ' não tem dados para copiar. Comece cada contrato na página do item (toque numa casa).</p>') + '</section>';
     } else if (cop.length && pode) {
@@ -235,7 +235,7 @@
     var esc = x.esc;
     if (S.painel === 'escolher' && S.escolha) {
       var ks = partesEscolhidas(), alvo = cop.filter(function (c) { return S.escolha.c[c[0]] && copiaveis(x, c[0], iso, ks).length; });
-      return '<section class="sup-dm-cx" aria-label="Escolher o que copiar"><h4>Escolher o que copiar<span>de ' + esc(na) + '; nada do que já está no mês é trocado</span></h4>' +
+      return '<section class="sup-dm-cx" aria-label="Escolher o que copiar"><h4>Escolher o que copiar<span>de ' + esc(deMeses(x, iso, cop)) + '; nada do que já está no mês é trocado</span></h4>' +
         '<div class="sup-dm-rot">O quê</div><div class="sup-dm-tg">' + COPIA.map(function (c) {
           return '<button type="button" data-s="dm-ck" data-t="p" data-v="' + c[0] + '" aria-pressed="' + !!S.escolha.p[c[0]] + '">' + esc(c[1]) + '</button>';
         }).join('') + '</div>' +
@@ -293,7 +293,7 @@
     if (!l.length || S.vai || x.ocupado() || !x.api.pode()) return;
     var deTxt = deMeses(x, iso, l.map(function (cid) { return [cid, copiaveis(x, cid, iso, ks)]; }));
     emFila(x, iso, l, function (cid, r) {
-      var antC = x.mesAntDe(cid, iso), a = x.mesRow(cid, antC), add = copiaveis(x, cid, iso, ks);
+      var add = copiaveis(x, cid, iso, ks), antC = x.mesAntDe(cid, iso, add[0]), a = x.mesRow(cid, antC);
       if (!a || !add.length) return null;
       var c = x.copiaDe(cid, a.dados, antC), d = clone((r && r.dados) || {}), m0 = d.comeco, junta = intacto(d);
       add = add.filter(function (k) { if (!c[k]) return false; d[k] = c[k]; return true; });
