@@ -624,17 +624,12 @@
       else if (relAud.r) add('Planilha', relAud.r.erros || relAud.r.naoconf ? 'erro' : relAud.r.avisos ? 'aviso' : 'ok', 'Planilha conferida (' + relAud.nome + '): ' + relAud.r.status + '.', ['01'], '');
       // textos do mês (conferências 3, 4 e 11): outro mês, outro ano, outro contrato, lista vazia
       if (mesRows) {
-        var mt = MESES[Number(iso.slice(5, 7)) - 1].toLowerCase(), ano = iso.slice(0, 4), tx = [], vistos = 0;
+        var tx = [], vistos = 0;
         supTodos(iso).filter(function (cid) { return partesDe(cid, iso).indexOf('textos') >= 0; }).forEach(function (cid) {   // (Neon, 8ª) também os sem o 01
-          var r = mesRow(cid, iso), t = r && r.dados && r.dados.textos, c = ct(cid);
+          var r = mesRow(cid, iso), t = r && r.dados && r.dados.textos;
           if (!t) return;
           vistos++;
-          var cX = ctX(cid), tem05 = cX ? prodsFi(cX, iso).l.some(function (p) { return p === '05A' || p === '05B'; }) : true;   // (Neon, 9ª) a lista de serviços só para quem está no 05
-          var s = [].concat(t.servicos || [], [t.ambiental || '', t.oaeTeve === 'sim' ? t.oae || '' : '']).join(' \n '), pr = tem05 && !(t.servicos || []).length && !seiDe(cid, iso) ? ['sem a lista de serviços'] : [];
-          MESES.forEach(function (m) { if (m.toLowerCase() !== mt && new RegExp('(^|[^A-Za-zÀ-ú])' + m + '(?![A-Za-zÀ-ú])', 'i').test(s)) pr.push('cita ' + m.toLowerCase()); });
-          (s.replace(/\d{3}\/20\d\d/g, ' ').match(/\b20\d\d\b/g) || []).forEach(function (y) { if (y !== ano && pr.indexOf('cita ' + y) < 0) pr.push('cita ' + y); });
-          var meu = (String((c && c.numero) || '').match(/(\d{3})\/\d{4}/) || [])[1];
-          (s.match(/\b0?0?(\d{3})\/20\d\d\b/g) || []).forEach(function (x) { var n3 = /(\d{3})\//.exec(x)[1]; if (meu && n3 !== meu && pr.indexOf('cita o contrato ' + x) < 0) pr.push('cita o contrato ' + x); });
+          var pr = txRuim(cid, iso, t);
           if (pr.length) tx.push([cid, pr.join(', ')]);
         });
         var nS = function (cid) { return ctRot(cid).replace(/^CT\s*/i, '').replace(/^02\s*0*/, '').replace(/\/\d{4}$/, ''); };   // v435: fora do SEI, um aviso por produto
@@ -652,6 +647,17 @@
         else if (vistos) add('Textos', 'ok', 'Textos de ' + mesNome(iso) + ' (' + vistos + ' contratos) sem outro mês, outro ano ou outro contrato citado.', ['02', '05A', '05B', '07'], 'constr');
       }
       return G;
+    }
+    // o que está errado nos textos do mês: sem serviço, outro mês, outro ano, outro contrato (v448: a mesma conta em "O que falta" e na página do contrato)
+    function txRuim(cid, iso, t) {
+      var c = ct(cid), mt = MESES[Number(iso.slice(5, 7)) - 1].toLowerCase(), ano = iso.slice(0, 4);
+      var cX = ctX(cid), tem05 = cX ? prodsFi(cX, iso).l.some(function (p) { return p === '05A' || p === '05B'; }) : true;   // (Neon, 9ª) a lista de serviços só para quem está no 05
+      var s = [].concat(t.servicos || [], [t.ambiental || '', t.oaeTeve === 'sim' ? t.oae || '' : '']).join(' \n '), pr = tem05 && !(t.servicos || []).length && !seiDe(cid, iso) ? ['sem a lista de serviços'] : [];
+      MESES.forEach(function (m) { if (m.toLowerCase() !== mt && new RegExp('(^|[^A-Za-zÀ-ú])' + m + '(?![A-Za-zÀ-ú])', 'i').test(s)) pr.push('cita ' + m.toLowerCase()); });
+      (s.replace(/\d{3}\/20\d\d/g, ' ').match(/\b20\d\d\b/g) || []).forEach(function (y) { if (y !== ano && pr.indexOf('cita ' + y) < 0) pr.push('cita ' + y); });
+      var meu = (String((c && c.numero) || '').match(/(\d{3})\/\d{4}/) || [])[1];
+      (s.match(/\b0?0?(\d{3})\/20\d\d\b/g) || []).forEach(function (x) { var n3 = /(\d{3})\//.exec(x)[1]; if (meu && n3 !== meu && pr.indexOf('cita o contrato ' + x) < 0) pr.push('cita o contrato ' + x); });
+      return pr;
     }
     function relAuditar(file) {
       if (!file || relAudVai) return;
@@ -3502,7 +3508,7 @@
     }
     var anxUsarVai = false;
     function anxUsar(cid, tipo, id, nomeSl) {   // id vazio: desfaz a escolha
-      var rf = relRef(); if (!rf || !api.pode()) return;
+      var rf = relRef(); if (!rf || !api.pode() || medEntregue(rf.n)) return;
       if (anxUsarVai) { api.toast('Espere gravar a escolha anterior.', 3000); return; }   // (Neon, fase A) um clique por vez: a versão do mês é a mesma
       var row = mesRow(cid, rf.iso), d = JSON.parse(JSON.stringify((row && row.dados) || {}));
       d.anxUsar = d.anxUsar || {}; if (id) d.anxUsar[tipo] = [id]; else delete d.anxUsar[tipo];
@@ -3620,12 +3626,13 @@
     function anxLi(id, rf, sl, st, pr) {
       var ic = st.lendo ? '<span class="sup-anx-ic">…</span>' : st.incerto ? '<span class="sup-anx-ic" aria-label="o 393 não respondeu">?</span>' : st.ok ? '<span class="sup-anx-ic ok" aria-label="tem">✓</span>' : st.erro ? '<span class="sup-anx-ic" aria-label="sem resposta do Drive">?</span>' : '<span class="sup-anx-ic falta" aria-label="falta"></span>';
       var arqs = (st.arqs || []).map(function (a) { return esc(anxNomeVer(a.nome)) + ' · ' + anxTam(a.tamanho || 0); }).join('<br>');
-      var up = st.envia && api.pode() ? '<label class="btn small sup-anx-up">' + (st.ok && !st.ant ? 'Trocar' : 'Enviar') + '<input type="file" accept="application/pdf,.pdf" multiple data-anx-up="' + esc(st.key) + '" data-anx-nome="' + esc(sl.nome) + '"></label>' : '';
+      var ed = api.pode() && !medEntregue(rf.n);   // v448 (Neon): medição entregue é só leitura
+      var up = st.envia && ed ? '<label class="btn small sup-anx-up">' + (st.ok && !st.ant ? 'Trocar' : 'Enviar') + '<input type="file" accept="application/pdf,.pdf" multiple data-anx-up="' + esc(st.key) + '" data-anx-nome="' + esc(sl.nome) + '"></label>' : '';
       if (up && !anxCel() && anxTipo(sl.nome) === 'fotos-sem') up = '<button type="button" class="btn small" data-s="pg" data-v="semanais">Montar dos semanais ›</button> ' + up;   // v445
       return '<li class="sup-anx-li">' + ic + '<span class="sup-anx-t"><b>' + esc(sl.nome) + '</b> <small class="sup-cinza">' + (pr ? esc(pr) : 'CT ' + esc(sl.ct)) + '</small>' +
         (arqs ? '<small class="sup-anx-arq">' + arqs + '</small>' : '') + (!st.ok && st.txt ? '<small class="sup-anx-arq ' + (st.lendo ? 'sup-cinza' : 'sup-falta') + '">' + esc(st.txt) + '</small>' : '') + (!st.ok && !st.lendo && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + (st.ok && st.incerto ? '<small class="sup-anx-arq sup-falta">' + esc(st.incerto) + '</small>' : '') + (st.ok && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + ftChip(id, rf, sl, st) + '</span>' +
-        (!st.ok && !st.lendo && st.outros && st.outros.length && api.pode() ? '<small class="sup-anx-arq">No Drive do contrato, sem nome reconhecido: ' + st.outros.map(function (o) { return esc(anxNomeVer(o.nome)) + ' <button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc(st.cid) + '" data-tipo="' + esc(st.tipo) + '" data-id="' + esc(o.id) + '" data-nome="' + esc(sl.nome) + '">Usar como ' + esc(sl.nome.toLowerCase()) + '</button>'; }).join(' · ') + '</small>' : '') +
-        (st.ok ? '<span class="sup-sel ' + (st.cls === 'cin' ? 'sup-anx-cin' : st.cls) + '">' + esc(st.fonte) + '</span>' + (st.usado && api.pode() ? ' <button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc(st.usado.cid) + '" data-tipo="' + esc(st.usado.tipo) + '" data-id="" data-nome="' + esc(sl.nome) + '">Desfazer</button>' : '') : st.lendo ? '' : st.erro ? '<span class="sup-sel lar">não deu para conferir</span>' : '<span class="sup-sel lar">falta · ' + esc(st.orig) + '</span>') + up + '</li>';   // (Astra, v396)
+        (!st.ok && !st.lendo && st.outros && st.outros.length && ed ? '<small class="sup-anx-arq">No Drive do contrato, sem nome reconhecido: ' + st.outros.map(function (o) { return esc(anxNomeVer(o.nome)) + ' <button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc(st.cid) + '" data-tipo="' + esc(st.tipo) + '" data-id="' + esc(o.id) + '" data-nome="' + esc(sl.nome) + '">Usar como ' + esc(sl.nome.toLowerCase()) + '</button>'; }).join(' · ') + '</small>' : '') +
+        (st.ok ? '<span class="sup-sel ' + (st.cls === 'cin' ? 'sup-anx-cin' : st.cls) + '">' + esc(st.fonte) + '</span>' + (st.usado && ed ? ' <button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc(st.usado.cid) + '" data-tipo="' + esc(st.usado.tipo) + '" data-id="" data-nome="' + esc(sl.nome) + '">Desfazer</button>' : '') : st.lendo ? '' : st.erro ? '<span class="sup-sel lar">não deu para conferir</span>' : '<span class="sup-sel lar">falta · ' + esc(st.orig) + '</span>') + up + '</li>';   // (Astra, v396)
     }
     function anxPg() {
       msCarrega(); mesCarrega(); icmCarregaLista();
@@ -3961,7 +3968,7 @@
     var EVT_TIPOS = ['Aditivo', 'Suspensão', 'Reinício', 'CAT', 'Outro'], evtVai = false;
     function evtDe(cid, iso) { var r = mesRow(cid, iso), l = r && r.dados && r.dados.eventos; return Array.isArray(l) ? l : []; }
     function evtHtml(cid, r, semT) {
-      var l = evtDe(cid, mesSel), ed = api.pode() && mesLido();   // (Neon, 6ª) sem depender do mês começado
+      var l = evtDe(cid, mesSel), ed = api.pode() && mesLido() && !seiEnt(mesSel);   // (Neon, 6ª) sem depender do mês começado
       return (semT ? '' : '<h4 class="sup-sub">Eventos do mês</h4>') + '<p class="sup-nota">Aditivo, suspensão, reinício, CAT: registre uma vez; ele aparece nos relatórios do contrato para entrar no texto, e o PDF (se houver) vai junto no pacote.</p>' +
         (l.length ? '<ul class="sup-plist">' + l.map(function (x, i) { return '<li><b>' + esc(x.tipo) + '</b> · ' + esc(x.txt) + ' <small class="sup-cinza">' + esc(x.por || '') + '</small>' + (ed ? ' <button type="button" class="btn small" data-s="evt-tira" data-cid="' + esc(cid) + '" data-i="' + i + '"' + (evtVai ? ' disabled' : '') + '>Tirar</button>' : '') + '</li>'; }).join('') + '</ul>' : '<p class="sup-nota sup-cinza">Nenhum evento registrado em ' + esc(mesNome(mesSel)) + '.</p>') +
         (function () { var s9 = ctX('ct-393'), rr = relRef(), a9 = rr && anxPode() && s9 ? anxLer(s9, rr.n) : null, fs9 = a9 && a9.estado === 'ok' ? anxDaSup('evt-' + cid, a9.l) : null;
@@ -3972,7 +3979,7 @@
           (anxPode() ? '<label class="btn small sup-anx-up' + (anxEnv ? ' sup-anx-off' : '') + '" title="todos os PDFs dos eventos do mês juntos: um envio novo troca o anterior">Anexar os PDFs<input type="file" multiple accept="application/pdf,.pdf" data-evt-pdf="' + esc(cid) + '"' + (anxEnv ? ' disabled' : '') + '></label>' : '') + '</div>' : '');
     }
     function evtGrava(cid, mudar) {
-      if (evtVai || !api.pode() || !mesLido()) return;
+      if (evtVai || !api.pode() || !mesLido() || seiEnt(mesSel)) return;
       var iso = mesSel, row = mesRow(cid, iso);   // (Neon, 6ª) sem a linha do mês, cria (só com os eventos: o mês não conta como começado)
       var d = JSON.parse(JSON.stringify((row && row.dados) || {})); d.eventos = Array.isArray(d.eventos) ? d.eventos : [];
       if (mudar(d.eventos) === false) return;
@@ -5361,7 +5368,7 @@
     function mesSecao(cid, k, titulo, d, inner) {
       var p = d && d[k], cop = !!(p && !p.conf), ed = !!mesR;
       return '<section class="sup-mes-sec' + (cop ? ' copiado' : '') + '" id="supSec-' + k + '"><div class="sup-mes-sh"><h4>' + esc(titulo) + '</h4>' +
-        (p ? (cop ? '<span class="sup-sel az">' + (p.fonte && !d.copiadoDe ? 'importado' : 'copiado de ' + esc(mesNome(p.de || d.copiadoDe || mesSoma(mesSel, -1), true))) + ' · falta conferir</span>' : '<span class="sup-sel ok">conferido</span>') : '') +
+        (p ? (cop ? '<span class="sup-sel az">' + (p.fonte && !d.copiadoDe ? 'importado' : p.de === '' ? 'em edição' : 'copiado de ' + esc(mesNome(p.de || d.copiadoDe || mesSoma(mesSel, -1), true))) + ' · falta conferir</span>' : '<span class="sup-sel ok">conferido</span>') : '') +
         (p && ed ? '<label class="sup-ck"><input type="checkbox" data-mc="' + k + '"' + (p.conf ? ' checked' : '') + '> conferido</label>' : '') +
         (p && cop && !ed && api.pode() ? '<button type="button" class="btn small" data-s="mes-conf" data-k="' + k + '" data-cid="' + esc(cid) + '">Marcar como conferido</button>' : '') +
         '</div>' + inner + '</section>';
@@ -5396,15 +5403,15 @@
         if (eqLendo !== eu) return; eqLendo = false;
         if (mesR !== alvo || cidAt() !== cid0 || mesGrav) { api.toast('A tela mudou enquanto a planilha era lida: importe de novo.', 6000); return; }
         var r = eqDaPlanilha(w.abas || []);
-        if (!r.pessoas.length && !r.equip.length) { api.toast('Não achei as colunas Nome e Função, nem Equipamento e Quantidade, nessa planilha.', 7000); return; }
+        if (!r.pessoas.length && !r.equip.length) { api.toast('Não achei as colunas Nome e Função, nem Equipamento e Quantidade, nessa planilha.', 7000); ctSolta(); return; }
         var e0 = mesR.equipe, n0 = e0 ? (e0.pessoas || []).length + (e0.equip || []).length : 0;
-        if (n0 && !window.confirm('Trocar a equipe deste mês (' + (e0.pessoas || []).length + ' pessoas e ' + (e0.equip || []).length + ' equipamentos) pela da planilha (' + r.pessoas.length + ' pessoas e ' + r.equip.length + ' equipamentos)?')) return;
+        if (n0 && !window.confirm('Trocar a equipe deste mês (' + (e0.pessoas || []).length + ' pessoas e ' + (e0.equip || []).length + ' equipamentos) pela da planilha (' + r.pessoas.length + ' pessoas e ' + r.equip.length + ' equipamentos)?')) { ctSolta(); return; }
         // v345 (Sol): só troca a lista que a planilha trouxe; a outra fica como estava
         mesR.equipe = { pessoas: r.pessoas.length ? r.pessoas : (e0 && e0.pessoas) || [], equip: r.equip.length ? r.equip : (e0 && e0.equip) || [], conf: false, fonte: 'Excel ' + file.name };
         if (r.inst) mesR.equipe.inst = r.inst; else if (e0 && e0.inst) mesR.equipe.inst = e0.inst;
         mesSujo = true; desenha('manter');
         api.toast(r.pessoas.length + ' pessoas e ' + r.equip.length + ' equipamentos lidos' + (r.ruim ? '; ' + r.ruim + ' quantidade(s) inválida(s) ficaram em branco' : '') + '. Confira e salve.', 6000);
-      }, function (er) { if (eqLendo !== eu) return; eqLendo = false; api.toast('Não deu para ler a planilha: ' + (er && er.message || er) + '.', 7000); });
+      }, function (er) { if (eqLendo !== eu) return; eqLendo = false; ctSolta(); api.toast('Não deu para ler a planilha: ' + (er && er.message || er) + '.', 7000); });
     }
     function mesEquipe(d, solto) {
       var e = d && d.equipe, ed = !!mesR;
@@ -5654,7 +5661,7 @@
         '<span class="sup-cinza">relatórios A e C' + (x.sv.lido ? ' lidos em ' + esc(dBr(x.sv.lido)) : '') + ' · ' + x.g.linhas + (x.g.linhas === 1 ? ' item' : ' itens') + ' com quantidade</span>' + ssSelo(s) + '</div>';
       if (!ed) {
         var falta = x.nomes.filter(function (n) { return txt.map(SS.letras).indexOf(SS.letras(n)) < 0; });
-        return '<div class="sup-ss sup-ss-ver" data-cid="' + esc(cid) + '">' + cab + (falta.length ? '<p class="sup-ss-p">Medido e fora do texto: ' + esc(falta.join('; ')) + '.' + (api.pode() ? ctNaTela() ? ' Para conferir, toque em "Juntar do SIAC".' : ' Para conferir, toque em Editar.' : '') + '</p>' : '') + '</div>';
+        return '<div class="sup-ss sup-ss-ver" data-cid="' + esc(cid) + '">' + cab + (falta.length ? '<p class="sup-ss-p">Medido e fora do texto: ' + esc(falta.join('; ')) + '.' + (api.pode() && !seiEnt(mesSel) ? ctNaTela() ? ' Para conferir, toque em "Juntar do SIAC".' : ' Para conferir, toque em Editar.' : '') + '</p>' : '') + '</div>';
       }
       var lin = x.ent.map(function (e) {
         var on = est.k[e.k] !== false, nm = x.nomeDe(e);
@@ -5923,10 +5930,11 @@
       });
       relProdCur = cur; return o;
     }
-    function ctAnxSit(o) {   // [situação, texto]
+    function ctAnxSit(o, rf) {   // [situação, texto]
+      var rep = !o.sem && o.l.some(function (y) { var r = y.st.ok && FT_TIPO[anxTipo(y.sl.nome)] ? ftDe(y.p, rf, y.st) : null; return r && r.pares && r.pares.length && !ftMot(r, rf.iso); });   // foto já entregue antes e ninguém disse por quê
       var fa = 0, er = o.err ? 1 : 0, le = o.lendo ? 1 : 0;
       o.l.forEach(function (y) { if (y.st.lendo) le++; else if (y.st.erro || y.st.incerto) er++; else if (!y.st.ok) fa++; });
-      return o.sem ? ['na', 'sem acesso'] : fa ? ['falta', o.l.length > 1 ? 'falta ' + fa : 'falta'] : er ? ['naolida', 'não leu'] : le ? ['ler', 'lendo…'] : ['ok', 'pronto'];
+      return o.sem ? ['na', 'sem acesso'] : fa ? ['falta', o.l.length > 1 ? 'falta ' + fa : 'falta'] : er ? ['naolida', 'não leu'] : le ? ['ler', 'lendo…'] : rep ? ['copia', 'repetidas'] : ['ok', 'pronto'];
     }
     // as partes do contrato no mês, com o relatório e a situação. A situação das colunas da grade é a da grade (casa)
     function ctLinhas(cid, rf) {
@@ -5936,11 +5944,11 @@
       var poe = function (k, nome, det, prods, st, txt) { L.push({ k: k, nome: nome, det: det || '', ps: prods, st: st, cls: CL[st] || 'cin', txt: txt || TX[st] || '', q: st === 'falta' || st === 'copia' || st === 'naolida' ? 1 : 0 }); };
       var plural = function (n, u, v) { return n + ' ' + (n === 1 ? u : v); }, conf = function (o) { return o.st === 'ok' ? 'conferido' : ''; }, o, a;
       // a medição da construtora e o que ficou pendente do SEI
-      o = casa('med'); var pend = ent ? [] : seiPend(cid, mesSel).filter(function (p) { return !p.op; });
-      poe('med', 'Medição da construtora', pend.length ? mesNome(pend[0].mes) + ' ficou para depois: decida se entra neste mês' : o.st === 'falta' ? 'ainda não está no site' : o.st === 'auto' ? 'os relatórios saem com o aviso' : o.txt,
-        tem(['01', '02']), pend.length ? 'copia' : o.st, pend.length ? 'decidir' : o.st === 'auto' ? 'fora do SEI' : '');
-      if (ps.indexOf('equipe') >= 0) { o = casa('equipe'); var e = d.equipe; poe('equipe', 'Equipe e equipamentos', (e ? plural((e.pessoas || []).length, 'pessoa', 'pessoas') + ', ' + plural((e.equip || []).length, 'equipamento', 'equipamentos') + ' · ' : '') + 'importar do Excel', tem(['01', '14']), o.st, conf(o)); }
-      if (ps.indexOf('tec') >= 0) { o = casa('textos'); poe('tec', 'Texto técnico', 'resumo sobre o contrato' + (d.tec && (d.tec.pontos || []).length ? ' · ' + plural(d.tec.pontos.length, 'ponto', 'pontos') : ''), tem(['14']), p14Opc(cid, mesSel) && !d.tec ? 'opc' : o.st, conf(o)); }
+      o = casa('med'); var pend = ent ? [] : seiPend(cid, mesSel).filter(function (p) { return !p.op && p.mps && p.mps.length; });   // só quando a medição que atrasou já chegou (a mesma conta do "O que falta")
+      poe('med', 'Medição da construtora', (o.st === 'falta' ? 'ainda não está no site' : o.st === 'auto' ? 'os relatórios saem com o aviso' : pend.length ? '' : o.txt) + (pend.length ? (o.st === 'falta' || o.st === 'auto' ? ' · ' : '') + mesNome(pend[0].mes) + ' ficou para depois: decida se entra neste mês' : ''),
+        tem(['01', '02']), pend.length && o.st !== 'falta' ? 'copia' : o.st, pend.length && o.st !== 'falta' ? 'decidir' : o.st === 'auto' ? 'fora do SEI' : '');
+      if (ps.indexOf('equipe') >= 0) { o = casa('equipe'); var e = d.equipe; poe('equipe', 'Equipe e equipamentos', (e ? plural((e.pessoas || []).length, 'pessoa', 'pessoas') + ', ' + plural((e.equip || []).length, 'equipamento', 'equipamentos') + ' · ' : '') + 'importar do Excel', tem(['01', '14']), e && !(e.pessoas || []).length ? 'falta' : o.st, e && !(e.pessoas || []).length ? '' : conf(o)); }
+      if (ps.indexOf('tec') >= 0) { o = casa('textos'); poe('tec', 'Texto técnico', 'resumo sobre o contrato' + (d.tec && (d.tec.pontos || []).length ? ' · ' + plural(d.tec.pontos.length, 'ponto', 'pontos') : ''), tem(['14']), d.tec && !tecOk(d.tec) ? 'falta' : p14Opc(cid, mesSel) && !d.tec ? 'opc' : o.st, d.tec && !tecOk(d.tec) ? 'incompleto' : conf(o)); }
       if (ps.indexOf('aval') >= 0) {
         o = casa('aval'); a = d.aval; poe('aval', 'Notas da avaliação', a ? 'condições e serviços executados' : '', tem(['02']), o.st, conf(o));
         o = casa('check'); poe('check', 'Check lists', 'geral, drenagem e ambiental', tem(['02']), o.st, conf(o));
@@ -5953,23 +5961,26 @@
       // a chuva: no Produto 02 ela falta até alguém importar, colar ou decidir (a mesma conta do relatório)
       var ch = d.chuva, ce = ch ? null : chuvaEscDe(cid, mesSel), iA = mesSoma(mesSel, -1), cA = relParte(cid, iA, 'chuvaEsc'), p2 = tem(['02']).length;
       var deve = !ent && p2 && cA && cA.esc === 'prox' && !chuvaAntDe(cid, mesSel) && (medEntregue(chuvaN(iA)) || !relParte(cid, iA, 'chuva'));
+      var cu = !ch && !ce && ent && p2 ? chuvaUlt(cid, mesSel) : null; if (cu) ce = { esc: 'ant', mes: cu.iso };   // medição entregue antes da escolha: saiu com a anterior (a mesma regra do relatório)
       o = casa('chuva');
-      if (deve) poe('chuva', 'Chuva', 'a de ' + mesNome(iA) + ' ficou para este relatório', tem(['02', '14']), 'falta');
-      else if (ch) poe('chuva', 'Chuva', dBr(ch.ini).slice(0, 5) + ' a ' + dBr(ch.fim).slice(0, 5), tem(['02', '14']), 'ok', 'no site');
-      else if (ce) poe('chuva', 'Chuva', ce.esc === 'prox' ? 'fica para o relatório seguinte' : 'entra a de ' + mesNome(ce.mes), tem(['02', '14']), 'ok', 'decidido');
-      else poe('chuva', 'Chuva', p2 ? 'importar do SIAC, colar, usar a anterior ou deixar para depois' : 'importar do SIAC', tem(['02', '14']), p2 ? 'falta' : o.st, o.st === 'na' && !p2 ? 'sem no SIAC' : '');
+      if (deve) poe('chuva', 'Chuva', 'a de ' + mesNome(iA) + ' ficou para este relatório', tem(['02']), 'falta');
+      else if (ch) poe('chuva', 'Chuva', dBr(ch.ini).slice(0, 5) + ' a ' + dBr(ch.fim).slice(0, 5), tem(['02']), 'ok', 'no site');
+      else if (ce) poe('chuva', 'Chuva', ce.esc === 'prox' ? 'fica para o relatório seguinte' : 'entra a de ' + mesNome(ce.mes), tem(['02']), 'ok', 'decidido');
+      else poe('chuva', 'Chuva', p2 ? 'importar do SIAC, colar, usar a anterior ou deixar para depois' : 'importar do SIAC', tem(['02']), p2 ? 'falta' : o.st, o.st === 'na' && !p2 ? 'sem no SIAC' : '');
       var p5 = tem(['05A', '05B']), pf = tem(['05A', '05B', '07']), t = d.textos;
       if (ps.indexOf('textos') >= 0) {
-        o = casa('textos'); poe('textos', 'Textos e serviços', t ? plural(limpaServ(t.servicos).length, 'serviço', 'serviços') : 'serviços executados e componente ambiental', tem(['02', '05A', '05B', '07']), o.st, conf(o));
+        o = casa('textos');
+        var fx = !t ? [] : txRuim(cid, mesSel, t).concat(tem(['02']).length && !String(t.ambiental || '').trim() ? ['falta o componente ambiental'] : [], !temOae(cid) ? [] : !t.oaeTeve ? ['falta dizer se houve serviço de OAE'] : t.oaeTeve === 'sim' && !String(t.oae || '').trim() ? ['falta descrever o serviço de OAE'] : []);
+        poe('textos', 'Textos e serviços', t ? [plural(limpaServ(t.servicos).length, 'serviço', 'serviços')].concat(fx).join(' · ') : 'serviços executados e componente ambiental', tem(['02', '05A', '05B', '07']), fx.length ? 'falta' : o.st, fx.length ? '' : conf(o));
         if (p5.length) {
           if (sei) poe('ensaios', 'Ensaios', 'fica para o relatório seguinte', p5, 'auto', 'fora do SEI');
           else if (t && t.ctrl === 'nao') poe('ensaios', 'Ensaios', 'nenhum serviço precisou de ensaio', p5, 'ok', 'respondido');
-          else if (t && t.ctrl === 'sim') { a = ctAnxSit(ctAnexos(cid, p5, rf, /^controle tecn/i)); poe('ensaios', 'Ensaios', 'houve ensaios: o PDF entra no relatório', p5, a[0], a[1]); }
+          else if (t && t.ctrl === 'sim') { a = ctAnxSit(ctAnexos(cid, p5, rf, /^controle tecn/i), rf); poe('ensaios', 'Ensaios', 'houve ensaios: o PDF entra no relatório', p5, a[0], a[1]); }
           else poe('ensaios', 'Ensaios', 'responder', p5, 'falta');
         }
       }
       var poeAnx = function (k, nome, prods, so) {
-        if (!prods.length) return; var ax = ctAnexos(cid, prods, rf, so), s = ctAnxSit(ax);
+        if (!prods.length) return; var ax = ctAnexos(cid, prods, rf, so), s = ctAnxSit(ax, rf);
         if (k === 'art' && (s[0] === 'ok' || s[0] === 'na')) { var va = artSit(c, rf); if (va[1] === 'lar') s = /^sem ART/.test(va[0]) ? ['copia', 'conferir'] : ['falta', 'falta']; }   // a mesma conta do "O que falta"
         if (!ax.l.length && !ax.lendo && !ax.err && !ax.sem) { if (k === 'fotos' && sei) poe(k, nome, 'ficam para o relatório seguinte', prods, 'auto', 'fora do SEI'); return; }
         poe(k, nome, k === 'art' ? (function () { var v = artSit(c, rf); return (/^(em dia|vencida)/.test(v[0]) ? 'a ART está ' : /^vence/.test(v[0]) ? 'a ART ' : '') + v[0] + (v[1] === 'ok' ? ' até ' + val(c, 'artTerm') : ''); })() : ax.l.length ? plural(ax.l.length, 'arquivo', 'arquivos') : '', prods, s[0], s[1]);
@@ -5982,7 +5993,7 @@
         poe('icm', ICM_TIPO[ti].ind, mi != null ? km1 + ' km · ' + n1(mi) + ' · ' + icmClasse(mi)[2] : o.txt, tem([ti === 'pav' ? '08A' : '08B']), o.st, o.st === 'auto' && !(li && li.length) ? 'sem km' : '');
       }
       poeAnx('art', 'PDF da ART da obra', tem(['01']), /^ART/i);
-      var ev = evtDe(cid, mesSel); poe('eventos', 'Eventos do mês', ev.length ? ev.map(function (y) { return y.tipo; }).join(', ') : 'aditivo, suspensão, reinício ou CAT, com PDF', pr, 'na', ev.length ? String(ev.length) : 'Registrar');
+      var ev = evtDe(cid, mesSel); poe('eventos', 'Eventos do mês', ev.length ? ev.map(function (y) { return y.tipo; }).join(', ') : 'aditivo, suspensão, reinício ou CAT, com PDF', pr, 'na', ev.length ? String(ev.length) : api.pode() && !ent ? 'Registrar' : 'nenhum');
       return L;
     }
     // os serviços, um por linha, na ordem do relatório. O texto que vale é o da caixa escondida (a mesma de antes): o quadro do SIAC escreve nela
@@ -6060,7 +6071,7 @@
       }
       if (k === 'eventos') return evtHtml(cid, r, 1);
       o = window.SupDadosMes._t.casa(x, cid, k, mesSel);
-      if (k === 'icm') return '<p>' + esc(o.tt || o.txt) + '.</p><div><button type="button" class="btn" data-s="ct-icm">' + (api.pode() && o.st === 'falta' ? 'Importar ICM' : 'Abrir o ICM') + '</button></div>';
+      if (k === 'icm') return '<p>' + esc(o.tt || o.txt) + '.</p><div><button type="button" class="btn" data-s="ct-icm">' + (api.pode() && o.st === 'falta' && !seiEnt(mesSel) ? 'Importar ICM' : 'Abrir o ICM') + '</button></div>';
       var mai = function (y) { return String(y || '').replace(/ \(abre [^)]*\)/, '').replace('ainda não está no banco', 'ainda não está no site').replace(/^./, function (z) { return z.toUpperCase(); }); };
       return '<p>' + esc((o.st === 'falta' && o.tt ? [o.tt] : [o.txt, o.tt]).filter(Boolean).map(mai).join('. ')) + '.</p><div class="sup-ct-bts"><button type="button" class="btn" data-s="ct-med">Previsto e realizado</button>' +
         (/^conc:/.test(o.ir || '') ? '<button type="button" class="btn" data-s="pg" data-v="' + esc(o.ir) + '">Comparar MP e SIAC</button>' : '') + (o.st === 'naolida' ? '<button type="button" class="btn" data-s="ct-rele">Ler de novo</button>' : '') + '</div>' + seiHtml(cid, 1);
@@ -6070,7 +6081,7 @@
       var k = lin.k, k1 = ctChave(k), r = mesRow(cid, mesSel), ed = ctEdita(), dv = mesR || (r && r.dados) || {}, p = CT_ED[k] && k !== 'km' && k !== 'ensaios' ? dv[k1] : null, cop = !!(p && !p.conf), h;
       var vista = ed && !mesR; if (vista) mesR = ctCopia(cid);   // só para desenhar os campos: a edição começa no primeiro toque
       try { h = ctMiolo(cid, k, rf, !ed); } finally { if (vista) mesR = null; }
-      var de = p && (p.de || dv.copiadoDe), sel = p ? (cop ? '<span class="sup-sel az">' + (p.fonte && !dv.copiadoDe ? 'importado' : de ? 'copiado de ' + esc(mesNome(de, true)) : 'em edição') + ' · falta conferir</span>' : '<span class="sup-sel ok">conferido</span>') : k === 'eventos' ? '' : '<span class="sup-sel ' + lin.cls + '">' + esc(lin.txt) + '</span>';
+      var de = p && (p.de === '' ? '' : p.de || dv.copiadoDe), sel = p ? (cop ? '<span class="sup-sel az">' + (p.fonte && !dv.copiadoDe ? 'importado' : de ? 'copiado de ' + esc(mesNome(de, true)) : 'em edição') + ' · falta conferir</span>' : '<span class="sup-sel ok">conferido</span>') : k === 'eventos' ? '' : '<span class="sup-sel ' + lin.cls + '">' + esc(lin.txt) + '</span>';
       var abas = k !== 'check' ? '' : '<div class="sup-seg" role="group" aria-label="Check list">' + AV_TABS.slice(1).map(function (y) { var q = dv[y[0]]; return '<button type="button" data-s="av-tab" data-v="' + y[0] + '" aria-pressed="' + (k1 === y[0]) + '">' + esc(y[1].replace('Check list geral', 'Geral')) + (q ? q.conf ? '' : ' <small>conferir</small>' : ' <small>falta</small>') + '</button>'; }).join('') + '</div>';
       var tr = mesGrav ? ' disabled' : '', pe = '';
       if (ed && dv[k1]) pe = '<div class="sup-ct-pe"><button type="button" class="btn primary" data-s="mes-grava" data-cid="' + esc(cid) + '"' + tr + '>Salvar</button>' +
@@ -6108,7 +6119,7 @@
       var ant = mesAntDe(cid, mesSel);
       if (!mesR && !ent && pode && partesDe(cid).length && !comecou(cid, d) && comecouEm(cid, ant)) topo += '<div class="sup-ct-ini"><span><b>' + esc(nm1.replace(/^./, function (y) { return y.toUpperCase(); })) + ' ainda não começou neste contrato.</b> Copie tudo de ' + esc(mesNome(ant)) + ' para conferir, ou comece parte por parte.</span><button type="button" class="btn primary" data-s="mes-comeca1" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Começar copiando ' + esc(mesNome(ant)) + '</button></div>';
       return '<div class="sup-ct1" data-ab="' + (ctAb ? 1 : 0) + '">' + cab + topo + '<div class="sup-ct-2"><div class="sup-ct-l" role="group" aria-label="Partes do contrato no mês">' + L.map(function (x) {
-        return '<button type="button" data-s="ct-abre" data-k="' + x.k + '"' + (x.k === ctSel ? ' aria-current="true"' : '') + '><span class="sup-ct-n"><b>' + esc(x.nome) + '</b>' + (x.det ? '<small>' + esc(x.det) + '</small>' : '') + '</span>' + (x.ps.length && x.k !== 'eventos' ? '<span class="sup-ct-pr">' + esc(x.ps.map(ctProd).join(', ')) + '</span>' : '') +
+        return '<button type="button" data-s="ct-abre" data-k="' + x.k + '"' + (x.k === ctSel ? ' aria-current="true"' : '') + '><span class="sup-ct-n"><b>' + esc(x.nome) + '</b>' + (x.det ? '<small>' + esc(x.det) + '</small>' : '') + '</span>' + (x.ps.length ? '<span class="sup-ct-pr">' + esc(x.ps.map(ctProd).join(', ')) + '</span>' : '') +
           (x.k === 'eventos' ? '<span class="sup-ct-reg">' + esc(x.txt) + '</span>' : '<span class="sup-sel ' + x.cls + '">' + esc(x.txt) + '</span>') + '</button>';
       }).join('') + '</div>' + ctPainel(cid, lin, rf) + '</div></div>';
     }
@@ -6138,9 +6149,11 @@
       if (a === 'ct-icm') { if (!mesSai()) return; icmCt = cid; ctVolta = cid; ir('icm'); return; }
       if (a === 'ct-rele') { delete pvErr[cid]; delete pvDados[cid]; msErr = ''; msCarrega(true); desenha('manter'); return; }
       if (a === 'ct-conf' || a === 'ct-desconf') {
-        ctPega(); var k = ctChave(ctSel); if (!mesR || !mesR[k]) return;
-        if (a === 'ct-conf' && k === 'tec' && !tecOk(mesR.tec)) { api.toast('O texto técnico está vazio ou tem ponto sem título ou sem texto: complete antes de marcar como conferido.', 6000); return; }
-        mesR[k].conf = a === 'ct-conf'; mesSujo = true; mesGrava(cid);
+        var k = ctChave(ctSel), cv1 = a === 'ct-conf'; if (!ctEdita()) return;
+        if (!mesR || !mesSujo) { ctSolta(); mesConfere(cid, k, cv1); return; }   // nada a salvar: marca o que está no banco
+        if (!mesR[k]) return;
+        if (cv1 && k === 'tec' && !tecOk(mesR.tec)) { api.toast('O texto técnico está vazio ou tem ponto sem título ou sem texto: complete antes de marcar como conferido.', 6000); return; }
+        mesGrava(cid, k, cv1);
       }
     }
 
@@ -6431,21 +6444,38 @@
       var d = mesR || {}, b0 = mesLimpa(JSON.parse(JSON.stringify(mesR0 || {})));
       return Object.keys(d).concat(Object.keys(b0)).filter(function (k, i, l) { return l.indexOf(k) === i && JSON.stringify(d[k]) !== JSON.stringify(b0[k]); });
     }
+    // v448 (Neon): campo a campo. Notas × km (as duas em aval) e serviços × ensaios (as duas em textos) são telas diferentes da mesma parte:
+    // o que a pessoa não mudou fica como a outra salvou. Lista (serviços, pessoas) e a resposta dos km valem inteiras
+    function jOrd(x) { return x && typeof x === 'object' ? Array.isArray(x) ? x.map(jOrd) : Object.keys(x).sort().map(function (k) { return [k, jOrd(x[k])]; }) : x; }   // o banco devolve as chaves noutra ordem
+    function jIgual(a, b) { return JSON.stringify(jOrd(a)) === JSON.stringify(jOrd(b)); }
+    function mesFunde(dela, base, minha, k, choque) {
+      if (jIgual(minha, base)) return dela;
+      if (jIgual(dela, base) || jIgual(dela, minha)) return minha;
+      var obj = function (x) { return !!x && typeof x === 'object' && !Array.isArray(x); };
+      if (k === 'bdpNao' || !obj(dela) || !obj(base) || !obj(minha)) { choque.ha = true; return minha; }
+      var o = {};
+      Object.keys(dela).concat(Object.keys(base), Object.keys(minha)).forEach(function (c, i, l) { if (l.indexOf(c) !== i) return; var v = mesFunde(dela[c], base[c], minha[c], c, choque); if (v !== undefined) o[c] = v; });
+      return o;
+    }
+    // põe em d (o mês como está no banco) o que mudou nesta edição; devolve as partes em que as duas pessoas mexeram no mesmo campo
+    function mesPoe(d, base) {
+      var lim = mesLimpa(JSON.parse(JSON.stringify(d))), amb = [];
+      mesPartesMudadas().forEach(function (k) { var ch = {}, v = mesFunde(lim[k], base[k], mesR[k], k, ch); if (v === undefined) delete d[k]; else d[k] = JSON.parse(JSON.stringify(v)); if (ch.ha) amb.push(k); });
+      return amb;
+    }
     // grava por cima da versão mais nova do banco só o que mudou: o que outra pessoa salvou nas outras partes fica
     function mesJunta(r) {
-      var a = JSON.parse(JSON.stringify((r && r.dados) || {}));
-      mesPartesMudadas().forEach(function (k) { if (mesR[k] === undefined) delete a[k]; else a[k] = JSON.parse(JSON.stringify(mesR[k])); });
-      return a;
+      var a = JSON.parse(JSON.stringify((r && r.dados) || {})); mesPoe(a, mesLimpa(JSON.parse(JSON.stringify(mesR0 || {})))); return a;
     }
     function parteNome(k) { return PARTE_NOME[k] || (k === 'chuva' ? 'chuva' : k === 'sei' ? 'medição fora do SEI' : k === 'seiCompl' ? 'pendência do SEI' : k === 'semanais' ? 'relatórios semanais' : k); }
-    function mesGrava(cid) {
+    function mesGrava(cid, cK, cV) {   // cK, cV (v448): marca (ou desmarca) a parte como conferida só no que vai para o banco: se falhar, a tela não diz o que não foi salvo
       if (ctNaTela() && mesR && !mesSujo) { mesR = null; mesR0 = null; api.toast('Nada mudou nesta parte.', 3000); desenha('manter'); return; }   // v448
       var r = mesRow(cid, mesSel), st = f.querySelector('.sup-st'); if (!mesR || mesGrav) return;
       if (eqLendo) { api.toast('Espere a planilha da equipe terminar de ser lida.', 4000); return; }   // (Astra, v384) a leitura chegaria depois do envio
-      mesLimpa(mesR); var d = mesJunta(r), muda = mesPartesMudadas();
+      mesLimpa(mesR); var d = mesJunta(r), muda = mesPartesMudadas(); if (cK && d[cK]) d[cK].conf = cV;
       var e0 = mesR, ms0 = mesSel, ab0 = msAbre, dono = function () { return ab0 === msAbre; }, mesma = function () { return dono() && mesR === e0; };   // (Astra, v384) a resposta é desta edição?
       mesGrav = true; mesMsg = ''; if (st) st.textContent = 'Salvando…';
-      [].forEach.call(f.querySelectorAll('[data-mt],[data-mtc],[data-mtp],[data-me],[data-mn],[data-mk],[data-mbd],[data-mc]'), function (x) { x.disabled = true; });   // v367 (Sol): o que se digitasse durante a gravação se perdia
+      [].forEach.call(f.querySelectorAll('[data-mt],[data-mtc],[data-mtp],[data-me],[data-mn],[data-mk],[data-mbd],[data-mc],.sup-ct-m input,.sup-ct-m select,.sup-ct-m textarea,.sup-ct-ib'), function (x) { x.disabled = true; });   // v367 (Sol): o que se digitasse durante a gravação se perdia
       mesGuarda(cid, d, r ? r.versao : 0).then(function () {
         if (!dono()) return;
         mesGrav = false; api.toast(ctRot(cid) + ' · ' + mesNome(ms0) + ' salvo.');
@@ -6466,12 +6496,11 @@
             if (!mesma() || mesSel !== ms0) { desenha('manter'); return; }
             if (!ok) { mesMsg = 'Outra pessoa salvou este mês enquanto você editava, e não deu para ler o que ela salvou. A sua edição continua na tela: tente Salvar de novo (grava só o que você mudou).'; desenha('manter'); return; }
             var rn = mesRow(cid, ms0), at = JSON.parse(JSON.stringify((rn && rn.dados) || {})), novo = JSON.parse(JSON.stringify(at));
-            var atL = mesLimpa(JSON.parse(JSON.stringify(at))), dela = Object.keys(atL).concat(Object.keys(b0)).filter(function (k, i, l) { return l.indexOf(k) === i && JSON.stringify(atL[k]) !== JSON.stringify(b0[k]); });
-            muda.forEach(function (k) { if (mesR[k] === undefined) delete novo[k]; else novo[k] = JSON.parse(JSON.stringify(mesR[k])); });
-            var ambas = muda.filter(function (k) { return dela.indexOf(k) >= 0; });
+            var atL = mesLimpa(JSON.parse(JSON.stringify(at))), dela = Object.keys(atL).concat(Object.keys(b0)).filter(function (k, i, l) { return l.indexOf(k) === i && !jIgual(atL[k], b0[k]); });
+            var ambas = mesPoe(novo, b0);
             mesR = novo; mesR0 = at; e0 = mesR;
             mesMsg = 'Outra pessoa salvou este mês enquanto você editava' + (dela.length ? ' (mudou: ' + dela.map(parteNome).join(', ') + ')' : '') + '. A tela já tem o que ela salvou, com o que você mudou' + (muda.length ? ' (' + muda.map(parteNome).join(', ') + ')' : '') + ' por cima.' +
-              (ambas.length ? ' As duas mudaram ' + ambas.map(parteNome).join(', ') + ': ao salvar, vale a sua.' : '') + ' Salvar grava; Cancelar fica com o que ela salvou.';
+              (ambas.length ? ' As duas mudaram a mesma coisa em ' + ambas.map(parteNome).join(', ') + ': ao salvar, vale a sua.' : '') + ' Salvar grava; Cancelar fica com o que ela salvou.';
           };
           if (mesVai) mesFila = true; else mesCarrega(true);   // (Astra, v384, 3ª) a leitura em curso é de antes do conflito: lê de novo depois dela
           desenha('manter'); return;
@@ -6479,12 +6508,13 @@
         mesMsg = 'Não foi possível salvar (' + t + ').'; desenha('manter');
       });
     }
-    function mesConfere(cid, k) {
+    function mesConfere(cid, k, v) {   // v === false (v448): volta a "falta conferir"
+      v = v !== false;
       var r = mesRow(cid, mesSel); if (!r || mesGrav) return;
       var d = JSON.parse(JSON.stringify(r.dados || {})); if (!d[k]) return;
-      if (k === 'tec' && !tecOk(d.tec)) { api.toast('O texto técnico está vazio ou tem ponto sem título ou sem texto: complete antes de marcar como conferido.', 6000); return; }
-      d[k].conf = true; mesGrav = true; var ab0 = msAbre;   // (Astra, v384, 2ª)
-      mesGuarda(cid, d, r.versao).then(function () { if (ab0 !== msAbre) return; mesGrav = false; api.toast(PARTE_NOME[k].charAt(0).toUpperCase() + PARTE_NOME[k].slice(1) + ' de ' + ctRot(cid) + ': conferido.'); desenha('manter'); },
+      if (v && k === 'tec' && !tecOk(d.tec)) { api.toast('O texto técnico está vazio ou tem ponto sem título ou sem texto: complete antes de marcar como conferido.', 6000); return; }
+      d[k].conf = v; mesGrav = true; var ab0 = msAbre;   // (Astra, v384, 2ª)
+      mesGuarda(cid, d, r.versao).then(function () { if (ab0 !== msAbre) return; mesGrav = false; api.toast(PARTE_NOME[k].charAt(0).toUpperCase() + PARTE_NOME[k].slice(1) + ' de ' + ctRot(cid) + (v ? ': conferido.' : ': falta conferir.')); desenha('manter'); },
         function (e) { if (ab0 !== msAbre) return; mesGrav = false; api.toast('Não deu para marcar: ' + erroTxt(e) + '.', 6000); mesCarrega(true); });
     }
     function mesCampo(t) {
@@ -6531,9 +6561,9 @@
         var k = b.dataset.k, r0 = mesRow(cid, mesAntDe(cid, mesSel, k)), base = b.dataset.zero ? null : r0 && r0.dados && r0.dados[k];   // zero (v448): "Começar em branco"
         if (k === 'textos') d[k] = base ? trocaMes(base, mesSoma(mesSel, -1), mesSel) : { servicos: [], ambiental: TXT_AMB, oae: '' };
         else d[k] = base ? JSON.parse(JSON.stringify(base)) : k === 'tec' ? { paras: [], pontos: [] } : k === 'equipe' ? { pessoas: [], equip: [] } : k === 'aval' ? { cond: {}, serv: {} } : { itens: {} };   // check, dren e amb: { itens }
-        d[k].conf = !base; delete d[k].fonte; delete d[k].de; if (base && P14_CAND.indexOf(cid) >= 0) d[k].de = mesAntDe(cid, mesSel, k);   // v367 (Sol): o copiado do mês anterior pede conferência
+        d[k].conf = !base && !b.dataset.zero; delete d[k].fonte; delete d[k].de; if (b.dataset.zero) d[k].de = ''; if (base && P14_CAND.indexOf(cid) >= 0) d[k].de = mesAntDe(cid, mesSel, k);   // v367 (Sol): o copiado do mês anterior pede conferência
       } else if (a === 'mes-add' && b.dataset.l === 'tec') { d.tec.pontos = d.tec.pontos || []; d.tec.pontos.push({ tit: 'Ponto ' + String(d.tec.pontos.length + 1).padStart(2, '0') + ' - KM ', txt: '' }); }
-      else if (a === 'mes-rm' && b.dataset.l === 'tec') { if (!window.confirm('Tirar este ponto do texto?')) return; d.tec.pontos.splice(Number(b.dataset.i), 1); }
+      else if (a === 'mes-rm' && b.dataset.l === 'tec') { if (!window.confirm('Tirar este ponto do texto?')) { ctSolta(); return; } d.tec.pontos.splice(Number(b.dataset.i), 1); }
       else if (a === 'mes-add') { if (b.dataset.l === 'pes') d.equipe.pessoas.push({ nome: '', frente: 'CAMPO', funcao: '' }); else d.equipe.equip.push({ nome: '', frente: 'CAMPO', qtd: 1 }); }
       else if (a === 'mes-rm') { (b.dataset.l === 'pes' ? d.equipe.pessoas : d.equipe.equip).splice(Number(b.dataset.i), 1); }
       else return;
@@ -8447,7 +8477,7 @@
       if (eqR && eqSujo && v !== pg && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return;
       if (v !== pg && !mesSai()) return;
       if (v !== pg && pg === 'medsup' && !msSai()) return;
-      if (v !== pg) { eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; if (pg === 'medsup') msLarga(); }
+      if (v !== pg) { ctSiac = false; eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; if (pg === 'medsup') msLarga(); }
       if (v !== pg && pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return; window.SupOaes.sai(); }   // v376
       ftAb = ''; ftMotAb = ''; ftMg++;   // v441: a janela das fotos não volta sozinha
       sujo = false; pg = v; desenha();
@@ -8516,7 +8546,7 @@
         if (a === 'pg-folha-x') { fechaFolha(); return; }
         if (a === 'pg' && b.closest('.sup-folha')) { if (b.dataset.v === pg) { fechaFolha(); return; } var dv = dmVolta, cv0 = ctVolta, pg0 = pg; pgFolha = false; dmVolta = false; ctVolta = ''; ir(b.dataset.v); if (pg === pg0) { dmVolta = dv; ctVolta = cv0; fechaFolha(); } return; }   /* a página aberta: só fecha (N14); a de cima de uma subpágina volta a ela, como na coluna do computador; troca recusada: a folha fecha e nada mais muda */
         if (ctNaTela()) { var af = document.activeElement; if (af && af !== b && f.contains(af) && /^(INPUT|TEXTAREA)$/.test(af.tagName)) af.blur(); ctSolta(); if (/^(ss-|mes-(parte|add|rm|grava)$)/.test(a)) ctPega(); }   // v448
-        if (a === 'pg') { if (b.closest('.sup-nav, .sup-abas')) { dmVolta = false; ctVolta = ''; } else if (b.closest('.sup-ct1')) ctVolta = cidAt(); if (/^mes:/.test(b.dataset.v) && b.dataset.v !== pg) { ctVolta = ''; if (!ctNaTela()) ctIr(b.dataset.rola || '', !!b.dataset.rola); } if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) return; if (!relOcupado()) selMed(b.dataset.mes); } var ro = b.dataset.rola; ir(b.dataset.v); if (ro && f) { var sc0 = f.querySelector('#supSec-' + ro), h40 = sc0 && sc0.querySelector('h4'); if (sc0) sc0.scrollIntoView({ block: 'start' }); if (h40) { h40.setAttribute('tabindex', '-1'); try { h40.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } } } }   // v434: o aviso do Painel abre já nos Textos do mês
+        if (a === 'pg') { var cvA = ctVolta, pgA = pg; if (b.closest('.sup-nav, .sup-abas')) { dmVolta = false; ctVolta = ''; } else if (b.closest('.sup-ct1')) ctVolta = cidAt(); if (/^mes:/.test(b.dataset.v) && b.dataset.v !== pg) { ctVolta = ''; if (!ctNaTela()) ctIr(b.dataset.rola || '', !!b.dataset.rola); } if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) { ctVolta = cvA; return; } if (!relOcupado()) selMed(b.dataset.mes); } var ro = b.dataset.rola; ir(b.dataset.v); if (pg === pgA) ctVolta = cvA; if (ro && f) { var sc0 = f.querySelector('#supSec-' + ro), h40 = sc0 && sc0.querySelector('h4'); if (sc0) sc0.scrollIntoView({ block: 'start' }); if (h40) { h40.setAttribute('tabindex', '-1'); try { h40.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } } } }   // v434: o aviso do Painel abre já nos Textos do mês
         else if (a === 'gravar') gravar(b.dataset.cid);
         else if (a === 'cert-salvar') certSalvar();
         else if (/^s3-/.test(a)) s3Acao(a);
@@ -8558,7 +8588,7 @@
         else if (a === 'a2-monta') a2Monta(b.dataset.p);   // v429 (A2)
         else if (a === 'a2-reler') { a2Ler(true); desenha('manter'); }
         else if (/^pac-/.test(a)) { if (pacObj()) pacObj().acao(a, b); }   // v373 (F5)
-        else if (a === 'av-tab') { avTab = b.dataset.v; desenha('manterY'); }
+        else if (a === 'av-tab') { if (ctNaTela() && b.dataset.v !== ctChave(ctSel) && !mesSai()) return; avTab = b.dataset.v; desenha('manterY'); }
         else if (/^ms-/.test(a)) msAcao(a, b);
         else if (a === 'pv-salvar') pvSalvar(b.dataset.cid);
         else if (/^pv-(copiar|png|img|bdp-copiar|bdp-img)$/.test(a) && pvAte[b.dataset.cid] === -1) api.toast('Escolha antes até qual medição vai a tabela.', 5000);
@@ -8627,7 +8657,7 @@
         if (t.hasAttribute && t.hasAttribute('data-ms-xlsx')) { var fx = t.files && t.files[0]; t.value = ''; msExcel(Number(t.getAttribute('data-ms-xlsx')), fx); return; }
         if (t.attributes && [].some.call(t.attributes, function (x) { return x.name.indexOf('data-pac-') === 0; })) { if (pacObj()) pacObj().muda(t); return; }   // v373 (F5)
         if (t.hasAttribute && t.hasAttribute('data-anx-pdf')) { var fp = t.files && t.files[0]; t.value = ''; anxJunta(t.getAttribute('data-anx-pdf'), fp); return; }   // v372
-        if (t.hasAttribute && t.hasAttribute('data-anx-up')) { anxEnviar(t.getAttribute('data-anx-up'), t.getAttribute('data-anx-nome'), t.files); t.value = ''; return; }   // v370
+        if (t.hasAttribute && t.hasAttribute('data-anx-up')) { var rU = relRef(); if (rU && medEntregue(rU.n)) { api.toast('A ' + rU.n + 'ª já foi entregue: só leitura.', 5000); t.value = ''; return; } anxEnviar(t.getAttribute('data-anx-up'), t.getAttribute('data-anx-nome'), t.files); t.value = ''; return; }   // v370
         if (t.hasAttribute && t.hasAttribute('data-assin-up')) { var fl = t.files && t.files[0]; assinEnviar(t.getAttribute('data-assin-up'), fl); t.value = ''; return; }
         if (t.hasAttribute && (t.hasAttribute('data-eq') || t.hasAttribute('data-eqp'))) eqCampo(t);
         if (t.hasAttribute && (t.hasAttribute('data-mn') || t.hasAttribute('data-mk') || t.hasAttribute('data-mc') || (t.hasAttribute('data-me') && t.tagName === 'SELECT') || (t.hasAttribute('data-mt') && t.tagName === 'SELECT'))) { mesCampo(t); if (t.getAttribute('data-mt') === 'oaeTeve') desenha('manter'); }
