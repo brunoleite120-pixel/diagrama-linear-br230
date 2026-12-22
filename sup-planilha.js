@@ -247,6 +247,7 @@
       var mNum = /^(\d+)ª/.exec(a29);
       if (!mNum) av.push('A capa do modelo não diz o número da medição (A29 = "' + a29 + '").');
       else if (+mNum[1] !== N - 1) throw new Error('a planilha escolhida é a ' + mNum[1] + 'ª; para a ' + N + 'ª o modelo é a planilha da ' + (N - 1) + 'ª');
+      var perAnt = norm(valor(cx, 'A33', ss).v);
       cx = poe(cx, 'A29', N + 'ª MEDIÇÃO PARCIAL'); cx = poe(cx, 'A33', 'PERÍODO: ' + dBr(med.ini) + ' A ' + dBr(med.fim));
       trocas.push('Capa: ' + N + 'ª e período ' + dBr(med.ini) + ' a ' + dBr(med.fim)); poeTx(ABA.CAPA, cx);
 
@@ -281,6 +282,8 @@
         if (vk.existe) { var kk = K[r] || 0; if (vk.f && CONTA.test(vk.ftxt || '') && typeof vk.v === 'number' && kk && Math.abs(vk.v - kk) < 1e-9) x = poeFv(x, 'K' + r, vk.ftxt, kk);   // v442: a conta da equipe (=436.7*2) que dá a quantidade do mês fica
           else if (vk.f || typeof vk.v !== 'number' || Math.abs(vk.v - kk) > 1e-12) { x = poe(x, 'K' + r, kk); mexidas++; } }
       }
+      var difQ = []; (med.base || []).forEach(function (b) { var v9 = b.l >= 13 && b.l <= 148 && typeof b.m === 'number' ? valor(x, 'I' + b.l, ss) : null; if (v9 && v9.existe && !v9.f && Math.abs((Number(v9.v) || 0) - b.m) > 1e-4) difQ.push('linha ' + b.l + ' (planilha ' + (Number(v9.v) || 0) + ', site ' + b.m + ')'); });
+      if (difQ.length) av.push('Quantidade anterior diferente entre a planilha e o acumulado da ' + (N - 1) + 'ª no site: ' + difQ.slice(0, 6).join('; ') + (difQ.length > 6 ? ' e mais ' + (difQ.length - 6) : '') + '; valeu a da planilha.');   // v442
       if (contas.length) trocas.push('Boletim: ' + contas.length + ' item(ns) com o executado anterior escrito como conta receberam o acumulado da ' + (N - 1) + 'ª (' + contas.join(', ') + ')');
       if (difBase) av.push(difBase + ' item(ns) com o acumulado da ' + (N - 1) + 'ª diferente entre a planilha e o site: valeu o da planilha (executado anterior).');
       // centavos cortados: a fórmula do valor (coluna L) usa TRUNC
@@ -810,7 +813,10 @@
       lista.forEach(function (a) {
         if (!/^xl\/worksheets\/sheet\d+\.xml$/.test(a.nome)) return;
         var s = td.decode(a.bytes), s2 = s.replace(/<c r="[A-Z]+\d+"[^>]*[^\/]>[\s\S]*?<\/c>/g, function (cc) {
-          if (cc.indexOf('<f') < 0 || /^<c [^>]*? t="/.test(cc)) return cc;
+          if (cc.indexOf('<f') < 0) return cc;
+          // v442: o texto guardado do número e do período da anterior (fórmulas que puxam a capa) já sai o deste mês: sem isso a conferência do site e a prévia do celular mostravam a anterior
+          if (/^<c [^>]*? t="str"/.test(cc)) return cc.replace(/<v>([^<]*)<\/v>/, function (m0, v) { v = norm(desesc(v)); return v === a29 ? '<v>' + esc(N + 'ª MEDIÇÃO PARCIAL') + '</v>' : perAnt && v === perAnt ? '<v>' + esc('PERÍODO: ' + dBr(med.ini) + ' A ' + dBr(med.fim)) + '</v>' : m0; });
+          if (/^<c [^>]*? t="/.test(cc)) return cc;
           return cc.replace(/<v>[^<]*<\/v>/g, '');
         });
         if (s2 !== s) a.bytes = te.encode(s2);

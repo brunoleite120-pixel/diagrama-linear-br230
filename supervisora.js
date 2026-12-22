@@ -6909,7 +6909,7 @@
           var dica = antes[x.c] ? 'Em branco, fica a descrição da ' + ordinal(u.n) + '.' : 'Em branco, sai só o nome do item do Boletim.';
           return '<div><b>' + nm + ' · ' + qtd(x.k) + ' ' + esc(x.un || '') + '</b>' +
             (pode ? '<label>Descrição do serviço<textarea data-msd="t|' + x.c + '" rows="3" maxlength="600"' + trav + ' placeholder="Ex.: LEVANTAMENTO COM DRONE DO TRECHO…">' + esc(y.t || '') + '</textarea></label>' : '<p>' + esc(y.t || '—') + '</p>') +
-            '<small class="' + (antes[x.c] || String(y.t || '').trim() ? 'sup-cinza' : 'sup-falta') + '">' + dica + '</small>' +
+            (String(y.t || '').trim() ? '' : '<small class="' + (antes[x.c] ? 'sup-cinza' : 'sup-falta') + '">' + dica + '</small>') +
             li.map(function (z, i) {
               return pode ? '<div class="sup-ms-mem-l"><input data-msd="e|' + x.c + '|' + i + '" value="' + esc(z.e || '') + '" maxlength="300" placeholder="Trecho, lote ou local" aria-label="' + nm + ', linha ' + (i + 1) + ': trecho, lote ou local"' + trav + '><input data-msd="q|' + x.c + '|' + i + '" inputmode="decimal" value="' + (z.q != null ? esc(qtd(z.q)) : '') + '" placeholder="Qtd." aria-label="' + nm + ', linha ' + (i + 1) + ': quantidade"' + trav + '><button type="button" class="sup-x" data-s="ms-mem-tira" data-c="' + x.c + '" data-i="' + i + '" aria-label="Tirar a linha ' + (i + 1) + ' do ' + nm + '"' + trav + '>×</button></div>'
                 : '<p>' + esc(z.e || '—') + (z.q != null ? ' · ' + qtd(z.q) : '') + '</p>';
@@ -6963,7 +6963,6 @@
       var pX = msLevPend(med.ref, dL, med.itens).map(function (it) { return msLevDe(it).prod + ': a quantidade medida é maior que a levantada no mês, e falta a escolha no Boletim do mês.'; });
       med.cts = {}; lista().forEach(function (c) { var m = /(\d{3})\/(20\d\d)/.exec(String(c.numero || api.ctNumero(c) || '')); if (m) med.cts[m[1]] = m[1] + '/' + m[2]; });   // v437: os anos certos dos contratos e o fim do 393
       var s3x = ctX('ct-393'); med.fimContrato = s3x ? String(prazo(s3x, 'exec') || '').slice(0, 10) : '';
-      var antX = ((msD && msD.meds) || []).filter(function (m) { return m.n === n - 1 && m.dados && typeof m.dados.acum === 'number'; })[0];   // v442: a conferência compara o executado anterior com o acumulado da anterior no site
       // (Sol, F5 1ª rodada) o Excel guarda de que medição saiu (estado, versão, valor): o Pacote só aceita o da fechada de agora
       var mX = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0], xInfo = { estado: mX ? mX.estado : 'novo', versao: mX ? mX.versao || 0 : 0, total: med.total };
       msXl = { n: n, vai: true }; desenha('manter');
@@ -6971,7 +6970,7 @@
         r.avisos = pX.concat(r.avisos);
         return Promise.all([comLeitor(), comAuditoria()]).then(function (x) {
           return x[0].ler(new Blob([r.bytes])).then(function (w) {
-            x[1].auditar(w.abas, { nome: r.nome, n: n, gerada: true, acumAnt: antX ? antX.dados.acum : null }).checks.forEach(function (c) { if (c.grau !== 'ok') r.avisos.push(c.cod + ' · ' + c.tit + ': ' + c.det); });
+            x[1].auditar(w.abas, { nome: r.nome, n: n, gerada: true }).checks.forEach(function (c) { if (c.grau !== 'ok') r.avisos.push(c.cod + ' · ' + c.tit + ': ' + c.det); });
             return r;
           });
         }).catch(function () { return r; });
