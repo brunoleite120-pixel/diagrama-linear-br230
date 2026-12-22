@@ -576,6 +576,7 @@
         var semCh = lista().filter(function (c) { if (ctSaiu(c, iso)) return false; var r = mesRow(c.id, iso), ra = mesRow(c.id, mesSoma(iso, -1)); return !(r && r.dados && (r.dados.chuva || r.dados.chuvaEsc)) && ra && ra.dados && ra.dados.chuva; });
         if (semCh.length) add('Cadastros', 'aviso', 'Chuva de ' + mesNome(iso) + ' que falta: ' + semCh.map(relRot).join(', ') + '.', relUne(semCh, iso), 'siac');
       }
+      if (ref) ftPend(ref, iso).forEach(function (r) { add('Cadastros', 'aviso', 'P' + r.id + ': ' + ftQt(r.pares.length) + ' no registro fotográfico do CT ' + r.sl.ct + '. Troque o arquivo ou diga por que manter.', [r.id], 'anx'); });   // v441
       // ICM (08A, 08B) e ICMNP ruim + péssimo (conferência 12)
       if (!icmLista) add('Cadastros', 'aviso', 'Lendo o ICM…', ['08A', '08B'], 'icm');
       else ['pav', 'npav'].forEach(function (k) {
@@ -3186,7 +3187,7 @@
     function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && (anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); }, 150); }
     // o que o Drive respondeu vale só para quem estava entrando: trocou a pessoa, a lista some e as respostas atrasadas são descartadas
     // v372 (Sol): trocou a pessoa, some também o que o PDF final guardou (resultados, bytes, contagens); o trabalho em andamento é descartado
-    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { anxSessao = x; ssEst = {}; anxDocs = {}; anxPdf = {}; fimBco = {}; fimTirar = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxUltW = {}; anxOcupa = ''; anxEnv = null; anxRestP = Promise.race([guardaRestaura(x) || Promise.resolve(), new Promise(function (ok) { setTimeout(ok, 5000); })]); /* (2ª revisão) o guardado no aparelho que não responde não prende a leitura do banco */ } return x; }
+    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { anxSessao = x; ssEst = {}; anxDocs = {}; anxPdf = {}; fimBco = {}; fimTirar = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxUltW = {}; anxOcupa = ''; anxEnv = null; ftZera(); anxRestP = Promise.race([guardaRestaura(x) || Promise.resolve(), new Promise(function (ok) { setTimeout(ok, 5000); })]); /* (2ª revisão) o guardado no aparelho que não responde não prende a leitura do banco */ } return x; }
     // ---------------- v376 (melhoria 9): o que custa caro fica guardado neste computador, por pessoa (a sessão entra só como impressão digital):
     // as páginas contadas de cada arquivo do Drive (id, tamanho e data) e os PDFs finais montados, até o pacote sair. Recarregar não perde nada;
     // o PDF guardado passa pelas mesmas conferências (anexos e dados mudaram → "velho"; marcas "a preencher").
@@ -3434,7 +3435,7 @@
       var row = mesRow(cid, rf.iso), d = JSON.parse(JSON.stringify((row && row.dados) || {}));
       d.anxUsar = d.anxUsar || {}; if (id) d.anxUsar[tipo] = [id]; else delete d.anxUsar[tipo];
       var ms = rf.iso, v0 = row ? row.versao : 0; anxUsarVai = true;
-      mesGravarH(cid, ms, d, v0).then(function (x) { anxUsarVai = false; if (!id) { api.toast('Escolha desfeita.', 3000); } if (mesRows) mesRows[cid + '|' + ms] = { contrato: cid, mes: ms, dados: d, versao: (x && x.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() }; }).then(function () { if (id) api.toast(nomeSl + ' de ' + ctRot(cid) + ': arquivo escolhido.', 4000); if (f && f.isConnected) desenha('manter'); },
+      mesGravarH(cid, ms, d, v0).then(function (x) { anxUsarVai = false; ftTroca(rf.n, function (r) { return 'ct-' + r.sl.ct === cid && anxTipo(r.sl.nome) === tipo; }); if (!id) { api.toast('Escolha desfeita.', 3000); } if (mesRows) mesRows[cid + '|' + ms] = { contrato: cid, mes: ms, dados: d, versao: (x && x.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() }; }).then(function () { if (id) api.toast(nomeSl + ' de ' + ctRot(cid) + ': arquivo escolhido.', 4000); if (f && f.isConnected) desenha('manter'); },
         function (e) { anxUsarVai = false; api.toast('Não deu para guardar a escolha: ' + erroTxt(e) + '.', 6000); mesCarrega(true); });
     }
     function anxDaConstrutora(tipo, l) {
@@ -3567,10 +3568,11 @@
           var arqs = (st.arqs || []).map(function (a) { return esc(anxNomeVer(a.nome)) + ' · ' + anxTam(a.tamanho || 0); }).join('<br>');
           var up = st.envia && api.pode() ? '<label class="btn small sup-anx-up">' + (st.ok && !st.ant ? 'Trocar' : 'Enviar') + '<input type="file" accept="application/pdf,.pdf" multiple data-anx-up="' + esc(st.key) + '" data-anx-nome="' + esc(sl.nome) + '"></label>' : '';
           lin += '<li class="sup-anx-li">' + ic + '<span class="sup-anx-t"><b>' + esc(sl.nome) + '</b> <small class="sup-cinza">CT ' + esc(sl.ct) + '</small>' +
-            (arqs ? '<small class="sup-anx-arq">' + arqs + '</small>' : '') + (!st.ok && st.txt ? '<small class="sup-anx-arq ' + (st.lendo ? 'sup-cinza' : 'sup-falta') + '">' + esc(st.txt) + '</small>' : '') + (!st.ok && !st.lendo && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + (st.ok && st.incerto ? '<small class="sup-anx-arq sup-falta">' + esc(st.incerto) + '</small>' : '') + (st.ok && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + '</span>' +
+            (arqs ? '<small class="sup-anx-arq">' + arqs + '</small>' : '') + (!st.ok && st.txt ? '<small class="sup-anx-arq ' + (st.lendo ? 'sup-cinza' : 'sup-falta') + '">' + esc(st.txt) + '</small>' : '') + (!st.ok && !st.lendo && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + (st.ok && st.incerto ? '<small class="sup-anx-arq sup-falta">' + esc(st.incerto) + '</small>' : '') + (st.ok && st.aviso ? '<small class="sup-anx-arq sup-falta">' + esc(st.aviso) + '</small>' : '') + ftChip(id, rf, sl, st) + '</span>' +
             (!st.ok && !st.lendo && st.outros && st.outros.length && api.pode() ? '<small class="sup-anx-arq">No Drive do contrato, sem nome reconhecido: ' + st.outros.map(function (o) { return esc(anxNomeVer(o.nome)) + ' <button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc(st.cid) + '" data-tipo="' + esc(st.tipo) + '" data-id="' + esc(o.id) + '" data-nome="' + esc(sl.nome) + '">Usar como ' + esc(sl.nome.toLowerCase()) + '</button>'; }).join(' · ') + '</small>' : '') +
             (st.ok ? '<span class="sup-sel ' + (st.cls === 'cin' ? 'sup-anx-cin' : st.cls) + '">' + esc(st.fonte) + '</span>' + (st.usado && api.pode() ? ' <button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc(st.usado.cid) + '" data-tipo="' + esc(st.usado.tipo) + '" data-id="" data-nome="' + esc(sl.nome) + '">Desfazer</button>' : '') : st.lendo ? '' : st.erro ? '<span class="sup-sel lar">não deu para conferir</span>' : '<span class="sup-sel lar">falta · ' + esc(st.orig) + '</span>') + up + '</li>';   // (Astra, v396)
         });
+        if (sls && !anxCel() && sls.some(function (sl) { return FT_TIPO[anxTipo(sl.nome)] && anxSit(sl, rf, id).ok; })) lin += '<li class="sup-anx-li sup-ft-bt"><span class="sup-anx-t"><small class="sup-anx-arq sup-cinza">As fotos são comparadas com as das três medições anteriores ao baixar o Word.</small></span><button type="button" class="btn small" data-s="ft-confere" data-p="' + esc(id) + '"' + (anxOcupa ? ' disabled' : '') + '>Conferir as fotos agora</button></li>';   // v441
         pr.lin = lin;   // v375 (F4): a lista vai para dentro da linha do relatório
         h += '<section class="sup-anx-g"><h4 class="sup-sub">P' + esc(x[0]) + ' · ' + esc(x[1]) + (sls ? ' <small class="sup-cinza">' + sls.length + (sls.length === 1 ? ' anexo' : ' anexos') + '</small>' : '') + '</h4>' + (lin.indexOf('<li') >= 0 ? '<ul class="sup-anx">' + lin + '</ul>' : lin) + '</section>';
       });
@@ -3578,7 +3580,7 @@
         (erros ? ' · ' + erros + ' não deu para conferir (Drive ou banco sem resposta) <button type="button" class="btn small" data-s="anx-tenta">Tentar de novo</button>' : lendo ? ' <button type="button" class="btn small" data-s="anx-tenta">Ler de novo</button>' : ' <button type="button" class="btn small" data-s="anx-tenta">Ler o Drive de novo</button>') +
         '. O P06 é feito fora do site: entra no pacote como PDF pronto (envie no Pacote). P09 e P14A saem pelo site, nas seções das OAEs no fim da página.</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
       if (semAnx.length) h += '<p class="sup-nota">Sem anexo: ' + esc(semAnx.join(', ')) + '.</p>';
-      return topo + relAudHtml() + res + relAnxHtml(rf, prods) + a2Html(rf);   // v429 (A2): P14A e P09 pelo site
+      return topo + relAudHtml() + res + relAnxHtml(rf, prods) + a2Html(rf) + ftJanela(rf);   // v429 (A2): P14A e P09 pelo site
     }
     // v375 (F4): "Conferir uma planilha" veio da página Relatórios
     // v406 (K3, T20): as 10 regras de sup-auditoria.js (o teste v406 confere que a lista bate com os add() de lá)
@@ -3972,7 +3974,7 @@
         function (e) { if (anxSess() === se) api.toast('O envio parou (' + ((e && e.message) || 'erro') + '): ' + feitos + ' de ' + l.length + ' foram. Escolha os arquivos de novo para mandar tudo.', 9000); })
         .then(function () {
           if (anxSess() !== se) return;   // (Sol, 4ª rodada) outra pessoa entrou: nada deste envio aparece nem mexe no estado dela
-          anxEnv = null;
+          anxEnv = null; if (feitos) ftTroca(rf.n, function (r) { return r.key === key; });   // v441
           delete anxDocs[s93.id + '|' + rf.n];
           // v372 (Neon): um anexo trocado deixa velhos o Word e o PDF final desta medição (não vão mais para o .zip)
           // (Sol, 2ª rodada) todas as medições: um anexo fixo (a ART, por exemplo) vale também nos meses seguintes
@@ -4056,7 +4058,7 @@
       return { sls: sls, sits: sls.map(function (sl) { return anxSit(sl, rf, id); }) };
     }
     // um arquivo do Drive, aos pedaços pelo Apps Script; os já trazidos ficam na memória (até ~400 MB) para juntar sem baixar de novo
-    function anxBaixa(dono, f, rotulo, se, semCache) {
+    function anxBaixa(dono, f, rotulo, se, semCache, quieto) {   // quieto (v441): não mexe na trava das outras operações (anxOcupa)
       var ck = f.id + '|' + f.tamanho + '|' + (f.modificado || '');
       if (anxCache[ck]) return Promise.resolve(anxCache[ck]);
       var partes = [], desde = 0, vazios = 0;
@@ -4071,7 +4073,7 @@
           if (f.modificado && r.modificado !== f.modificado) throw new Error(anxNomeVer(f.nome) + ' mudou no Drive enquanto era trazido; tente de novo');
           if (!u.length && desde < tot) { if (++vazios > 3) throw new Error('o Drive mandou ' + anxNomeVer(f.nome) + ' pela metade'); return new Promise(function (ok) { setTimeout(ok, 1500 * vazios); }).then(vai); }
           vazios = 0; partes.push(u); desde += u.length;
-          if (se == null || anxSess() === se) anxProg(rotulo + ': ' + anxNomeVer(f.nome) + ' · ' + anxTam(desde) + ' de ' + anxTam(tot));
+          if (!quieto && (se == null || anxSess() === se)) anxProg(rotulo + ': ' + anxNomeVer(f.nome) + ' · ' + anxTam(desde) + ' de ' + anxTam(tot));
           if (desde < tot) return vai();
           if (desde !== tot) throw new Error(anxNomeVer(f.nome) + ' não chegou inteiro');
           var b = new Uint8Array(tot), o = 0; partes.forEach(function (x) { b.set(x, o); o += x.length; });
@@ -4083,6 +4085,148 @@
       return vai();
     }
     function docB64(t) { var b = atob(t), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return u; }
+    // ---------------- v441 (correção 5): fotos já entregues. Ao contar as páginas para o Word (ou no botão), as fotos dos registros fotográficos
+    // são comparadas com as das três medições anteriores (sup-fotos.js, por semelhança). Só avisa: o motivo de manter fica no mês do 393
+    // (sup_mes.dados.fotosRep[chave do anexo] = { fp, q, mot, por, em }) e vale enquanto o arquivo for o mesmo. Não impede o Word nem o PDF final.
+    var FT_TIPO = { fotos: 1, 'fotos-sem': 1 }, FT_MESES = 3, ftSig = {}, ftRes = {}, ftMini = {}, ftAb = '', ftTodas = {}, ftMotAb = '', ftMotR = {}, ftVai = false, ftErr = '', ftMg = 0, ftP = null, ftSess = null;
+    function ftZera() { ftSess = null; ftSig = {}; ftRes = {}; ftMini = {}; ftAb = ''; ftTodas = {}; ftMotAb = ''; ftMotR = {}; ftVai = false; ftErr = ''; ftMg++; }
+    function comFotos() {
+      if (window.SupFotos) return comPdf().then(function () { return window.SupFotos; });
+      if (!ftP) ftP = comPdf().then(function () { return new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = 'sup-fotos.js'; sc.onload = function () { if (window.SupFotos) ok(window.SupFotos); else { sc.remove(); no(new Error('leitor de fotos incompleto')); } }; sc.onerror = function () { sc.remove(); no(new Error('sem sinal para carregar o leitor de fotos')); }; document.head.appendChild(sc); }); }).catch(function (e) { ftP = null; throw e; });
+      return ftP;
+    }
+    function ftCk(f) { return f.id + '|' + f.tamanho + '|' + (f.modificado || ''); }
+    // as impressões já tiradas ficam neste computador (como as páginas contadas): no mês seguinte só se baixa o que é novo
+    function ftRestaura(se) {
+      if (ftSess === se || !anxSessao) return Promise.resolve();
+      return Promise.race([guardaOp('pgs', 'readonly', function (st) { return st.get(guardaId(se) + '|fotos'); }).then(function (v) { if (anxSessao === se) { ftSess = se; var m = v && v.fotos || {}; for (var k in m) if (!ftSig[k]) ftSig[k] = m[k]; } }).catch(function () { }), new Promise(function (ok) { setTimeout(ok, 4000); })]);
+    }
+    function ftGuarda(se) {
+      if (!anxSessao || anxSessao !== se) return; var ks = Object.keys(ftSig), o = {}; ks.slice(-160).forEach(function (k) { o[k] = ftSig[k]; });
+      guardaOp('pgs', 'readwrite', function (st) { return st.put({ em: Date.now(), m: {}, fotos: o }, guardaId(se) + '|fotos'); }).catch(function () { });
+    }
+    function ftLe(SF, dono, f, rot, se) {
+      var k = ftCk(f); if (ftSig[k]) return Promise.resolve(ftSig[k]);
+      return anxBaixa(dono, f, rot, se).then(function (b) { return SF.ler(b); }).then(function (r) { if (anxSess() !== se) throw new Error('a pessoa entrando mudou'); ftSig[k] = r; ftGuarda(se); return r; });
+    }
+    function ftRef(rf, k) { var iso = mesSoma(rf.iso, -k); return { n: rf.n - k, iso: iso, ref: iso.slice(0, 7), fim: fimMes(iso) }; }
+    function ftSlots(d) { var l = []; (d.sls || []).forEach(function (sl, i) { if (FT_TIPO[anxTipo(sl.nome)] && d.sits[i] && d.sits[i].ok) l.push({ sl: sl, st: d.sits[i] }); }); return l; }
+    function ftEspera(fn, se) {   // a lista do Drive de um mês anterior (até 45 s)
+      return new Promise(function (ok) { var t0 = Date.now(); (function vai() { if (anxSess() !== se) { ok(null); return; } var x = fn(); if (!x.lendo) { ok(x); return; } if (Date.now() - t0 > 45000) { ok({ erro: 1 }); return; } setTimeout(vai, 400); })(); });
+    }
+    function ftConfere(id, rf, d, se) {
+      var l = ftSlots(d); if (!l.length) return Promise.resolve();
+      return comFotos().then(function (SF) { return ftRestaura(se).then(function () { return ftConfereTodos(SF, l, id, rf, se); }); });   // (Neon) sem o leitor, nada é baixado e o erro aparece
+    }
+    function ftConfereTodos(SF, l, id, rf, se) {
+      var c = Promise.resolve(), mesmo = function () { if (anxSess() !== se) throw new Error('a pessoa entrando mudou'); };   // (Neon, 2ª) trocou a pessoa: a fila para na hora
+      l.forEach(function (z) {
+        var r = { id: id, n: rf.n, key: z.st.key, fp: anxFp(z.st), sl: z.sl, tot: 0, pares: [], com: [], sem: [], erro: [], semLer: 0, folhas: 0 }, ag = [], ant = [], rot = 'Conferindo as fotos do CT ' + z.sl.ct;
+        c = c.then(function () {
+          mesmo(); return z.st.arqs.reduce(function (p, f) { return p.then(function () { return ftLe(SF, z.st.dono, f, rot, se); }).then(function (q) { r.semLer += q.semLer; r.folhas += q.folhas; q.fotos.forEach(function (x) { ag.push([x[0], x[1], x[2], f]); }); }); }, Promise.resolve());
+        });
+        for (var k = 1; k <= FT_MESES && rf.n - k >= 1; k++) (function (ra) {
+          c = c.then(function () { mesmo(); anxProg(rot + ': procurando a ' + ra.n + 'ª…'); return ftEspera(function () { return anxSit(z.sl, ra, id); }, se); }).then(function (sa) {
+            mesmo(); if (!sa || sa.erro || sa.incerto) { r.erro.push(ra.n); return; }
+            if (!sa.ok) { r.sem.push(ra.n); return; }
+            return sa.arqs.reduce(function (p, f) { return p.then(function () { return ftLe(SF, sa.dono, f, rot + ' com a ' + ra.n + 'ª', se); }).then(function (q) { q.fotos.forEach(function (x) { ant.push([x[0], x[1], x[2], f, ra.n, sa.dono]); }); }); }, Promise.resolve())
+              .then(function () { r.com.push(ra.n); }, function (e) { if (anxSess() !== se) throw e; r.erro.push(ra.n); });
+          });
+        })(ftRef(rf, k));
+        c = c.then(function () {
+          r.tot = ag.length;
+          SF.pares(ag, ant).forEach(function (q) { var a = ag[q.a], b = ant[q.b]; r.pares.push({ a: { p: a[0], o: a[1], f: a[3], dono: z.st.dono }, b: { p: b[0], o: b[1], f: b[3], n: b[4], dono: b[5] } }); });
+          if (anxSess() === se) ftRes[id + '|' + rf.n + '|' + r.key] = r;
+        }).catch(function (e) { if (anxSess() !== se) throw e; r.falhou = (e && e.message) || 'erro'; ftRes[id + '|' + rf.n + '|' + r.key] = r; });
+      });
+      return c;
+    }
+    function ftDe(id, rf, st) { var r = ftRes[id + '|' + rf.n + '|' + st.key]; return r && r.fp === anxFp(st) ? r : null; }
+    function ftMot(r, iso) { var x = (((mesRow('ct-393', iso) || {}).dados || {}).fotosRep || {})[r.key]; return x && x.fp === r.fp && x.mot ? x : null; }
+    function ftNs(l) { return l.map(function (n) { return n + 'ª'; }).join(', ').replace(/, ([^,]*)$/, ' e $1'); }
+    function ftQt(n) { return n + (n === 1 ? ' foto já entregue' : ' fotos já entregues'); }
+    function ftChip(id, rf, sl, st) {
+      if (!FT_TIPO[anxTipo(sl.nome)] || !st.ok) return '';
+      var r = ftDe(id, rf, st); if (!r) return '';
+      if (r.falhou) return '<small class="sup-anx-arq sup-falta">Não deu para conferir as fotos (' + esc(r.falhou) + ').</small>';
+      var nota = (r.erro.length ? ' Não deu para ler a ' + ftNs(r.erro) + '.' : '') + (r.semLer ? ' ' + r.semLer + (r.semLer === 1 ? ' imagem não pôde ser lida.' : ' imagens não puderam ser lidas.') : '') + (r.folhas > r.tot / 2 && r.folhas ? ' As páginas são folhas digitalizadas: a comparação é da folha inteira, não de cada foto.' : '');
+      if (r.pares.length) { var m = ftMot(r, rf.iso); return '<small class="sup-anx-arq"><button type="button" class="sup-lnk ' + (m ? '' : 'sup-falta') + '" data-s="ft-abre" data-p="' + esc(id) + '">' + ftQt(r.pares.length) + ' ›</button>' + (m ? ' Mantidas: ' + esc(m.mot) + ' <span class="sup-cinza">(' + esc(m.por || '') + ', ' + esc(dBr(m.em)) + ')</span>' : '') + esc(nota) + '</small>'; }
+      return '<small class="sup-anx-arq sup-cinza">' + (r.com.length ? r.tot + ' fotos comparadas com a ' + ftNs(r.com.slice().reverse()) + ': nenhuma repetida.' : 'Sem registro fotográfico das medições anteriores para comparar.') + esc(nota) + '</small>';
+    }
+    function ftTroca(n, bate) { Object.keys(ftRes).forEach(function (k) { if (ftRes[k].n === n && bate(ftRes[k])) delete ftRes[k]; }); }   // (Neon) anexo trocado: a conferência dele não vale mais
+    function ftLimpa(id, rf) {
+      var d = null, cur = relProdCur; try { d = anxDoRel(id, rf); } catch (e) { d = null; } relProdCur = cur;   // o relatório que está sendo montado continua o mesmo
+      if (d && !d.erro) ftTroca(rf.n, function (r) { return r.id === id && !d.sits.some(function (st) { return st.key === r.key && (st.lendo || st.erro || st.incerto || st.ok && anxFp(st) === r.fp); }); });
+    }
+    function ftDoRel(id, rf) {
+      ftLimpa(id, rf);
+      return Object.keys(ftRes).map(function (k) { return ftRes[k]; }).filter(function (r) { return r.id === id && r.n === rf.n && r.pares.length; });
+    }
+    function ftPend(rf0, iso) {   // para "O que falta": só avisa
+      var rf = { n: rf0.n, ref: rf0.ref, fim: rf0.fim, iso: rf0.iso || iso }, ids = {}; Object.keys(ftRes).forEach(function (k) { if (ftRes[k].n === rf.n) ids[ftRes[k].id] = 1; }); Object.keys(ids).forEach(function (id) { ftLimpa(id, rf); });   // (Neon, 2ª) trocado direto no Drive também sai
+      return Object.keys(ftRes).map(function (k) { return ftRes[k]; }).filter(function (r) { return r.n === rf.n && r.pares.length && !ftMot(r, rf.iso); });
+    }
+    function ftJanela(rf) {
+      if (!ftAb) return '';
+      var l = ftDoRel(ftAb, rf); if (!l.length) { ftAb = ''; return ''; }
+      var tot = l.reduce(function (a, r) { return a + r.pares.length; }, 0), ns = {}; l.forEach(function (r) { r.pares.forEach(function (q) { ns[q.b.n] = 1; }); });
+      var im = function (x) { var u = ftMini[ftCk(x.f) + '|' + x.o]; return u ? '<img src="' + esc(u) + '" alt="">' : '<span class="sup-ft-x">' + (ftErr ? 'sem imagem' : 'abrindo…') + '</span>'; };
+      return '<div class="sup-ft" role="dialog" aria-modal="true" aria-labelledby="supFtT"><div class="sup-ft-f" data-s="ft-fecha"></div><div class="sup-ft-c"><div class="sup-ft-h"><div><h4 id="supFtT">Fotos repetidas no P' + esc(ftAb) + ' da ' + rf.n + 'ª</h4><p>' + tot + (tot === 1 ? ' foto já foi entregue' : ' fotos já foram entregues') + ' na ' + ftNs(Object.keys(ns).map(Number).sort(function (a, b) { return a - b; })) + ': ' + l.map(function (r) { return r.pares.length + ' do CT ' + esc(r.sl.ct); }).join(', ').replace(/, ([^,]*)$/, ' e $1') + '.</p></div><button type="button" class="btn small" data-s="ft-fecha">Fechar</button></div>' +
+        (ftErr ? '<p class="sup-nota sup-falta">Não deu para abrir algumas fotos (' + esc(ftErr) + ').</p>' : '') + '<div class="sup-ft-r">' + l.map(function (r) {
+        var m = ftMot(r, rf.iso), mais = ftTodas[r.key], q = mais ? r.pares : r.pares.slice(0, 4), edita = api.pode() && !medEntregue(rf.n), pode = edita && !ftVai;
+        return '<section><h5>CT ' + esc(r.sl.ct) + ' · ' + esc(r.sl.nome) + ' <small class="sup-cinza">' + r.pares.length + ' de ' + r.tot + ' fotos</small></h5><div class="sup-ft-g">' + q.map(function (z) {
+          return '<div class="sup-ft-p"><figure>' + im(z.a) + '<figcaption><b>Agora</b>, p. ' + z.a.p + '</figcaption></figure><figure>' + im(z.b) + '<figcaption><b>Já entregue</b> na ' + z.b.n + 'ª, p. ' + z.b.p + '</figcaption></figure></div>';
+        }).join('') + '</div>' + (r.pares.length > 4 && !mais ? '<p><button type="button" class="sup-lnk" data-s="ft-mais" data-k="' + esc(r.key) + '">Ver as outras ' + (r.pares.length - 4) + '</button></p>' : '') +
+          (m ? '<p class="sup-nota">Mantidas por ' + esc(m.por || '') + ' em ' + esc(dBr(m.em)) + ': ' + esc(m.mot) + '</p>' : '') +
+          (!edita ? '' : ftMotAb === r.key ? '<label class="sup-ms-lm">Por que manter as fotos? A frase fica no mês, com o seu nome.<textarea data-ft-mot="' + esc(r.key) + '" rows="2" maxlength="400">' + esc(ftMotR[r.key] != null ? ftMotR[r.key] : m ? m.mot : '') + '</textarea></label><div class="sup-ms-lb"><button type="button" class="btn small primary" data-s="ft-ok" data-k="' + esc(r.key) + '"' + (pode ? '' : ' disabled') + '>' + (ftVai ? 'Gravando…' : 'Guardar o motivo') + '</button><button type="button" class="btn small" data-s="ft-nao" data-k="' + esc(r.key) + '">Cancelar</button></div>'
+            : '<div class="sup-ms-lb"><button type="button" class="btn small' + (m ? '' : ' primary') + '" data-s="ft-troca" data-k="' + esc(r.key) + '">Trocar o arquivo</button><button type="button" class="btn small" data-s="ft-mot" data-k="' + esc(r.key) + '">' + (m ? 'Mudar o motivo' : 'Manter e dizer por quê') + '</button></div>') + '</section>';
+      }).join('') + '</div></div></div>';
+    }
+    function ftMinis(rf) {   // as miniaturas do que está à vista
+      var se = anxSess(), id = ftAb, por = {};
+      ftDoRel(id, rf).forEach(function (r) { (ftTodas[r.key] ? r.pares : r.pares.slice(0, 4)).forEach(function (q) { [q.a, q.b].forEach(function (x) { var k = ftCk(x.f); if (!ftMini[k + '|' + x.o]) { por[k] = por[k] || { f: x.f, dono: x.dono, l: [] }; if (por[k].l.indexOf(x.o) < 0) por[k].l.push(x.o); } }); }); });
+      var ks = Object.keys(por), g = ++ftMg, vivo = function () { return anxSess() === se && ftMg === g && ftAb === id; }; ftErr = ''; if (!ks.length) return;   // (Neon) uma fila por vez, que para ao fechar
+      comFotos().then(function (SF) {
+        return ks.reduce(function (p, k) {
+          return p.then(function () { if (!vivo()) return; return anxBaixa(por[k].dono, por[k].f, '', se, false, true).then(function (b) { return SF.minis(b, por[k].l); }).then(function (o) { if (anxSess() !== se) return; for (var q in o) ftMini[k + '|' + q] = o[q]; }, function (e) { if (vivo()) ftErr = (e && e.message) || 'erro'; }).then(function () { if (vivo() && anxNaTela()) desenha('manter'); }); });
+        }, Promise.resolve());
+      }).catch(function (e) { if (!vivo()) return; ftErr = (e && e.message) || 'erro'; if (anxNaTela()) desenha('manter'); });
+    }
+    function ftFecha() { var id = ftAb; ftAb = ''; ftMotAb = ''; ftMg++; desenha('manter'); var b = f && f.querySelector('[data-s="ft-abre"][data-p="' + id + '"]'); if (b) b.focus({ preventScroll: true }); }
+    function ftAcao(a, b) {
+      var rf = relRef(), k = b.dataset.k, se = anxSess(); if (!rf) return;
+      if (a === 'ft-confere') {
+        if (anxOcupa || relGera || anxEnv) { api.toast('Espere terminar o que está em andamento.', 4000); return; }
+        var id = b.dataset.p, d = anxDoRel(id, rf); if (d.erro) { api.toast(d.erro, 4000); return; }
+        anxProg('Conferindo as fotos do P' + id + '…'); desenha('manter');
+        ftConfere(id, rf, d, se).catch(function (e) { if (anxSess() === se) api.toast('Não deu para conferir as fotos: ' + ((e && e.message) || 'erro') + '.', 7000); }).then(function () {
+          if (anxSess() !== se) return; anxOcupa = ''; var q = ftDoRel(id, rf).reduce(function (z, r) { return z + r.pares.length; }, 0);
+          if (q) { api.toast('P' + id + ': ' + ftQt(q) + '. Veja no anexo.', 6000); anxAberto[id] = true; } if (anxNaTela()) desenha('manter');
+        }); return;
+      }
+      if (a === 'ft-abre') { if (anxOcupa) { api.toast('Espere terminar o que está em andamento.', 4000); return; } ftAb = b.dataset.p; ftMotAb = ''; desenha('manter'); var x = f.querySelector('.sup-ft .btn'); if (x) x.focus({ preventScroll: true }); ftMinis(rf); return; }
+      if (a === 'ft-fecha') { ftFecha(); return; }
+      if (a === 'ft-mais') { ftTodas[k] = 1; desenha('manter'); ftMinis(rf); return; }
+      if (a === 'ft-mot') { ftMotAb = k; desenha('manter'); var ta = f.querySelector('[data-ft-mot]'); if (ta) ta.focus(); return; }
+      if (a === 'ft-nao') { ftMotAb = ''; delete ftMotR[k]; desenha('manter'); return; }
+      if (a === 'ft-troca') {
+        anxAberto[ftAb] = true; ftAb = ''; desenha('manter'); var up = f.querySelector('[data-anx-up="' + k + '"]');
+        if (up) { up.closest('li').scrollIntoView({ block: 'center' }); up.focus({ preventScroll: true }); up.click(); } else api.toast('Só o Administrador e o engenheiro enviam arquivos.', 5000); return;
+      }
+      if (a === 'ft-ok') {
+        var r = ftDoRel(ftAb, rf).filter(function (z) { return z.key === k; })[0], tx = f.querySelector('[data-ft-mot="' + k + '"]'), mot = String(tx ? tx.value : '').replace(/\s+/g, ' ').trim();
+        if (!r || ftVai || !api.pode() || medEntregue(rf.n)) return;
+        if (mot.length < 5) { api.toast('Escreva o motivo de manter as fotos.', 4000); if (tx) tx.focus(); return; }
+        var iso = rf.iso, ab0 = msAbre, row = mesRow('ct-393', iso), dd = JSON.parse(JSON.stringify((row && row.dados) || {}));
+        dd.fotosRep = dd.fotosRep || {}; dd.fotosRep[k] = { fp: r.fp, q: r.pares.length, mot: mot.slice(0, 400), por: api.nome(), em: hoje() };
+        ftVai = true; ftMotR[k] = mot; desenha('manter');
+        mesGravarH('ct-393', iso, dd, row ? row.versao : 0).then(function (y) {
+          if (anxSess() !== se || ab0 !== msAbre) return; ftVai = false; ftMotAb = ''; delete ftMotR[k];
+          if (mesRows) mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: dd, versao: (y && y.versao) || (row ? row.versao + 1 : 1), por: api.nome(), em: new Date().toISOString() };
+          api.toast('Motivo guardado.', 4000); desenha('manter');
+        }, function (e) { if (anxSess() !== se || ab0 !== msAbre) return; ftVai = false; mesCarrega(true); api.toast('Não deu para guardar o motivo (' + erroTxt(e) + '). O texto continua na tela: tente de novo.', 8000); desenha('manter'); });
+      }
+    }
     // páginas de um anexo (soma dos arquivos); o número fica guardado pelo id e tamanho do arquivo
     function anxConta(sl, st, se) {
       var tot = 0, c = Promise.resolve();
@@ -4229,7 +4373,7 @@
         if (pp.erro || pp.faltas) throw new Error(pp.erro || ('ainda falta no relatório: ' + pp.faltas.join('; ')));
         var noPlano = (pp.plano.corpo || []).filter(function (it) { return it && it.t === 'anexo'; }).map(function (it) { return it.nome + '|' + it.ct; }).join(';');
         if (noPlano !== d.sls.map(function (sl) { return sl.nome + '|' + sl.ct; }).join(';')) throw new Error('a lista de anexos mudou enquanto o Word era montado: tente de novo');
-        return anxContaTodos(id, d, se);
+        return anxContaTodos(id, d, se).then(function (nsC) { return ftConfere(id, rf, d, se).catch(function () { }).then(function () { return nsC; }); });   // v441: as fotos só avisam
       }).then(function (r) {
         ns = r;
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
@@ -4248,7 +4392,7 @@
         if (anxDfp(id, rf) !== dfpW) throw new Error('os dados do relatório mudaram enquanto o Word era montado: baixe o Word de novo');
         if (relChave(relRef(), id) !== ch) throw new Error('a medição ou o corte mudou enquanto o Word era montado: clique de novo');
         // v397 (Neon, v392): o Word só vale (e o PDF anterior só sai) depois de salvo; cancelado ou com erro, fica como estava
-        return Promise.resolve(api.salvarArq(nome, blob, 'P' + id + ': ' + (soma ? 'Word com ' + soma + (soma === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word pronto (sem anexo)') + '. Abra no Word, confira e salve em PDF.')).then(function (stS) {
+        return Promise.resolve(api.salvarArq(nome, blob, 'P' + id + ': ' + (soma ? 'Word com ' + soma + (soma === 1 ? ' página reservada' : ' páginas reservadas') + ' para os anexos' : 'Word pronto (sem anexo)') + '. Abra no Word, confira e salve em PDF.' + (function () { var q = ftPend(rf).filter(function (z) { return z.id === id; }).reduce(function (a, z) { return a + z.pares.length; }, 0); return q ? ' Atenção: ' + ftQt(q) + ' (veja nos Anexos).' : ''; })())).then(function (stS) {
           if (anxSess() !== se) return;
           if (stS === 'cancelado' || stS === 'erro') { anxPdf[k0] = Object.assign({}, ant0, { fase: ant0.fase === 'word' ? '' : ant0.fase }); /* (Astra, v397) volta inteiro, com erro e guardado */ api.toast('P' + id + ': o Word não foi salvo' + (stS === 'cancelado' ? ' (cancelado)' : '') + '; nada mudou.', 6000); return; }
           anxUltW[k0] = { gid: gid, nome: nome, dfp: dfpW };
@@ -7583,6 +7727,7 @@
         if (cqL[0]) cqL[0].focus({ preventScroll: true });
         if (!cq2.contains(document.activeElement)) { var cqF = cq2.querySelector('.sup-oa-tb[aria-pressed="true"]') || cq2.querySelector('[data-esc-fecha]'); if (cqF) { cqF.setAttribute('data-foco-auto', '1'); cqF.focus({ preventScroll: true }); } }
       }
+      if (ftAb) { var ftX = f.querySelector('.sup-ft'); if (ftX && !ftX.contains(document.activeElement)) { var ftY = ftX.querySelector('.btn'); if (ftY) ftY.focus({ preventScroll: true }); } }   // v441: o foco não sai da janela das fotos num redesenho
       if (foF) { var fe = foF === 'x' ? f.querySelector('.sup-fo-x') : f.querySelector('.sup-fo-li[data-v="' + foF + '"]'); if (fe) fe.focus({ preventScroll: true }); }
       // avaliação e check list: no celular a tabela abre já no fim (o mês escolhido fica à direita)
       Array.prototype.forEach.call(f.querySelectorAll(LADO), function (g) {
@@ -7616,6 +7761,7 @@
       if (v !== pg && pg === 'medsup' && !msSai()) return;
       if (v !== pg) { eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; if (pg === 'medsup') msLarga(); }
       if (v !== pg && pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return; window.SupOaes.sai(); }   // v376
+      ftAb = ''; ftMotAb = ''; ftMg++;   // v441: a janela das fotos não volta sozinha
       sujo = false; pg = v; desenha();
       var h = f && f.querySelector('.sup-pg h3'); if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
     }
@@ -7667,12 +7813,12 @@
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
       icmMesErr = {}; dmErr = ''; pacErr = '';   // (Neon, v390/v391) reabrir a janela tenta de novo
-      mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; msOaeAb = false; msOaeCand = null; msOaeVai = false; msOaeErr = ''; msOaeLe = {}; msLevAb = null; msLevTx = null; icmListaErr = false; chCola = ''; chColaT = ''; chTodos = false; chGrav = false; pvDados = {}; pvErr = {}; pvVai = {}; ssEst = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
+      mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; msOaeAb = false; msOaeCand = null; msOaeVai = false; msOaeErr = ''; msOaeLe = {}; msLevAb = null; msLevTx = null; icmListaErr = false; chCola = ''; chColaT = ''; chTodos = false; chGrav = false; ftAb = ''; ftMotAb = ''; ftVai = false; ftMg++; pvDados = {}; pvErr = {}; pvVai = {}; ssEst = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera();
       // v402 (C15): virou o aparelho ou mudou a largura da janela: a página se refaz no jeito certo (celular ou computador), sem perder rolagem nem o que se digita
       mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
       try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
       pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
-      if (f.parentNode) f.parentNode.podeFechar = function () { if (window.SupOaes && window.SupOaes.janela && window.SupOaes.janela()) return false;   /* v411: a janela do croqui fecha sozinha */ var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
+      if (f.parentNode) f.parentNode.podeFechar = function () { if (window.SupOaes && window.SupOaes.janela && window.SupOaes.janela()) return false;   /* v411: a janela do croqui fecha sozinha */ if (ftAb && f && f.querySelector('.sup-ft')) { ftFecha(); return false; } var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
         if (!b) return;
@@ -7705,6 +7851,7 @@
         else if (a === 'oa-carrega') { oaErr = ''; desenha('manter'); }   // v376: sup-oaes.js não carregou; de novo
         else if (/^oa-/.test(a)) { if (window.SupOaes) window.SupOaes.acao(oaCtx(), a, b); }   // v376: OAEs   // F3: a grade Dados do mês
         // v372: os botões da página Anexos (o "Tentar de novo" da v370 ficava dentro do mesAcao e nunca era chamado)
+        else if (/^ft-/.test(a)) ftAcao(a, b);   // v441
         else if (a === 'anx-tenta') anxTenta();
         else if (a === 'anx-usar') anxUsar(b.dataset.cid, b.dataset.tipo, b.dataset.id, b.dataset.nome);
         else if (a === 'anx-abre') { anxAberto[b.dataset.p] = !anxAberto[b.dataset.p]; if (!anxAberto[b.dataset.p]) anxTodos = false; desenha('manter'); }
@@ -7794,6 +7941,8 @@
         var cqC = f.querySelector('.sup-oa-cheia');
         if (cqC && e.key === 'Escape') { var cqB = cqC.querySelector('[data-s="oa-cq-cheia"]'); e.preventDefault(); e.stopPropagation(); if (cqB && window.SupOaes) window.SupOaes.acao(oaCtx(), 'oa-cq-cheia', cqB); return; }
         if (cqC && e.key === 'Tab') { var cqF = [].filter.call(cqC.querySelectorAll('button:not([disabled]), select:not([disabled]), a[href], input:not([disabled])'), function (z) { return z.getClientRects().length; }), cqI = cqF.indexOf(document.activeElement); if (cqF.length && (e.shiftKey ? cqI <= 0 : cqI === cqF.length - 1 || cqI < 0)) { e.preventDefault(); cqF[e.shiftKey ? cqF.length - 1 : 0].focus(); return; } }
+        var ftV = ftAb && f.querySelector('.sup-ft');   // v441: o Tab não sai da janela das fotos
+        if (ftV && e.key === 'Tab') { var ftB = ftV.querySelectorAll('button:not([disabled]), textarea'), ftI = Array.prototype.indexOf.call(ftB, document.activeElement); if (ftB.length && (e.shiftKey ? ftI <= 0 : ftI === ftB.length - 1 || ftI < 0)) { e.preventDefault(); ftB[e.shiftKey ? ftB.length - 1 : 0].focus(); } return; }
         var foV = pgFolha && f.querySelector('.sup-folha'); if (foV && !foV.getClientRects().length) foV = null;   /* aberta e à vista (no computador ela não aparece) */
         if (e.key === 'Tab' && foV) { var fb = foV.querySelectorAll('button'), i0 = Array.prototype.indexOf.call(fb, document.activeElement); if (fb.length && (e.shiftKey ? i0 <= 0 : i0 === fb.length - 1 || i0 < 0)) { e.preventDefault(); fb[e.shiftKey ? fb.length - 1 : 0].focus(); } return; }   /* o Tab não sai da folha */
         var r = e.target.closest && e.target.closest('tr[data-s]');
@@ -7803,6 +7952,7 @@
       f.addEventListener('input', function (e) {
         if (e.target.hasAttribute && e.target.hasAttribute('data-ch-cola')) { chColaT = e.target.value; return; }   // v439
         if (e.target.hasAttribute && e.target.hasAttribute('data-msl')) { msLevTx = e.target.value; return; }   // v438
+        if (e.target.hasAttribute && e.target.hasAttribute('data-ft-mot')) { ftMotR[e.target.getAttribute('data-ft-mot')] = e.target.value; return; }   // v441
         if (e.target.hasAttribute('data-ssn')) { ssCampo(e.target); return; }   // v434: o nome curto do serviço
         if (e.target.hasAttribute('data-pac-ent')) { if (pacObj()) pacObj().muda(e.target); return; }   // v392 (N15): o processo SEI fica guardado a cada letra
         if (e.target.hasAttribute('data-oa')) { if (window.SupOaes) window.SupOaes.campo(oaCtx(), e.target); return; }   // v376
