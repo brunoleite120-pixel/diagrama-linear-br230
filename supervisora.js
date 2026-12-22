@@ -4224,7 +4224,7 @@
         anxProg('Conferindo as fotos do P' + id + '…'); desenha('manter');
         ftConfere(id, rf, d, se).catch(function (e) { if (anxSess() === se) api.toast('Não deu para conferir as fotos: ' + ((e && e.message) || 'erro') + '.', 7000); }).then(function () {
           if (anxSess() !== se) return; anxOcupa = ''; var q = ftDoRel(id, rf).reduce(function (z, r) { return z + r.pares.length; }, 0);
-          if (q) { api.toast('P' + id + ': ' + ftQt(q) + '. Veja no anexo.', 6000); anxAberto[id] = true; } if (anxNaTela()) desenha('manter');
+          if (q) { api.toast('P' + id + ': ' + ftQt(q) + '. Veja no anexo.', 6000); anxAberto[id] = true; } if (anxNaTela()) desenha('manter'); else semSolta();
         }); return;
       }
       if (a === 'ft-abre') { if (anxOcupa) { api.toast('Espere terminar o que está em andamento.', 4000); return; } ftAb = b.dataset.p; ftMotAb = ''; desenha('manter'); var x = f.querySelector('.sup-ft .btn'); if (x) x.focus({ preventScroll: true }); ftMinis(rf); return; }
@@ -7751,7 +7751,7 @@
       return o;
     }
     // grava por cima da versão mais nova que o site leu; o mês preso é o da medição escolhida
-    function semSolta() { if (f && f.isConnected && pg === 'semanais' && !(document.activeElement && /^(text|textarea)$/.test(document.activeElement.type || ''))) desenha('manter'); }   // acabou um envio ou PDF: os botões dos semanais voltam (sem apagar a legenda que está sendo escrita)
+    function semSolta() { if (f && f.isConnected && pg === 'semanais') desenha('manter'); }   // acabou um envio ou PDF: os botões dos semanais voltam (o que está sendo escrito já está guardado, e 'manter' devolve o cursor)
     function semGrava(cid, iso, mudar) {
       var no = function (t) { return Promise.reject(new Error(t)); };
       if (mesGrav || mesR) return no('há outra gravação ou edição aberta'); if (!api.pode()) return no('sem permissão');
