@@ -3578,7 +3578,7 @@
       });
       var res = '<p class="sup-nota">' + (lendo ? 'Procurando no Drive… ' : '') + tot + ' anexos nos relatórios' + (falt ? ' · <b class="sup-falta">' + falt + ' faltam</b>' : lendo || erros ? '' : ' · nenhum falta') +
         (erros ? ' · ' + erros + ' não deu para conferir (Drive ou banco sem resposta) <button type="button" class="btn small" data-s="anx-tenta">Tentar de novo</button>' : lendo ? ' <button type="button" class="btn small" data-s="anx-tenta">Ler de novo</button>' : ' <button type="button" class="btn small" data-s="anx-tenta">Ler o Drive de novo</button>') +
-        '. O P06 é feito fora do site: entra no pacote como PDF pronto (envie no Pacote). P09 e P14A saem pelo site, nas seções das OAEs no fim da página.</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
+        '. O P06, o P13 e o P15E são feitos fora do site: entram no pacote como PDF pronto (envie no Pacote). P09 e P14A saem pelo site, nas seções das OAEs no fim da página.</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
       if (semAnx.length) h += '<p class="sup-nota">Sem anexo: ' + esc(semAnx.join(', ')) + '.</p>';
       return topo + relAudHtml() + res + relAnxHtml(rf, prods) + a2Html(rf) + ftJanela(rf);   // v429 (A2): P14A e P09 pelo site
     }
@@ -3639,11 +3639,24 @@
     // (no 393, sup_mes.dados.externos[id] = { aplica, por, em }). O P06 se aplica enquanto o 709 estiver na supervisão; P09 e P14A pedem a decisão.
     // v429 (A2): o P06 continua feito fora do site (PDF pronto, enviado no Pacote); P09 e P14A saem pelo site (as seções das OAEs em
     // Relatórios e anexos); um PDF de fora já enviado para eles num mês antigo continua valendo.
-    var EXTS = [['06', 'Sinalização (709)'], ['09', 'Por demanda (OAEs)'], ['14A', 'Inspeção de pontes']];
-    function extAplica(id, iso) {
+    // v443: P13 e P15E também são feitos fora do site (PDF pronto, enviado no Pacote; podem ser vários arquivos). Sem decisão da pessoa,
+    // vale o boletim da medição: tem quantidade, se aplica; não tem, fica de fora. A decisão gravada (extGrava) continua mandando.
+    var EXTS = [['06', 'Sinalização (709)'], ['09', 'Por demanda (OAEs)'], ['13', 'Levantamentos e ensaios'], ['14A', 'Inspeção de pontes'], ['15E', 'Projetos de pontos críticos']];
+    var EXT_SITE = { '09': 1, '14A': 1 }, EXT_BOL = { '13': /^PRODUTO\s*13(?![0-9])/i, '15E': /^PRODUTO\s*15\s*-?\s*E(?![A-Z0-9])/i };
+    // a quantidade do produto no boletim do mês, em qualquer das etapas; null = não há boletim lido (medição não começada)
+    function extBol(id, iso, n) {   // (Neon) pelo número da medição; pelo mês só quando não há número
+      var re = EXT_BOL[id], ref = String(iso || '').slice(0, 7), its = null;
+      var m = re && (n || ref) ? ((msD && msD.meds) || []).filter(function (x) { return n ? x.n === n : String(x.ref || '').slice(0, 7) === ref; })[0] : null;
+      if (!m) return null;
+      if (m.estado === 'rascunho') { try { its = msUlt() ? msConta(msUlt(), m.dados || {}).itens : null; } catch (e) { its = null; } }
+      else its = (m.dados || {}).itens || null;
+      return its && its.length ? its.reduce(function (a, it) { return a + (re.test(String(it.d || '').trim()) ? Number(it.k) || 0 : 0); }, 0) : null;
+    }
+    function extAplica(id, iso, n) {
       var r = mesRow('ct-393', iso), d = (((r && r.dados) || {}).externos || {})[id];
       if (d && typeof d.aplica === 'boolean') return d.aplica;
       if (id === '06') { var c7 = ctX('ct-709'); return c7 ? !ctSaiu(c7, iso) : false; }
+      if (EXT_BOL[id]) { var q = extBol(id, iso, n); return q == null ? null : q > 1e-9; }   // v443
       return null;
     }
     function extDe(id, iso) { var r = mesRow('ct-393', iso); return (((r && r.dados) || {}).externos || {})[id] || null; }
@@ -3909,8 +3922,8 @@
           (tem || p.err ? '<button type="button" class="btn small" data-s="anx-abre" data-p="' + esc(p.id) + '" aria-expanded="' + !!ab + '">' + (ab ? 'Fechar' : 'Anexos') + '</button>' : '') + acoes + '</span></li>' +
           (ab && (tem || p.lin) ? '<li class="sup-ra-anx"><ul class="sup-anx">' + (tem ? p.lin : '<li class="sup-anx-li">' + p.lin + '</li>') + '</ul></li>' : '');
       });
-      var foraV = EXTS.filter(function (x) { return x[0] === '06'; }).map(function (x) {   // v429 (A2): P09 e P14A têm as seções das OAEs
-        var ap = extAplica(x[0], rf.iso), s93 = ctX('ct-393'), a = anxPode() && s93 ? anxLer(s93, rf.n) : null, fs = a && a.estado === 'ok' ? anxDaSup('ext-' + x[0], a.l) : null;
+      var foraV = EXTS.filter(function (x) { return !EXT_SITE[x[0]]; }).map(function (x) {   // v429 (A2): P09 e P14A têm as seções das OAEs
+        var ap = extAplica(x[0], rf.iso, rf.n), s93 = ctX('ct-393'), a = anxPode() && s93 ? anxLer(s93, rf.n) : null, fs = a && a.estado === 'ok' ? anxDaSup('ext-' + x[0], a.l) : null;
         var sel = ap === false ? ['não se aplica', 'cz'] : ap == null ? ['decidir', 'az'] : fs && fs.length && !fs.aviso ? ['PDF enviado', 'ok'] : a && a.estado === 'lendo' ? ['procurando', 'cz'] : ['falta o PDF', 'lar'];
         return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic' + (sel[1] === 'ok' ? ' ok' : sel[1] === 'lar' ? ' falta' : '') + '"></span><span class="sup-anx-t"><b>P' + esc(x[0]) + ' · ' + esc(x[1]) + '</b><small class="sup-cinza">feito fora do site: entra no pacote como PDF pronto</small></span><span class="sup-sel ' + sel[1] + '">' + esc(sel[0]) + '</span><span class="sup-ra-bts"><button type="button" class="btn small" data-s="pg" data-v="pacote">Pacote ›</button></span></li>';
       }).join('');
@@ -4004,6 +4017,7 @@
       '05A': '03 - PRODUTO 05A - Supervisão da Execução das Obras e Serviços de Conservação', '05B': '03 - PRODUTO 05B - Supervisão da Execução das Obras e Serviços de Conservação',
       '06': '04 - PRODUTO 06 - Supervisão da Execução dos Programas de Sinalização e Segurança', '07': '05 - PRODUTO 7 - Supervisão e Apoio à Fiscalização de Obras e Serviços de Reabilitação de OAE',
       '08A': '06 - PRODUTO 08A - Levantamento do Índice de Condição da Manutenção - ICM', '08B': '06 - PRODUTO 08B - Levantamento do Índice de Condição da Manutenção - ICMNP',
+      '13': '09 - PRODUTO 13 - Realização de Levantamentos e Ensaios Adicionais', '15E': '11 - PRODUTO 15E - Elaboração de Projetos Básico e Executivo de Pontos Críticos eou Pontos Localizados',   // v443: as pastas da 47ª
       '14C': '10 - PRODUTO 14C - Supervisão e Apoio à Fiscalização de Obras de Contenções', '14D': '10 - PRODUTO 14D - Supervisão e Apoio à Fiscalização de Obras Geotécnicas',
       '14E': '10 - PRODUTO 14E - Supervisão e Apoio à Fiscalização de Obras de Pontos Críticos eou Pontos Localizados' };
     function anxCel() { try { return window.matchMedia(CORTE_CEL).matches; } catch (e) { return false; } }   // v402 (C15): o mesmo corte do CSS (antes 899 px aqui, 700 e 720 no CSS)
@@ -4546,7 +4560,7 @@
         anxPdf: function () { var rf0 = relRef(); if (rf0) fimBancoLer(rf0.n); return anxPdf; }, fimBancoAviso: fimBancoAviso, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel,
         frescos: function () { var rf = relRef(); return dadosFrescos(rf ? rf.iso : null); },   // (Sol, 20ª) relê assinaturas, meses e a medição antes de baixar ou enviar
-        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?|' + assinMuda; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, certAt: certAt, lista: lista, relRot: relRot, mesLido: function () { mesCarrega(); return mesLido(); }, mesErro: function () { return mesErr; }, mesRele: function () { mesCarrega(true); }, EXTS: EXTS, extAplica: extAplica, extDe: extDe, extGrava: extGrava, extPasta: extPasta, a2Est: a2Est, a2Frescos: a2Frescos, extVai: function () { return extVai; }, evtDe: evtDe, medEntregue: medEntregue, msRele: function () { msCarrega(true); }, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
+        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?|' + assinMuda; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, certAt: certAt, lista: lista, relRot: relRot, mesLido: function () { mesCarrega(); return mesLido(); }, mesErro: function () { return mesErr; }, mesRele: function () { mesCarrega(true); }, EXTS: EXTS, EXT_SITE: EXT_SITE, extBol: extBol, extAplica: extAplica, extDe: extDe, extGrava: extGrava, extPasta: extPasta, a2Est: a2Est, a2Frescos: a2Frescos, extVai: function () { return extVai; }, evtDe: evtDe, medEntregue: medEntregue, msRele: function () { msCarrega(true); }, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
         passo1: function () { var c = p1Conta(); return c ? { c: c, rot: p1Rot(c) } : null; },   // v390 (C7): a conta da grade
         };
     }
@@ -4699,7 +4713,7 @@
         md ? '<button type="button" class="btn" data-s="med">Medições do 393 ›</button>' : '') +
         '<div class="sup-cards">' +
         cartao('Nossa medição', msD && msUlt() ? 'Boletim do mês' : 'medição da supervisora', msResumo(), 'medsup') +
-        cartao('Relatórios', 'Produtos 01, 02, 05A, 05B, 07, 08A, 08B e os 14', 'o site monta o Word a partir do enviado no mês anterior (os 14, do zero); o 06 é feito fora do site e entra no Pacote como PDF', 'rel') +   // v336, v350
+        cartao('Relatórios', 'Produtos 01, 02, 05A, 05B, 07, 08A, 08B e os 14', 'o site monta o Word a partir do enviado no mês anterior (os 14, do zero); o 06, o 13 e o 15E são feitos fora do site e entram no Pacote como PDF', 'rel') +   // v336, v350
         cartao('Previsto e realizado', pvTodos().length + ' contratos', 'acompanhamento financeiro, BDP e Curva S · até a medição que escolher', 'prev') +
         cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', (semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal') + ' · km nos relatórios: ' + kmOk + ' de ' + cons.length + ' · lista mestra', 'fichas') +
         cartao('Equipe da supervisora', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') +
