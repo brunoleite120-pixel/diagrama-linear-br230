@@ -806,7 +806,13 @@
       if (t.hasAttribute('data-pac-ent')) { if (!api.pode()) return; var rk = st.ent[n] || (st.ent[n] = { proc: '', data: '' }); rk[t.getAttribute('data-pac-ent') === 'data' ? 'data' : 'proc'] = t.value; if (!rk.corrige && !rk.proc && !rk.data) delete st.ent[n]; return; }   // v392 (N15): sem redesenhar
       if (t.hasAttribute('data-pac-xlsx')) { t.value = ''; if (fl) { if (!/\.xlsx$/i.test(fl.name)) { api.toast('Escolha o Excel (.xlsx) da medição.', 5000); return; } if (confereArq(fl, n)) {
         var ex = st.xlsx[n] = { fl: fl, versao: med(n).versao, estado: med(n).estado, audVai: true }; X.desenha();
-        X.auditaXlsx(fl, n).then(function (r) { ex.aud = r; if (r && !r.erros && !r.naoconf && X.msModGuarda) X.msModGuarda(n, fl); /* v447: passou na conferência: é o modelo do mês seguinte */ }, function (e) { ex.audErr = (e && e.message) || 'erro'; }).then(function () { ex.audVai = false; if (X.podeRedesenhar()) X.desenha(); });   // (Neon, fase A) não apaga o que está sendo digitado em outra página
+        var seX = X.anxSess(), stX = st, totX = med(n).total;
+        X.auditaXlsx(fl, n).then(function (r) {
+          ex.aud = r;
+          // v447: a planilha aceita pelo Pacote (10 regras e o total da medição fechada) é o modelo do mês seguinte; (Neon) só na mesma pessoa e versão
+          var mA = med(n);
+          if (r && !r.erros && !r.naoconf && r.total != null && Math.abs(r.total - totX) <= 0.05 && X.msModGuarda && X.anxSess() === seX && st === stX && st.xlsx[n] === ex && mA.estado === 'fechada' && mA.versao === ex.versao) X.msModGuarda(n, fl);
+        }, function (e) { ex.audErr = (e && e.message) || 'erro'; }).then(function () { ex.audVai = false; if (X.podeRedesenhar()) X.desenha(); });   // (Neon, fase A) não apaga o que está sendo digitado em outra página
       } } return; }
       if (t.hasAttribute('data-pac-mpdf')) { t.value = ''; if (fl) { if (!/\.pdf$/i.test(fl.name) && fl.type !== 'application/pdf') { api.toast('Escolha o PDF da planilha.', 5000); return; } if (confereArq(fl, n)) { st.pdf[n] = { fl: fl, versao: med(n).versao, estado: med(n).estado }; X.desenha(); } } return; }
       if (t.hasAttribute('data-pac-cert')) { var k = t.getAttribute('data-pac-cert'), c = X.CERTS.filter(function (x) { return x[0] === k; })[0], fs = t.files; if (c && fs && fs.length) X.anxEnviar('cert-' + k, 'Certidão ' + c[1] + ' · ' + c[2], fs, { soPacote: true }); t.value = ''; return; }

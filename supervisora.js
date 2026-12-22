@@ -1595,7 +1595,7 @@
         ['Ordem de serviços', val(s393, 'os') || '12148934']];   // v375 (Neon, melhoria 1): a mesma OS do anexo (SEI 12148934) quando a ficha não tem
       var m1 = relModKv(kv1), f1 = kv1.filter(function (x) { return !String(x[1] || '').trim(); }).map(function (x) { return x[0]; });
       TAB('Dados do contrato da supervisora', m1);
-      B('sup', 'Dados do contrato da supervisora', r393 ? (f1.length ? 'mao' : 'auto') : pvErr['ct-393'] ? 'mao' : 'igual', !r393 ? (pvErr['ct-393'] ? 'não deu para ler o SIAC do 393' : 'lendo o SIAC do 393…') : 'ficha do 393 e SIAC' + (f1.length ? ' · sem: ' + f1.join(', ') + ' (sai "a preencher" em vermelho)' : ''), { m: m1, lendo: !r393 && !pvErr['ct-393'] });
+      B('sup', 'Dados do contrato da supervisora', r393 ? (f1.length ? 'mao' : 'auto') : pvErr['ct-393'] ? 'mao' : 'igual', !r393 ? (pvErr['ct-393'] ? 'não deu para ler o SIAC do 393' : 'lendo o SIAC do 393…') : 'ficha do 393 e SIAC' + (f1.length ? ' · sem: ' + f1.join(', ') + ' (sai "a preencher" em vermelho)' : ''), { m: m1, lendo: !r393 && !pvErr['ct-393'], naoLeu: !r393 && !!pvErr['ct-393'] });
       H2('RELAÇÃO DE CONTRATOS DE OBRAS SUPERVISIONADOS');
       var p14M = supCts(iso).concat(['ct-061', 'ct-314', 'ct-315', 'ct-424'].filter(function (id) { var cc = ctX(id); return !(cc && ctSaiu(cc, iso)); })).filter(function (id, i, a) { return a.indexOf(id) === i; });   // (Neon, 6ª)
       var idsM = p14M.indexOf(c.id) < 0 ? p14M.concat([c.id]) : p14M, semM = idsM.filter(function (id) { return !ctX(id); });
@@ -1630,7 +1630,7 @@
         ['Anotação de Responsabilidade Técnica – ART', val(c, 'art')], ['Valor do contrato (inicial)', fx.pi_inicial != null ? dinheiro(Number(fx.pi_inicial)) : ''], ['Valor do contrato (vigente)', fx.pi_vigente != null ? dinheiro(Number(fx.pi_vigente)) : '']];
       var m2 = relModKv(kv2), f2 = kv2.filter(function (x) { return !String(x[1] || '').trim(); }).map(function (x) { return x[0]; });
       TAB('Dados do contrato ' + numCt(c), m2);
-      B('ct', 'Dados do contrato da construtora', f2.length ? 'mao' : 'auto', 'ficha, prazos e SIAC' + (f2.length ? ' · sem: ' + f2.join(', ') + ' (sai "a preencher" em vermelho)' : ''), { m: m2, lendo: !r && !pvErr[c.id] });
+      B('ct', 'Dados do contrato da construtora', f2.length ? 'mao' : 'auto', 'ficha, prazos e SIAC' + (f2.length ? ' · sem: ' + f2.join(', ') + ' (sai "a preencher" em vermelho)' : ''), { m: m2, lendo: !r && !pvErr[c.id], naoLeu: !r && !!pvErr[c.id] });
       H2('MOBILIZAÇÃO DE EQUIPE DO CONTRATO');
       var q = relParte(c.id, iso, 'equipe'), cp = q && !q.conf;
       if (q && (q.pessoas || []).length) { var m3 = relModLista(['N', 'NOME', 'FUNÇÃO'], [40, 360, 260], q.pessoas.map(function (p) { return [String(p.nome || '').toUpperCase(), String(p.funcao || '').toUpperCase()]; })); TAB('Equipe da construtora ' + numCt(c), m3, 1); B('eqc', 'Equipe da construtora', cp ? 'copia' : 'auto', q.pessoas.length + ' pessoas · Construtoras no mês' + (cp ? ', copiadas do mês anterior, falta conferir' : ''), { m: m3 }); }
@@ -1965,7 +1965,7 @@
           else bl.push({ k: 'intro', nome: 'Parágrafo dos serviços executados', st: relZero(prod) ? 'mao' : 'igual', det: relZero(prod) ? 'sem o km do contrato no site: fica para preencher no Word' : 'sem o km do contrato no site: fica o do modelo' });
           if (c.id === 'ct-424') {
             var pn = relPontes(iso); if (pn.pontes) cd.pontes = pn.pontes;
-            bl.push({ k: 'pontes', nome: 'Serviços de reabilitação de OAE', st: pn.st, det: pn.det, lendo: pn.lendo, html: pn.html });
+            bl.push({ k: 'pontes', nome: 'Serviços de reabilitação de OAE', st: pn.st, det: pn.det, lendo: pn.lendo, naoLeu: pn.naoLeu, html: pn.html });
           } else if (prod === '07') {
             cd.oaeTeve = tx5 && tx5.oaeTeve || ''; var oa = cd.oaeTeve === 'sim' ? tx5 && String(tx5.oae || '').trim() : cd.oaeTeve === 'nao' ? oaeNao(c.id, iso) : ''; if (oa) cd.oae = oa;
             bl.push({ k: 'oaeTeve', nome: 'Houve serviço de OAE no mês?', st: cd.oaeTeve ? 'auto' : 'mao', det: cd.oaeTeve === 'sim' ? 'sim: as fotos entram como anexo' : cd.oaeTeve === 'nao' ? 'não: sai a frase de que não houve registro fotográfico' : 'a definir em Textos do mês: o registro fotográfico fica para preencher no Word' });
@@ -1999,7 +1999,7 @@
         } else if (prod === '08A') {
           var l8 = icmLinhasCt(iso, c, 'pav');
           if (!icmTem(iso, 'pav')) bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'falta', det: 'sem a planilha do ICMWeb (pavimentado) de ' + mesNome(iso, true) });
-          else if (!l8) { icmCarregaMes(iso); bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'igual', det: 'lendo o ICM…', lendo: true }); }
+          else if (!l8) { icmCarregaMes(iso); bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'igual', det: icmMesErr[iso] ? 'não deu para ler o ICM do mês' : 'lendo o ICM…', lendo: !icmMesErr[iso], naoLeu: !!icmMesErr[iso] }); }
           // v359: no 08A do zero, contrato sem km na planilha do mês não barra: o capítulo diz que não houve levantamento (na 47ª a Tabela 8, do 310, saiu em branco)
           else if (!l8.length && relZero(prod)) { cd.semLev = true; bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'auto', det: 'a planilha do ICMWeb de ' + mesNome(iso, true) + ' não tem km deste contrato: o capítulo diz que não houve levantamento no mês' }); }
           else if (!l8.length) bl.push({ k: 'planilha', nome: 'Planilha ICM (levantamento de campo)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
@@ -2018,19 +2018,19 @@
         } else {
           var l = icmLinhasCt(iso, c);
           if (!icmTem(iso, 'npav')) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'sem a planilha do ICMWeb de ' + mesNome(iso, true) });
-          else if (!l) { icmCarregaMes(iso); bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'igual', det: 'lendo o ICMNP…', lendo: true }); }
+          else if (!l) { icmCarregaMes(iso); bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'igual', det: icmMesErr[iso] ? 'não deu para ler o ICMNP do mês' : 'lendo o ICMNP…', lendo: !icmMesErr[iso], naoLeu: !!icmMesErr[iso] }); }
           else if (!l.length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: 'a planilha do mês não tem km deste contrato' });
           // v355 (Sol): cada linha precisa de nota (0 a 100) e extensão positiva; uma linha ruim barra o Word (planilha, diagrama, resumo e texto saem das mesmas linhas)
           else if (l.some(icmLinhaRuim) || icmDuplicadas(l).length) bl.push({ k: 'lev', nome: 'Levantamento de campo (ICMNP)', st: 'falta', det: icmAvisoRuim(l) });
           else {
-            var rs = icmRes(l), g = relGraficos(c, iso);
+            var rs = icmRes(l), g = relGraficos(c, iso), gErr = g.faltam.filter(function (m) { return icmMesErr[m]; });   // gErr: v447 (Neon), mês anterior que não deu para ler
             (icmLista || []).filter(function (x) { return x.tipo === 'npav' && String(x.mes).slice(0, 10) <= iso; }).slice(-10).forEach(function (x) { icmCarregaMes(String(x.mes).slice(0, 10)); });
             cd.blocos.planilha = relModPlanilha(c, l, icmMes[iso].npav.dados && icmMes[iso].npav.dados.grupos); cd.blocos.diagrama = relModDiagrama(c, l); cd.blocos.graficos = g; cd.blocos.resumo = relModResumo(c, rs);
             cd.pct = { Bom: pc2(rs.pc.b), Regular: pc2(rs.pc.r), Ruim: pc2(rs.pc.u), 'Péssimo': pc2(rs.pc.p) }; cd.pctN = { b: rs.pc.b, r: rs.pc.r, u: rs.pc.u, p: rs.pc.p }; cd.kmLev = rs.tot;
             cd.kmDe = Math.min.apply(null, l.map(icmLo)); cd.kmAte = Math.max.apply(null, l.map(icmHi));   // v354: a faixa avaliada de fato
             bl.push({ k: 'planilha', nome: 'Planilha do levantamento', st: 'auto', det: l.length + ' trechos · ' + km(rs.tot) + ' km', m: cd.blocos.planilha.m });
             bl.push({ k: 'diagrama', nome: 'Diagrama', st: 'auto', det: 'um quadro por km, na cor do conceito', m: cd.blocos.diagrama.m });
-            bl.push({ k: 'graficos', nome: 'Gráficos', st: g.faltam.length ? 'igual' : g.invalidos.length ? 'falta' : 'auto', det: g.faltam.length ? 'lendo os meses anteriores…' : g.invalidos.length ? 'o comparativo tem mês com linha inválida na planilha guardada (' + g.invalidos.map(function (m) { return mesNome(m, true); }).join(', ') + '): importe de novo a planilha desse mês' : 'o mês e o comparativo dos últimos meses', svg: g.svg, lendo: !!g.faltam.length });
+            bl.push({ k: 'graficos', nome: 'Gráficos', st: gErr.length ? 'falta' : g.faltam.length ? 'igual' : g.invalidos.length ? 'falta' : 'auto', det: gErr.length ? 'não deu para ler o ICMNP de ' + gErr.map(function (m) { return mesNome(m, true); }).join(', ') : g.faltam.length ? 'lendo os meses anteriores…' : g.invalidos.length ? 'o comparativo tem mês com linha inválida na planilha guardada (' + g.invalidos.map(function (m) { return mesNome(m, true); }).join(', ') + '): importe de novo a planilha desse mês' : 'o mês e o comparativo dos últimos meses', svg: g.svg, lendo: !!g.faltam.length && !gErr.length, naoLeu: !!gErr.length });
             bl.push({ k: 'resumo', nome: 'Resumo e percentuais', st: 'auto', det: 'Bom ' + cd.pct.Bom + '% · Regular ' + cd.pct.Regular + '% · Ruim ' + cd.pct.Ruim + '% · Péssimo ' + cd.pct['Péssimo'] + '%', m: cd.blocos.resumo.m });
             cd.cons = cons08B(c, iso, cd.pct, rs.tot, cd.kmDe, cd.kmAte, l);
             cd.rev = icmRevTxt(icmRevisitas(icmMes[iso].npav.dados.linhas).rev.filter(function (r) { return l.indexOf(r.x) >= 0; }));   // v361   // v352; v353: km levantados; v354: faixa avaliada
@@ -2054,7 +2054,7 @@
       if (s393) {
         var ru = icmMes[iso] && icmMes[iso].pav, lu = ru && ru.dados && icmRevisitas(ru.dados.linhas).linhas, cu = { blocos: {} }, bu;
         if (!icmTem(iso, 'pav')) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'falta', det: 'sem a planilha do ICMWeb (pavimentado) de ' + mesNome(iso, true) };
-        else if (!lu) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'igual', det: 'lendo o ICM…', lendo: true };
+        else if (!lu) bu = { k: 'unif', nome: 'Unifilar gerencial', st: icmMesErr[iso] ? 'falta' : 'igual', det: icmMesErr[iso] ? 'não deu para ler o ICM do mês' : 'lendo o ICM…', lendo: !icmMesErr[iso], naoLeu: !!icmMesErr[iso] };
         else if (relZero(prod) && (lu.some(icmLinhaRuim) || icmDuplicadas(lu).length)) bu = { k: 'unif', nome: 'Unifilar gerencial', st: 'falta', det: icmAvisoRuim(lu) };   // v359
         else {
           // v360 (Sol): km que entram só no unifilar (o meio cai fora das faixas dos contratos) e os trechos sem levantamento, para o texto dizer
@@ -2181,7 +2181,7 @@
           C.push({ t: 'tab', m: b.resumo.m, larg: 5600 });
         } else C.push({ t: 'mao', x: 'planilha, diagrama e gráficos do ICMNP de ' + mesNome(rf.iso, true) + ' do ' + num });
         C.push({ t: 'h3', x: 'CONSIDERAÇÕES TÉCNICAS' });
-        P(x.cd.cons || ('[A preencher no Word: considerações técnicas do ' + num + ']'));
+        if (x.cd.cons) P(x.cd.cons); else C.push({ t: 'mao', x: 'considerações técnicas do ' + num });
         if (x.cd.rev) P(x.cd.rev);
       });
       C.push({ t: 'h1', x: 'CONSIDERAÇÕES FINAIS' });
@@ -2316,7 +2316,7 @@
         else C.push({ t: 'mao', x: 'planilha do ICM de ' + mesNome(rf.iso, true) + ' do ' + num });
         C.push({ t: 'h3', x: 'CONSIDERAÇÕES TÉCNICAS' });
         if (x.cd.semLev) P('Sem levantamento do ICM registrado no ICMWeb na competência de ' + mesNome(rf.iso) + ' no trecho do contrato Nº ' + num + ' (' + trecho + ').');
-        else P(x.cd.cons || ('[A preencher no Word: considerações técnicas do ' + num + ']'));
+        else if (x.cd.cons) P(x.cd.cons); else C.push({ t: 'mao', x: 'considerações técnicas do ' + num });
         if (x.cd.rev) P(x.cd.rev);
       });
       C.push({ t: 'h1', x: 'UNIFILAR GERENCIAL' });
@@ -3110,10 +3110,10 @@
     function relPng(b) { return b.svg ? relSvgCanvas(b.svg).then(relBytes) : carregaLogos().then(function () { return relBytes(relCanvas(b.m)); }); }
     // v447: o que trava o Word: bloco ainda lendo, leitura que falhou, os meses (Construtoras no mês) e a lista do ICM
     function relTrava(prod, bs) {
-      var t = [];
-      if (!mesRows) t.push(mesErr ? 'os meses das construtoras (sem resposta)' : 'os meses das construtoras');
-      if (/^08/.test(prod) && (!icmLista || icmListaErr)) t.push(icmListaErr ? 'o ICM (sem resposta)' : 'o ICM');
-      bs.forEach(function (x) { x.bl.forEach(function (b) { if (b.lendo || b.naoLeu) t.push(x.k3 + ' · ' + b.nome + (b.naoLeu ? ' (sem resposta)' : '')); }); });
+      var t = []; t.erro = false;   // erro: alguma leitura falhou (não adianta esperar: "Tentar de novo")
+      if (!mesRows) { t.push(mesErr ? 'os meses das construtoras (sem resposta)' : 'os meses das construtoras'); if (mesErr) t.erro = true; }
+      if (/^08/.test(prod) && (!icmLista || icmListaErr)) { t.push(icmListaErr ? 'o ICM (sem resposta)' : 'o ICM'); if (icmListaErr) t.erro = true; }
+      bs.forEach(function (x) { x.bl.forEach(function (b) { if (b.lendo || b.naoLeu) { t.push(x.k3 + ' · ' + b.nome + (b.naoLeu ? ' (sem resposta)' : '')); if (b.naoLeu) t.erro = true; } }); });
       return t;
     }
     function relMarcasTxt(n) { return n ? n + (n === 1 ? ' marca amarela' : ' marcas amarelas') + ' "a preencher"' : ''; }
@@ -3629,10 +3629,10 @@
       rels4(rf.n).forEach(function (x) {
         var id = x[3] || x[0]; if (!relZero(id)) return;
         var sls = null, err = '', pr = { id: id, x: x, n: 0, falt: 0, lendo: 0, err: '' }; prods.push(pr);
-        try { var bs = relBlocos(id, rf.iso), le = bs.some(function (y) { return y.bl.some(function (b) { return b.lendo; }); }); if (le) err = 'lendo os dados do relatório…'; else { var cp = relCorpo(id, bs, rf); sls = (cp || []).filter(function (it) { return it && it.t === 'anexo'; }); } }
+        try { var bs = relBlocos(id, rf.iso), le = relTrava(id, bs), leErr = le.erro; if (le.length) err = leErr ? 'não deu para ler do banco: ' + le.join('; ') + '. Toque em "Tentar de novo"' : 'lendo os dados do relatório…'; else { var cp = relCorpo(id, bs, rf); sls = (cp || []).filter(function (it) { return it && it.t === 'anexo'; }); } }
         catch (e) { err = 'não deu para montar a lista (' + ((e && e.message) || 'erro') + ')'; }
         var lin = '';
-        if (err) { lin = '<p class="sup-nota">' + esc(err) + '</p>'; pr.err = err; lendo++; }   // (Astra, v396) a lista ainda não montada não é "nenhum falta"
+        if (err) { lin = '<p class="sup-nota">' + esc(err) + '</p>'; pr.err = err; if (leErr) erros++; else lendo++; }   // (Astra, v396) a lista ainda não montada não é "nenhum falta"
         else if (!sls.length) { var pa = /\(([^)]+)\)\s*$/.exec(x[1]); semAnx.push('P' + x[0] + (pa ? ' (' + pa[1] + ')' : '')); return; }
         else sls.forEach(function (sl) {
           var st = anxSit(sl, rf, id); tot++; pr.n++; if (st.lendo) { lendo++; pr.lendo++; } else if (st.erro || st.incerto) { pr.erros = (pr.erros || 0) + 1; } else if (!st.ok) { falt++; pr.falt++; } if (st.erro || st.incerto) erros++; if (st.incerto) pr.err = 'o Drive do 393 não respondeu: tente de novo';   // v396 (C3): sem resposta do Drive não é "falta"
@@ -4012,6 +4012,7 @@
     }
     function anxTenta() {
       Object.keys(pvErr).forEach(function (k) { if (pvErr[k]) { pvErr[k] = ''; delete pvDados[k]; } });
+      icmMesErr = {}; if (mesErr) mesCarrega(true);   // v447 (Neon)
       anxDocs = {};   // (Sol, 3ª rodada) lê tudo de novo: serve também para um arquivo posto direto no Drive
       // (Sol, 15ª rodada) e os dados dos relatórios também (ICM, meses, medições), sem esperar: a tela redesenha quando chegarem
       var rf = relRef(); if (rf) dadosFrescos(rf.iso).then(null, function () { }).then(function () { desenha('manter'); });
@@ -4146,7 +4147,8 @@
     // os anexos de um relatório, com a situação de cada um (a mesma lista da página)
     function anxDoRel(id, rf) {
       var bs = relBlocos(id, rf.iso);
-      if (bs.some(function (y) { return y.bl.some(function (b) { return b.lendo; }); })) return { erro: 'lendo os dados do relatório…', lendo: 1 };
+      var tr = relTrava(id, bs);   // v447 (Neon): leitura que falhou também: sem ela a lista de anexos sairia menor do que é
+      if (tr.length) return tr.erro ? { erro: 'não deu para ler do banco: ' + tr.join('; ') + '. Toque em "Tentar de novo"' } : { erro: 'lendo os dados do relatório…', lendo: 1 };
       var cp = relCorpo(id, bs, rf), sls = (cp || []).filter(function (it) { return it && it.t === 'anexo'; });
       return { sls: sls, sits: sls.map(function (sl) { return anxSit(sl, rf, id); }) };
     }
@@ -4413,7 +4415,9 @@
       if (d.sits.some(function (st) { return st.lendo; })) return 'lendo';
       if (d.sits.some(function (st) { return !st.ok || st.incerto || st.aviso; })) return 'incerto';   // (Sol, 6ª rodada) envio parado no meio também   // (Sol, 5ª rodada) sem certeza da lista, não sai
       if (anxFps(d) !== e.fim.fps) return 'velho';
-      return e.fim.dfp && anxDfp(id, rf) !== e.fim.dfp ? 'velho' : '';
+      if (e.fim.dfp === 'x') return 'velho';
+      var dfA = e.fim.dfp ? anxDfp(id, rf) : ''; if (dfA === 'x') return 'incerto';   // v447 (Neon): não deu para montar o plano agora: não dá para dizer que o PDF vale
+      return dfA !== (e.fim.dfp || '') ? 'velho' : '';
     }
     // (Sol, 5ª rodada) no clique de Baixar e do .zip a lista do Drive é lida de novo e só então o PDF pronto é conferido
     function anxReconfere(ids, rf, se) {
@@ -4521,6 +4525,7 @@
         if (uw && r.gid !== uw.gid) throw new Error('este PDF não é do último Word baixado (' + uw.nome + '): salve em PDF o Word mais novo e envie esse');
         anxDfpMemo = {}; dfpUsado = anxDfp(id, rf);   // assinFresca já rodou em anxFresco/anxReconfere desta junção
         if (uw && uw.dfp !== dfpUsado) throw new Error('os dados do relatório mudaram depois do Word (cadastro, ICM ou SIAC): baixe o Word de novo e refaça o PDF');
+        if (dfpUsado === 'x') throw new Error('não deu para ler todos os dados do relatório agora: toque em Tentar de novo e envie o PDF outra vez');   // v447 (Neon)
         prog('Conferindo os anexos no Drive…'); return anxAindaVale(id, rf, se, fpsUsado).then(function () { return r; }); }).then(function (r) {
         if (anxSess() !== se) throw new Error('a pessoa entrando mudou');
         // (Sol, 13ª rodada) depois da última reconferência (assinaturas e Drive lidos de novo): a impressão dos dados de novo, sem memória
@@ -4767,7 +4772,7 @@
         if (b.dec) prev = (b.k === 'chuvaAnt' ? chuvaAntCx(c, rf.iso) : chuvaDecide(c, rf.iso, bs)) + prev;   // v439
         if (prod === '02' && b.k === 'dren') prev = '<div class="sup-rb-lado">' + prev + relIcmLado(c, rf.iso) + '</div>';
       }
-      var mod = relModelo[prod], res = relRes[prod], trv = relTrava(prod, bs).length, nF = cont.falta + trv, nM = cont.falta + cont.mao;
+      var mod = relModelo[prod], res = relRes[prod], trL = relTrava(prod, bs), trv = trL.length, nF = cont.falta + trv, nM = cont.falta + cont.mao;
       var zero = relZero(prod), pode = (mod || zero) && !(zero ? trv : nF) && !relGera;   // v447: do zero, o que falta sai marcado
       var cte = relCorteData();
       var corte = !relPassado() || !REL_CORTE[prod] ? '' : '<div class="sup-rb-corte"><label class="sup-rb-mes">Dados do SIAC <select data-rel-corte="modo" aria-label="Dados do SIAC">' +
@@ -4779,7 +4784,8 @@
         (zero ? '' : '<button type="button" class="btn" data-s="rel-word" data-p="' + prod + '" data-v="img"' + (pode ? '' : ' disabled') + '>' + (relGera === 'img' ? 'Montando…' : 'Baixar Word · tabelas em imagem') + '</button>') +
         '<button type="button" class="btn primary" data-s="rel-word" data-p="' + prod + '" data-v="tab"' + (pode ? '' : ' disabled') + '>' + (relGera === 'tab' ? 'Montando…' : zero ? 'Baixar Word' : 'Baixar Word · tabelas do Word') + '</button></div>' +
         '<p class="sup-nota">' + (zero ? 'O site escreve o relatório inteiro, do zero: capa, folha de rosto, índice, capítulos, cabeçalho com as marcas, rodapé e termo de encerramento. Não precisa de Word modelo. ' : mod ? 'Modelo: <b>' + esc(mod.name) + '</b> (' + (mod.size / 1048576).toFixed(1).replace('.', ',') + ' MB). ' : 'O modelo é o Word do mês anterior, do jeito que foi enviado: o site troca só o que muda e deixa o resto como está. O arquivo não é guardado. ') +
-        (zero && trv ? '<b class="sup-falta">O Word libera quando terminar a leitura (' + trv + (trv === 1 ? ' item ainda não lido).</b>' : ' itens ainda não lidos).</b>')
+        (zero && trL.erro ? '<b class="sup-falta">Não deu para ler do banco: ' + esc(trL.join('; ')) + '.</b> <button type="button" class="btn small" data-s="anx-tenta">Tentar de novo</button>'
+          : zero && trv ? '<b class="sup-falta">O Word libera quando terminar a leitura (' + trv + (trv === 1 ? ' item ainda não lido).</b>' : ' itens ainda não lidos).</b>')
           : zero && nM ? '<b class="sup-falta">O Word sai mesmo com falta:</b> ' + (nM === 1 ? '1 bloco vai' : nM + ' blocos vão') + ' com a marca amarela "[A preencher no Word]" no lugar. O PDF que ainda tiver marca não entra no pacote.'
           : nF ? '<b class="sup-falta">O Word libera quando não faltar nada (' + nF + ' ' + (nF === 1 ? 'bloco' : 'blocos') + ' em âmbar).</b>' : mod || zero ? 'Pronto para montar.' : '') + '</p>';
       var rsd = '';
@@ -4987,14 +4993,17 @@
       var ps = [assinFresca()];
       if (api.icmLer) {
         var ms = Object.keys(icmMes); if (iso && ms.indexOf(iso) < 0) ms.push(iso);
-        ms.forEach(function (m) { ps.push(api.icmLer(m).then(function (r) { var o = {}; (r || []).forEach(function (x) { o[x.tipo] = x; }); icmMes[m] = o; })); });
-        ps.push(api.icmLer(null).then(function (r) { icmLista = r || []; }));
+        ms.forEach(function (m) { ps.push(api.icmLer(m).then(function (r) { var o = {}; (r || []).forEach(function (x) { o[x.tipo] = x; }); icmMes[m] = o; delete icmMesErr[m]; })); });
+        ps.push(api.icmLer(null).then(function (r) { icmLista = r || []; icmListaErr = false; icmErr = ''; }));
+        // v447 (Neon): os meses que falharam também são relidos; se falharem de novo, continuam marcados e só travam o relatório que os usa
+        Object.keys(icmMesErr).forEach(function (m) { if (icmMesErr[m] && ms.indexOf(m) < 0) ps.push(api.icmLer(m).then(function (r) { var o = {}; (r || []).forEach(function (x) { o[x.tipo] = x; }); icmMes[m] = o; delete icmMesErr[m]; }, function () { })); });
       }
       if (api.mesLer) ps.push(api.mesLer().then(function (r) { var o = {}; (r || []).forEach(function (x) { o[x.contrato + '|' + String(x.mes).slice(0, 10)] = x; }); mesRows = o; mesErr = ''; mesLeu = true; }));   // (Neon, 6ª)
       if (api.medSupLer) ps.push(api.medSupLer().then(function (r) { if (r) msD = r; }));
       // (Sol, 15ª rodada) as medições das construtoras (a competência de cada uma escolhe a pasta dos anexos): uma retirada em outra aba
       // muda a lista; as já lidas nesta aba são lidas de novo
       if (api.medLer) Object.keys(pvDados).forEach(function (cid) { ps.push(api.medLer(cid).then(function (r) { pvDados[cid] = r || { mps: [] }; pvErr[cid] = ''; })); });
+      if (api.medLer) Object.keys(pvErr).forEach(function (cid) { if (pvErr[cid] && !pvDados[cid]) ps.push(api.medLer(cid).then(function (r) { pvDados[cid] = r || { mps: [] }; pvErr[cid] = ''; }, function () { })); });   // v447 (Neon)
       return Promise.all(ps).then(function () { anxDfpMemo = {}; }, function (e) { throw new Error('não deu para reler os dados do relatório no banco (' + ((e && e.message) || 'sem conexão') + '): tente de novo'); });
     }
     function carregaAssin(forca) {
@@ -7180,7 +7189,7 @@
       if (msMods[n]) return msMods[n];
       var o = msMods[n] = { estado: 'lendo', v: null };
       if (!se) { o.estado = 'ok'; return o; }
-      var fim = function (v) { if (anxSess() !== se || msMods[n] !== o || o.estado === 'ok') return; o.estado = 'ok'; o.v = v && v.blob && v.blob.size ? v : null; if (f && f.isConnected && pg === 'medsup' && !(msXl && msXl.vai)) desenha('manter'); };
+      var fim = function (v) { if (anxSess() !== se || msMods[n] !== o || o.estado === 'ok') return; o.estado = 'ok'; o.v = v && v.blob && v.blob.size && v.em >= Date.now() - 60 * 864e5 ? v : null; if (f && f.isConnected && pg === 'medsup' && !(msXl && msXl.vai)) desenha('manter'); };
       setTimeout(function () { fim(null); }, 4000);   // sem resposta do aparelho: pede o arquivo, como antes
       guardaOp('pdf', 'readonly', function (st) { return st.get(msModK(n)); }).then(fim, function () { fim(null); });
       return o;
@@ -7222,7 +7231,7 @@
     }
     function msExcel(n, arq) {
       if (!arq) return;
-      var u = msUlt(), med;
+      var u = msUlt(), med, se0 = anxSess();   // v447 (Neon): trocou a pessoa no meio, nada é mostrado, baixado nem guardado
       if (!u) return;
       // (Sol, 17ª rodada) qualquer medição fechada (a escolhida no seletor), não só a última
       var mF = ((msD && msD.meds) || []).filter(function (m) { return m.n === n && m.estado === 'fechada'; })[0];
@@ -7242,7 +7251,7 @@
       var s3x = ctX('ct-393'); med.fimContrato = s3x ? String(prazo(s3x, 'exec') || '').slice(0, 10) : '';
       // (Sol, F5 1ª rodada) o Excel guarda de que medição saiu (estado, versão, valor): o Pacote só aceita o da fechada de agora
       var mX = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0], xInfo = { estado: mX ? mX.estado : 'novo', versao: mX ? mX.versao || 0 : 0, total: med.total };
-      msXl = { n: n, vai: true }; desenha('manter');
+      var xVai = msXl = { n: n, vai: true }; desenha('manter');
       comPlanilha().then(function (SP) { return SP.gerar(arq, med); }).then(function (r) {
         r.avisos = pX.concat(r.avisos);
         return Promise.all([comLeitor(), comAuditoria()]).then(function (x) {
@@ -7252,13 +7261,14 @@
           });
         }).catch(function () { return r; });
       }).then(function (r) {
+        if (anxSess() !== se0) { if (msXl === xVai) msXl = null; return null; }
         // (Sol, 19ª) antes de baixar: a medição ainda é a mesma (estado e versão) de quando o Excel começou
         var mY = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0];
         if ((mY ? mY.estado : 'novo') !== xInfo.estado || (mY ? mY.versao || 0 : 0) !== xInfo.versao) throw new Error('a ' + ordinal(n) + ' mudou (reaberta, fechada ou outra versão) enquanto o Excel era montado: monte de novo');
         msXl = { n: n, res: r, estado: xInfo.estado, versao: xInfo.versao, total: xInfo.total }; desenha('manter');
         msModGuarda(n - 1, arq).then(function (g) { if (g && f && f.isConnected && pg === 'medsup' && !(msXl && msXl.vai)) desenha('manter'); });   // v447: serviu de modelo: fica guardada (e renova a data)
         return api.salvarArq ? api.salvarArq(r.nome, new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), 'Planilha da ' + ordinal(n) + ' pronta: ' + r.nome) : null;
-      }).catch(function (er) { msXl = { n: n, err: 'Não deu para montar a planilha: ' + (er && er.message || er) + '.' }; desenha('manter'); });
+      }).catch(function (er) { if (anxSess() !== se0) { if (msXl === xVai) msXl = null; return; } msXl = { n: n, err: 'Não deu para montar a planilha: ' + (er && er.message || er) + '.' }; desenha('manter'); });
     }
     function msResumoItens(itens, n) {
       var l = (itens || []).filter(function (it) { return it.k; });
