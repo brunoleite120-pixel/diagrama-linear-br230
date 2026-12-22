@@ -59,6 +59,10 @@
       if (!l) return { st: 'ler', txt: 'lendo…' };
       var ns = l.filter(function (m) { return m.c === cid && String(m.ref || '').slice(0, 7) === iso.slice(0, 7); }).map(function (m) { return Number(m.n) || 0; });
       // v376 (melhoria 8): "na MP" (carregada no site) separado de "no SIAC" (Controle Físico lido); com diferença de código, a casa leva à conciliação
+      var sei = x.seiDe ? x.seiDe(cid, iso) : null;   // v435: a construtora ainda não pôs a medição no SEI
+      if (ns.length && sei && x.seiEnt(iso)) return { st: 'auto', txt: 'saiu fora do SEI', tt: 'o relatório foi entregue com o aviso; o que faltou aparece no mês seguinte', ir: 'textos' };
+      if (ns.length && sei) return { st: 'copia', txt: Math.max.apply(null, ns) + 'ª no site · fora do SEI?', tt: 'a medição já está no site e o contrato segue marcado como fora do SEI: confira se é hora de desligar', ir: 'textos' };
+      if (!ns.length && sei) return { st: 'auto', txt: 'fora do SEI', tt: 'o 05A ou o 05B sai com o aviso de que a medição ainda não está no SEI', ir: 'textos' };
       if (ns.length) {
         var nM = Math.max.apply(null, ns), k8 = x.concSit ? x.concSit(cid, iso) : null, m8 = k8 && k8.meds ? k8.meds.filter(function (m) { return m.n === nM; })[0] || k8.meds[k8.meds.length - 1] || null : null;
         var sT = !k8 || k8.lendo ? 'SIAC lendo…' : k8.erro ? 'SIAC não leu' : !m8 ? 'SIAC ainda sem a ' + nM + 'ª' : m8.siacServ || m8.siac ? 'SIAC ✓' : 'SIAC aguardando';   // v390 (N19): lido e sem a medição = o SIAC ainda não processou (a MP é a fonte)
