@@ -694,21 +694,23 @@
               if (typeof x.q === 'number') xm = poe(xm, 'F' + (h + i), x.q); else if (n === 1) xm = fK ? poeFv(xm, 'F' + h, kF, kt) : poeFv(xm, 'F' + h, 'G' + h, kt);
             });
           } else {
-            var fs0 = []; for (r = h; r <= fim; r++) { var f9 = valor(xm, 'F' + r, ss); if (f9.f && eK.test(f9.ftxt || '')) { xm = poeFv(xm, 'F' + r, kF, kt); fs0.push(kt); } else if (typeof f9.v === 'number') { if (!f9.f && fim === h && Math.abs(f9.v - kt) > 1e-9) { xm = poeFv(xm, 'F' + h, 'G' + h, kt); fs0.push(kt); } else fs0.push(f9.f && f9.ftxt === 'G' + h ? kt : f9.v); } }   // uma linha só: a quantidade é a do mês
+            var fs0 = [], somaF0 = gh.f && /^SUM\(F\d+:F\d+\)$/.test(gh.ftxt || '');   // G soma as linhas: F leva o número (se F olhasse G daria volta)
+         var nF = 0; for (r = h; r <= fim; r++) if (valor(xm, 'F' + r, ss).v != null || valor(xm, 'F' + r, ss).f) nF++;
+          for (r = h; r <= fim; r++) { var f9 = valor(xm, 'F' + r, ss); if (f9.f && eK.test(f9.ftxt || '')) { xm = poeFv(xm, 'F' + r, kF, kt); fs0.push(kt); } else if (typeof f9.v === 'number') { if (!f9.f && nF === 1 && Math.abs(f9.v - kt) > 1e-9) { xm = somaF0 ? poe(xm, 'F' + r, kt) : poeFv(xm, 'F' + r, 'G' + h, kt); fs0.push(kt); } else fs0.push(f9.f && f9.ftxt === 'G' + h ? kt : f9.v); } }   // uma quantidade só no bloco: é a do mês
             if (fs0.length) soma = p15(fs0.reduce(function (a, v) { return a + v; }, 0));
           }
           // a altura: a descrição e as linhas cabem inteiras na folha impressa
-          var lE = largura(xm, 5, 5), lA = largura(xm, 1, 2), hs = [], tH = 0, tocaB = false, umE = new RegExp('<mergeCell ref="E' + h + ':E' + ult + '"').test(xm), puxaK = false;
+          var lE = largura(xm, 5, 5), lA = largura(xm, 1, 2), hs = [], tH = 0, tocaB = false, tocaG = false, umE = new RegExp('<mergeCell ref="E' + h + ':E' + ult + '"').test(xm), puxaK = false;
           for (r = h; r <= ult; r++) {
-            var e8 = valor(xm, 'E' + r, ss), f8 = valor(xm, 'F' + r, ss); if (f8.f && eK.test(f8.ftxt || '')) puxaK = true; if (f8.f && eB.test(f8.ftxt || '')) tocaB = true;
+            var e8 = valor(xm, 'E' + r, ss), f8 = valor(xm, 'F' + r, ss); if (f8.f && eK.test(f8.ftxt || '')) puxaK = true; if (f8.f && eB.test(f8.ftxt || '')) tocaB = true; if (f8.f && /(^|[^A-Z!$])\$?G\$?\d+/.test(f8.ftxt || '')) tocaG = true;
             hs.push(Math.max(alturaDe(xm, r), precisa(e8.f ? desc : e8.v, lE) / (umE ? ult - h + 1 : 1))); tH += hs[r - h];
           }
           var mais = Math.max(0, precisa(desc, lA) - tH) / hs.length;
           hs.forEach(function (v, i) { var a8 = Math.min(409, Math.round((v + mais) * 100) / 100); if (a8 > alturaDe(xm, h + i) + 0.01) xm = poeAltura(xm, h + i, a8); });
           // o total do bloco: a soma das linhas (e o Boletim puxa a memória, como a equipe faz no P13) ou a quantidade do Boletim
           var fecha = soma != null && Math.abs(soma - kt) < 1e-9, somaF = gh.f && /^SUM\(F\d+:F\d+\)$/.test(gh.ftxt || '');
-          if (somaF && puxaK) xm = poeFv(xm, 'G' + h, 'SUM(F' + h + ':F' + ult + ')', kt);   // F já puxa o Boletim: o Boletim não pode puxar a memória (daria volta)
-          else if (somaF && fecha && !tocaB && kR.length === 1) { xm = poeFv(xm, 'G' + h, 'SUM(F' + h + ':F' + ult + ')', kt); bx = poeFv(bx, 'K' + kR[0], "'" + nome + "'!G" + h, kt); }
+          if (somaF && puxaK && !tocaG) xm = poeFv(xm, 'G' + h, 'SUM(F' + h + ':F' + ult + ')', kt);   // F já puxa o Boletim: o Boletim não pode puxar a memória (daria volta)
+          else if (somaF && fecha && !tocaB && !tocaG && kR.length === 1) { xm = poeFv(xm, 'G' + h, 'SUM(F' + h + ':F' + ult + ')', kt); bx = poeFv(bx, 'K' + kR[0], "'" + nome + "'!G" + h, kt); }
           else if ((puxaK || fecha) && gh.f && gh.ftxt === 'F' + h && valor(xm, 'F' + h, ss).f && valor(xm, 'F' + h, ss).ftxt !== 'G' + h) xm = poeFv(xm, 'G' + h, 'F' + h, kt);
           else xm = poeFv(xm, 'G' + h, kF, kt);
           if (soma != null && !fecha) av.push(nome + ': as linhas da memória somam ' + qx(soma) + ' e o Boletim mede ' + qx(kt) + '; confira.');
@@ -717,7 +719,7 @@
           var iv = p15(rI.reduce(function (a, r9) { var v9 = valor(bx, 'I' + r9, ss).v; return a + (typeof v9 === 'number' ? v9 : 0); }, 0));
           var de = function (c) { return rI.map(function (r9) { return B + c + r9; }).join('+'); };
           var gt = valor(xm, 'G' + tot, ss), ft = gt.ftxt || '', sm = /SUM\(G(\d+)(?::G(\d+))?\)/.exec(ft), local = gt.f && sm && !/!/.test(ft) && new RegExp('(^|\\+)G' + tAnt + '(\\+|$)').test(ft) && Number(sm[1]) <= h && Number(sm[2] || sm[1]) >= h && Number(sm[2] || sm[1]) < tot;
-      if (local) for (r = Number(sm[1]); r <= Number(sm[2] || sm[1]); r++) if (r !== h && typeof valor(xm, 'G' + r, ss).v === 'number') local = false;   // a soma não pode pegar o histórico escondido
+      if (local) for (r = Number(sm[1]); r <= Number(sm[2] || sm[1]); r++) { var v7 = valor(xm, 'G' + r, ss); if (r !== h && (v7.f || typeof v7.v === 'number')) local = false; }   // a soma não pode pegar o histórico escondido
           xm = poeFv(xm, 'G' + tAnt, de('I'), iv);
           xm = poeFv(xm, 'G' + tot, local ? ft : de('M'), p15(iv + kt));
           var gm = valor(xm, 'G' + tMed, ss); xm = poeFv(xm, 'G' + tMed, gm.f && (gm.ftxt === 'G' + tot + '-G' + tAnt || gm.ftxt === 'G' + h) ? gm.ftxt : 'G' + tot + '-G' + tAnt, kt);
@@ -789,7 +791,7 @@
             if ((vis && fora) || (!vis && fm && (/#REF!/.test(fm[1]) || (erro && !/^Produto /i.test(nome))))) { cand[nome + '|' + m[1] + m[2]] = 1; (porAba[nome.toUpperCase()] = porAba[nome.toUpperCase()] || []).push({ aba: nome, r: m[1] + m[2], k: nome + '|' + m[1] + m[2], c: c, l: l, f: fm ? desesc(fm[1]) : null, e: !(vis && fora) }); }
             else if (fm) vivas.push([nome, desesc(fm[1])]);
           }
-          (xm.match(/<(?:formula\d?|xm:f)>[^<]+</g) || []).forEach(function (t) { vivas.push([nome, desesc(/>([^<]+)</.exec(t)[1])]); });
+          (xm.match(/<(?:(?:[a-z]\w*:)?formula\d?|xm:f|x14:f)(?: [^>]*)?>[^<]+</g) || []).forEach(function (t) { vivas.push([nome, desesc(/>([^<]+)</.exec(t)[1])]); });
         });
         lista.forEach(function (a) { if (/^xl\/charts\/chart\d+\.xml$/.test(a.nome)) (td.decode(a.bytes).match(/<c:f>[^<]+</g) || []).forEach(function (t) { vivas.push(['', desesc(t.slice(5, -1))]); }); });
         // nomes quebrados (#REF!) ou de outro arquivo ([n]) que nenhuma fórmula usa (na fórmula: sem textos, abas, células nem funções)
@@ -798,19 +800,24 @@
         lista.forEach(function (a) {
           if (!/^xl\/(worksheets\/sheet|charts\/chart|drawings\/drawing)\d+\.xml$/.test(a.nome)) return;
           var s = td.decode(a.bytes);
-          (s.match(/<(?:[a-z]\w*:)?(?:f|formula\d?|sqref)(?: [^>]*)?>[^<]+</g) || []).forEach(function (t) { var f = desesc(/>([^<]+)</.exec(t)[1]); if (OUTRO.test(f)) vinc = true; anota(f); });
-          (s.match(/ textlink="[^"]+"/g) || []).forEach(function (t) { var f = desesc(t.slice(11, -1)); if (OUTRO.test(f)) vinc = true; anota(f); vivas.push(['', f]); });
+          (s.match(/ textlink="[^"]+"/g) || []).forEach(function (t) { vivas.push(['', desesc(t.slice(11, -1))]); });
         });
         (wbx.match(/<definedName [^>]*>[^<]*<\/definedName>/g) || []).forEach(function (d) {
           var p = /<definedName ([^>]*)>([^<]*)</.exec(d), f = desesc(p[2]), nm = desesc((/(?:^| )name="([^"]+)"/.exec(p[1]) || [])[1] || ''), i = / localSheetId="(\d+)"/.exec(p[1]);
           DEFS.push({ nm: nm.toUpperCase(), f: f, aba: i ? ORDEM[Number(i[1])] : '', ruim: /#REF!/.test(f) || (OUTRO.test(f) && !/^_xlnm\./.test(nm)) });
         });
-        // o nome que fica pode usar outro nome: anda até não achar mais; o que um nome em uso olha também não se limpa
-        for (var andou = true; andou;) { andou = false; DEFS.forEach(function (d) { if (!d.ok && (!d.ruim || usa[d.nm])) { d.ok = andou = true; anota(d.f); if (OUTRO.test(d.f)) vinc = true; } }); }
-        DEFS.forEach(function (d) { if (usa[d.nm]) vivas.push([d.aba, d.f]); });
-        while (vivas.length) {   // o que uma fórmula que fica olha também fica (e o que essa célula olha, idem)
-          var v = vivas.pop();
-          olhaF(v[1], v[0]).forEach(function (o) { (porAba[String(o.aba).toUpperCase()] || []).forEach(function (p) { if (cand[p.k] && p.c >= o.c0 && p.c <= o.c1 && p.l >= o.l0 && p.l <= o.l1) { delete cand[p.k]; if (p.f) vivas.push([p.aba, p.f]); } }); });
+        // tudo anda junto até não achar mais: o que uma fórmula que fica olha também fica (e o que essa célula olha, idem), e o nome que ela usa
+        // também (e o que esse nome olha). O que vai ser limpo não segura nome nem vínculo.
+        for (var andou = true; andou;) {
+          andou = false;
+          while (vivas.length) {
+            var v = vivas.pop(); anota(v[1]); if (OUTRO.test(v[1])) vinc = true;
+            olhaF(v[1], v[0]).forEach(function (o) { (porAba[String(o.aba).toUpperCase()] || []).forEach(function (p) { if (cand[p.k] && p.c >= o.c0 && p.c <= o.c1 && p.l >= o.l0 && p.l <= o.l1) { delete cand[p.k]; if (p.f) vivas.push([p.aba, p.f]); } }); });
+          }
+          DEFS.forEach(function (d) {
+            if (!d.ok && (!d.ruim || usa[d.nm])) { d.ok = andou = true; anota(d.f); if (OUTRO.test(d.f)) vinc = true; }
+            if (!d.viva && usa[d.nm]) { d.viva = andou = true; vivas.push([d.aba, d.f]); }
+          });
         }
         Object.keys(porAba).forEach(function (u) {
           var s = {}, nome = porAba[u][0].aba; porAba[u].forEach(function (p) { if (cand[p.k]) { s[p.r] = 1; if (p.e) qtE++; else qtF++; } });
