@@ -6417,6 +6417,7 @@
       (Array.isArray(d.mao) ? d.mao : []).forEach(function (m) { if (m && typeof m === 'object' && typeof m.c === 'string' && typeof m.n === 'number' && ctid.test(m.c) && inteiro(m.n)) o.mao.push({ c: m.c, n: m.n }); });
       var dia = /^\d{4}-\d{2}-\d{2}$/;
       o.oae = msOaeLimpa(d.oae); if (!o.oae) delete o.oae;   // v419 (F1)
+      o.mem = msMemLimpa(d.mem); if (!o.mem) delete o.mem;   // v442
       var nm = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0; };   // (Neon, v438) a escolha medido × levantado vai junto
       Object.keys(d.lev && typeof d.lev === 'object' ? d.lev : {}).forEach(function (l) {
         var y = d.lev[l]; if (!lin.test(l) || !y || typeof y !== 'object' || !nm(y.km) || !nm(y.k)) return;
@@ -6425,6 +6426,27 @@
       });
       return { id: /^[a-z0-9]{4,20}$/.test(String(x.id || '')) ? String(x.id) : '', n: n, ref: /^\d{4}-\d{2}$/.test(String(x.ref || '')) ? String(x.ref) : '',
         ini: dia.test(String(x.ini || '')) ? String(x.ini) : '', fim: dia.test(String(x.fim || '')) ? String(x.fim) : '', em: typeof x.em === 'string' && !isNaN(new Date(x.em)) ? new Date(x.em).toISOString() : '', dados: o };
+    }
+    // v442: o que vai nas memórias por demanda da planilha (P12, P13, P14B a P14E, P15, P17 e P18), por produto: { '13': { t: 'descrição', li: [{ e: 'linha', q: 0.03 }] } }
+    function msMemLimpa(m) {
+      if (!m || typeof m !== 'object' || Array.isArray(m)) return null;
+      var o = {}, tem = false;
+      Object.keys(m).forEach(function (c) {
+        var x = m[c]; if (!/^\d{1,2}[A-Z]?$/.test(c) || !x || typeof x !== 'object') return;
+        var li = (Array.isArray(x.li) ? x.li : []).slice(0, 40).map(function (y) { var z = { e: y && typeof y.e === 'string' ? y.e.slice(0, 300) : '' }; if (y && typeof y.q === 'number' && isFinite(y.q) && y.q >= 0) z.q = y.q; return z; });
+        var tx0 = typeof x.t === 'string' ? x.t.slice(0, 600) : '';
+        if (tx0.trim() || li.length) { o[c] = { t: tx0, li: li }; tem = true; }
+      });
+      return tem ? o : null;
+    }
+    function msMemCod(d) { var m = /^PRODUTO\s*0*(\d+)(?:\s*-?([A-Z])(?![A-Za-zÀ-ú]))?/i.exec(String(d || '').trim()), c = m ? m[1] + (m[2] || '').toUpperCase() : ''; return /^(1|2|5A|5B|6|7|8A|8B|9|14A)$/.test(c) ? '' : c; }
+    function msMemDe(itens) {   // os produtos por demanda medidos no mês: [{ c: '13', k, un }]
+      var o = {}, l = []; (itens || []).forEach(function (it) { var c = it.k > 0 ? msMemCod(it.d) : ''; if (!c) return; if (!o[c]) l.push(o[c] = { c: c, k: 0, un: it.un, d: it.d }); o[c].k = p15(o[c].k + it.k); }); return l;
+    }
+    function msMemExcel(itens, rd) {   // só o que foi medido vai para a planilha
+      var m = msMemLimpa(rd && rd.mem), o = {}; if (!m) return null;
+      msMemDe(itens).forEach(function (x) { var y = m[x.c]; if (!y) return; var li = y.li.filter(function (z) { return z.e.trim() || z.q != null; }); if (y.t.trim() || li.length) o[x.c] = { t: y.t, li: li }; });
+      return o;
     }
     // v419 (F1): a escolha das OAEs do mês, conferida campo a campo (vem do banco ou de uma cópia guardada no aparelho)
     function msOaeLimpa(oa) {
@@ -6495,6 +6517,7 @@
       var q = 0; un(a.k, b.k).forEach(function (l) { if (String((a.k || {})[l] == null ? '' : a.k[l]) !== String((b.k || {})[l] == null ? '' : b.k[l])) q++; });
       un(a.kr, b.kr).forEach(function (l) { if ((a.kr || {})[l] !== (b.kr || {})[l]) q++; });
       if (msOaeSig(a.oae) !== msOaeSig(b.oae)) q++;   // v419 (F1)
+      var ma = msMemLimpa(a.mem) || {}, mb = msMemLimpa(b.mem) || {}; un(ma, mb).forEach(function (c) { if (JSON.stringify(ma[c] || null) !== JSON.stringify(mb[c] || null)) q++; });   // v442
       un(a.lev, b.lev).forEach(function (l) { if (JSON.stringify((a.lev || {})[l] || null) !== JSON.stringify((b.lev || {})[l] || null)) q++; });   // v437
       var cf = 0; un(a.cop, b.cop).forEach(function (l) { if (!!(a.cop || {})[l] !== !!(b.cop || {})[l]) cf++; });
       var pares = function (d) { var o = {}; Object.keys(d.sel || {}).forEach(function (c) { (d.sel[c] || []).forEach(function (n) { o[c + ':' + n] = 'banco'; }); }); (d.mao || []).forEach(function (x) { o[x.c + ':' + x.n] = o[x.c + ':' + x.n] || 'mao'; }); return o; };
@@ -6507,7 +6530,7 @@
       if (!api.pode()) return '';
       var k = msRecChave(), l = msRecLista(k); if (!l.length) return '';
       var onde = msRecSoMem[k] ? 'só nesta janela (o aparelho não deixou guardar: não recarregue a página antes de decidir)' : 'neste aparelho';
-      var rb = msRasc(), bd = rb && rb.dados ? { k: rb.dados.k || {}, kr: rb.dados.kr || {}, cop: rb.dados.cop || {}, sel: rb.dados.sel || {}, mao: rb.dados.mao || [], oae: rb.dados.oae || null, lev: rb.dados.lev || {}, ini: String(rb.ini || '').slice(0, 10), fim: String(rb.fim || '').slice(0, 10) } : null;
+      var rb = msRasc(), bd = rb && rb.dados ? { k: rb.dados.k || {}, kr: rb.dados.kr || {}, cop: rb.dados.cop || {}, sel: rb.dados.sel || {}, mao: rb.dados.mao || [], oae: rb.dados.oae || null, mem: rb.dados.mem || null, lev: rb.dados.lev || {}, ini: String(rb.ini || '').slice(0, 10), fim: String(rb.fim || '').slice(0, 10) } : null;
       return l.map(function (rc) {
         var quando = msRecHora(rc.em), bD = '<button type="button" class="btn small" data-s="ms-rec-desc" data-id="' + esc(rc.id) + '">Descartar a minha</button>';
         if (msVai) return '<div class="sup-ms-rec" role="status"><p><b>A sua edição da ' + esc(ordinal(rc.n)) + ' ficou guardada ' + esc(onde) + '.</b> Lendo a versão do banco…</p></div>';
@@ -6607,7 +6630,7 @@
       if (msR) return msR;
       var r = msRasc();
       if (r) msR = { n: r.n, ref: r.ref, ini: String(r.ini || '').slice(0, 10), fim: String(r.fim || '').slice(0, 10), versao: r.versao,
-        dados: msUneMao(JSON.parse(JSON.stringify({ k: r.dados.k || {}, kr: r.dados.kr || {}, cop: r.dados.cop || {}, sel: r.dados.sel || {}, mao: r.dados.mao || [], lev: r.dados.lev || {}, oae: msOaeLimpa(r.dados.oae) }))), motivo: r.motivo };   // v419: e as OAEs do mês
+        dados: msUneMao(JSON.parse(JSON.stringify({ k: r.dados.k || {}, kr: r.dados.kr || {}, cop: r.dados.cop || {}, sel: r.dados.sel || {}, mao: r.dados.mao || [], lev: r.dados.lev || {}, oae: msOaeLimpa(r.dados.oae), mem: msMemLimpa(r.dados.mem) }))), motivo: r.motivo };   // v419: e as OAEs do mês
       return msR;
     }
     function ctCurto(cid) { var c = ct(cid); return c ? (api.ctNumero(c) || api.ctNome(c)) : cid.replace(/^ct-/, 'CT '); }
@@ -6641,7 +6664,7 @@
         '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(e.n) + ' medição · ' + esc(refNome(e.ref)) + '</h4><span class="sup-sel' + (e.novo ? ' lar">ainda não salva' : '">rascunho') + '</span></div>' +
           (pode ? '<div class="sup-ms-per"><label>Período <input type="date" data-msp="ini" value="' + esc(e.ini) + '"></label><label>a <input type="date" data-msp="fim" value="' + esc(e.fim) + '"></label></div>'
             : '<p class="sup-nota">Período: ' + esc(dBr(e.ini)) + ' a ' + esc(dBr(e.fim)) + '.</p>') + '</section>' +
-        msFila(u, e, disp, pode) + msOaeSec(u, e, c, pode) + msBoletim(u, e, c, pode) +
+        msFila(u, e, disp, pode) + msOaeSec(u, e, c, pode) + msBoletim(u, e, c, pode) + msMemSec(u, e, c, pode) +
         '<section class="sup-mes-sec sup-ms-tot"><div class="sup-ms-num"><span>Valor desta medição</span><strong>' + dinheiro(c.total) + '</strong><small>' + esc(c.extenso) + '</small></div>' +
           '<div class="sup-ms-num"><span>Acumulado</span><strong>' + dinheiro(c.acum) + '</strong><small>' + ordinal(u.n) + ': ' + dinheiro(u.dados.acum) + '</small></div></section>' +
         (c.avisos.length ? '<ul class="sup-ms-av">' + c.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') +
@@ -6874,13 +6897,35 @@
         '<p class="sup-nota">Valor = quantidade × preço unitário, com os centavos cortados nos itens em que a planilha corta. Executado anterior = acumulado da ' + ordinal(u.n) + '.</p></section>';
     }
     // v313: o Excel da medição, a partir da planilha oficial da anterior (sup-planilha.js, carregado só aqui)
+    // v442: a descrição e as linhas das memórias por demanda (não saem de nenhum outro lugar do site; sem elas a planilha repetia o serviço de um mês antigo)
+    function msMemSec(u, e, c, pode) {
+      var l = msMemDe(c.itens); if (!l.length) return '';
+      var m = e.dados.mem || {}, antes = {}; msMemDe(u.dados.itens).forEach(function (x) { antes[x.c] = 1; });
+      var trav = msGrav ? ' data-trav-grav disabled' : '', falta = l.filter(function (x) { return !antes[x.c] && !(m[x.c] && String(m[x.c].t || '').trim()); }).length;
+      return '<section class="sup-mes-sec" id="supMsMem"><div class="sup-mes-sh"><h4>Memórias por demanda</h4><span class="sup-sel ' + (falta ? 'lar">falta descrever ' + falta : 'ok">pronto') + '</span></div>' +
+        '<p class="sup-nota">O que vai escrito na memória de cálculo de cada produto medido por demanda. As linhas são opcionais: use quando o serviço tem mais de um trecho ou lote.</p><div class="sup-ms-oae-p sup-ms-mem">' +
+        l.map(function (x) {
+          var y = m[x.c] || {}, li = y.li || [], nm = 'P' + (x.c.length < 2 || /^\d[A-Z]$/.test(x.c) ? '0' : '') + x.c, cheias = li.filter(function (z) { return z.q != null; }), so = p15(cheias.reduce(function (a, z) { return a + z.q; }, 0));
+          var dica = antes[x.c] ? 'Em branco, fica a descrição da ' + ordinal(u.n) + '.' : 'Em branco, sai só o nome do item do Boletim.';
+          return '<div><b>' + nm + ' · ' + qtd(x.k) + ' ' + esc(x.un || '') + '</b>' +
+            (pode ? '<label>Descrição do serviço<textarea data-msd="t|' + x.c + '" rows="3" maxlength="600"' + trav + ' placeholder="Ex.: LEVANTAMENTO COM DRONE DO TRECHO…">' + esc(y.t || '') + '</textarea></label>' : '<p>' + esc(y.t || '—') + '</p>') +
+            '<small class="' + (antes[x.c] || String(y.t || '').trim() ? 'sup-cinza' : 'sup-falta') + '">' + dica + '</small>' +
+            li.map(function (z, i) {
+              return pode ? '<div class="sup-ms-mem-l"><input data-msd="e|' + x.c + '|' + i + '" value="' + esc(z.e || '') + '" maxlength="300" placeholder="Trecho, lote ou local" aria-label="' + nm + ', linha ' + (i + 1) + ': trecho, lote ou local"' + trav + '><input data-msd="q|' + x.c + '|' + i + '" inputmode="decimal" value="' + (z.q != null ? esc(qtd(z.q)) : '') + '" placeholder="Qtd." aria-label="' + nm + ', linha ' + (i + 1) + ': quantidade"' + trav + '><button type="button" class="sup-x" data-s="ms-mem-tira" data-c="' + x.c + '" data-i="' + i + '" aria-label="Tirar a linha ' + (i + 1) + ' do ' + nm + '"' + trav + '>×</button></div>'
+                : '<p>' + esc(z.e || '—') + (z.q != null ? ' · ' + qtd(z.q) : '') + '</p>';
+            }).join('') +
+            (li.length > 1 && cheias.length === li.length && Math.abs(so - x.k) > 1e-6 ? '<small class="sup-falta">As linhas somam ' + qtd(so) + ' e o Boletim mede ' + qtd(x.k) + '.</small>' : '') +
+            (pode && li.length < 40 ? '<button type="button" class="btn small" data-s="ms-mem-mais" data-c="' + x.c + '"' + trav + '>+ Linha</button>' : '') + '</div>';
+        }).join('') + '</div></section>';
+    }
+    function msMemObj(e, c) { var m = e.dados.mem = e.dados.mem || {}, x = m[c] = m[c] || { t: '', li: [] }; x.li = x.li || []; return x; }
     function msExcelSec(n, fechada) {
       var x = msXl && msXl.n === n ? msXl : null;
       return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Planilha da ' + ordinal(n) + ' (Excel)</h4>' +
         '<label class="btn' + (fechada ? '' : ' primary') + ' sup-up"' + (x && x.vai ? ' aria-disabled="true"' : '') + '>' + (x && x.vai ? 'Montando…' : 'Escolher a planilha da ' + ordinal(n - 1)) +
         '<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-ms-xlsx="' + n + '"' + (x && x.vai ? ' disabled' : '') + '></label></div>' +
         '<p class="sup-nota">Escolha a planilha oficial da ' + ordinal(n - 1) + ', do jeito que foi enviada. O site monta a da ' + ordinal(n) + ' trocando só o que muda de um mês para o outro: ' +
-        'capa, executado anterior e quantidade do mês no Boletim, valor por extenso, número da medição de cada construtora nas memórias e a casa do mês na Curva S. Também corrige as células velhas do modelo (número, período, ano do contrato) e mostra quais foram. ' +
+        'capa, executado anterior e quantidade do mês no Boletim, valor por extenso, memórias de cálculo (só aparecem as do que foi medido) e a Curva S do mês. Também corrige as células velhas do modelo, tira o que está fora da área de impressão e mostra o que mudou. ' +
         'O resto (fórmulas, abas, formatação) fica igual e o Excel recalcula ao abrir.' + (fechada ? '' : ' Vale o que está na tela, mesmo antes de salvar.') + '</p>' +
         (x && x.err ? '<p class="sup-nota sup-falta">' + esc(x.err) + '</p>' : '') +
         (x && x.res ? '<p class="sup-nota"><b>' + esc(x.res.nome) + '</b> · total ' + dinheiro(x.res.total) + '</p><ul class="sup-ms-feito">' + x.res.trocas.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
@@ -6906,18 +6951,19 @@
       var mF = ((msD && msD.meds) || []).filter(function (m) { return m.n === n && m.estado === 'fechada'; })[0];
       if (mF && !(msR && msR.n === n)) {
         var ant = ((msD && msD.meds) || []).filter(function (m) { return m.n === n - 1; })[0];
-        med = { n: mF.n, ref: mF.ref, ini: String(mF.ini || '').slice(0, 10), fim: String(mF.fim || '').slice(0, 10), itens: mF.dados.itens || [], citadas: mF.dados.citadas || {}, total: mF.dados.total, oae: msOaeExcel(mF.dados.itens || [], mF.dados),   // v420 (F4)
+        med = { n: mF.n, ref: mF.ref, ini: String(mF.ini || '').slice(0, 10), fim: String(mF.fim || '').slice(0, 10), itens: mF.dados.itens || [], citadas: mF.dados.citadas || {}, total: mF.dados.total, oae: msOaeExcel(mF.dados.itens || [], mF.dados), mem: msMemExcel(mF.dados.itens || [], mF.dados),   // v420 (F4)
           base: ant && ant.dados && ant.dados.itens ? ant.dados.itens : null };
       } else {
         var e = msEdita(); if (!e || e.n !== n) return;
         var c = msConta(u, e.dados);
-        med = { n: e.n, ref: e.ref, ini: e.ini, fim: e.fim, itens: c.itens, citadas: c.citadas, total: c.total, base: u.dados.itens || [], oae: msOaeExcel(c.itens, e.dados) };   // v420 (F4)
+        med = { n: e.n, ref: e.ref, ini: e.ini, fim: e.fim, itens: c.itens, citadas: c.citadas, total: c.total, base: u.dados.itens || [], oae: msOaeExcel(c.itens, e.dados), mem: msMemExcel(c.itens, e.dados) };   // v420 (F4)
       }
       var dL = mF && !(msR && msR.n === n) ? mF.dados : msEdita().dados;   // v437 (correção 2): a memória diz "levantado no mês", e o aviso fica no Excel também
       med.itens = med.itens.map(function (it) { if (!msLevIgual(dL, it)) return it; var o = {}; for (var q in it) o[q] = it[q]; o.lev = 1; return o; });
       var pX = msLevPend(med.ref, dL, med.itens).map(function (it) { return msLevDe(it).prod + ': a quantidade medida é maior que a levantada no mês, e falta a escolha no Boletim do mês.'; });
       med.cts = {}; lista().forEach(function (c) { var m = /(\d{3})\/(20\d\d)/.exec(String(c.numero || api.ctNumero(c) || '')); if (m) med.cts[m[1]] = m[1] + '/' + m[2]; });   // v437: os anos certos dos contratos e o fim do 393
       var s3x = ctX('ct-393'); med.fimContrato = s3x ? String(prazo(s3x, 'exec') || '').slice(0, 10) : '';
+      var antX = ((msD && msD.meds) || []).filter(function (m) { return m.n === n - 1 && m.dados && typeof m.dados.acum === 'number'; })[0];   // v442: a conferência compara o executado anterior com o acumulado da anterior no site
       // (Sol, F5 1ª rodada) o Excel guarda de que medição saiu (estado, versão, valor): o Pacote só aceita o da fechada de agora
       var mX = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0], xInfo = { estado: mX ? mX.estado : 'novo', versao: mX ? mX.versao || 0 : 0, total: med.total };
       msXl = { n: n, vai: true }; desenha('manter');
@@ -6925,7 +6971,7 @@
         r.avisos = pX.concat(r.avisos);
         return Promise.all([comLeitor(), comAuditoria()]).then(function (x) {
           return x[0].ler(new Blob([r.bytes])).then(function (w) {
-            x[1].auditar(w.abas, { nome: r.nome, n: n, gerada: true }).checks.forEach(function (c) { if (c.grau !== 'ok') r.avisos.push(c.cod + ' · ' + c.tit + ': ' + c.det); });
+            x[1].auditar(w.abas, { nome: r.nome, n: n, gerada: true, acumAnt: antX ? antX.dados.acum : null }).checks.forEach(function (c) { if (c.grau !== 'ok') r.avisos.push(c.cod + ' · ' + c.tit + ': ' + c.det); });
             return r;
           });
         }).catch(function () { return r; });
@@ -6986,6 +7032,7 @@
       }
       var dados = { k: e.dados.k, kr: e.dados.kr || {}, cop: e.dados.cop, sel: e.dados.sel, mao: e.dados.mao, itens: c.itens, citadas: c.citadas, total: c.total, acum: c.acum, extenso: c.extenso };
       var lv0 = msLevVale(e.ref, e.dados, c.itens); if (e.dados.lev) e.dados.lev = lv0; if (Object.keys(lv0).length) dados.lev = lv0;   // v437: a escolha medido × levantado
+      var me0 = msMemLimpa(e.dados.mem); if (me0) dados.mem = me0;   // v442
       var oa0 = msOaeLimpa(e.dados.oae); if (oa0) dados.oae = oa0;   // v419 (F1): as OAEs do mês ficam na medição (e, fechada, valem como já medidas)
       if (fechar) {
         // v376 (melhoria 13): o retrato da época, guardado no fechamento: a data de corte e os empenhos do SIAC de cada contrato do P01 naquele dia
@@ -7056,6 +7103,13 @@
       if (a === 'ms-oae-tira') { msOaeMarca(b.dataset.t, b.dataset.v, false); return; }
       if (a === 'ms-regra') { var er = msEdita(); if (er && er.dados.kr) { delete er.dados.kr[b.dataset.l]; msSujo = true; desenha('manter'); } return; }
       if (a === 'ms-lev-icm') { var eI = msEdita(); if (eI) selMed(eI.ref.slice(0, 7) + '-01'); ir('icm'); return; }
+      if (a === 'ms-mem-mais' || a === 'ms-mem-tira') {   // v442
+        var eM = msEdita(); if (!eM || !api.pode() || msGrav) return;
+        var xM = msMemObj(eM, b.dataset.c); if (a === 'ms-mem-mais') xM.li.push({ e: '' }); else xM.li.splice(Number(b.dataset.i), 1);
+        msSujo = true; desenha('manter');
+        if (a === 'ms-mem-mais') { var nI = f && f.querySelector('[data-msd="e|' + b.dataset.c + '|' + (xM.li.length - 1) + '"]'); if (nI) nI.focus(); }
+        return;
+      }
       if (a === 'ms-lev-nao') { msLevAb = null; msLevTx = null; desenha('manter'); return; }
       if (a === 'ms-lev-mot') { msLevAb = Number(b.dataset.l); msLevTx = null; desenha('manter'); var tL = f && f.querySelector('textarea[data-msl="' + b.dataset.l + '"]'); if (tL) tL.focus(); return; }
       if (a === 'ms-lev-med' || a === 'ms-lev-ok') {
@@ -7130,6 +7184,16 @@
         if (vr == null || !isFinite(vr) || vr < 0) { api.toast('Quantidade inválida: use número com vírgula (ex.: 0,5).', 4000); return; }
         e.dados.kr = e.dados.kr || {};
         if (Math.abs(vr - rg0[1](e.dados.sel || {}, e.dados)) < 1e-9) delete e.dados.kr[lr]; else e.dados.kr[lr] = vr;
+        msSujo = true; return;
+      }
+      if (t.hasAttribute('data-msd')) {   // v442: memórias por demanda
+        var pd = t.getAttribute('data-msd').split('|'), xd = msMemObj(e, pd[1]);
+        if (pd[0] === 't') xd.t = String(t.value || '').slice(0, 600);
+        else {
+          var ld = xd.li[Number(pd[2])]; if (!ld) return;
+          if (pd[0] === 'e') ld.e = String(t.value || '').slice(0, 300);
+          else { var qd = kmN(t.value); if (qd != null && (!isFinite(qd) || qd < 0)) { api.toast('Quantidade inválida: use número com vírgula (ex.: 0,5).', 4000); return; } if (qd == null) delete ld.q; else ld.q = qd; }
+        }
         msSujo = true; return;
       }
       if (t.hasAttribute('data-msp')) {   // v342: período da medição editável
@@ -7908,7 +7972,7 @@
         if (t.hasAttribute && t.hasAttribute('data-chuva-up')) { var fs = t.files; chuvaImporta(t.getAttribute('data-chuva-up'), fs, t.getAttribute('data-ant')); t.value = ''; return; }
         if (t.hasAttribute && t.hasAttribute('data-pva')) { pvAte[t.getAttribute('data-pva')] = Number(t.value); desenha('manter'); return; }
         if (t.hasAttribute && (t.hasAttribute('data-mss') || t.hasAttribute('data-mso9') || t.hasAttribute('data-mso14') || t.hasAttribute('data-mso'))) { msCampo(t); return; }   // v419: e as OAEs do mês
-        if (t.hasAttribute && (t.hasAttribute('data-msk') || t.hasAttribute('data-msr') || t.hasAttribute('data-msp'))) { msCampo(t); desenha('manter'); return; }
+        if (t.hasAttribute && (t.hasAttribute('data-msk') || t.hasAttribute('data-msr') || t.hasAttribute('data-msp') || t.hasAttribute('data-msd'))) { msCampo(t); desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-rel-mod')) { var fm = t.files && t.files[0]; t.value = ''; if (fm) { relModelo[t.getAttribute('data-rel-mod')] = fm; relRes[t.getAttribute('data-rel-mod')] = null; desenha('manter'); } return; }
         if (t.hasAttribute && t.hasAttribute('data-mp-ct')) { mpSel = t.value; mpFolha = false; desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-mp-ck')) { var idc = t.getAttribute('data-mp-ck'); mpIds = mpIds.filter(function (x) { return x !== idc; }); if (t.checked) mpIds.push(idc); mpOrdena(); desenha('manter'); return; }
@@ -7958,7 +8022,7 @@
         if (e.target.hasAttribute('data-oa')) { if (window.SupOaes) window.SupOaes.campo(oaCtx(), e.target); return; }   // v376
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
         if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mbd') || e.target.hasAttribute('data-mt') || e.target.hasAttribute('data-mtc') || e.target.hasAttribute('data-mtp')) { mesCampo(e.target); return; }
-        if (e.target.hasAttribute('data-msk')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
+        if (e.target.hasAttribute('data-msk') || (e.target.hasAttribute('data-msd') && e.target.getAttribute('data-msd').charAt(0) !== 'q')) { msCampo(e.target); var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas'; return; }
         if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-ce') || e.target.hasAttribute('data-cv') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3p')) e.target.dataset.mexeu = '1';
         if (e.target.hasAttribute('data-aj')) { var rA = relRef(), kA = (rA ? rA.iso : '') + '|' + (e.target.getAttribute('data-p') || '') + '|' + e.target.getAttribute('data-aj'); if (e.target.value.trim()) ajR[kA] = e.target.value; else delete ajR[kA]; sujo = Object.keys(ajR).length > 0; return; }
         if (e.target.hasAttribute('data-af') || e.target.hasAttribute('data-s3c') || e.target.hasAttribute('data-s3cola') || e.target.hasAttribute('data-s3p')) { sujo = true; var sa = f.querySelector(e.target.hasAttribute('data-af') ? '.sup-st-af' : e.target.hasAttribute('data-s3p') ? '.sup-st-pl' : '.sup-st-ch');   /* v404: o aviso vai para a barra da própria parte */ if (sa) sa.textContent = 'Mudanças não salvas'; return; }
