@@ -3578,7 +3578,7 @@
       });
       var res = '<p class="sup-nota">' + (lendo ? 'Procurando no Drive… ' : '') + tot + ' anexos nos relatórios' + (falt ? ' · <b class="sup-falta">' + falt + ' faltam</b>' : lendo || erros ? '' : ' · nenhum falta') +
         (erros ? ' · ' + erros + ' não deu para conferir (Drive ou banco sem resposta) <button type="button" class="btn small" data-s="anx-tenta">Tentar de novo</button>' : lendo ? ' <button type="button" class="btn small" data-s="anx-tenta">Ler de novo</button>' : ' <button type="button" class="btn small" data-s="anx-tenta">Ler o Drive de novo</button>') +
-        '. O P06, o P13 e o P15E são feitos fora do site: entram no pacote como PDF pronto (envie no Pacote). P09 e P14A saem pelo site, nas seções das OAEs no fim da página.</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
+        '. O P06, o P13, o P15E e os P17 são feitos fora do site: entram no pacote como PDF pronto (envie no Pacote). P09 e P14A saem pelo site, nas seções das OAEs no fim da página.</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
       if (semAnx.length) h += '<p class="sup-nota">Sem anexo: ' + esc(semAnx.join(', ')) + '.</p>';
       return topo + relAudHtml() + res + relAnxHtml(rf, prods) + a2Html(rf) + ftJanela(rf);   // v429 (A2): P14A e P09 pelo site
     }
@@ -3639,10 +3639,12 @@
     // (no 393, sup_mes.dados.externos[id] = { aplica, por, em }). O P06 se aplica enquanto o 709 estiver na supervisão; P09 e P14A pedem a decisão.
     // v429 (A2): o P06 continua feito fora do site (PDF pronto, enviado no Pacote); P09 e P14A saem pelo site (as seções das OAEs em
     // Relatórios e anexos); um PDF de fora já enviado para eles num mês antigo continua valendo.
-    // v443: P13 e P15E também são feitos fora do site (PDF pronto, enviado no Pacote; podem ser vários arquivos). Sem decisão da pessoa,
+    // v443 (P13 e P15E) e v444 (P17B, P17C, P17D e P17E): também são feitos fora do site (PDF pronto, enviado no Pacote; podem ser vários arquivos). Sem decisão da pessoa,
     // vale o boletim da medição: tem quantidade, se aplica; não tem, fica de fora. A decisão gravada (extGrava) continua mandando.
-    var EXTS = [['06', 'Sinalização (709)'], ['09', 'Por demanda (OAEs)'], ['13', 'Levantamentos e ensaios'], ['14A', 'Inspeção de pontes'], ['15E', 'Projetos de pontos críticos']];
-    var EXT_SITE = { '09': 1, '14A': 1 }, EXT_BOL = { '13': /^PRODUTO\s*13(?![0-9])/i, '15E': /^PRODUTO\s*15\s*-?\s*E(?![A-Z0-9])/i };
+    var EXTS = [['06', 'Sinalização (709)'], ['09', 'Por demanda (OAEs)'], ['13', 'Levantamentos e ensaios'], ['14A', 'Inspeção de pontes'], ['15E', 'Projetos de pontos críticos'],
+      ['17B', 'Levantamentos topográficos'], ['17C', 'Topografia em ponto localizado'], ['17D', 'Estudos geológicos e geotécnicos'], ['17E', 'Geotecnia em ponto localizado']];   // v444: os 17 previstos da 48ª à 51ª
+    var EXT_SITE = { '09': 1, '14A': 1 }, EXT_BOL = { '13': /^PRODUTO\s*13(?![0-9])/i, '15E': /^PRODUTO\s*15\s*-?\s*E(?![A-Z0-9])/i,
+      '17B': /^PRODUTO\s*17\s*-?\s*B(?![A-Z0-9])/i, '17C': /^PRODUTO\s*17\s*-?\s*C(?![A-Z0-9])/i, '17D': /^PRODUTO\s*17\s*-?\s*D(?![A-Z0-9])/i, '17E': /^PRODUTO\s*17\s*-?\s*E(?![A-Z0-9])/i };
     // a quantidade do produto no boletim do mês, em qualquer das etapas; null = não há boletim lido (medição não começada)
     function extBol(id, iso, n) {   // (Neon) pelo número da medição; pelo mês só quando não há número
       var re = EXT_BOL[id], ref = String(iso || '').slice(0, 7), its = null;
@@ -4018,6 +4020,8 @@
       '06': '04 - PRODUTO 06 - Supervisão da Execução dos Programas de Sinalização e Segurança', '07': '05 - PRODUTO 7 - Supervisão e Apoio à Fiscalização de Obras e Serviços de Reabilitação de OAE',
       '08A': '06 - PRODUTO 08A - Levantamento do Índice de Condição da Manutenção - ICM', '08B': '06 - PRODUTO 08B - Levantamento do Índice de Condição da Manutenção - ICMNP',
       '13': '09 - PRODUTO 13 - Realização de Levantamentos e Ensaios Adicionais', '15E': '11 - PRODUTO 15E - Elaboração de Projetos Básico e Executivo de Pontos Críticos eou Pontos Localizados',   // v443: as pastas da 47ª
+      '17B': '13 - PRODUTO 17B - Levantamentos Topográficos', '17C': '13 - PRODUTO 17C - Levantamentos Topográficos em ponto Localizado_Crítico_OAE_OAC_Geotécnico_Contenção',   // v444: as pastas da 48ª à 51ª
+      '17D': '13 - PRODUTO 17D - Estudos Geológicos e Geotécnicos', '17E': '13 - PRODUTO 17E - Estudos Geológicos e Geotécnicos em Ponto Localizado_Crítico_OAE_Obra Geotécnica_Contenção',
       '14C': '10 - PRODUTO 14C - Supervisão e Apoio à Fiscalização de Obras de Contenções', '14D': '10 - PRODUTO 14D - Supervisão e Apoio à Fiscalização de Obras Geotécnicas',
       '14E': '10 - PRODUTO 14E - Supervisão e Apoio à Fiscalização de Obras de Pontos Críticos eou Pontos Localizados' };
     function anxCel() { try { return window.matchMedia(CORTE_CEL).matches; } catch (e) { return false; } }   // v402 (C15): o mesmo corte do CSS (antes 899 px aqui, 700 e 720 no CSS)
@@ -4713,7 +4717,7 @@
         md ? '<button type="button" class="btn" data-s="med">Medições do 393 ›</button>' : '') +
         '<div class="sup-cards">' +
         cartao('Nossa medição', msD && msUlt() ? 'Boletim do mês' : 'medição da supervisora', msResumo(), 'medsup') +
-        cartao('Relatórios', 'Produtos 01, 02, 05A, 05B, 07, 08A, 08B e os 14', 'o site monta o Word a partir do enviado no mês anterior (os 14, do zero); o 06, o 13 e o 15E são feitos fora do site e entram no Pacote como PDF', 'rel') +   // v336, v350
+        cartao('Relatórios', 'Produtos 01, 02, 05A, 05B, 07, 08A, 08B e os 14', 'o site monta o Word a partir do enviado no mês anterior (os 14, do zero); o 06, o 13, o 15E e os 17 são feitos fora do site e entram no Pacote como PDF', 'rel') +   // v336, v350
         cartao('Previsto e realizado', pvTodos().length + ' contratos', 'acompanhamento financeiro, BDP e Curva S · até a medição que escolher', 'prev') +
         cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', (semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal') + ' · km nos relatórios: ' + kmOk + ' de ' + cons.length + ' · lista mestra', 'fichas') +
         cartao('Equipe da supervisora', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') +
