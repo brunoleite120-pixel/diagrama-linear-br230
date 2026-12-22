@@ -368,12 +368,12 @@
           var mesmo = (med.itens || []).filter(function (o) { return codP(o.d) === cod; });
           var qt = p15(mesmo.reduce(function (s0, o) { return s0 + (Number(o.k) || 0); }, 0)), qr = p15(mesmo.reduce(function (s0, o) { return s0 + (o.kr ? Number(o.kRegra) || 0 : Number(o.k) || 0); }, 0));
           xm = poe(xm, viz, qt);
-          xm = poe(xm, c.ref, norm(v) + ' (ajustada à mão; a regra dá ' + qx(qr) + ')');
+          xm = poe(xm, c.ref, norm(v) + (it.lev ? ' (levantado no mês; a regra dá ' : ' (ajustada à mão; a regra dá ') + qx(qr) + ')');
           feito = true;
         });
         if (!feito) { av.push(nomeAba + ': quantidade mudada à mão (' + qx(it.k) + '), mas não achei a linha "A MEDIR NESTA MEDIÇÃO"; acerte a memória à mão.'); return; }
         poeTx(ABA[nomeAba], xm);
-        trocas.push(nomeAba + ': memória com a quantidade mudada à mão (' + qx(it.k) + '; a regra dá ' + qx(it.kRegra) + ')');
+        trocas.push(nomeAba + ': memória com a quantidade ' + (it.lev ? 'levantada no mês' : 'mudada à mão') + ' (' + qx(it.k) + '; a regra dá ' + qx(it.kRegra) + ')');
       });
       if (semMed.length) av.push('Sem medição da construtora nesta: ' + semMed.join(', ') + ' (ficou o número anterior).');
 
