@@ -348,7 +348,7 @@
       h += '<ol class="pac-tri" aria-label="Passos do mês">' +
         (function () { var p1 = X.passo1 ? X.passo1() : null; return passo(p1 && p1.c.pronto ? 'ok' : '', 1, 'Dados do mês', p1 ? p1.rot[0] : 'lendo…', 'dmes'); })() +   // v390 (C7): a conta da grade
         passo(sMed[0], 2, 'Nossa medição', sMed[1], 'medsup') +
-        passo(E.rel.ok ? 'ok' : '', 3, 'Relatórios e anexos', E.rel.rp.ok + ' de ' + E.rel.rp.tot + ' com PDF final', 'anx') +
+        passo(E.rel.ok ? 'ok' : '', 3, 'Relatórios e anexos', E.rel.rp.ok + ' de ' + E.rel.rp.tot + ' com PDF final' + (E.rel.d14 ? ' · decidir P14' : ''), 'anx') +
         passo(ent && !ent.gravando ? 'ok' : 'cur', 4, 'Pacote para o SEI', ent ? (ent.gravando ? 'gravando a entrega…' : 'entregue') : E.tudo ? 'pronto para baixar' : 'falta ' + faltaZip.length + (faltaZip.length === 1 ? ' peça' : ' peças'), '') +
         passo(ent && !ent.gravando ? 'ok' : '', 5, 'Entregue', ent ? (ent.gravando ? 'gravando · ' : '') + 'processo ' + ent.processo : 'nº do processo SEI', '') + '</ol>';
       if (ent && ent.gravando) h += '<p class="sup-nota">Gravando a entrega da ' + ordinal(m.n) + ' (processo ' + esc(ent.processo) + '): ela vale quando chegar ao banco.</p>';
@@ -357,7 +357,7 @@
       var l = '';
       var rp = E.rel.rp;
       l += linha(E.rel.ok ? 'ok' : 'falta', 'PDF final dos ' + rp.tot + ' relatórios', 'do passo 3 (Relatórios e anexos): miolo do Word + anexos. O PDF final pronto vai ao Drive da medição e vale em qualquer aparelho; o que ficou só no aparelho de quem montou aparece lá com "Enviar ao Drive".' + (rp.velhos ? ' ' + rp.velhos + ' ficaram velhos (anexo ou dado mudou depois): refaça.' : '') + (rp.marcas.length ? ' Com marca "a preencher" no PDF (não vão para o SEI): ' + esc(rp.marcas.join('; ')) + '.' : '') + (rp.soAqui.length ? ' Guardado só neste aparelho (falta "Enviar ao Drive"): ' + esc(rp.soAqui.join(', ')) + '.' : '') + (rp.semConf.length ? ' Sem procurar as marcas "a preencher" (o leitor de PDF não carregou; use "Procurar as marcas" em Relatórios e anexos): ' + esc(rp.semConf.join(', ')) + '.' : '') + ' P06, P13, P15E e os P17 são feitos fora do site (linha de baixo).',
-        [rp.ok + ' de ' + rp.tot + ' prontos', E.rel.ok ? 'ok' : 'lar'], bt('Relatórios e anexos ›', 'pg', ' data-v="anx"'));
+        [rp.ok + ' de ' + rp.tot + ' prontos' + (E.rel.d14 ? ' · decidir P14' : ''), E.rel.ok ? 'ok' : 'lar'], bt('Relatórios e anexos ›', 'pg', ' data-v="anx"'));
       // v376 (melhoria 15): os produtos feitos fora do site; v429 (A2): só o P06 (P09 e P14A pelo site, as seções das OAEs do passo 3)
       var EX = E.ext, exN = EX.l.filter(function (x) { return x.ap !== false; }).length, exOk = EX.l.filter(function (x) { return x.ap === true && extOk(x); }).length;
       l += linha(EX.ok ? 'ok' : EX.lendo ? 'lendo' : 'falta', 'P06, P13, P15E e P17 (feitos fora do site), P09 e P14A (OAEs)', 'P06, P13, P15E e P17: o PDF pronto, no Drive da medição do 393 (P13, P15E e P17 só entram quando têm quantidade no boletim; se forem vários arquivos, escolha todos de uma vez). P09 e P14A: o PDF final de cada OAE, montado pelo site em Relatórios e anexos. O que não se aplica no mês fica de fora do pacote.' + (EX.drvErr ? ' O Drive da medição não respondeu (' + esc(EX.drvErr) + ').' : '') + (EX.evErr.length ? ' Envio de PDF de evento com problema: ' + esc(EX.evErr.map(function (x) { return (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'; }).join('; ')) + '.' : '') + (EX.ev.filter(function (x) { return x.d.arqs; }).length ? ' Eventos do mês com PDF: ' + esc(EX.ev.filter(function (x) { return x.d.arqs; }).map(function (x) { return X.relRot ? X.relRot(x.c) : x.c.id; }).join(', ')) + '.' : ''),
@@ -661,6 +661,7 @@
         else falta.push('o Excel da planilha (não escolhido)');   // v391 (N21)
         if (!pl.pdf) falta.push('o PDF da planilha (não escolhido)');
         E.rel.rp.fora.forEach(function (x) { falta.push('relatório ' + x); });
+        if (E.rel.d14) falta.push('os Produtos 14C, 14D e 14E (contratos ainda não escolhidos em Nossa medição)');   // v446
         if (!E.med.fech) falta.push('a ' + ordinal(m.n) + ' ainda não está fechada');
         if (pl.pdf) out.push({ nome: R + '02 Medição (Excel e PDF)/' + pl.pdf.name, blob: pl.pdf });
         var noZip = {};   // (Neon, v443) dois PDFs do mesmo envio com o mesmo nome visível: o segundo ganha (2), senão um apaga o outro ao abrir o .zip

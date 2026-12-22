@@ -105,7 +105,7 @@
       return ra && ra.dados && ra.dados.chuva ? { st: 'falta', txt: 'falta', tt: 'falta a pluviometria do SIAC', ir: 'siac' } : { st: 'na', txt: 'sem no SIAC', tt: 'o mês anterior também não tem chuva no site', ir: 'siac' };
     }
     if (col === 'equipe') {
-      if (ps.indexOf('equipe') < 0) return { st: 'na', txt: 'não se aplica', tt: x.foraP14(cid) };
+      if (ps.indexOf('equipe') < 0) return { st: 'na', txt: /não foram escolhidos/.test(x.foraP14(cid)) ? 'decidir P14' : 'não se aplica', tt: x.foraP14(cid) };
       if (x.opcional(cid) && !(d && d.equipe)) return { st: 'opc', txt: 'opcional', tt: 'nenhum produto da 46ª traz a equipe deste contrato: dá para lançar, mas não falta', ir: 'constr' };
       o = estParte(d, 'equipe'); o.ir = 'constr'; o.ks = ['equipe']; return o;
     }
@@ -123,7 +123,7 @@
     }
     if (col === 'textos') {
       var k = ps.indexOf('tec') >= 0 ? 'tec' : ps.indexOf('textos') >= 0 ? 'textos' : '';
-      if (!k) return { st: 'na', txt: 'não se aplica', tt: x.foraP14(cid) };
+      if (!k) return { st: 'na', txt: /não foram escolhidos/.test(x.foraP14(cid)) ? 'decidir P14' : 'não se aplica', tt: x.foraP14(cid) };
       o = estParte(d, k); o.ir = 'textos'; o.ks = [k]; if (k === 'tec') o.tt = 'texto técnico do Produto ' + x.tecDe(cid); return o;
     }
     return { st: 'na', txt: '' };
@@ -131,9 +131,16 @@
 
   // o que ainda dá para copiar do mês anterior: por contrato, as partes que faltam no mês e existem no anterior
   function copiaveis(x, cid, iso, ks) {
-    var r = x.mesRow(cid, iso), d = (r && r.dados) || {}, a = x.mesRow(cid, x.mesAntDe(cid, iso)), d0 = a && a.dados;   // v446: nos contratos dos 14, o último mês em que entraram
-    if (!d0) return [];
-    return x.partesDe(cid).filter(function (k) { return (!ks || ks.indexOf(k) >= 0) && !d[k] && d0[k]; });
+    var r = x.mesRow(cid, iso), d = (r && r.dados) || {};
+    return x.partesDe(cid).filter(function (k) {   // v446: nos contratos dos 14, o último mês em que a parte existe
+      if ((ks && ks.indexOf(k) < 0) || d[k]) return false;
+      var a = x.mesRow(cid, x.mesAntDe(cid, iso, k)); return !!(a && a.dados && a.dados[k]);
+    });
+  }
+  // de que mês (ou meses) sai a cópia: o anterior; nos contratos dos 14 pode ser um mais antigo
+  function deMeses(x, iso, l) {
+    var o = []; l.forEach(function (c) { c[1].forEach(function (k) { var m = x.mesAntDe(c[0], iso, k); if (o.indexOf(m) < 0) o.push(m); }); });
+    o.sort().reverse(); return (o.length ? o : [x.mesSoma(iso, -1)]).map(function (m, i, a) { var n = x.mesNome(m); return i < a.length - 1 && m.slice(0, 4) === a[a.length - 1].slice(0, 4) ? n.replace(/ de \d{4}$/, '') : n; }).join(' e ');
   }
   function partesEscolhidas() {
     if (!S.escolha) return null;
@@ -173,7 +180,7 @@
     var nCop = cop.reduce(function (a, c) { return a + c[1].length; }, 0), ocup = S.vai || x.ocupado();
     // quem começou e quando (a marca da cópia por esta grade)
     var mk = lido ? cts.map(function (cid) { var r = x.mesRow(cid, iso); return r && r.dados && r.dados.comeco; }).filter(Boolean).sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); })[0] : null;
-    var sub = (mk ? 'Começou copiando ' + esc(na) + ' em ' + esc(x.dBr(String(mk.em).slice(0, 10)).slice(0, 5)) + ' por ' + esc(String(mk.por || '').split(' ')[0]) + '. '
+    var sub = (mk ? 'Começou copiando ' + esc(mk.de ? x.mesNome(mk.de).replace(/ de \d{4}$/, '') : na) + ' em ' + esc(x.dBr(String(mk.em).slice(0, 10)).slice(0, 5)) + ' por ' + esc(String(mk.por || '').split(' ')[0]) + '. '
       : iniciados.length ? cap(nm) + ' já começou em ' + iniciados.length + ' de ' + cts.length + ' contratos. ' : '') +
       'Medição ' + M.n + 'ª. Toque numa casa para abrir aquele item daquele contrato.';
     var bts = '<div class="sup-hb"><button type="button" class="btn" data-s="dm-ler" title="Lê de novo o que a rotina do SIAC, o ICM e as páginas do mês já gravaram">Ler de novo</button>' +
@@ -184,16 +191,17 @@
     if (x.mesErr()) h += '<p class="sup-nota sup-falta">' + esc(x.mesErr()) + (lido ? ' A grade mostra a última leitura.' : '') + ' Toque em "Ler de novo".</p>';
     if (!lido) return h + (x.mesErr() ? '' : '<p class="sup-nota">Lendo os meses das construtoras…</p>');
 
+    if (x.p14Dec(M.n)) h += '<p class="sup-nota sup-falta">Os contratos dos Produtos 14C, 14D e 14E da ' + M.n + 'ª ainda não foram escolhidos: a equipe e o texto técnico deles só entram na grade depois. <button type="button" class="btn small" data-s="pg" data-v="medsup">Escolher em Nossa medição ›</button></p>';   // v446
     // antes de começar / o que ainda dá para copiar
     if (!iniciados.length) {
       h += '<section class="sup-dm-cx"><h4>Antes de começar<span>' + esc(cap(na)) + ' é o mês anterior</span></h4>' +
-        (cop.length ? '<p>' + esc(cap(nm.replace(/ de \d{4}$/, ''))) + ' ainda não começou. O site copia de ' + esc(na) + ', para os ' + cop.length + ' contratos: equipes e equipamentos, notas de avaliação, check lists, textos do mês e o texto técnico dos Produtos 14. ' +
+        (cop.length ? '<p>' + esc(cap(nm.replace(/ de \d{4}$/, ''))) + ' ainda não começou. O site copia de ' + esc(deMeses(x, iso, cop)) + ', para os ' + cop.length + ' contratos: equipes e equipamentos, notas de avaliação, check lists, textos do mês e o texto técnico dos Produtos 14. ' +
           'A chuva e a medição de cada construtora aparecem sozinhas quando a rotina do SIAC gravar; o ICM entra quando você importar.</p>' +
           (pode ? '<div class="sup-dm-bts"><button type="button" class="btn primary" data-s="dm-comeca"' + (ocup ? ' disabled' : '') + '>' + (S.vai ? 'Copiando…' : 'Começar ' + esc(nm.replace(/ de \d{4}$/, '')) + ' copiando ' + esc(na)) + '</button>' +
             '<button type="button" class="btn" data-s="dm-escolher"' + (ocup ? ' disabled' : '') + '>Escolher o que copiar…</button></div>' : '<p class="sup-nota">Quem começa o mês: Administrador, engenheiro e auxiliar.</p>')
           : '<p>' + esc(cap(na)) + ' não tem dados para copiar. Comece cada contrato na página do item (toque numa casa).</p>') + '</section>';
     } else if (cop.length && pode) {
-      h += '<p class="sup-nota">Ainda dá para copiar de ' + esc(na) + ' ' + nCop + (nCop === 1 ? ' parte' : ' partes') + ' em ' + cop.length + (cop.length === 1 ? ' contrato' : ' contratos') + ' (' + esc(cop.map(function (c) { return rotCt(x, c[0]); }).join(', ')) + '). ' +
+      h += '<p class="sup-nota">Ainda dá para copiar de ' + esc(deMeses(x, iso, cop)) + ' ' + nCop + (nCop === 1 ? ' parte' : ' partes') + ' em ' + cop.length + (cop.length === 1 ? ' contrato' : ' contratos') + ' (' + esc(cop.map(function (c) { return rotCt(x, c[0]); }).join(', ')) + '). ' +
         '<button type="button" class="btn small" data-s="dm-comeca"' + (ocup ? ' disabled' : '') + '>' + (S.vai ? 'Copiando…' : 'Copiar o que falta') + '</button> ' +
         '<button type="button" class="btn small" data-s="dm-escolher"' + (ocup ? ' disabled' : '') + '>Escolher o que copiar…</button></p>';
     }
@@ -283,6 +291,7 @@
     var ant = x.mesSoma(iso, -1), agora = new Date().toISOString(), quem = x.api.nome();
     var l = cts.filter(function (cid) { return copiaveis(x, cid, iso, ks).length; });
     if (!l.length || S.vai || x.ocupado() || !x.api.pode()) return;
+    var deTxt = deMeses(x, iso, l.map(function (cid) { return [cid, copiaveis(x, cid, iso, ks)]; }));
     emFila(x, iso, l, function (cid, r) {
       var antC = x.mesAntDe(cid, iso), a = x.mesRow(cid, antC), add = copiaveis(x, cid, iso, ks);
       if (!a || !add.length) return null;
@@ -296,7 +305,7 @@
       return d;
     }, function (ok) {
       S.painel = ''; S.escolha = null;
-      x.api.toast(ok.length ? cap(x.mesNome(iso)) + ': copiado de ' + x.mesNome(ant) + ' em ' + ok.length + (ok.length === 1 ? ' contrato' : ' contratos') + '. As casas azuis pedem conferência.' : 'Nada foi copiado.', 6000);
+      x.api.toast(ok.length ? cap(x.mesNome(iso)) + ': copiado de ' + deTxt + ' em ' + ok.length + (ok.length === 1 ? ' contrato' : ' contratos') + '. As casas azuis pedem conferência.' : 'Nada foi copiado.', 6000);
     });
   }
   function desfazer(x, iso, cid) {
@@ -369,7 +378,8 @@
       if (o.st === 'ok' || o.st === 'auto') r.ok++; else if (o.st === 'copia') r.conf++; else if (o.st === 'falta') r.falta++; else if (o.st === 'naolida') r.naolida++; else if (o.st === 'ler') r.ler++; else return;
       r.tot++;
     }); });
-    r.pronto = r.tot > 0 && !r.conf && !r.falta && !r.naolida && !r.ler;   // (Neon, v390) sem casas não é pronto
+    r.dec = x.p14Dec(M.n);   // v446: sem os contratos dos Produtos 14 escolhidos, a equipe e o texto deles ainda não entraram na conta
+    r.pronto = r.tot > 0 && !r.conf && !r.falta && !r.naolida && !r.ler && !r.dec;   // (Neon, v390) sem casas não é pronto
     return r;
   }
   window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };

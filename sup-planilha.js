@@ -656,7 +656,10 @@
             if (mq && achaCel(bx, 'Q' + mq[1])) { bx = poe(bx, 'Q' + mq[1], desc); xm = poeFv(xm, 'A' + h, ha.ftxt, desc); }
             else xm = poe(xm, 'A' + h, desc);
             if (!mm || !String(mm.t || '').trim()) av.push(nome + ': sem a descrição do serviço do mês; ficou o nome do item do Boletim ("' + desc.slice(0, 60) + '"). Escreva em Memórias por demanda, na Nossa medição.');
-          } else desc = norm(mq ? valor(bx, 'Q' + mq[1], ss).v : ha.v);
+          } else {
+            desc = norm(mq ? valor(bx, 'Q' + mq[1], ss).v : ha.v);
+            if (mm && mm.outro) av.push(nome + ': ficou a descrição da medição anterior ("' + String(desc || '').slice(0, 60) + '"), que foi de outro contrato. Escreva a deste em Memórias por demanda, na Nossa medição.');   // v446
+          }
           xm = poeFv(xm, 'D' + h, valor(xm, 'D' + h, ss).ftxt, N + 'ª MEDIÇÃO PARCIAL');
 
           // o histórico dos meses antigos fica guardado em linhas escondidas, como a equipe deixa (senão a folha impressa sai com 4 páginas)
