@@ -636,7 +636,7 @@
           var cv = relCts(pr, iso), av = relCts(pr, mesSoma(iso, -1)), mm = function (l) { return l.map(function (p) { return mesNome(p.mes, true); }).join(', '); };
           var sF = cv.filter(function (cid) { return !!seiDe(cid, iso); });
           if (sF.length) add('Textos', 'aviso', 'P' + pr + ' com o aviso de fora do SEI em ' + mesNome(iso) + ': ' + sF.map(function (cid) { var m = seiEnt(iso) ? [] : seiMps(cid, iso) || []; return nS(cid) + (m.length ? ' (' + seiJa(m) + ': desligar a chave?)' : ''); }).join('; ') + '.', [pr], 'textos');
-          var sP = cv.map(function (cid) { return [cid, seiPend(cid, iso).filter(function (p) { return !p.op && p.mps && p.mps.length; })]; }).filter(function (x) { return x[1].length; });
+          var sP = seiEnt(iso) ? [] : cv.map(function (cid) { return [cid, seiPend(cid, iso).filter(function (p) { return !p.op && p.mps && p.mps.length; })]; }).filter(function (x) { return x[1].length; });
           if (sP.length) add('Textos', 'aviso', 'P' + pr + ': ficou de um mês anterior e a medição já chegou: ' + sP.map(function (x) { return nS(x[0]) + ' (' + mm(x[1]) + ')'; }).join('; ') + '. Escolha em Textos do mês se entra neste relatório.', [pr], 'textos');
           // (Neon) o contrato que acabou de sair do 05A ou do 05B com pendência aberta: não há relatório seguinte
           var sS = av.filter(function (cid) { return !seiVale(cid, iso); }).map(function (cid) { return [cid, seiAbertas(cid, iso)]; }).filter(function (x) { return x[1].length; });
@@ -1828,7 +1828,7 @@
           }
           if (cd.sei) {   // v435: a medição da construtora ainda não está no SEI
             var mp5 = seiEnt(iso) ? [] : seiMps(c.id, iso) || [];
-            bl.push({ k: 'sei', nome: 'Medição fora do SEI', st: mp5.length ? 'copia' : 'auto', det: mp5.length ? seiJa(mp5) + ': confira em Textos do mês se é hora de desligar' : 'ligado por ' + (sei5.por || '?') + (sei5.em ? ' em ' + dBr(String(sei5.em)) : '') + ' em Textos do mês', txt: seiTxt(cd.sei.serv, cd.sei.foto) + ' ' + seiItens(cd.sei.serv, cd.sei.foto).join('; ') + '.' });
+            bl.push({ k: 'sei', nome: 'Medição fora do SEI', st: mp5.length ? 'copia' : 'auto', det: mp5.length ? seiJa(mp5) + ': confira em Textos do mês se é hora de desligar' : 'ligado por ' + (sei5.por || '?') + (sei5.em ? ' em ' + seiDia(sei5.em) : '') + ' em Textos do mês', txt: seiTxt(cd.sei.serv, cd.sei.foto) + ' ' + seiItens(cd.sei.serv, cd.sei.foto).join('; ') + '.' });
             if (cd.sei.foto) bl.push({ k: 'anexo', nome: 'Registro fotográfico dos semanais', st: 'anexo', det: 'as folhas de fotos dos relatórios semanais: envie o PDF em Relatórios e anexos; entra no PDF final' });
           } else bl.push({ k: 'anexo', nome: relZero(prod) ? 'Registro fotográfico e diário de obra' : 'Registro fotográfico, diário de obra e controle tecnológico', st: 'anexo', det: 'páginas da construtora: saem do Word e entram no PDF final (aba Arquivos)' });
           if (relZero(prod)) {   // v361: controle tecnológico (Textos do mês) e o quadro de NC (as do site)
@@ -1839,9 +1839,9 @@
             bl.push({ k: 'nc', nome: 'Quadro de não conformidade', st: sd5 ? 'copia' : 'auto', m: cd.ncs.length ? zTabNc(cd.ncs) : null,
               det: (cd.ncs.length ? cd.ncs.length + ' NC aberta(s) ou em correção hoje no site, abertas até o fim do mês' : 'nenhuma NC aberta ou em correção hoje no site') + (sd5 ? ' · ' + sd5 + ' sem data de abertura: confira se já estavam abertas no mês' : '') });
             if (prod !== '07') seiPend(c.id, iso).forEach(function (p) {   // v435: o que ficou de um mês anterior
-              var inc = p.op && p.op.op === 'incluir', ch = p.mps && p.mps.length; if (inc) (cd.compl = cd.compl || []).push({ mes: p.mes, itens: p.itens });
+              var inc = p.op && p.op.op === 'incluir', ent5 = seiEnt(iso), ch = !ent5 && p.mps && p.mps.length; if (inc) (cd.compl = cd.compl || []).push({ mes: p.mes, itens: p.itens });
               bl.push({ k: 'seiP' + p.mes.slice(0, 7), nome: 'Pendência de ' + mesNome(p.mes, true), st: inc ? 'anexo' : p.op ? 'auto' : ch ? 'copia' : 'auto',
-                det: inc ? 'entra neste relatório como "' + seiAnx(p.mes) + '"' : p.op ? 'dispensada por ' + (p.op.por || '?') : (ch ? seiJa(p.mps) + ': escolha em Textos do mês se entra neste relatório' : p.mps ? 'a medição de ' + mesNome(p.mes) + ' ainda não chegou ao site' : seiChegou(p).replace(/\.$/, '')) + ' (' + seiLista(p.itens).toLowerCase() + ')' });
+                det: inc ? 'entra neste relatório como "' + seiAnx(p.mes) + '"' : p.op ? 'dispensada por ' + (p.op.por || '?') : ent5 ? 'não entrou neste relatório, que já foi entregue: segue para o mês seguinte' : (ch ? seiJa(p.mps) + ': escolha em Textos do mês se entra neste relatório' : p.mps ? 'a medição de ' + mesNome(p.mes) + ' ainda não chegou ao site' : seiChegou(p).replace(/\.$/, '')) + ' (' + seiLista(p.itens).toLowerCase() + ')' });
             });
           }
         } else if (prod === '08A') {
@@ -5419,6 +5419,7 @@
     function seiServ(cid, iso) { var t = relParte(cid, iso, 'textos'); return limpaServ(t && t.servicos).length > 0; }
     // as medições da construtora daquele mês que já estão no site (null: ainda não leu)
     function seiMps(cid, iso) { return msD ? (msD.constr || []).filter(function (m) { return m.c === cid && String(m.ref || '').slice(0, 7) === String(iso).slice(0, 7); }).map(function (m) { return Number(m.n) || 0; }) : null; }
+    function seiDia(em) { var d = new Date(em); return isNaN(d) ? '' : d.toLocaleDateString('pt-BR'); }   // o dia daqui, não o do horário universal
     function seiEnt(iso) { return !!medEntregue(mesMed(iso)); }   // relatório já entregue: não se fala mais em desligar
     // o que fica para o relatório seguinte
     function seiItens(serv, foto) { return (serv ? [] : ['Serviços executados']).concat(foto ? [] : ['Registro fotográfico'], ['Diário de obra', 'Controle tecnológico']); }
@@ -5449,10 +5450,10 @@
     function seiHtml(cid) {
       if (!mesRows || !seiVale(cid, mesSel)) return '';
       var s = seiDe(cid, mesSel), pr = relCts('05B', mesSel).indexOf(cid) >= 0 ? '05B' : '05A', mps = seiMps(cid, mesSel) || [], ent = seiEnt(mesSel), pode = api.pode() && !mesR && !ent, tr = mesGrav ? ' disabled' : '';
-      var quem = s ? 'Ligado por ' + esc(s.por || '?') + (s.em ? ' em ' + esc(dBr(String(s.em))) : '') + '. ' : '';
+      var quem = s ? 'Ligado por ' + esc(s.por || '?') + (s.em ? ' em ' + esc(seiDia(s.em)) : '') + '. ' : '';
       var h = '<section class="sup-mes-sec sup-sei' + (s ? ' on' : '') + '" id="supSec-sei"><div class="sup-sei-l"><button type="button" role="switch" class="sup-sw" data-s="mes-sei" data-cid="' + esc(cid) + '" aria-checked="' + !!s + '" aria-labelledby="supSeiT"' + (pode ? tr : ' disabled') + '><i></i></button>' +
         '<span id="supSeiT"><b>A medição da construtora ainda não está no SEI</b></span></div>' +
-        '<p class="sup-nota">' + quem + 'Vale para o P' + pr + ' deste mês: o capítulo sai com o aviso, e o diário e o controle tecnológico ficam para o relatório seguinte. Desligue quando a medição chegar: o que estava preenchido volta.' + (mesR ? ' <b>Salve ou cancele a edição para mudar.</b>' : '') + '</p>';
+        '<p class="sup-nota">' + quem + 'Vale para o P' + pr + ' deste mês: o capítulo sai com o aviso, e o diário e o controle tecnológico ficam para o relatório seguinte.' + (ent ? '' : ' Desligue quando a medição chegar: o que estava preenchido volta.') + (mesR ? ' <b>Salve ou cancele a edição para mudar.</b>' : '') + '</p>';
       if (s && mps.length) h += '<div class="sup-sei-av"><b>' + esc(seiJa(mps, ' da construtora, de ' + mesNome(mesSel) + ',').replace(/^./, function (x) { return x.toUpperCase(); })) + '.</b> ' + (ent ? 'O relatório de ' + esc(mesNome(mesSel)) + ' foi entregue com o aviso: o que faltou aparece no mês seguinte.' : 'Se o relatório ainda não saiu, desligue a chave para ele sair completo. Se já saiu com o aviso, deixe ligada: o que faltou aparece no mês seguinte.') + '</div>';
       if (s) {
         var fo = s.fotos !== 'depois', sv = seiServ(cid, mesSel);
