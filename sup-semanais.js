@@ -101,17 +101,17 @@
   }
 
   // ---------------------------------------------------------------- a legenda: "Descrição: …" logo abaixo da foto, na mesma coluna (pode ocupar mais de uma linha)
-  function legenda(ls, f, abaixo) {
-    var meio = (f.x0 + f.x1) / 2, fim = abaixo != null ? abaixo : f.y0 - 140, dentro = function (i) { return i.x2 > f.x0 - 12 && i.x < f.x1 + 12 && (i.x + i.x2) / 2 > f.x0 - 12 && (i.x + i.x2) / 2 < f.x1 + 12; };
+  function legenda(ls, f, abaixo, larg) {
+    var meio = (f.x0 + f.x1) / 2, fim = abaixo != null ? abaixo : f.y0 - 140, uma = f.x1 - f.x0 < larg * 0.55 && Math.abs(meio - larg / 2) > larg * 0.1, esq = meio < larg / 2, c0 = uma ? (esq ? 0 : larg / 2 - 6) : 0, c1 = uma && esq ? larg / 2 + 6 : larg,   // a coluna da foto: metade da folha (a foto em pé é mais estreita que a legenda; a foto sozinha no meio usa a folha toda)
+      dentro = function (i) { var m = (i.x + i.x2) / 2; return m >= c0 && m <= c1; };
     for (var k = 0; k < ls.length; k++) {
       var l = ls[k]; if (l.y > f.y0 + 4 || l.y < fim) continue;
-      // a linha pode trazer as duas colunas no mesmo pedaço de texto: separa em cada "Descrição"
+      // só os textos da coluna da foto; dentro dela, separa em cada "Descrição"
       var cel = [], at = null;
-      l.it.forEach(function (i) { if (/^\s*descri/i.test(semAc(i.s))) { at = { x: i.x, x2: i.x2, it: [] }; cel.push(at); } if (at) { at.it.push(i); at.x2 = Math.max(at.x2, i.x2); } });
+      l.it.filter(dentro).forEach(function (i) { if (/^\s*descri/i.test(semAc(i.s))) { at = { x: i.x, x2: i.x2, it: [] }; cel.push(at); } if (at) { at.it.push(i); at.x2 = Math.max(at.x2, i.x2); } });
       if (!cel.length) continue;
       var m = null; cel.forEach(function (c) { var d = Math.abs((c.x + c.x2) / 2 - meio); if (!m || d < m.d) m = { d: d, c: c }; });
-      if (m.d > (f.x1 - f.x0) / 2 + 12) continue;   // é a legenda da foto do lado
-      var t = junta(m.c.it.filter(function (i) { return i.x < f.x1 + 12; })).replace(/^descri\S*\s*:?\s*/i, '');
+      var t = junta(m.c.it).replace(/^descri\S*\s*:?\s*/i, '');
       for (var q = k + 1, y = l.y; q < ls.length && y - ls[q].y < 20 && ls[q].y > fim; q++) {   // a continuação da legenda
         var co = ls[q].it.filter(dentro), tx = junta(co); if (!tx) continue;
         if (/^FOTO\b/.test(norm(tx)) || /^DESCRI/.test(norm(tx)) || /^PAGINA \d/.test(norm(tx))) break;
@@ -149,7 +149,8 @@
       return doc.getPage(i).then(function (pg) { return pg.getTextContent().then(function (tc) { pg.cleanup(); return linhas(tc); }); }).then(function (ls) {
         var tx = ls.map(function (l) { return l.t; }).join(' '), N = norm(tx);
         if (i < 3 && !R.ini) { var m = DT.exec(tx); if (m) { R.ini = m[3] + '-' + m[2] + '-' + m[1]; R.fim = m[6] + '-' + m[5] + '-' + m[4]; } }
-        if (/RELATORIO FOTOGRAFICO/.test(N) && (/CONTRATO\s*(:|N\s*[º°O.]|\d)/.test(N) || !/SERVICOS EXECUTADOS/.test(N))) { lendo = false; return folha(ls); }
+        // a folha de fotos tem a faixa "RELATÓRIO FOTOGRÁFICO" sozinha na linha (citar o relatório num serviço não conta)
+        if (ls.some(function (l) { return /^RELATORIO FOTOGRAFICO\s*([-–:].*\D)?$/.test(norm(l.t)); })) { lendo = false; return folha(ls); }
         if (!acabou) servicos(ls);
       }).then(pagina);
     }
@@ -157,13 +158,13 @@
       var pag = dx.getPage(i - 1), out = [], larg = pag.getWidth(), c = null;
       ls.some(function (l, k) { if (!/\bCONTRATO\b/.test(norm(l.t))) return false; var tx = l.t.slice(l.t.search(/contrato/i)); c = numCt(tx) || numCt(tx + ' ' + (ls[k + 1] ? ls[k + 1].t : '')); return !!c; });
       try { andaIm(dx, conteudo(dx, pag.node), pag.node.Resources(), [1, 0, 0, 1, 0, 0], out, 0); } catch (e) { semLer++; return; }
-      var fs = out.filter(function (f, k) { var w = f.x1 - f.x0, h = f.y1 - f.y0; return w > 130 && h > 90 && w < larg * 0.9 && !out.slice(0, k).some(function (g) { return g.obj === f.obj && Math.abs(g.x0 - f.x0) < 2 && Math.abs(g.y0 - f.y0) < 2; }); });
+      var fs = out.filter(function (f, k) { var w = f.x1 - f.x0, h = f.y1 - f.y0; return w > 75 && h > 90 && w < larg * 0.9 && !out.slice(0, k).some(function (g) { return g.obj === f.obj && Math.abs(g.x0 - f.x0) < 2 && Math.abs(g.y0 - f.y0) < 2; }); });
       fs.sort(function (a, b) { return Math.abs(a.y1 - b.y1) > 20 ? b.y1 - a.y1 : a.x0 - b.x0; });
       if (!c) { R.semCt += fs.length; return; }
       var o = de(c), cad = Promise.resolve();
       fs.forEach(function (f) {
         var prox = fs.filter(function (g) { return g.y1 < f.y0 && g.x1 > f.x0 && g.x0 < f.x1; }).sort(function (a, b) { return b.y1 - a.y1; })[0];
-        var leg = legenda(ls, f, prox ? prox.y1 : null);
+        var leg = legenda(ls, f, prox ? prox.y1 : null, larg);
         cad = cad.then(function () { return jpeg(f.obj); }).then(function (j) { if (!j) { semLer++; return; } o.fotos.push({ leg: leg, pag: i, b: j.b, w: j.w, h: j.h, m: marca(j.b) }); }, function () { semLer++; });
       });
       return cad;

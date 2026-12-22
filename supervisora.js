@@ -4008,7 +4008,7 @@
               if (vale) { var fimA = anxPdf[k].fim; anxPdf[k] = { fase: 'erro', erro: 'um anexo deste relatório (' + nomeSl + ') foi enviado ou trocado depois: baixe o Word de novo e refaça o PDF' }; guardaApagaPdf(k); fimTira(k, fimA); }
             });
           }
-          if (anxNaTela() || ((pg === 'textos' || pg.indexOf('mes:') === 0) && !mesR && !sujo)) desenha('manter');   // (Neon, 6ª) o PDF do evento aparece depois do envio
+          if (anxNaTela() || ((pg === 'textos' || pg.indexOf('mes:') === 0) && !mesR && !sujo)) desenha('manter'); else semSolta();   // (Neon, 6ª) o PDF do evento aparece depois do envio
           return feitos === l.length;
         });
     }
@@ -4072,7 +4072,7 @@
     }
     // a impressão digital de um anexo (tipo, contrato e produto, arquivos e tamanhos), no link de cada página reservada
     function anxFp(st) { var t = st.key + '|' + st.arqs.map(function (f) { return f.id + ':' + f.tamanho + ':' + (f.modificado || ''); }).join(','), h = 0x811c9dc5; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; } return ('0000000' + h.toString(16)).slice(-8); }
-    function anxProg(t) { anxOcupa = t; var e = document.getElementById('supAnxPdfProg'); if (e) e.textContent = t; else if (anxNaTela()) desenha('manter'); }
+    function anxProg(t) { anxOcupa = t; var e = document.getElementById('supAnxPdfProg'); if (e) e.textContent = t; else if (anxNaTela()) desenha('manter'); else if (!t) semSolta(); }
     // os anexos de um relatório, com a situação de cada um (a mesma lista da página)
     function anxDoRel(id, rf) {
       var bs = relBlocos(id, rf.iso);
@@ -7751,6 +7751,7 @@
       return o;
     }
     // grava por cima da versão mais nova que o site leu; o mês preso é o da medição escolhida
+    function semSolta() { if (f && f.isConnected && pg === 'semanais' && !(document.activeElement && /^(text|textarea)$/.test(document.activeElement.type || ''))) desenha('manter'); }   // acabou um envio ou PDF: os botões dos semanais voltam (sem apagar a legenda que está sendo escrita)
     function semGrava(cid, iso, mudar) {
       var no = function (t) { return Promise.reject(new Error(t)); };
       if (mesGrav || mesR) return no('há outra gravação ou edição aberta'); if (!api.pode()) return no('sem permissão');
@@ -7759,9 +7760,10 @@
       var r = mesRow(cid, iso), d = JSON.parse(JSON.stringify((r && r.dados) || {})), ab0 = msAbre;
       mudar(d, { por: api.nome(), em: new Date().toISOString() });
       mesGrav = true;
-      return mesGuarda(cid, d, r ? r.versao : 0).then(function () { if (ab0 !== msAbre) { mesCarrega(true); return; } mesGrav = false; relRes = {}; anxDfpMemo = {}; },   // gravou: outra abertura da janela só relê
-        function (e) { if (ab0 === msAbre) { mesGrav = false; if (mesVai) mesFila = true; else mesCarrega(true); } throw new Error(erroTxt(e)); });
+      return mesGuarda(cid, d, r ? r.versao : 0).then(function () { relRes = {}; anxDfpMemo = {}; if (ab0 !== msAbre) { if (mesVai) mesFila = true; else mesCarrega(true); return; } mesGrav = false; semFora(); },   // gravou: outra abertura da janela só relê
+        function (e) { if (ab0 === msAbre) { mesGrav = false; if (mesVai) mesFila = true; else mesCarrega(true); semFora(); } throw new Error(erroTxt(e)); });
     }
+    function semFora() { if (f && f.isConnected && pg !== 'semanais' && !edAberta() && !eqR && !sujo && !oaEd()) desenha('manter'); }   // a pessoa já está noutra página: ela mostra o que acabou de gravar
     function semCtx() {
       return { api: api, tit: tit, rf: relRef, sess: anxSess, cel: anxCel, mesNome: mesNome, mesSoma: mesSoma, limpaServ: limpaServ, cor: ctCorDe, dia: seiDia, mesLido: function () { return !!mesRows && mesLeu; }, mesErr: function () { return mesErr; },
         usarMes: function (iso) { if (!mesR && !edAberta() && iso && mesSel !== iso && !selMed(iso)) { mesSel = iso; mesAuto = false; } }, entregue: function (n) { return !!medEntregue(n); },
