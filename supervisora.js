@@ -5855,7 +5855,7 @@
       var r = mesRow(cid, mesSel), d = JSON.parse(JSON.stringify((r && r.dados) || {})), ab0 = msAbre;
       if (mudar(d, { por: api.nome(), em: new Date().toISOString() }) === false) return;
       mesGrav = true; desenha('manter');
-      mesGuarda(cid, d, r ? r.versao : 0).then(function () { if (ab0 !== msAbre) return; mesGrav = false; relRes = {}; anxDfpMemo = {}; api.toast(msg, 4000); desenha('manter'); },
+      mesGuarda(cid, d, r ? r.versao : 0).then(function () { if (ab0 !== msAbre) return; mesGrav = false; if (mesVai) mesFila = true; relRes = {}; anxDfpMemo = {}; api.toast(msg, 4000); desenha('manter'); },
         function (e) { if (ab0 !== msAbre) return; mesGrav = false; api.toast('Não deu para gravar: ' + erroTxt(e) + '.', 6000); if (mesVai) mesFila = true; else mesCarrega(true); desenha('manter'); });
     }
     function seiAcao(a, b, cid) {
@@ -8400,6 +8400,7 @@
         },
         icmLido: function () { return !!icmLista; }, icmTem: icmTem, icmDe: function (cid) { var tem = function (t) { return icmCts(t).some(function (c) { return c.id === cid; }); }; return tem('pav') ? 'pav' : tem('npav') ? 'npav' : ''; },
         // v450: a chave "fora do SEI" e a linha da supervisão na grade
+        gravou: function () { if (mesVai) mesFila = true; },   // a leitura em curso é de antes da gravação: lê de novo depois dela
         sei: { vale: seiVale, mps: seiMps, muda: function (cid) { seiAcao('mes-sei', null, cid); }, livre: function () { return !mesR && !relOcupado(); }, limpa: function () { relRes = {}; anxDfpMemo = {}; } },
         sup3: function (iso) { var d = s3Dados(iso), m = d.chuvaSup && Array.isArray(d.chuvaSup.mm) ? d.chuvaSup.mm : [], q = d.equipeMes, r = !!(q && Array.isArray(q.pessoas)); return { nd: s3Dias(iso), dias: m.filter(function (v) { return typeof v === 'number'; }).length, pess: (r ? q : eqAtual()).pessoas.length, retrato: r, plano: !!(d.plano && d.plano.conf) }; },
         // v449: as perguntas do mês

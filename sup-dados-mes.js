@@ -17,7 +17,8 @@
   var COPIA = [['equipe', 'Equipes e equipamentos', ['equipe']], ['aval', 'Notas de avaliação', ['aval']],
     ['check', 'Check lists (geral, drenagem e ambiental)', CHECKS], ['textos', 'Textos do mês', ['textos']], ['tec', 'Texto técnico dos Produtos 14', ['tec']]];
   var MARCA = [['equipe', 'Equipe'], ['aval', 'Avaliação'], ['check', 'Check lists'], ['textos', 'Textos do mês']];
-  var S = { painel: '', escolha: null, coluna: '', sel: {}, vai: false, pend: false };
+  var S = { painel: '', escolha: null, coluna: '', sel: {}, vai: false, pend: false, iso: '' };
+  function fechaQuadro() { S.painel = ''; S.escolha = null; S.coluna = ''; S.sel = {}; }
 
   // O mês da grade: o da medição da supervisora em montagem (rascunho) ou o seguinte à última fechada. É a única leitura do
   // mês neste arquivo: quando a F1 juntar os seletores de medição, troca-se só aqui.
@@ -186,6 +187,8 @@
     x.msCarrega(); x.mesCarrega(); x.icmCarregaLista();
     var esc = x.esc, M = mesDaGrade(x);
     if (!M) return x.tit('Dados do mês', x.msErr() ? '<span class="sup-falta">' + esc(x.msErr()) + '</span>' : 'Lendo a Nossa medição…');
+    if (!x.sei || !x.sup3) return x.tit('Dados do mês', 'O site foi atualizado enquanto esta página estava aberta. Recarregue a página para abrir a grade.');   // a grade nova com o resto do site ainda antigo
+    if (S.iso !== M.iso && !S.vai) { S.iso = M.iso; fechaQuadro(); }   // outro mês: o que foi escolhido no anterior não vale aqui
     var iso = M.iso, ant = x.mesSoma(iso, -1), nm = x.mesNome(iso), na = x.mesNome(ant).replace(/ de \d{4}$/, ''), pode = x.api.pode() && !x.seiEnt(iso);   // entregue: só leitura
     x.usarMes(iso);   // as páginas de hoje (e a cópia) trabalham no mês da grade
     var cts = x.cts(), lido = x.mesLido();
@@ -196,7 +199,7 @@
     var mk = lido ? cts.map(function (cid) { var r = x.mesRow(cid, iso); return r && r.dados && r.dados.comeco; }).filter(Boolean).sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); })[0] : null;
     // v450 (prancha T04): o alto diz a conta; as ações ficam numa barra, e o que é raro vira link
     var G = lido ? grade(x, iso, pode, ocup) : null, C = G && G.c;
-    var sub = !lido ? '' : 'Nos ' + cts.length + ' contratos: ' + (C.ok === C.tot && C.tot ? 'as ' + C.tot + ' prontas' : C.ok + ' de ' + C.tot + ' prontas' + eMais([[C.copia, 'para conferir', 'para conferir'], [C.falta, 'falta', 'faltam'], [C.naolida, 'não leu', 'não leram'], [C.ler, 'lendo', 'lendo']])) + '. A linha do 393 é à parte.';
+    var sub = !lido ? '' : 'Nos ' + cts.length + ' contratos: ' + (C.ok === C.tot && C.tot ? 'as ' + C.tot + ' prontas' : C.ok + ' de ' + C.tot + ' prontas' + eMais([[C.copia, 'para conferir', 'para conferir'], [C.falta, 'falta', 'faltam'], [C.naolida, 'não leu', 'não leram'], [C.ler, 'lendo', 'lendo']])) + '. A linha do 393 é à parte.' + (x.p14Dec(M.n) ? ' <button type="button" class="sup-dm-lk" data-s="pg" data-v="medsup">Falta escolher os contratos dos Produtos 14 ›</button>' : '');   // v446
     var h = x.tit('Dados do mês · ' + nm, sub, '<div class="sup-hb"><button type="button" class="btn" data-s="dm-ler" title="Lê de novo o que a rotina do SIAC, o ICM e as páginas do mês já gravaram">Ler de novo</button>' +
       (iniciados.length ? pqBotao(x, iso, pode) : '') + '</div>');   // v449
     // v394 (C4): sem uma leitura válida, a grade não abre (nada de "falta" nem de cópia sobre dados vazios); com a releitura falhando, mostra a última leitura com o aviso
@@ -209,7 +212,7 @@
         (cop.length ? '<p>' + esc(cap(nm.replace(/ de \d{4}$/, ''))) + ' ainda não começou. O site copia de ' + esc(deMeses(x, iso, cop)) + ', para os ' + cop.length + ' contratos: equipes e equipamentos, notas de avaliação, check lists, textos do mês e o texto técnico dos Produtos 14. ' +
           'A chuva e a medição de cada construtora aparecem sozinhas quando a rotina do SIAC gravar; o ICM entra quando você importar.</p>' +
           (pode ? '<div class="sup-dm-bts"><button type="button" class="btn primary" data-s="dm-comeca"' + (ocup ? ' disabled' : '') + '>' + (S.vai ? 'Copiando…' : 'Começar ' + esc(nm.replace(/ de \d{4}$/, '')) + ' copiando ' + esc(deMeses(x, iso, cop))) + '</button>' +
-            '<button type="button" class="btn" data-s="dm-escolher"' + (ocup ? ' disabled' : '') + '>Escolher o que copiar…</button></div>' : '<p class="sup-nota">Quem começa o mês: Administrador, engenheiro e auxiliar.</p>')
+            '<button type="button" class="btn" data-s="dm-escolher"' + (ocup ? ' disabled' : '') + '>Escolher o que copiar…</button></div>' : x.seiEnt(iso) ? '' : '<p class="sup-nota">Quem começa o mês: Administrador, engenheiro e auxiliar.</p>')
           : '<p>' + esc(cap(na)) + ' não tem dados para copiar. Comece cada contrato na página do item (toque numa casa).</p>') + '</section>';
     }
     var it = pode ? cts.filter(function (cid) { var r = x.mesRow(cid, iso); return intacto(r && r.dados); }) : [], av = pode ? semSei(x, iso) : [], tr = ocup ? ' disabled' : '';
@@ -222,10 +225,8 @@
         (it.length ? '<button type="button" class="sup-dm-lk" data-s="dm-desfazer"' + tr + '>Desfazer o começo</button>' : '') + '</span>' : '') + '</div>';
     if (pode) h += painel(x, iso, na, cop, ocup);
 
-    var fora = cts.filter(function (cid) { return casa(x, cid, 'med', iso).st === 'falta' && !x.sei.vale(cid, iso) && /não foram escolhidos/.test(x.foraP14(cid)); }).map(function (cid) { return rotCt(x, cid); });
     return '<div class="sup-dm">' + h + '<p class="sup-desliza">Deslize a grade para o lado para ver todos os itens.</p>' + G.html +
-      '<p class="sup-nota">Toque numa casa para abrir o contrato naquele item. "Conferir coluna" marca só o que não mudou. "difer." abre a comparação SIAC × medição. ' +
-      (fora.length ? esc(eJunta(fora)) + (fora.length === 1 ? ' fica fora da chave até decidir o P14 dele. ' : ' ficam fora da chave até decidir o P14 deles. ') : '') +
+      '<p class="sup-nota">Toque numa casa para abrir o contrato naquele item. "Conferir coluna" marca só o que não mudou. "difer." abre a comparação SIAC × medição. A chave "Fora do SEI" vale só para os contratos do P05A e do P05B. ' +
       (mk ? 'O mês começou copiando ' + esc(mk.de ? x.mesNome(mk.de).replace(/ de \d{4}$/, '') : na) + ' em ' + esc(x.dBr(String(mk.em).slice(0, 10)).slice(0, 5)) + ', por ' + esc(String(mk.por || '').split(' ')[0]) + '. ' : '') +
       '<button type="button" class="sup-dm-lk" data-s="dm-ir" data-k="icm">' + (pode ? 'Importar ICM' : 'Ver ICM') + '</button></p></div>';   // v392 (N30)
   }
@@ -319,7 +320,7 @@
         }).join('') + '</div>' +
         (col ? (nA ? '<p style="margin-top:10px">Marcar <b>' + esc(nomeCol) + '</b> como conferido em <b>' + nA + (nA === 1 ? ' contrato' : ' contratos') + '</b>: ' + esc(A.l.map(function (y) { return rotCt(x, y.cid); }).join(', ')) + '. ' +
           'Quer dizer que alguém olhou cada um; o seu nome fica como quem salvou. Depois disso, "Desfazer o começo" deixa de valer nesses contratos.</p>' : '') +
-          (A.mud.length ? '<p' + (nA ? '' : ' style="margin-top:10px"') + '><b>Para olhar um por um:</b> ' + esc(eJunta(A.mud.map(function (cid) { return rotCt(x, cid); }))) + (A.mud.length === 1 ? ' mudou' : ' mudaram') + ' depois da cópia. Toque na casa para abrir e conferir.</p>' : '') : '<p class="sup-nota" style="margin-top:10px">Escolha a coluna.</p>') +
+          (A.mud.length ? '<p' + (nA ? '' : ' style="margin-top:10px"') + '><b>Para olhar um por um:</b> ' + esc(eJunta(A.mud.map(function (cid) { return rotCt(x, cid); }))) + (A.mud.length === 1 ? ' mudou depois da cópia ou foi importado' : ' mudaram depois da cópia ou foram importados') + '. Toque na casa para abrir e conferir.</p>' : '') : '<p class="sup-nota" style="margin-top:10px">Escolha a coluna.</p>') +
         '<div class="sup-dm-bts">' + (nA ? '<button type="button" class="btn primary" data-s="dm-marca-ok"' + (ocup ? ' disabled' : '') + '>' + (S.vai ? 'Marcando…' : 'Marcar ' + nA + ' como conferido' + (nA === 1 ? '' : 's')) + '</button>' : '') +
         '<button type="button" class="btn" data-s="dm-fecha">Cancelar</button></div></section>';
     }
@@ -349,7 +350,7 @@
         if (x.mesSel() !== iso) { er.push(rotCt(x, cid) + ': a tela trocou de mês'); return null; }
         var r = x.mesRow(cid, iso), d = fazer(cid, r);
         if (!d) return null;
-        return x.mesGuarda(cid, d, r ? r.versao : 0).then(function () { ok.push(cid); }, function (e) { er.push(rotCt(x, cid) + ': ' + x.erroTxt(e)); });
+        return x.mesGuarda(cid, d, r ? r.versao : 0).then(function () { ok.push(cid); x.gravou(); }, function (e) { er.push(rotCt(x, cid) + ': ' + x.erroTxt(e)); });
       });
     }, Promise.resolve()).then(function () {
       S.vai = false; x.setOcupado(false);
@@ -437,7 +438,7 @@
     }
     if (a === 'dm-ct') { x.abrirItem('', b.dataset.cid, iso, { ct: 1 }); return; }   // v448: o nome do contrato abre a página dele
     if (a === 'dm-ler') { x.mesCarrega(true); x.msCarrega(true); x.icmCarregaLista(true); if (x.relerGrade) x.relerGrade(iso); x.api.toast('Lendo de novo…', 2500); return; }   // v390: também o SIAC que falhou e o ICM do mês
-    if (a === 'dm-fecha') { S.painel = ''; S.escolha = null; S.coluna = ''; S.sel = {}; x.desenha('manter'); return; }
+    if (a === 'dm-fecha') { fechaQuadro(); x.desenha('manter'); return; }
     if (a === 'dm-comeca') { copiar(x, iso, null, x.cts()); return; }
     if (a === 'dm-escolher') {
       var p = {}, c = {}; COPIA.forEach(function (y) { p[y[0]] = true; }); x.cts().forEach(function (cid) { if (copiaveis(x, cid, iso).length) c[cid] = true; });
@@ -523,7 +524,7 @@
     return '<button type="button" class="btn' + (n && pode ? ' primary' : '') + '" data-s="pg" data-v="perg">' + (n && pode ? n === 1 ? 'Responder à pergunta que falta' : 'Responder às ' + n + ' perguntas' : 'Ver as perguntas do mês') + '</button>';
   }
   function pqSujo() { return Object.keys(P.r).length > 0; }
-  function pqZera() { P = { iso: '', r: {}, ask: {}, msg: '', vai: false, passo: 0 }; }
+  function pqZera() { if (!S.vai) fechaQuadro(); P = { iso: '', r: {}, ask: {}, msg: '', vai: false, passo: 0 }; }
   function pqPede(x, cid, iso) {
     var r = x.mesRow(cid, iso), t = r && r.dados && r.dados.textos, s = ((t && t.servicos) || []).join(' \n ');
     return PEDE.filter(function (p) { return p[0].test(s); }).map(function (p) { return p[1]; });
