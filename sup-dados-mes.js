@@ -501,6 +501,7 @@
     if (M && P.iso && M.iso !== P.iso && pqSujo()) {   // a medição de trabalho mudou numa leitura por trás: o que foi marcado fica até salvar ou descartar
       P.muda = 'A medição de trabalho agora é a de ' + x.mesNome(M.iso) + ', mas você ainda está em ' + mesCurto(x, P.iso) + '' + (x.seiEnt(P.iso) ? ', que já foi entregue: descarte o que marcou. ' : ': salve ou descarte o que marcou. '); return { n: x.mesMed(P.iso), iso: P.iso };
     }
+    if (M && P.iso === M.iso && pqSujo() && x.seiEnt(P.iso)) P.muda = 'A medição de ' + x.mesNome(P.iso) + ' já foi entregue: descarte o que marcou. ';   // v451: com várias abertas o mês da tela não muda sozinho
     if (M && P.iso !== M.iso) { P.iso = M.iso; P.r = {}; P.ask = {}; P.msg = ''; P.passo = 0; }
     return M;
   }
