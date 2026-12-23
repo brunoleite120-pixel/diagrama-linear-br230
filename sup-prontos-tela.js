@@ -1,0 +1,228 @@
+/* PDFs prontos (v456, prancha 15 da proposta geral): a leitura no navegador e a tela. Carregado só quando a aba abre (supervisora.js: comProntos).
+ * Os arquivos são lidos neste computador (lib/pdf-leitor.js, o pdf.js da Mozilla) e não são enviados nem alterados. O que o site achou fica guardado
+ * neste computador, por pessoa e medição (o texto do PDF não fica). A resposta de cada linha vai para o mês do 393:
+ *   sup_mes.dados.prontos[chave] = { nome, prod, ct, fp, vis, r: 'corrigir' | 'ajustar' | 'manter' | 'ok', mot, av: [avisos], por, em }
+ * e só vale enquanto o conteúdo for o mesmo (fp) e não houver aviso novo (vis: os avisos respondidos). Nada aqui impede fechar a medição nem baixar o pacote: a tela avisa.
+ */
+(function () {
+  'use strict';
+  var REGRAS_V = 1, MAX = 600e6, MAX_R = 60, st = {}, ses = null, arqs = {}, lendo = null, ab = null, mot = {}, grav = false, libP = null, urls = {}, parar = false, todos = false;
+  function E() { return window.SupProntos; }
+  function zera() { st = {}; arqs = {}; ab = null; mot = {}; parar = true; lendo = null; grav = false; todos = false; Object.keys(urls).forEach(function (k) { URL.revokeObjectURL(urls[k]); }); urls = {}; }
+  function sessao(X) { var s = X.sess(); if (s !== ses) { zera(); ses = s; } return s; }
+  function lib() {
+    if (!libP) libP = import(new URL('lib/pdf-leitor.js', document.baseURI).href).then(function (L) { L.GlobalWorkerOptions.workerSrc = new URL('lib/pdf-leitor-trab.js', document.baseURI).href; return L; })
+      .catch(function () { libP = null; throw new Error('não deu para carregar o leitor de PDF: confira a internet'); });
+    return libP;
+  }
+  // os pedaços de texto do pdf.js em linhas: muda de linha quando a altura muda
+  function linhas(tc) {
+    var o = '', uy = null, ux = 0;
+    tc.items.forEach(function (x) {
+      if (x.str === undefined || (x.hasEOL && !x.str)) return;
+      var y = x.transform[5], h = Math.abs(x.transform[3]) || x.height || 8, x0 = x.transform[4];
+      if (uy !== null && Math.abs(y - uy) > h * 0.5) o += '\n'; else if (uy !== null && x0 - ux > h * 0.25 && !/\s$/.test(o) && !/^\s/.test(x.str)) o += ' ';
+      o += x.str; uy = y; ux = x0 + x.width;
+    });
+    return o.trim();
+  }
+  // a impressão de cada foto JPEG do arquivo, direto dos bytes (tamanho + amostra): a mesma foto em dois meses dá a mesma impressão
+  function fotos(u) {
+    var o = {}, p = 0, n = u.length, i, h, q, fim, passo;
+    while ((p = u.indexOf(0xD8, p + 1)) > 0) {
+      if (u[p - 1] !== 0xFF || u[p + 1] !== 0xFF || u[p - 2] !== 10 || u[p - 3] !== 109 && u[p - 4] !== 109) continue;   // "stream\n" ou "stream\r\n" e FF D8 FF
+      q = p; fim = -1;
+      while ((q = u.indexOf(0x65, q + 1)) > 0) if (u[q + 1] === 110 && u[q + 2] === 100 && u[q + 3] === 115 && u[q + 4] === 116 && u[q + 5] === 114) { fim = q; break; }   // endstr(eam)
+      if (fim < 0) break;
+      if (fim - p > 12000) { h = 0x811c9dc5; passo = Math.max(1, Math.floor((fim - p) / 8192)); for (i = p; i < fim - 4; i += passo) { h ^= u[i]; h = Math.imul(h, 16777619) >>> 0; } o[h.toString(36) + ((fim - p) >> 2).toString(36)] = 1; }
+      p = fim; if (p >= n) break;
+    }
+    return Object.keys(o);
+  }
+  function lePdf(L, arq, cam, prog) {
+    var ft = [];
+    return arq.arrayBuffer().then(function (b) {
+      var u = new Uint8Array(b); ft = fotos(u);
+      return L.getDocument({ data: u, verbosity: 0, disableFontFace: true, isEvalSupported: false, enableXfa: false, stopAtErrors: false }).promise;
+    }).then(function (d) {
+      var P = [], i = 0, vai = function () {
+        if (parar) return null;
+        if (i >= d.numPages) return { P: P, fotos: ft };
+        if (i === 2 && !E().vale(P, cam)) return { fora: true, pags: d.numPages };
+        i++; if (i % 25 === 0) prog(i, d.numPages);
+        return d.getPage(i).then(function (p) { return p.getTextContent().then(function (tc) { P.push(linhas(tc)); p.cleanup(); return vai(); }); });
+      };
+      return Promise.resolve(vai()).then(function (r) { if (r && !r.fora && !E().vale(P, cam)) r = { fora: true, pags: d.numPages }; return d.destroy().then(function () { return r; }); }, function (e) { return d.destroy().then(function () { throw e; }); });
+    });
+  }
+  function errTxt(e) { var n = e && e.name; return n === 'PasswordException' ? 'o PDF tem senha' : n === 'InvalidPDFException' ? 'não abre como PDF: o arquivo está estragado ou não terminou de baixar' : n === 'NotReadableError' || n === 'NotFoundError' ? 'o computador não deixou ler: se está no OneDrive, espere baixar e escolha de novo' : /allocation|memory/i.test((e && e.message) || '') ? 'grande demais para a memória do navegador' : (e && e.message) || 'erro'; }
+
+  function guarda(X, n) { var s = st[n]; if (!s) return; X.guarda('prontos|' + n, { v: REGRAS_V, em: s.em, l: s.l, word: s.word, fora: s.fora, pasta: s.pasta }); }
+  // o que este computador já leu: a medição da tela e as três anteriores e seguintes (para comparar fotos e páginas)
+  function traz(X, n) {
+    if (st[n]) return; st[n] = { l: [], word: [], fora: [], vindo: true }; var se = ses;
+    X.traz('prontos|' + n).then(null, function () { return null; }).then(function (v) {
+      if (se !== ses) return; var s = st[n]; if (!s.vindo) return;
+      delete s.vindo; if (v && v.v === REGRAS_V && Array.isArray(v.l)) { s.l = v.l; s.word = v.word || []; s.fora = v.fora || []; s.em = v.em; s.pasta = v.pasta; } X.desenha();
+    });
+  }
+  function ler(X, fl, pasta) {
+    var rf = X.relRef(), se = sessao(X); if (!rf || lendo) return;
+    var n = rf.n, L = [].slice.call(fl), cam = function (f) { return f.webkitRelativePath || f.name; }, bom = function (f) { return !/^(~\$|\.)/.test(f.name); };
+    var pdfs = L.filter(function (f) { return bom(f) && /\.pdf$/i.test(f.name); }), words = L.filter(function (f) { return bom(f) && /\.docx?$/i.test(f.name); });
+    if (!pdfs.length) { X.toast(L.length ? 'Não há PDF no que foi escolhido.' : 'Nada foi escolhido.', 5000); return; }
+    traz(X, n); var s = st[n]; delete s.vindo; if (pasta) { s.l = []; s.word = []; s.fora = []; s.pasta = cam(L[0]).split('/')[0]; } ab = null; parar = false;
+    words.forEach(function (f) { var d = E().deNome(cam(f)); if (d.prod && !s.word.some(function (w) { return w.nome === f.name; })) s.word.push({ nome: f.name, prod: d.prod, ct: d.ct }); });
+    var ctx = { n: n, iso: rf.iso, cts: X.cts() }, i = 0, meu = lendo = { n: n, i: 0, t: pdfs.length, nome: '', pg: '' };
+    var vivo = function () { return ses === se && lendo === meu; };
+    X.desenha();
+    lib().then(function (lb) {
+      var vai = function () {
+        if (!vivo() || parar || i >= pdfs.length) return;
+        var f = pdfs[i++], c = cam(f); meu.i = i; meu.nome = f.name; meu.pg = ''; X.prog(texto());
+        var x = { nome: f.name, cam: c, tam: f.size, mod: f.lastModified, n: n }, chave = c + '|' + f.size;
+        var p = f.size > MAX ? Promise.reject(new Error('tem mais de 600 MB: abra e confira à mão')) : lePdf(lb, f, c, function (a, b) { if (vivo()) { meu.pg = 'página ' + a + ' de ' + b; X.prog(texto()); } });
+        return p.then(function (r) {
+          if (!vivo() || !r) return;
+          s.fora = s.fora.filter(function (z) { return z !== c; });
+          if (r.fora) { s.fora.push(c); return; }
+          var a = E().analisa({ nome: f.name, caminho: c, P: r.P, fotos: r.fotos }, ctx); Object.keys(a).forEach(function (k) { x[k] = a[k]; }); x.n = n; x.nC = a.n; poe();
+        }, function (e) { if (!vivo()) return; var d = E().deNome(c); x.prod = d.prod; x.ct = d.ct; x.pags = 0; x.sig = 'erro|' + f.size; x.err = errTxt(e); x.ach = [{ r: 'abre', nv: 'erro', t: 'Não deu para ler: ' + x.err + '.', pgs: [] }]; poe(); }).then(vai);
+        function poe() { s.l = s.l.filter(function (z) { return z.cam !== c && !(!pasta && z.nome === x.nome && z.prod === x.prod && z.ct === x.ct); }); s.l.push(x); arqs[n + '|' + c] = f; if (urls[n + '|' + c]) { URL.revokeObjectURL(urls[n + '|' + c]); delete urls[n + '|' + c]; } }
+      };
+      return vai();
+    }).then(function () {
+      if (!vivo()) return; s.em = new Date().toISOString(); lendo = null; guarda(X, n);
+      var u = unidades(X, n, rf.iso), k = u.filter(function (z) { return z.ach.length; }).length;
+      X.toast(parar ? 'Leitura parada: ' + s.l.length + ' lidos.' : s.l.length + (s.l.length === 1 ? ' relatório lido' : ' relatórios lidos') + ': ' + (k ? k + (k === 1 ? ' linha com aviso.' : ' linhas com aviso.') : 'nenhum aviso.'), 6000); X.desenha();
+    }, function (e) { if (!vivo()) return; lendo = null; X.toast('Não deu para ler: ' + errTxt(e) + '.', 8000); X.desenha(); });
+  }
+  function texto() { return lendo ? 'Lendo ' + lendo.i + ' de ' + lendo.t + ': ' + lendo.nome + (lendo.pg ? ' · ' + lendo.pg : '') : ''; }
+
+  // uma linha da tabela por arquivo; as fichas das pontes (P09 e P14A) numa linha só; o que falta, numa linha sem arquivo
+  function unidades(X, n, iso) {
+    var s = st[n], H = E().hash, o = [], g = {}, outros = [], ja = {}, me = X.medidos(iso, n);
+    Object.keys(st).forEach(function (k) { if (Math.abs(k - n) <= 3) outros = outros.concat(st[k].l); });
+    if (!s) return o;
+    s.l.slice().sort(function (a, b) { var p = function (x) { var m = /^(\d+)(.*)$/.exec(x.prod || '99'); return ('0' + m[1]).slice(-2) + m[2] + '|' + (x.ct || '') + '|' + x.nome; }; return p(a) < p(b) ? -1 : 1; }).forEach(function (x) {
+      var ach = x.ach.concat(x.err ? [] : E().cruza(x, outros)).map(function (a) { return { r: a.r, nv: a.nv, t: a.t, pgs: a.pgs, x: x }; });
+      if (x.prod === '9' || x.prod === '14A') { var u = g[x.prod]; if (!u) { u = g[x.prod] = { k: 'g' + x.prod, prod: x.prod, ct: '', l: [], ach: [], grupo: true }; o.push(u); } u.l.push(x); u.ach = u.ach.concat(ach); return; }
+      var k = 'a' + H(x.prod + '|' + (x.ct || '') + '|' + x.nome.toLowerCase()); if (ja[k]) k += '-' + (++ja[k]); else ja[k] = 1;
+      o.push({ k: k, prod: x.prod, ct: x.ct, l: [x], ach: ach });
+    });
+    if (s.l.length) E().partes(s.l, s.pasta ? me : [], s.word).forEach(function (p) {
+      var a = { r: 'parte', nv: 'parte', t: p.t, pgs: [] }, d = o.filter(function (u) { return u.prod === p.prod && u.l.length; })[0];
+      if (d) d.ach.push(a); else o.push({ k: 'f' + p.prod + (p.ct ? '-' + p.ct.replace(/\D/g, '') : ''), prod: p.prod, ct: p.ct, l: [], ach: [a] });
+    });
+    var B = X.dados(iso);
+    o.forEach(function (u) {
+      u.fp = H(u.l.map(function (x) { return x.sig; }).sort().join('|')); u.vis = u.ach.map(function (a) { return H((u.grupo && a.x ? a.x.nome : '') + a.t); }); var b = B[u.k];
+      // aviso a menos não derruba a resposta: outro computador pode não ter lido a medição de onde a foto veio
+      if (b && b.r) { if (b.fp === u.fp && Array.isArray(b.vis) && u.vis.every(function (h) { return b.vis.indexOf(h) >= 0; })) u.dec = b; else u.antes = b; }
+    });
+    return o;
+  }
+  var ROT = { corrigir: 'corrigir', ajustar: 'ajustar a quantidade', manter: 'manter', ok: 'resolvido' };
+  function quem(X, d) { return (d.por ? 'por ' + X.esc(d.por) : '') + (d.em ? ' em ' + X.esc(X.hora(d.em)) : ''); }
+  function chip(u) {
+    if (u.dec && u.dec.r !== 'ok') return u.dec.r === 'manter' ? ['mantido', 'az'] : u.dec.r === 'ajustar' ? ['ajustar', 'lar'] : ['a corrigir', 'ver'];
+    if (!u.ach.length) return ['sem aviso', 'ok'];
+    if (u.antes) return ['novo', 'az'];
+    if (u.ach.some(function (a) { return a.r === 'vazio' && a.nv === 'erro'; })) return ['sem conteúdo', 'ver'];
+    return u.ach.some(function (a) { return a.nv === 'erro'; }) ? ['corrigir', 'ver'] : u.ach.some(function (a) { return a.nv === 'parte'; }) ? [u.l.length ? 'falta parte' : 'falta o PDF', 'lar'] : ['ver', 'lar'];
+  }
+  function nomeU(X, u, n) {
+    var R = E().rot(u.prod) || 'Sem produto', c = u.ct ? ', CT ' + Number(u.ct.slice(0, 5)) : '';
+    return '<b>' + X.esc(R + ' da ' + n + 'ª' + c) + '</b><small>' + (u.grupo ? u.l.length + (u.l.length === 1 ? ' PDF' : ' PDFs') : u.l.length ? '<span class="arq">' + X.esc(u.l[0].nome) + '</span>' : 'sem PDF') + '</small>';
+  }
+  function achou(X, u) {
+    var pg = u.l.reduce(function (a, x) { return a + (x.pags || 0); }, 0), h = [], v = {};
+    if (u.grupo) { u.ach.forEach(function (a) { var k = a.r === 'nota' ? 'nota' : a.t; (v[k] = v[k] || { a: a, q: 0 }).q++; }); Object.keys(v).forEach(function (k) { h.push(k === 'nota' ? v[k].q + (v[k].q === 1 ? ' ficha' : ' fichas') + ' sem a nota (1 a 5).' : (v[k].a.x ? v[k].a.x.nome + ': ' : '') + k); }); }
+    else h = u.ach.map(function (a) { return a.t; });
+    return (h.length ? '<ul>' + h.slice(0, 6).map(function (t) { return '<li>' + X.esc(t) + '</li>'; }).join('') + (h.length > 6 ? '<li>e mais ' + (h.length - 6) + '</li>' : '') + '</ul>' : 'Nada fora do lugar no que o site sabe conferir.') + (pg ? '<small>' + pg + ' páginas' + '</small>' : '') +
+      (u.dec && u.dec.r !== 'ok' ? '<small><b>' + ROT[u.dec.r] + '</b> ' + quem(X, u.dec) + (u.dec.mot ? ': ' + X.esc(u.dec.mot) : '') + '</small>' : u.antes && u.antes.r !== 'ok' ? '<small>Antes: <b>' + ROT[u.antes.r] + '</b> ' + quem(X, u.antes) + '. O arquivo ou o aviso mudou depois.</small>' : '');
+  }
+  function paginas(X, u, n) {
+    var h = u.ach.map(function (a, i) {
+      if (!a.x) return '<li>' + X.esc(a.t) + '</li>'; var tem = !!arqs[n + '|' + a.x.cam], ps = a.pgs.slice(0, todos ? 400 : MAX_R);
+      return '<li>' + (u.grupo ? '<b>' + X.esc(a.x.nome) + '</b> · ' : '') + X.esc(a.t) + (ps.length ? '<span class="pgs">' + ps.map(function (p) { return tem ? '<button type="button" class="sup-lnk" data-s="pr-pg" data-k="' + X.esc(u.k) + '" data-i="' + i + '" data-p="' + p + '" aria-label="Abrir a página ' + p + '">' + p + '</button>' : '<span>' + p + '</span>'; }).join(' ') + (a.pgs.length > ps.length ? ' <button type="button" class="sup-lnk" data-s="pr-todas">mais ' + (a.pgs.length - ps.length) + '</button>' : '') + '</span>' : '') + '</li>';
+    }).join(''), abre = u.l.some(function (x) { return arqs[n + '|' + x.cam]; });
+    return '<ul class="pr-av">' + h + '</ul>' + (u.l.length ? '<p class="sup-nota">' + (abre ? 'Toque no número para abrir o PDF naquela página, noutra aba.' : 'Para abrir as páginas, escolha a pasta ou o arquivo de novo: o site não guarda os PDFs.') + '</p>' : '') +
+      (abre && !u.grupo ? '<p><button type="button" class="btn small" data-s="pr-pg" data-k="' + X.esc(u.k) + '" data-i="-1" data-p="1">Abrir o PDF</button></p>' : '');
+  }
+  function decide(X, u) {
+    var off = grav ? ' disabled' : '', m = mot[u.k];
+    return '<div class="pr-op" role="group" aria-label="O que fazer com este aviso">' +
+      '<div><b>Corrigir</b><small>Trocar o arquivo; depois escolha-o aqui e o site lê de novo.</small><button type="button" class="btn small" data-s="pr-dec" data-v="corrigir" data-k="' + X.esc(u.k) + '"' + off + '>Marcar para corrigir</button></div>' +
+      '<div><b>Ajustar a quantidade</b><small>Medir só o que está provado, em Nossa medição.</small><button type="button" class="btn small" data-s="pr-dec" data-v="ajustar" data-k="' + X.esc(u.k) + '"' + off + '>Vou ajustar</button></div>' +
+      '<div><b>Manter e dizer por quê</b><textarea data-pr-mot="' + X.esc(u.k) + '" rows="2" maxlength="400" placeholder="Por que o arquivo pode ir assim" aria-label="Motivo de manter">' + X.esc(m == null ? (u.antes && u.antes.r === 'manter' && u.antes.mot) || '' : m) + '</textarea><button type="button" class="btn small" data-s="pr-dec" data-v="manter" data-k="' + X.esc(u.k) + '"' + off + '>' + (grav ? 'Gravando…' : 'Manter') + '</button></div></div>';
+  }
+  function css() {
+    if (document.getElementById('sup-pr-css')) return; var s = document.createElement('style'); s.id = 'sup-pr-css';
+    s.textContent = '.sup-pr td{vertical-align:middle}.sup-pr td small{display:block;font-size:12.5px;line-height:1.4;color:var(--ink-2);font-weight:400}.sup-pr td .arq{overflow-wrap:anywhere}.sup-pr td:first-child{width:23%;min-width:170px}.sup-pr td ul{margin:0;padding:0 0 0 16px}.sup-pr td li{margin:2px 0}.sup-pr td.c{width:1%;white-space:nowrap}.sup-pr td.b{width:1%;white-space:nowrap;text-align:right}.sup-pr td.b .btn+.btn{margin-left:6px}.sup-pr tr.ab td{background:#F6F8FC;border-top:0}.sup-pr tr.ab:hover td{background:#F6F8FC}' +
+      '.pr-av{display:flex;flex-direction:column;gap:6px}.pr-av .pgs{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:2px;font-variant-numeric:tabular-nums}.pr-av .pgs .sup-lnk{min-width:24px;min-height:24px}' +
+      '.pr-op{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}.pr-op>div{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:11px 14px;border:1px solid var(--line);border-radius:10px;background:var(--panel);font-size:14px}.pr-op small{font-size:13px;line-height:1.4;color:var(--ink-2);flex:1}.pr-op textarea{width:100%;box-sizing:border-box;padding:6px 8px;border:1px solid var(--line);border-radius:7px;font:inherit;font-size:13.5px;resize:vertical;flex:1}' +
+      '.pr-esc{position:relative}.pr-esc summary{list-style:none}.pr-esc summary::-webkit-details-marker{display:none}.pr-esc>div{position:absolute;right:0;top:calc(100% + 4px);z-index:5;display:flex;flex-direction:column;gap:6px;width:270px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--panel);box-shadow:0 8px 24px rgba(20,30,60,.16)}.pr-esc>div .btn{width:100%}.pr-esc small{font-size:12.5px;line-height:1.4;color:var(--ink-2)}@media (max-width:1100px){.pr-op{grid-template-columns:1fr}}';
+    document.head.appendChild(s);
+  }
+  function pagina(X, abas) {
+    sessao(X); css(); var rf = X.relRef(), n = rf.n, iso = rf.iso, pode = X.pode(n), cel = X.cel(), i;
+    for (i = -3; i <= 3; i++) if (n + i > 0) traz(X, n + i);
+    var s = st[n], esc = X.esc, off = lendo ? ' disabled' : '';
+    var h = X.tit('PDFs prontos da ' + n + 'ª · ' + X.mesNome(iso), 'Os arquivos são lidos neste computador. A pasta da equipe não muda, e nada é enviado.', cel ? '' : lendo ? '<button type="button" class="btn" data-s="pr-para">Parar a leitura</button>' :
+      '<details class="pr-esc"><summary class="btn primary">Escolher pasta ou arquivos</summary><div><label class="btn sup-up">A pasta da ' + n + 'ª<input type="file" webkitdirectory multiple data-pr-arq="pasta"' + off + '></label><small>O site lê todos os relatórios de produto da pasta e das que estão dentro dela.</small><label class="btn sup-up">Só alguns arquivos<input type="file" multiple accept=".pdf,application/pdf,.doc,.docx" data-pr-arq="arqs"' + off + '></label><small>Entra na lista, ou troca o de mesmo nome.</small></div></details>') + abas;
+    if (cel) h += '<p class="sup-nota">A leitura é feita no computador. Aqui aparece o que já foi respondido.</p>';
+    if (lendo) h += '<p class="sup-nota" id="supPrProg" role="status">' + esc(texto()) + '</p>';
+    if (X.mesErro()) h += '<p class="sup-nota sup-falta">Não deu para ler do banco as respostas já dadas (' + esc(X.mesErro()) + ').</p>';
+    var U = lendo && lendo.n === n ? [] : unidades(X, n, iso), B = X.dados(iso), us = {};
+    if (U.length) {
+      var falta = U.filter(function (u) { return u.ach.length && !u.dec; }).length;
+      h += '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + (s.pasta ? esc(s.pasta) : 'Arquivos lidos') + '</h4><span class="sup-sel ' + (falta ? 'lar">' + falta + ' para responder' : 'ok">tudo respondido') + '</span></div>' +
+        '<div class="sup-tab sup-fix1"><table class="sup-pr"><thead><tr><th>Arquivo lido</th><th>O que o site achou</th><th></th><th></th></tr></thead><tbody>' + U.map(function (u) {
+          us[u.k] = 1; var c = chip(u), o = ab && ab.k === u.k ? ab.m : '', d = u.dec && u.dec.r !== 'ok' ? u.dec : null, bt = '';
+          if (u.l.length && (u.ach.length || !u.grupo)) bt += '<button type="button" class="btn small" data-s="pr-ab" data-v="pg" data-k="' + esc(u.k) + '" aria-expanded="' + (o === 'pg') + '">Ver páginas</button>';
+          if (d && d.r === 'ajustar') bt += '<button type="button" class="btn small" data-s="pg" data-v="medsup">Nossa medição ›</button>';
+          if (pode && d) bt += '<button type="button" class="btn small" data-s="pr-dec" data-v="" data-k="' + esc(u.k) + '"' + (grav ? ' disabled' : '') + '>Desfazer</button>';
+          else if (pode && u.ach.length) bt += '<button type="button" class="btn small" data-s="pr-ab" data-v="dec" data-k="' + esc(u.k) + '" aria-expanded="' + (o === 'dec') + '">Decidir</button>';
+          else if (pode && u.antes && u.antes.r !== 'ok') bt += '<button type="button" class="btn small" data-s="pr-dec" data-v="ok" data-k="' + esc(u.k) + '"' + (grav ? ' disabled' : '') + '>Resolvido</button>';
+          return '<tr><td>' + nomeU(X, u, n) + '</td><td>' + achou(X, u) + '</td><td class="c"><span class="sup-sel ' + c[1] + '">' + c[0] + '</span></td><td class="b">' + bt + '</td></tr>' + (o ? '<tr class="ab"><td colspan="4">' + (o === 'dec' && pode ? decide(X, u) : paginas(X, u, n)) + '</td></tr>' : '');
+        }).join('') + '</tbody></table></div><p class="sup-nota">' + (s.em ? 'Lido em ' + esc(X.hora(s.em)) + ', neste computador. ' : '') + (s.fora.length ? s.fora.length + (s.fora.length === 1 ? ' PDF ficou de fora: não parece' : ' PDFs ficaram de fora: não parecem') + ' relatório de produto (' + esc(s.fora.slice(0, 3).map(function (x) { return x.split('/').pop(); }).join(', ')) + (s.fora.length > 3 ? '…' : '') + '). ' : '') + 'Os dados dos contratos são comparados com o cadastro de hoje.</p></section>';
+    } else if (!lendo && !cel) h += '<section class="sup-mes-sec"><p class="sup-nota">' + (s.vindo ? 'Procurando o que este computador já leu…' : s.fora.length ? 'Nenhum dos ' + s.fora.length + ' PDFs escolhidos parece relatório de produto: a capa e o nome não dizem o produto.' : 'Escolha a pasta da ' + n + 'ª. O site lê cada PDF e diz produto, contrato e o que está errado. Ele não enxerga o OneDrive sozinho: alguém escolhe a pasta.') + '</p></section>';
+    // respostas gravadas que não estão entre os arquivos lidos aqui
+    var ou = Object.keys(B).filter(function (k) { return !us[k] && B[k] && B[k].r && B[k].r !== 'ok'; });
+    if (ou.length && !lendo) h += '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + (U.length ? 'Respondidos, fora desta leitura' : 'Já respondidos') + '</h4></div><ul class="sup-plist">' + ou.map(function (k) { var d = B[k]; return '<li><b>' + esc((E().rot(d.prod) || '') + (d.ct ? ', CT ' + Number(String(d.ct).slice(0, 5)) : '')) + '</b> ' + esc(d.nome || '') + ' · <b>' + esc(ROT[d.r] || d.r) + '</b> ' + quem(X, d) + (d.mot ? ': ' + esc(d.mot) : '') + (d.av && d.av.length ? '<br><small class="sup-cinza">' + esc(d.av.join(' ')) + '</small>' : '') + (pode ? ' <button type="button" class="sup-lnk" data-s="pr-dec" data-v="" data-k="' + esc(k) + '"' + (grav ? ' disabled' : '') + '>desfazer</button>' : '') + '</li>'; }).join('') + '</ul></section>';
+    h += '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Para cada aviso, três respostas</h4><small class="sup-cinza">com nome e data</small></div><div class="pr-op"><div><b>Corrigir</b><small>trocar o arquivo; o site lê de novo</small></div><div><b>Ajustar a quantidade</b><small>medir só o que está provado</small></div><div><b>Manter e dizer por quê</b><small>o motivo fica guardado e aparece no fechamento e no Pacote</small></div></div>' +
+      '<details class="sup-det"><summary>O que o site confere, e o que não</summary><p class="sup-nota"><b>Confere:</b> produto, mês e nº da capa; #VALOR!, ####, "nan", 01/01/1900 e "Erro! Indicador"; páginas do termo de encerramento; avisos de "não disponível"; ano do contrato, término e PI contra o cadastro; folhas de ensaio com os mesmos números; data dos ensaios; nota nas fichas das pontes; fotos e páginas iguais às de outra medição lida neste computador; parte que só está em Word.</p><p class="sup-nota"><b>Não confere:</b> data no carimbo das fotos, pranchas e folhas digitalizadas, que são imagem; e se a foto mostra o serviço. A quantidade é conferida em Nossa medição.</p></details></section>';
+    return h;
+  }
+  function acao(X, a, b) {
+    sessao(X); var rf = X.relRef(); if (!rf) return; var n = rf.n, k = b.dataset.k;
+    if (a === 'pr-para') { parar = true; b.disabled = true; return; }
+    if (a === 'pr-todas') { todos = true; X.desenha(); return; }
+    if (a === 'pr-ab') { ab = ab && ab.k === k && ab.m === b.dataset.v ? null : { k: k, m: b.dataset.v }; X.desenha(); return; }
+    if (a !== 'pr-pg' && a !== 'pr-dec') return;
+    var u = unidades(X, n, rf.iso).filter(function (z) { return z.k === k; })[0];
+    if (a === 'pr-pg') {
+      if (!u) return; var i = Number(b.dataset.i), x = i < 0 ? u.l[0] : (u.ach[i] || {}).x, c = x && n + '|' + x.cam; if (!c || !arqs[c]) return;
+      if (!urls[c]) urls[c] = URL.createObjectURL(arqs[c].type === 'application/pdf' ? arqs[c] : arqs[c].slice(0, arqs[c].size, 'application/pdf'));
+      window.open(urls[c] + '#page=' + b.dataset.p, '_blank'); return;
+    }
+    if (grav || !X.pode(n)) return;
+    var v = b.dataset.v, d0 = X.dados(rf.iso)[k]; if (!v && !d0) return; if (v && !u) return;
+    var tx = document.querySelector('[data-pr-mot="' + k + '"]'), m = v === 'manter' ? String(tx ? tx.value : mot[k] || '').replace(/\s+/g, ' ').trim() : '';
+    if (v === 'manter' && m.length < 5) { X.toast('Escreva por que o arquivo pode ir assim.', 4000); if (tx) tx.focus(); return; }
+    if (tx) mot[k] = tx.value; grav = true; X.desenha(); var se = ses;
+    X.grava(rf.iso, function (P) {
+      if (!v) { delete P[k]; return; }
+      P[k] = { nome: u.grupo ? u.l.length + ' PDFs' : u.l.length ? u.l[0].nome.slice(0, 160) : '', prod: u.prod || '', ct: u.ct || '', fp: u.fp, vis: u.vis.slice(0, 80), r: v, mot: m.slice(0, 400), av: u.ach.slice(0, 5).map(function (z) { return z.t.slice(0, 180); }), por: X.nome(), em: new Date().toISOString() };
+    }).then(function () { if (se !== ses) return; grav = false; delete mot[k]; if (ab && ab.k === k) ab = null; X.toast(!v ? 'Resposta desfeita.' : v === 'ajustar' ? 'Guardado. Mude a quantidade em Nossa medição.' : 'Guardado.', 4000); X.desenha(); },
+      function (e) { if (se !== ses) return; grav = false; X.toast('Não deu para guardar: ' + ((e && e.message) || 'erro') + '. Tente de novo.', 8000); X.desenha(); });
+  }
+  window.SupProntosTela = {
+    pagina: pagina, acao: acao, zera: zera,
+    arquivos: function (X, t) { var fl = [].slice.call(t.files || []), p = t.getAttribute('data-pr-arq') === 'pasta'; t.value = ''; ler(X, fl, p); },
+    campo: function (t) { mot[t.getAttribute('data-pr-mot')] = t.value; },
+    ocupado: function (s) { return !!(lendo || grav) && s === ses; }, digitando: function () { return Object.keys(mot).some(function (k) { return String(mot[k]).trim(); }); },
+    semResposta: function (X, n, iso) { sessao(X); if (!st[n] || lendo) return 0; return unidades(X, n, iso).filter(function (u) { return u.ach.length && !u.dec; }).length; }
+  };
+})();

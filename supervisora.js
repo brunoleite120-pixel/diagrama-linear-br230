@@ -1265,7 +1265,7 @@
       var rt0 = retratoDe(rf.iso), ct = REL_CORTE[prod] && relFoi(rf.n) && relCorte.modo === 'epoca' ? relCorte.data || (rt0 && rt0.corte) || fimMes(mesSoma(rf.iso, 1)) : '';
       return [rf.n, rf.iso, prod || '', ct].join('|');
     }
-    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado()) || (window.SupSemanais && window.SupSemanais.ocupado(anxSessao)) || a2PedVivo()); }   // v429 (Neon): também o PDF final de uma OAE
+    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado()) || (window.SupSemanais && window.SupSemanais.ocupado(anxSessao)) || (window.SupProntosTela && window.SupProntosTela.ocupado(anxSessao)) || a2PedVivo()); }   // v429 (Neon): também o PDF final de uma OAE
     // (Sol, 16ª rodada) a troca de medição num lugar só: só para meses que o seletor tem; o "atual" volta ao automático
     function selMed(iso) {
       var a = artRef(); if (!a || !/^\d{4}-\d{2}-01$/.test(String(iso || ''))) return false;
@@ -3935,10 +3935,11 @@
       msCarrega(); mesCarrega(); icmCarregaLista();
       var rf = relRef();
       if (!rf || !mesRows) return tit('Anexos', rf ? mesEspera('Lendo a medição e os meses…') : 'Lendo a medição e os meses…');
+      if (prAba) return prPg();   // v456
       // v375 (F4 do caminho do mês, prancha Sup 30): Relatórios e Anexos numa página. Uma linha por relatório: dados, anexos, Word, PDF do
       // Word e final; abrir a linha mostra os anexos dele (o envio continua igual); a prévia bloco a bloco pelo botão da linha
       var topo = tit('Relatórios e anexos da ' + rf.n + 'ª · ' + mesNome(rf.iso, true), 'Uma linha por relatório, da esquerda para a direita: os dados, os anexos (o que entra no lugar de cada marca "[Anexo · …]"), o Word com as páginas reservadas, o PDF dele e o PDF final. Abra a linha para ver e enviar os anexos. O site só lê o Drive das construtoras; o da supervisão é enviado aqui.',
-        relAudBt());
+        relAudBt()) + prAbas();
       if (!anxPode()) return topo + '<p class="sup-nota">Seu acesso não abre os documentos das medições no Drive (veem o Administrador, o engenheiro, o auxiliar e o analista liberado).</p>';
       var tot = 0, falt = 0, lendo = 0, erros = 0, h = '', semAnx = [], prods = [];
       rels4(rf.n).forEach(function (x) {
@@ -3962,6 +3963,72 @@
         '. O P06, o P13, o P15E e os P17 são feitos fora do site: entram no pacote como PDF pronto (envie no Pacote). P09 e P14A saem pelo site, nas seções das OAEs no fim da página.</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
       if (semAnx.length) h += '<p class="sup-nota">Sem anexo: ' + esc(semAnx.join(', ')) + '.</p>';
       return topo + relAudHtml() + res + relAnxHtml(rf, prods) + a2Html(rf) + ftJanela(rf);   // v429 (A2): P14A e P09 pelo site
+    }
+    // ---------------- v456 (prancha 15 da proposta geral): PDFs prontos, a segunda aba desta página. As regras ficam em sup-prontos.js e a leitura e a
+    // tela em sup-prontos-tela.js (carregados na hora, com o leitor de PDF lib/pdf-leitor.js); aqui só a ponte. As respostas ficam no mês do 393
+    // (sup_mes.dados.prontos), como o motivo das fotos repetidas; não impedem fechar nem baixar o pacote (prNota avisa nos dois lugares).
+    var prAba = false, prP = null, prErr = '';
+    function comProntos() {
+      if (window.SupProntosTela && window.SupProntos) return Promise.resolve();
+      if (!prP) prP = ['sup-prontos.js', 'sup-prontos-tela.js'].reduce(function (p, u) {
+        return p.then(function () { return new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = u; sc.onload = ok; sc.onerror = function () { sc.remove(); no(new Error('sem sinal para carregar a página')); }; document.head.appendChild(sc); }); });
+      }, Promise.resolve()).then(function () { if (!window.SupProntosTela || !window.SupProntos) throw new Error('página incompleta'); }).then(null, function (e) { prP = null; throw e; });
+      return prP;
+    }
+    function prAbas() {
+      var b = function (v, t) { return '<button type="button" data-s="pr-aba" data-v="' + v + '" aria-pressed="' + (prAba === !!v) + '">' + t + '</button>'; };
+      return '<div class="sup-seg" role="group" aria-label="Relatórios e anexos">' + b('', 'Relatórios e anexos') + b('1', 'PDFs prontos') + '</div>';
+    }
+    function prDados(iso) { var x = ((mesRow('ct-393', iso) || {}).dados || {}).prontos; return x && typeof x === 'object' ? x : {}; }
+    function prMedidos(iso, n) { return EXTS.filter(function (x) { return !EXT_SITE[x[0]] && extAplica(x[0], iso, n) === true; }).map(function (x) { return x[0]; }); }
+    function prCts() {   // o que o cadastro e o SIAC dizem hoje de cada contrato, para comparar com o que está escrito no PDF
+      var l = lista().slice(), s9 = ctX('ct-393'); if (s9 && !l.some(function (c) { return c.id === 'ct-393'; })) l.push(s9);
+      return l.map(function (c) {
+        var m = /(\d{3,5})\/(20\d\d)/.exec(numCt(c)), d = {}; if (!m) return null;
+        ['exec', 'vig'].forEach(function (t) { var p = prazoInfo(c, t); [p.data, p.siac].forEach(function (x) { if (x) d[String(x).slice(0, 10)] = 1; }); });
+        // o que já valeu e está confirmado no cadastro também é aceito: o relatório de junho pode trazer o prazo e o PI de antes do último aditivo
+        var ok = Object.keys(d), vs = (Array.isArray(c.valores) ? c.valores : []).filter(function (x) { return x && x.sit === 'conf' && typeof x.valor === 'number' && /^\s*PI\b/i.test(x.rotulo || '') && !/reajust/i.test(x.rotulo); });
+        (Array.isArray(c.prazos) ? c.prazos : []).forEach(function (x) { if (x && x.sit === 'conf' && x.fim && x.data) ok.push(String(x.data).slice(0, 10)); });
+        if (vs.length > 1) vs = vs.filter(function (x) { return !/inicial/i.test(x.rotulo); });
+        var pv = vs.filter(function (x) { return x.base; })[0] || vs[vs.length - 1];
+        return { id: c.id, num: ('0000' + m[1]).slice(-5) + '/' + m[2], rot: relRot(c), datas: Object.keys(d), datasOk: ok, pi: pv ? pv.valor : null, pis: vs.map(function (x) { return x.valor; }) };
+      }).filter(Boolean);
+    }
+    function prCtx() {
+      return { esc: esc, tit: tit, relRef: relRef, mesNome: function (iso) { return mesNome(iso, true); }, sess: anxSess, cel: anxCel, nome: api.nome, hora: msRecHora, toast: api.toast, cts: prCts, medidos: prMedidos, dados: prDados,
+        desenha: function () { if (f && f.isConnected && pg === 'anx' && prAba) desenha('manter'); }, prog: function (t) { var e = document.getElementById('supPrProg'); if (e) e.textContent = t; },
+        pode: function (n) { return api.pode() && !medEntregue(n) && !pacEntregue(n); }, mesErro: function () { return mesErr; },
+        traz: function (k) { return guardaOp('pgs', 'readonly', function (st) { return st.get(guardaId(anxSessao) + '|' + k); }); },
+        guarda: function (k, v) { if (anxSessao) guardaOp('pgs', 'readwrite', function (st) { return st.put(v, guardaId(anxSessao) + '|' + k); }).catch(function () { }); },
+        grava: function (iso, muda) {
+          if (!mesLido()) { mesCarrega(true); return Promise.reject(new Error('o mês ainda está sendo lido')); }
+          var se = anxSess(), row = mesRow('ct-393', iso), dd = JSON.parse(JSON.stringify((row && row.dados) || {})), v0 = row ? row.versao : 0;
+          if (!dd.prontos || typeof dd.prontos !== 'object') dd.prontos = {}; muda(dd.prontos);
+          return mesGravarH('ct-393', iso, dd, v0).then(function (y) {
+            if (anxSess() === se && mesRows) mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: dd, versao: (y && y.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() };
+          }, function (e) { if (anxSess() === se) mesCarrega(true); throw new Error(erroTxt(e)); });
+        } };
+    }
+    function prPg() {
+      if (window.SupProntosTela && window.SupProntos) return window.SupProntosTela.pagina(prCtx(), prAbas());
+      if (prErr) return tit('PDFs prontos', '<span class="sup-falta">Não deu para abrir (' + esc(prErr) + ').</span>', '<button type="button" class="btn" data-s="pr-aba" data-v="1">Tentar de novo</button>') + prAbas();
+      comProntos().then(null, function (e) { prErr = (e && e.message) || 'erro'; }).then(function () { if (pg === 'anx' && prAba) desenha('manter'); });
+      return tit('PDFs prontos', 'Carregando…') + prAbas();
+    }
+    // o que foi respondido nos PDFs prontos, para quem fecha a medição e para o Pacote
+    function prNota(n, iso) {
+      var D = prDados(iso), l = Object.keys(D).map(function (k) { return D[k]; }).filter(function (d) { return d && d.r; }), por = function (r) { return l.filter(function (d) { return d.r === r; }); };
+      var nm = function (d) { var m = /^(\d+)([A-Z]?)$/.exec(d.prod || ''); return esc((m ? 'P' + (m[1].length < 2 ? '0' : '') + m[1] + m[2] : 'arquivo') + (d.ct ? ' do CT ' + Number(String(d.ct).slice(0, 5)) : '')); };
+      var c = por('corrigir'), a = por('ajustar'), m = por('manter'), s = window.SupProntosTela && window.SupProntos ? window.SupProntosTela.semResposta(prCtx(), n, iso) : 0;
+      if (!c.length && !a.length && !m.length && !s) return '';
+      return '<div class="sup-prov"><b>PDFs prontos:</b> ' + [s ? '<b class="sup-falta">' + s + ' sem resposta</b>' : '', c.length ? '<b class="sup-falta">' + c.length + ' para corrigir</b> (' + c.map(nm).join(', ') + ')' : '', a.length ? '<b class="sup-falta">' + a.length + ' para ajustar a quantidade</b> (' + a.map(nm).join(', ') + ')' : '',
+        m.length ? m.length + (m.length === 1 ? ' mantido' : ' mantidos') + ' com motivo' : ''].filter(Boolean).join(' · ') + '. <button type="button" class="sup-lnk" data-s="pr-abre">Abrir</button>' +
+        (m.length ? '<ul class="sup-plist">' + m.map(function (d) { return '<li><b>' + nm(d) + '</b> ' + esc(d.mot || '') + ' <small class="sup-cinza">' + esc(d.por || '') + (d.em ? ', ' + esc(msRecHora(d.em)) : '') + '</small></li>'; }).join('') + '</ul>' : '') + '</div>';
+    }
+    function prAcao(a, b) {
+      if (a === 'pr-abre') { ir('anx'); if (pg !== 'anx') return; prAba = true; desenha(); return; }
+      if (a === 'pr-aba') { prAba = !!b.dataset.v; prErr = ''; desenha(); var x = f && f.querySelector('[data-s="pr-aba"][aria-pressed="true"]'); if (x) x.focus({ preventScroll: true }); return; }
+      if (window.SupProntosTela) window.SupProntosTela.acao(prCtx(), a, b);
     }
     // v375 (F4): "Conferir uma planilha" veio da página Relatórios
     // v406 (K3, T20): as 10 regras de sup-auditoria.js (o teste v406 confere que a lista bate com os add() de lá)
@@ -4964,6 +5031,7 @@
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel, msModGuarda: msModGuarda,
         frescos: function () { var rf = relRef(); return dadosFrescos(rf ? rf.iso : null); },   // (Sol, 20ª) relê assinaturas, meses e a medição antes de baixar ou enviar
         dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?|' + assinMuda; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, certAt: certAt, lista: lista, relRot: relRot, mesLido: function () { mesCarrega(); return mesLido(); }, mesErro: function () { return mesErr; }, mesRele: function () { mesCarrega(true); }, EXTS: EXTS, EXT_SITE: EXT_SITE, extBol: extBol, extAplica: extAplica, extDe: extDe, extGrava: extGrava, extPasta: extPasta, a2Est: a2Est, a2Frescos: a2Frescos, extVai: function () { return extVai; }, evtDe: evtDe, medEntregue: medEntregue, msRele: function () { msCarrega(true); }, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
+        prNota: prNota,   // v456
         passo1: function () { var c = p1Conta(); return c ? { c: c, rot: p1Rot(c) } : null; },   // v390 (C7): a conta da grade
         };
     }
@@ -7467,7 +7535,7 @@
         '<section class="sup-mes-sec sup-ms-tot"><div class="sup-ms-num"><span>Valor desta medição</span><strong>' + dinheiro(c.total) + '</strong><small>' + esc(c.extenso) + '</small></div>' +
           '<div class="sup-ms-num"><span>Acumulado</span><strong>' + dinheiro(c.acum) + '</strong><small>' + ordinal(u.n) + ': ' + dinheiro(u.dados.acum) + '</small></div></section>' +
         (c.avisos.length ? '<ul class="sup-ms-av">' + c.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') +
-        msExcelSec(e.n, false) +
+        msExcelSec(e.n, false) + prNota(e.n, String(e.ref || '').slice(0, 7) + '-01') +
         (pode ? '<div class="sup-pe"><span class="sup-st">' + (msGrav ? 'Gravando…' : msSujo ? 'Mudanças não salvas' : '') + '</span>' +
           (!e.novo && !e.motivo && (!msFim() || msFim().n === e.n) ? '<button type="button" class="btn" data-s="ms-descartar">Descartar</button>' : '') +
           '<button type="button" class="btn" data-s="ms-salvar"' + (msGrav ? ' disabled' : '') + '>Salvar rascunho</button>' +
@@ -9143,6 +9211,7 @@
     function ir(v) {
       // v383 (N14): tocar de novo na página aberta só volta ao alto; refazer a página apagava o que estava digitado
       if (v === 'medsup' && pg === v && msEq.on && !msGrav) { msEq.on = false; desenha(); return; }   // v455: o menu volta da comparação para a medição; o que mudou fica
+      if (v === 'anx' && prAba) { prAba = false; if (pg === v) { desenha(); return; } }   // v456: o menu e os atalhos abrem a aba dos relatórios
       if (v === pg) { var p0 = f && f.querySelector('.sup-pg'); if (p0) p0.scrollTop = 0; return; }
       if (msFazV) { api.toast('Gravando a medição: espere terminar.', 3000); return; }   // v451: a resposta pode trocar o mês da tela
       if (sujo && !window.confirm(sujoMsg())) return;
@@ -9257,6 +9326,7 @@
         else if (/^dm-/.test(a)) { if (window.SupDadosMes) window.SupDadosMes.acao(dmCtx(), a, b); }
         else if (a === 'oa-carrega') { oaErr = ''; desenha('manter'); }   // v376: sup-oaes.js não carregou; de novo
         else if (a === 'sem-carrega') { semErr = ''; desenha('manter'); }
+        else if (/^pr-/.test(a)) prAcao(a, b);   // v456
         else if (/^sem-/.test(a)) { if (window.SupSemanais) window.SupSemanais.acao(semCtx(), a, b); }   // v445
         else if (/^oa-/.test(a)) { if (window.SupOaes) window.SupOaes.acao(oaCtx(), a, b); }   // v376: OAEs   // F3: a grade Dados do mês
         // v372: os botões da página Anexos (o "Tentar de novo" da v370 ficava dentro do mesAcao e nunca era chamado)
@@ -9339,6 +9409,7 @@
         if (t.hasAttribute && t.hasAttribute('data-rel-n')) { relN = Number(t.value) || null; relRes = {}; relCorte = { modo: 'epoca', data: '' }; desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-rel-corte') && relOcupado()) { desenha('manter'); api.toast('Espere terminar o que está sendo montado para trocar o corte.', 5000); return; }
         if (t.hasAttribute && t.hasAttribute('data-rel-corte')) { if (t.getAttribute('data-rel-corte') === 'modo') relCorte.modo = t.value; else relCorte.data = /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : ''; relRes = {}; desenha('manter'); return; }
+        if (t.hasAttribute && t.hasAttribute('data-pr-arq')) { if (window.SupProntosTela) window.SupProntosTela.arquivos(prCtx(), t); return; }   // v456
         if (t.hasAttribute && t.hasAttribute('data-ms-eq')) { var fq = t.files && t.files[0]; t.value = ''; msEqLe(fq); return; }   // v455
         if (t.hasAttribute && t.hasAttribute('data-rel-xlsx')) { var fr = t.files && t.files[0]; t.value = ''; relAuditar(fr); return; }
         if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }
@@ -9382,6 +9453,7 @@
         if (e.target.hasAttribute && e.target.hasAttribute('data-msl')) { msLevTx = e.target.value; return; }   // v438
         if (e.target.hasAttribute && e.target.hasAttribute('data-ft-mot')) { ftMotR[e.target.getAttribute('data-ft-mot')] = e.target.value; return; }   // v441
         if (e.target.hasAttribute('data-ssn')) { ssCampo(e.target); return; }   // v434: o nome curto do serviço
+        if (e.target.hasAttribute('data-pr-mot')) { if (window.SupProntosTela) window.SupProntosTela.campo(e.target); return; }   // v456
         if (e.target.hasAttribute('data-pac-ent')) { if (pacObj()) pacObj().muda(e.target); return; }   // v392 (N15): o processo SEI fica guardado a cada letra
         if (e.target.hasAttribute('data-oa')) { if (window.SupOaes) window.SupOaes.campo(oaCtx(), e.target); return; }   // v376
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }

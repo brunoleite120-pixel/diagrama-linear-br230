@@ -352,6 +352,7 @@
         passo(ent && !ent.gravando ? 'ok' : '', 5, 'Entregue', ent ? (ent.gravando ? 'gravando · ' : '') + 'processo ' + ent.processo : 'nº do processo SEI', '') + '</ol>';
       if (ent && ent.gravando) h += '<p class="sup-nota">Gravando a entrega da ' + ordinal(m.n) + ' (processo ' + esc(ent.processo) + '): ela vale quando chegar ao banco.</p>';
       else if (ent) h += '<p class="sup-nota">A ' + ordinal(m.n) + ' foi entregue: processo <b>' + esc(ent.processo) + '</b>, protocolada em ' + esc(dBr(ent.data)) + '. O pacote abaixo fica só para consulta.</p>';
+      if (X.prNota) h += X.prNota(m.n, String(m.ref || '').slice(0, 7) + '-01');   // v456: o que foi respondido nos PDFs prontos
       // o que vai no pacote
       var l = '';
       var rp = E.rel.rp;
