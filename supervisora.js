@@ -5855,12 +5855,12 @@
       var r = mesRow(cid, mesSel), d = JSON.parse(JSON.stringify((r && r.dados) || {})), ab0 = msAbre;
       if (mudar(d, { por: api.nome(), em: new Date().toISOString() }) === false) return;
       mesGrav = true; desenha('manter');
-      mesGuarda(cid, d, r ? r.versao : 0).then(function () { if (ab0 !== msAbre) return; mesGrav = false; if (mesVai) mesFila = true; relRes = {}; anxDfpMemo = {}; api.toast(msg, 4000); desenha('manter'); },
+      return mesGuarda(cid, d, r ? r.versao : 0).then(function () { if (ab0 !== msAbre) return; mesGrav = false; if (mesVai) mesFila = true; relRes = {}; anxDfpMemo = {}; api.toast(msg, 4000); desenha('manter'); },
         function (e) { if (ab0 !== msAbre) return; mesGrav = false; api.toast('Não deu para gravar: ' + erroTxt(e) + '.', 6000); if (mesVai) mesFila = true; else mesCarrega(true); desenha('manter'); });
     }
     function seiAcao(a, b, cid) {
       var mN = mesNome(mesSel), s = seiDe(cid, mesSel);
-      if (a === 'mes-sei') seiGrava(cid, function (d, q) { var x = d.sei || {}; d.sei = { fora: !s, fotos: x.fotos === 'depois' ? 'depois' : 'anexo', por: q.por, em: q.em }; }, ctRot(cid) + ' · ' + mN + (s ? ': a medição está no SEI.' : ': sai com o aviso de que a medição ainda não está no SEI.'));
+      if (a === 'mes-sei') return seiGrava(cid, function (d, q) { var x = d.sei || {}; d.sei = { fora: !s, fotos: x.fotos === 'depois' ? 'depois' : 'anexo', por: q.por, em: q.em }; }, ctRot(cid) + ' · ' + mN + (s ? ': a medição está no SEI.' : ': sai com o aviso de que a medição ainda não está no SEI.'));
       else if (a === 'mes-sei-foto') seiGrava(cid, function (d) { if (!s || (s.fotos === 'depois' ? 'depois' : 'anexo') === b.dataset.v) return false; d.sei.fotos = b.dataset.v === 'depois' ? 'depois' : 'anexo'; }, 'Guardado.');
       else if (a === 'mes-sei-op') seiGrava(cid, function (d, q) {
         var de = b.dataset.m, op = b.dataset.v; if (!seiPend(cid, mesSel).some(function (p) { return p.mes === de; })) return false;
@@ -8400,8 +8400,9 @@
         },
         icmLido: function () { return !!icmLista; }, icmTem: icmTem, icmDe: function (cid) { var tem = function (t) { return icmCts(t).some(function (c) { return c.id === cid; }); }; return tem('pav') ? 'pav' : tem('npav') ? 'npav' : ''; },
         // v450: a chave "fora do SEI" e a linha da supervisão na grade
+        abre: function () { return msAbre; }, mesLimpa: mesLimpa, trocaMes: trocaMes, relerMes: function () { if (mesVai) mesFila = true; else mesCarrega(true); },
         gravou: function () { if (mesVai) mesFila = true; },   // a leitura em curso é de antes da gravação: lê de novo depois dela
-        sei: { vale: seiVale, mps: seiMps, muda: function (cid) { seiAcao('mes-sei', null, cid); }, livre: function () { return !mesR && !relOcupado(); }, limpa: function () { relRes = {}; anxDfpMemo = {}; } },
+        sei: { vale: seiVale, mps: seiMps, muda: function (cid) { return seiAcao('mes-sei', null, cid); }, livre: function () { return !mesR && !relOcupado(); }, limpa: function () { relRes = {}; anxDfpMemo = {}; } },
         sup3: function (iso) { var d = s3Dados(iso), m = d.chuvaSup && Array.isArray(d.chuvaSup.mm) ? d.chuvaSup.mm : [], q = d.equipeMes, r = !!(q && Array.isArray(q.pessoas)); return { nd: s3Dias(iso), dias: m.filter(function (v) { return typeof v === 'number'; }).length, pess: (r ? q : eqAtual()).pessoas.length, retrato: r, plano: !!(d.plano && d.plano.conf) }; },
         // v449: as perguntas do mês
         abreParte: function (cid, k) { if (!pqSai()) return; mesCid = cid; ctIr(k, true); dmVolta = false; ctVolta = ''; ir('mes:' + cid); },
@@ -8586,11 +8587,12 @@
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
       icmMesErr = {}; dmErr = ''; pacErr = '';   // (Neon, v390/v391) reabrir a janela tenta de novo
+      if (window.SupDadosMes) window.SupDadosMes.zera();   // v450
       mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; msOaeAb = false; msOaeCand = null; msOaeVai = false; msOaeErr = ''; msOaeLe = {}; msLevAb = null; msLevTx = null; icmListaErr = false; chCola = ''; chColaT = ''; chTodos = false; chGrav = false; ftAb = ''; ftMotAb = ''; ftVai = false; ftMg++; pvDados = {}; pvErr = {}; pvVai = {}; ssEst = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera();
       // v402 (C15): virou o aparelho ou mudou a largura da janela: a página se refaz no jeito certo (celular ou computador), sem perder rolagem nem o que se digita
       mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
       try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
-      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; clearTimeout(dedoT); clearTimeout(teclaT); dedo = false; dedoFica = false; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera(); });   // v376: fechou, o que estava no meio das OAEs para
+      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; clearTimeout(dedoT); clearTimeout(teclaT); dedo = false; dedoFica = false; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { if (window.SupOaes && window.SupOaes.janela && window.SupOaes.janela()) return false;   /* v411: a janela do croqui fecha sozinha */ if (ftAb && f && f.querySelector('.sup-ft')) { ftFecha(); return false; } var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
       dedo = false; dedoFica = false; tecla = 0; compoe = false;
       f.addEventListener('compositionstart', function () { compoe = true; }); f.addEventListener('compositionend', function () { compoe = false; }); f.addEventListener('focusout', function () { compoe = false; });
@@ -8710,6 +8712,7 @@
         if (t.hasAttribute && t.hasAttribute('data-mp-elab')) { mpElab = t.value; desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-sel-med')) {
           var rfV = relRef(), volta = function () { if (rfV) t.value = rfV.iso; };
+          if (mesGrav) { volta(); api.toast('Espere terminar de gravar para trocar a medição.', 4000); return; }   // v450 (Neon): a gravação em vários contratos parava no meio
           if (relOcupado()) { volta(); api.toast('Espere terminar o que está sendo montado (' + (anxOcupa || anxEnv || (a2PedVivo() ? 'o PDF final de uma OAE' : 'relatório')) + ') para trocar a medição.', 5000); return; }
           if (!podeSairEdicao()) { volta(); return; }   // cancelou: o seletor volta e a página fica como estava
           selMed(t.value); desenha('manterY'); return;
