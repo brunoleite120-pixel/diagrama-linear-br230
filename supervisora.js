@@ -5981,7 +5981,7 @@
       }
       var poeAnx = function (k, nome, prods, so) {
         if (!prods.length && k !== 'art') return; var ax = ctAnexos(cid, prods, rf, so), s = ctAnxSit(ax, rf);
-        if (k === 'art' && !ax.l.length && !ax.lendo && !ax.err) { ax.sem = ax.sem || !prods.length; nome = 'ART da obra'; s = ['ok', 'pronto']; }   // fora do Produto 01 não há PDF a enviar, mas a ART continua valendo
+        if (k === 'art' && (!prods.length || (!ax.l.length && !ax.lendo && !ax.err && !ax.sem))) { nome = 'ART da obra'; s = ['ok', 'pronto']; }   // fora do Produto 01 não há PDF a enviar, mas a ART continua valendo
         if (k === 'art' && (s[0] === 'ok' || s[0] === 'na')) { var va = artSit(c, rf); if (va[1] === 'lar') s = /^sem ART/.test(va[0]) ? ['copia', 'conferir'] : ['falta', 'falta']; }   // a mesma conta do "O que falta"
         if (k !== 'art' && !ax.l.length && !ax.lendo && !ax.err && !ax.sem) { if (k === 'fotos' && sei) poe(k, nome, 'ficam para o relatório seguinte', prods, 'auto', 'fora do SEI'); return; }
         poe(k, nome, k === 'art' ? (function () { var v = artSit(c, rf); return (/^(em dia|vencida)/.test(v[0]) ? 'a ART está ' : /^vence/.test(v[0]) ? 'a ART ' : '') + v[0] + (v[1] === 'ok' ? ' até ' + val(c, 'artTerm') : ''); })() : ax.l.length ? plural(ax.l.length, 'arquivo', 'arquivos') : '', prods, s[0], s[1]);
@@ -5993,7 +5993,7 @@
         var ti = x.icmDe(cid), li = icmLinhasCt(mesSel, c, ti), mi = li && li.length ? icmMedia(li, 4) : null, km1 = li ? Math.round(li.reduce(function (s, y) { return s + (Number(y[3]) || 0); }, 0)) : 0;
         poe('icm', ICM_TIPO[ti].ind, mi != null ? km1 + ' km · ' + n1(mi) + ' · ' + icmClasse(mi)[2] : o.txt, tem([ti === 'pav' ? '08A' : '08B']), o.st, o.st === 'auto' && !(li && li.length) ? 'sem km' : '');
       }
-      poeAnx('art', 'PDF da ART da obra', tem(['01']), /^ART/i);
+      poeAnx('art', 'PDF da ART da obra', relCts('01', mesSel).indexOf(cid) >= 0 ? ['01'] : [], /^ART/i);
       var ev = evtDe(cid, mesSel); poe('eventos', 'Eventos do mês', ev.length ? ev.map(function (y) { return y.tipo; }).join(', ') : 'aditivo, suspensão, reinício ou CAT, com PDF', pr, 'na', ev.length ? String(ev.length) : api.pode() && !ent ? 'Registrar' : 'nenhum');
       return L;
     }
@@ -6082,14 +6082,14 @@
       var k = lin.k, k1 = ctChave(k), r = mesRow(cid, mesSel), ed = !!mesR || ctEdita(), dv = mesR || (r && r.dados) || {}, p = CT_ED[k] && k !== 'km' && k !== 'ensaios' ? dv[k1] : null, cop = !!(p && !p.conf), h;
       var vista = ed && !mesR; if (vista) mesR = ctCopia(cid);   // só para desenhar os campos: a edição começa no primeiro toque
       try { h = ctMiolo(cid, k, rf, !ed); } finally { if (vista) mesR = null; }
-      var fal = !!p && k !== 'check' && lin.st === 'falta';   // conferida, mas com falta: o mesmo selo da lista, com o motivo
+      var fal = !!p && !!(r && r.dados && r.dados[k1]) && k !== 'check' && lin.st === 'falta';   // já salva e com falta: o mesmo selo da lista, com o motivo
       var de = p && (p.de === '' ? '' : p.de || dv.copiadoDe), sel = p ? (cop ? '<span class="sup-sel az">' + (p.fonte && !dv.copiadoDe ? 'importado' : de ? 'copiado de ' + esc(mesNome(de, true)) : 'em edição') + ' · falta conferir</span>' : fal ? '<span class="sup-sel lar">' + esc(lin.txt) + '</span>' : '<span class="sup-sel ok">conferido</span>') : k === 'eventos' ? '' : '<span class="sup-sel ' + lin.cls + '">' + esc(lin.txt) + '</span>';
       var abas = k !== 'check' ? '' : '<div class="sup-seg" role="group" aria-label="Check list">' + AV_TABS.slice(1).map(function (y) { var q = dv[y[0]]; return '<button type="button" data-s="av-tab" data-v="' + y[0] + '" aria-pressed="' + (k1 === y[0]) + '">' + esc(y[1].replace('Check list geral', 'Geral')) + (q ? q.conf ? '' : ' <small>conferir</small>' : ' <small>falta</small>') + '</button>'; }).join('') + '</div>';
       var tr = mesGrav ? ' disabled' : '', pe = '';
       if (ed && dv[k1]) pe = '<div class="sup-ct-pe"><button type="button" class="btn primary" data-s="mes-grava" data-cid="' + esc(cid) + '"' + tr + '>Salvar</button>' +
         (p && cop ? '<button type="button" class="btn sup-ct-cf" data-s="ct-conf"' + tr + '>' + (mesSujo ? 'Salvar e marcar como conferido' : de ? 'Sem mudança neste mês' : 'Marcar como conferido') + '</button>' : '') +
         '<button type="button" class="btn sup-ct-canc" data-s="mes-cancela"' + (mesSujo ? '' : ' hidden') + tr + '>Cancelar</button><span class="sup-st" role="status">' + esc(mesMsg || (mesGrav ? 'Salvando…' : mesSujo ? 'Mudanças não salvas' : '')) + '</span></div>';
-      var bl = CT_BL[k], pp = bl && rf ? lin.ps.filter(function (y) { return y.indexOf(bl[0]) === 0; })[0] : '', hk = 'sup_mes|' + cid + '|' + mesSel; histCk();
+      var bl = CT_BL[k], pp = bl && rf ? lin.ps.filter(function (y) { return y.indexOf(bl[0]) === 0 && (y !== '01' || relCts('01', mesSel).indexOf(cid) >= 0); })[0] : '', hk = 'sup_mes|' + cid + '|' + mesSel; histCk();
       var pes = '<div class="sup-ct-lk">' + (pp && relZero(pp) ? '<button type="button" class="sup-lnk" data-s="ct-prev" data-p="' + esc(pp) + '" data-b="' + esc(k === 'check' ? k1 : bl[1]) + '">Ver no ' + ctProd(pp) + '</button>' : '') +
         (p && !cop && ed ? '<button type="button" class="sup-lnk" data-s="ct-desconf"' + tr + '>Voltar a "falta conferir"</button>' : '') +
         (r && !histC[hk] ? '<button type="button" class="sup-lnk" data-s="hist-ver" data-a="sup_mes" data-k="' + esc(cid + '|' + mesSel) + '">Quem mudou</button>' : '') + (r && r.por ? '<span class="sup-cinza">salvo por ' + esc(r.por) + (r.em ? ' em ' + esc(dBr(String(r.em))) : '') + '</span>' : '') + '</div>' + (r && histC[hk] ? histHtml('sup_mes', cid + '|' + mesSel, 'deste mês') : '');
