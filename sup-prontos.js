@@ -3,6 +3,7 @@
  *     d: { nome, caminho, P: [texto de cada página], fotos: [impressão de cada JPEG] }
  *     X: { n, iso, cts: [{ id, num: '00709/2021', rot, datas: ['aaaa-mm-dd'], pi, datasOk, pis }] }  (datasOk e pis: os que já valeram e continuam aceitos)
  *     r: a regra; nv: 'erro' (corrigir) ou 'aviso' (ver); pgs: as páginas
+ *   SupProntos.ficha(fatos, X) -> { ach, sem, lendo }: o que o PDF diz dos contratos (x.fatos) × o cadastro e o SIAC de agora
  *   SupProntos.cruza(x, outros) -> [ach]: fotos e páginas iguais às de outros arquivos já lidos; x e outros: { nome, n, prod, ct, sig, fotos, pgs }
  *   SupProntos.vale(P, caminho) -> true se as primeiras páginas ou o nome dizem que é um relatório de produto
  *   SupProntos.deNome(caminho) -> { prod, n, mes, ct }: o que o nome do arquivo e o da pasta dizem, sem abrir
@@ -78,6 +79,8 @@
     if (mes && X.iso && mes !== X.iso.slice(0, 8) + '01') add('mes', 'erro', 'A capa é de ' + MES[Number(mes.slice(5, 7)) - 1].toLowerCase() + '/' + mes.slice(0, 4) + ', e a ' + X.n + 'ª é de ' + MES[Number(X.iso.slice(5, 7)) - 1].toLowerCase() + '/' + X.iso.slice(0, 4) + '.', [1]);
     if (nC != null && X.n && nC !== X.n) add('mes', 'erro', 'A capa diz ' + nC + 'º relatório, e a medição é a ' + X.n + 'ª.', [1]);
 
+    P.slice(1, 9).forEach(function (t, k) { var q = /\bO\s+(\d{1,3})\s*[ºª°]\s+Relat[óo]rio\s+Mensal/i.exec(t); if (q && X.n && Number(q[1]) !== X.n) add('num', 'erro', 'O texto diz "' + q[1] + 'º Relatório Mensal", e a medição é a ' + X.n + 'ª.', [k + 2]); });
+
     // erros de geração
     var G = [['Erro! Indicador não definido', /Erro! (?:Indicador|Fonte)/i, 'aviso', 'sumário ou referência com "Erro! Indicador não definido"'], ['valor', /#(?:VALOR!|REF!|N\/D|DIV\/0!|NOME\?|NUM!)/, 'erro', 'fórmula com erro (#VALOR!, #REF!…)'], ['cerca', /####+/, 'erro', 'número que não coube na coluna (####)'], ['nan', /\bnan\b/, 'erro', 'a palavra "nan" no lugar de um número'], ['1900', /\b0?[01]\/01\/1900\b/, 'erro', 'data 01/01/1900 (célula de data vazia)'], ['molde', /\bXX+\/|\[a preencher|clique (?:ou toque )?aqui para/i, 'erro', 'texto do modelo por preencher']];
     G.forEach(function (g) { var pgs = []; P.forEach(function (t, k) { if (g[1].test(t)) pgs.push(k + 1); }); if (pgs.length) add('gera-' + g[0].slice(0, 5).trim().toLowerCase(), g[2], pl(pgs.length, 'página', 'páginas') + ' com ' + g[3] + '.', pgs); });
@@ -92,20 +95,25 @@
     }
 
     // sem conteúdo
-    var sc = [], nSc = 0; P.forEach(function (t, k) { var z = t.match(/n[ãa]o\s+dispon[íi]ve(?:l|is)|n[ãa]o\s+informad[oa]s?\b|sem\s+informa[çc][õãa]/gi); if (z) { nSc += z.length; sc.push(k + 1); } });
-    if (nSc >= 6) add('vazio', P.length <= 60 && nSc >= 10 ? 'erro' : 'aviso', pl(P.length, 'página', 'páginas') + ' e ' + nSc + ' avisos de "não disponível" ou "não informado".', sc);
+    var sc = [], nSc = 0; P.forEach(function (t, k) { var z = t.match(/n[ãa]o\s+dispon[íi]ve(?:l|is)|n[ãa]o\s+informad[oa]s?\b|sem\s+informa[çc][õãa]|n[ãa]o\s+(?:foi|foram)\s+(?:anexad|apresentad|inclu[íi]d)[oa]s?/gi); if (z) { nSc += z.length; sc.push(k + 1); } });
+    if (nSc >= 6) add('vazio', P.length <= 60 && nSc >= 10 ? 'erro' : 'aviso', pl(P.length, 'página', 'páginas') + ' e ' + nSc + ' vezes "não foram anexados", "não disponível" ou parecido.', sc);
 
-    // dado do contrato no PDF × cadastro
-    var fj = {}, por = {}; (X.cts || []).forEach(function (c) { por[c.num.slice(0, 5)] = c; });
+    // o que o PDF diz de cada contrato (ano, término e PI): só anota; ficha() compara com o cadastro na hora de mostrar
+    var fj = {}, por = {}, poe = function (c, k, v, p) { var q = c.id + '|' + k + '|' + v, f = fj[q] = fj[q] || { c: c.id, k: k, v: v, pgs: [] }; if (f.pgs.indexOf(p) < 0) f.pgs.push(p); };
+    (X.cts || []).forEach(function (c) { por[c.num.slice(0, 5)] = c; });
     P.forEach(function (t, k) {
-      var ns = {}, z = t.match(/(?:\b0?2\s*)?\b0\d{4}\/20\d\d\b/g) || [];
-      z.forEach(function (q) { var y = /(0\d{4})\/(20\d\d)$/.exec(q), c = por[y[1]]; if (!c) return; if (c.num !== y[1] + '/' + y[2]) { var ch = 'ano|' + c.id + '|' + y[2]; ns[c.id] = c; (fj[ch] = fj[ch] || { nv: 'erro', t: 'O CT ' + Number(y[1]) + ' aparece como ' + y[1] + '/' + y[2] + '; o certo é ' + c.num + '.', pgs: [] }).pgs.push(k + 1); } else ns[c.id] = c; });
-      var ks = Object.keys(ns); if (ks.length !== 1) return; var c1 = ns[ks[0]], u = t.replace(/\s+/g, ' ');
-      var dt = /DATA\s+DE\s+T[ÉE]RMINO\s*:?\s*(\d\d)\/(\d\d)\/(\d{4})/i.exec(u), vp = /\(PI\)\s*:?\s*R\$\s*([\d.]+,\d\d)/i.exec(u);
-      if (dt && c1.datas && c1.datas.length) { var dd = dt[3] + '-' + dt[2] + '-' + dt[1]; if (c1.datas.concat(c1.datasOk || []).indexOf(dd) < 0) (fj['t|' + c1.id + dd] = fj['t|' + c1.id + dd] || { nv: X.iso && dd < X.iso ? 'erro' : 'aviso', t: 'CT ' + c1.rot + ' com término em ' + br(dd) + '; no cadastro de hoje, ' + c1.datas.map(br).join(' ou ') + '.', pgs: [] }).pgs.push(k + 1); }
-      if (vp && c1.pi) { var v = Number(vp[1].replace(/\./g, '').replace(',', '.')); if (![c1.pi].concat(c1.pis || []).some(function (q) { return Math.abs(v - q) <= 0.05; })) (fj['v|' + c1.id + v] = fj['v|' + c1.id + v] || { nv: 'aviso', t: 'CT ' + c1.rot + ' com PI de ' + din(v) + '; no cadastro de hoje, ' + din(c1.pi) + '.', pgs: [] }).pgs.push(k + 1); }
+      var ns = {}, z, u = t.replace(/\s+/g, ' '), re = /(?:\b(\d\d)\s?)?\b(0\d{4})\/(20\d\d)\b/g;
+      while ((z = re.exec(u))) {
+        var c = por[z[2]]; if (!c || (z[1] ? z[1] !== '02' : !/(contrato|\bCTs?\b|n[º°.o])[^0-9]{0,25}$/i.test(u.slice(Math.max(0, z.index - 40), z.index)))) continue;   // o mesmo número em outra regional (10 00709/2019) não é este contrato
+        ns[c.id] = c; if (c.num !== z[2] + '/' + z[3]) poe(c, 'ano', z[3], k + 1);
+      }
+      var ks = Object.keys(ns); if (ks.length !== 1) return; var c1 = ns[ks[0]];
+      re = /(Inicial[ \t]+d[oe][ \t]+)?T[ÉE]RMINO(?:[ \t]+D[AOE]S?)?(?:[ \t]+(?:SERVI[ÇC]OS|VIG[ÊE]NCIA|EXECU[ÇC][ÃA]O|CONTRATO))?[ \t]*:?[ \t]*(\d\d)\/(\d\d)\/(\d{4})/gi;   // na mesma linha: em tabela, o rótulo é do cabeçalho e a data de baixo pode ser de outra coluna
+      while ((z = re.exec(t))) if (!z[1]) poe(c1, 't', z[4] + '-' + z[3] + '-' + z[2], k + 1);
+      re = /\(PI\)\s*:?\s*R\$\s*([\d.]+,\d\d)/gi;
+      while ((z = re.exec(u))) poe(c1, 'v', Number(z[1].replace(/\./g, '').replace(',', '.')), k + 1);
     });
-    Object.keys(fj).sort().forEach(function (k) { add('ficha', fj[k].nv, fj[k].t, fj[k].pgs.filter(function (p, i, l) { return l.indexOf(p) === i; })); });
+    var fatos = Object.keys(fj).sort().map(function (k) { return fj[k]; });
 
     // só nos produtos técnicos: ensaio repetido e data do ensaio
     if (TEC.test(prod)) {
@@ -118,13 +126,27 @@
 
     var ph = pgHash(P), ft = d.fotos || [];
     ach.sort(function (a, b) { return (a.nv === 'erro' ? 0 : 1) - (b.nv === 'erro' ? 0 : 1); });
-    return { prod: prod, prodArq: nm.prod, n: nC != null ? nC : nm.n, mes: mes || nm.mes, ct: ct, pags: P.length, ach: ach, fotos: ft, pgs: ph, sig: hash(P.join('\f') + '|' + P.length + '|' + ft.join()) };
+    return { prod: prod, prodArq: nm.prod, n: nC != null ? nC : nm.n, mes: mes || nm.mes, ct: ct, pags: P.length, ach: ach, fatos: fatos, fotos: ft, pgs: ph, sig: hash(P.join('\f') + '|' + P.length + '|' + ft.join() + (P.some(function (t) { return t.length < 15; }) ? '|' + (d.imp || '') : '')) };   // página que é só imagem: entra a impressão dos bytes
+  }
+  // o que o PDF diz dos contratos × o cadastro e o SIAC de agora. c.lendo: a ficha do SIAC ainda vem; c.sem: não deu para ler (não acusa prazo nem PI)
+  function ficha(fatos, X) {
+    var por = {}, ach = [], sem = {}, lendo = {}; (X.cts || []).forEach(function (c) { por[c.id] = c; });
+    (fatos || []).forEach(function (f) {
+      var c = por[f.c]; if (!c) return;
+      if (f.k === 'ano') { if (c.num.slice(6) !== f.v) ach.push({ r: 'ficha', nv: 'erro', t: 'O CT ' + c.rot + ' aparece como ' + c.num.slice(0, 5) + '/' + f.v + '; o certo é ' + c.num + '.', pgs: f.pgs }); return; }
+      if (c.lendo) { lendo[c.rot] = 1; return; }
+      if (c.sem || (f.k === 't' ? !(c.datas || []).length : !c.pi)) { sem[c.rot] = 1; return; }
+      if (f.k === 't' && c.datas.concat(c.datasOk || []).indexOf(f.v) < 0) ach.push({ r: 'ficha', nv: X.iso && f.v < X.iso ? 'erro' : 'aviso', t: 'CT ' + c.rot + ' com término em ' + br(f.v) + '; no cadastro de hoje, ' + c.datas.map(br).join(' ou ') + '.', pgs: f.pgs });
+      if (f.k === 'v' && ![c.pi].concat(c.pis || []).some(function (q) { return Math.abs(f.v - q) <= 0.05; })) ach.push({ r: 'ficha', nv: 'aviso', t: 'CT ' + c.rot + ' com PI de ' + din(f.v) + '; no cadastro de hoje, ' + din(c.pi) + '.', pgs: f.pgs });
+    });
+    return { ach: ach, sem: Object.keys(sem), lendo: Object.keys(lendo) };
   }
   function cruza(x, outros) {
     var ach = [], jaF = {}, ft = x.fotos || [], ph = x.pgs || [], iguais = function (a, b) { var s = {}; b.forEach(function (h) { s[h] = 1; }); return a.filter(function (h) { return s[h]; }).length; };
     (outros || []).forEach(function (o) {
       if (o === x) return; var q;
       if (o.n === x.n && o.sig === x.sig) { ach.push({ r: 'dupla', nv: 'aviso', t: 'O conteúdo é igual ao de "' + o.nome + '".', pgs: [] }); return; }
+      if (TEC.test(x.prod) && o.n === x.n && o.prod === x.prod && o.pgs && (q = iguais(ph, o.pgs)) >= 5) ach.push({ r: 'copia', nv: 'aviso', t: q + ' páginas com o mesmo texto de "' + o.nome + '", da mesma medição.', pgs: [] });
       if (ft.length >= 10 && o.fotos && o.prod === x.prod && o.n !== x.n && !jaF[o.n] && (q = iguais(ft, o.fotos)) >= 10 && q >= ft.length * 0.1) { jaF[o.n] = 1; ach.push({ r: 'foto', nv: 'erro', t: q + ' fotos iguais às da ' + o.n + 'ª (de ' + ft.length + ' fotos no arquivo).', pgs: [] }); }
       if (TEC.test(x.prod) && ph.length >= 5 && o.pgs && (o.prod !== x.prod || o.n !== x.n) && (q = iguais(ph, o.pgs)) >= 10 && q >= ph.length * 0.3) ach.push({ r: 'copia', nv: 'erro', t: q + ' páginas com o mesmo texto do ' + rot(o.prod) + ' da ' + o.n + 'ª (de ' + ph.length + ' com texto).', pgs: [] });
     });
@@ -145,6 +167,6 @@
     (medidos || []).forEach(function (p) { p = String(p).replace(/^0/, ''); if (!tem(p) && !ja[p]) o.push({ prod: p, ct: '', t: 'O Boletim mede o ' + rot(p) + ', e o PDF dele não está entre os arquivos lidos.' }); });
     return o;
   }
-  raiz.SupProntos = { analisa: analisa, cruza: cruza, vale: vale, hash: hash, deNome: deNome, partes: partes, porExtenso: porExtenso, rot: rot, V: 1 };
+  raiz.SupProntos = { analisa: analisa, cruza: cruza, ficha: ficha, vale: vale, hash: hash, deNome: deNome, partes: partes, porExtenso: porExtenso, rot: rot, V: 1 };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.SupProntos;
 })(typeof window !== 'undefined' ? window : globalThis);

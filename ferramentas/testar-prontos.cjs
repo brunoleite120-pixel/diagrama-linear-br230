@@ -2,7 +2,7 @@
 var E = require('../sup-prontos.js'), n = 0, f = 0;
 function ok(c, t) { n++; if (!c) { f++; console.log('FALHOU: ' + t); } }
 var X = { n: 47, iso: '2026-06-01', cts: [{ id: 'ct-393', num: '00393/2022', rot: '393', datas: ['2027-11-06'], pi: null }, { id: 'ct-709', num: '00709/2021', rot: '709', datas: ['2027-12-08'], datasOk: ['2026-12-08'], pi: 63104731.71, pis: [53206850.72, 63104731.71] }, { id: 'ct-315', num: '00315/2026', rot: '315', datas: [], pi: null }] };
-function a(P, nome, x) { return E.analisa({ nome: nome || 'a.pdf', caminho: nome || 'a.pdf', P: P, fotos: [] }, x || X); }
+function a(P, nome, x) { var r = E.analisa({ nome: nome || 'a.pdf', caminho: nome || 'a.pdf', P: P, fotos: [], imp: nome }, x || X), q = E.ficha(r.fatos, x || X); r.ach = r.ach.concat(q.ach); r.sem = q.sem; r.lendo = q.lendo; return r; }
 function tem(r, k, nv) { return r.ach.some(function (z) { return z.r === k && (!nv || z.nv === nv); }); }
 var capa = '47º RELATÓRIO PERIÓDICO RT-14C\nJUNHO/2026\ntexto da capa para passar de trinta letras', fim = 'este volume possui 3 (três) páginas numeradas', meio = 'página do meio com algum texto para contar';
 var r = a([capa, meio, fim], 'PRODUTO_14C_02_00267_2024_JUNHO_2026.pdf');
@@ -21,4 +21,13 @@ ok(/30 fotos iguais às da 47ª \(de 40/.test(JSON.stringify(E.cruza(A, [A, B]))
 var W = [{ nome: 'x.docx', prod: '13', ct: '00314/2026' }]; ok(E.partes([{ prod: '13', ct: '00315/2026' }], ['06', '13'], W).map(function (z) { return z.prod; }).join() === '13,6', 'falta parte e falta o medido'); ok(!E.partes([{ prod: '13', ct: '00314/2026' }, { prod: '6', ct: '' }], ['06', '13'], W).length, 'nada falta');
 var d = E.deNome('47ª MP - JUN 26/05 - PRODUTO 7 - Supervisão/47_393_R. PROD.7_JUNHO-26.pdf'); ok(d.prod === '7' && d.n === 47 && d.mes === '2026-06-01' && !d.ct, 'nome: ' + JSON.stringify(d)); ok(E.deNome('13 - PRODUTO 17C - Levantamentos/a.pdf').prod === '17C' && !E.deNome('ART PA2026.pdf').prod, 'nome da pasta');
 ok(E.porExtenso('duzentos e sete') === 207 && E.porExtenso('mil e cinquenta') === 1050 && E.porExtenso('xis') === null, 'por extenso'); ok(E.vale(['REGISTRO', ''], 'PRODUTO 9/a.pdf') && !E.vale(['Diário de obra', ''], 'PRODUTO 14C/anexos/rdo.pdf') && E.vale(['', ''], 'PRODUTO 14C.pdf'), 'o que é relatório');
+// ressalvas da revisão (v456)
+ok(!tem(a([capa, '10 00709/2019 ' + meio, fim]), 'ficha') && !tem(a([capa, 'processo 00709/2019 ' + meio, fim]), 'ficha') && tem(a([capa, 'CONTRATO Nº 00709/2019 ' + meio, fim]), 'ficha', 'erro'), 'número de outra regional não é o contrato');
+var XS = { n: 47, iso: X.iso, cts: X.cts.map(function (c) { return c.id === 'ct-709' ? { id: c.id, num: c.num, rot: c.rot, datas: ['2026-12-08'], pi: 1, sem: true } : c; }) }, XL = { n: 47, iso: X.iso, cts: XS.cts.map(function (c) { return c.sem ? { id: c.id, num: c.num, rot: c.rot, datas: [], lendo: true } : c; }) };
+r = a([capa, fi('08/12/2027', '63.104.731,71'), fim], '', XS); ok(!tem(r, 'ficha') && r.sem.join() === '709', 'sem a ficha do SIAC não acusa: diz que não conferiu'); r = a([capa, fi('08/12/2027', '63.104.731,71'), fim], '', XL); ok(!tem(r, 'ficha') && r.lendo.join() === '709', 'lendo o SIAC');
+r = a([capa, 'Contrato 02 00709/2021 Prev. Inicial do Término dos serviços: 01/01/2024 Término dos serviços: 08/12/2027 Término da Vigência: 09/09/2029', fim]); ok(r.ach.filter(function (z) { return z.r === 'ficha'; }).length === 1 && /09\/09\/2029/.test(JSON.stringify(r.ach)), 'término dos serviços e da vigência: ' + JSON.stringify(r.ach));
+ok(!tem(a([capa, 'Contrato 02 00709/2021\nTérmino vigência Início serviços Término serviços\n10/12/2021 08/12/2027 10/12/2021 08/12/2027', fim]), 'ficha'), 'cabeçalho de tabela não é data de término');
+ok(tem(a([capa, 'APRESENTAÇÃO O 46º Relatório Mensal do Produto 14C foi feito', fim]), 'num', 'erro') && !tem(a([capa, 'O 47º Relatório Mensal do Produto 14C foi feito', fim]), 'num'), 'nº no texto da apresentação');
+ok(a(['', ''], 'PRODUTO 13 a.pdf').sig !== a(['', ''], 'PRODUTO 13 b.pdf').sig && a([capa, meio, fim], 'a.pdf').sig === a([capa, meio, fim], 'b.pdf').sig, 'digitalizado: a assinatura usa os bytes');
+ok(tem(a([capa, new Array(12).join('item de Curva S, não foram anexados ao presente; ') + meio, fim]), 'vazio', 'erro'), 'não foram anexados');
 console.log(n + ' conferências, ' + f + ' falhas'); process.exit(f ? 1 : 0);

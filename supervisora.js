@@ -3981,7 +3981,9 @@
     }
     function prDados(iso) { var x = ((mesRow('ct-393', iso) || {}).dados || {}).prontos; return x && typeof x === 'object' ? x : {}; }
     function prMedidos(iso, n) { return EXTS.filter(function (x) { return !EXT_SITE[x[0]] && extAplica(x[0], iso, n) === true; }).map(function (x) { return x[0]; }); }
-    function prCts() {   // o que o cadastro e o SIAC dizem hoje de cada contrato, para comparar com o que está escrito no PDF
+    // o que o cadastro e o SIAC dizem hoje de cada contrato, para comparar com o que está escrito no PDF. quais: os ids que precisam da ficha do SIAC
+    // (pede a leitura; até ela chegar, lendo; se falhar, sem: a página não acusa prazo nem PI do que não leu)
+    function prCts(quais) {
       var l = lista().slice(), s9 = ctX('ct-393'); if (s9 && !l.some(function (c) { return c.id === 'ct-393'; })) l.push(s9);
       return l.map(function (c) {
         var m = /(\d{3,5})\/(20\d\d)/.exec(numCt(c)), d = {}; if (!m) return null;
@@ -3990,23 +3992,28 @@
         var ok = Object.keys(d), vs = (Array.isArray(c.valores) ? c.valores : []).filter(function (x) { return x && x.sit === 'conf' && typeof x.valor === 'number' && /^\s*PI\b/i.test(x.rotulo || '') && !/reajust/i.test(x.rotulo); });
         (Array.isArray(c.prazos) ? c.prazos : []).forEach(function (x) { if (x && x.sit === 'conf' && x.fim && x.data) ok.push(String(x.data).slice(0, 10)); });
         if (vs.length > 1) vs = vs.filter(function (x) { return !/inicial/i.test(x.rotulo); });
-        var pv = vs.filter(function (x) { return x.base; })[0] || vs[vs.length - 1];
-        return { id: c.id, num: ('0000' + m[1]).slice(-5) + '/' + m[2], rot: relRot(c), datas: Object.keys(d), datasOk: ok, pi: pv ? pv.valor : null, pis: vs.map(function (x) { return x.valor; }) };
+        var fx = fichaSiac(c), falta = !fx && !!quais && quais.indexOf(c.id) >= 0 && !pvDados[c.id], ps = Number(fx && fx.pi_vigente), pv = vs.filter(function (x) { return x.base; })[0] || vs[vs.length - 1];
+        if (falta && !pvErr[c.id]) pvCarrega(c.id);
+        if (ps > 0) { if (!pv || (vs.length === 1 && /inicial/i.test(pv.rotulo))) { pv = { valor: ps }; vs = [pv]; } else vs.push({ valor: ps }); }
+        return { lendo: falta && !pvErr[c.id] && !!api.medLer, sem: falta && (!!pvErr[c.id] || !api.medLer), id: c.id, num: ('0000' + m[1]).slice(-5) + '/' + m[2], rot: relRot(c), datas: Object.keys(d), datasOk: ok, pi: pv ? pv.valor : null, pis: vs.map(function (x) { return x.valor; }) };
       }).filter(Boolean);
     }
     function prCtx() {
       return { esc: esc, tit: tit, relRef: relRef, mesNome: function (iso) { return mesNome(iso, true); }, sess: anxSess, cel: anxCel, nome: api.nome, hora: msRecHora, toast: api.toast, cts: prCts, medidos: prMedidos, dados: prDados,
-        desenha: function () { if (f && f.isConnected && pg === 'anx' && prAba) desenha('manter'); }, prog: function (t) { var e = document.getElementById('supPrProg'); if (e) e.textContent = t; },
+        entregue: function (n) { return !!(medEntregue(n) || pacEntregue(n)); }, lido: mesLido,
+        desenha: function () { if (f && f.isConnected && pg === 'anx' && prAba) desenha('manter'); else prNotaPoe(); }, prog: function (t) { var e = document.getElementById('supPrProg'); if (e) e.textContent = t; },
         pode: function (n) { return api.pode() && !medEntregue(n) && !pacEntregue(n); }, mesErro: function () { return mesErr; },
         traz: function (k) { return guardaOp('pgs', 'readonly', function (st) { return st.get(guardaId(anxSessao) + '|' + k); }); },
         guarda: function (k, v) { if (anxSessao) guardaOp('pgs', 'readwrite', function (st) { return st.put(v, guardaId(anxSessao) + '|' + k); }).catch(function () { }); },
-        grava: function (iso, muda) {
+        grava: function (iso, muda, conta) {   // conta: a da leitura deste computador, refeita com a resposta já posta
           if (!mesLido()) { mesCarrega(true); return Promise.reject(new Error('o mês ainda está sendo lido')); }
           var se = anxSess(), row = mesRow('ct-393', iso), dd = JSON.parse(JSON.stringify((row && row.dados) || {})), v0 = row ? row.versao : 0;
           if (!dd.prontos || typeof dd.prontos !== 'object') dd.prontos = {}; muda(dd.prontos);
+          var cL = conta && conta(); if (cL && mesRows) { var r0 = mesRows['ct-393|' + iso]; mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: dd, versao: v0 }; try { dd.prontos._lido = { l: cL.l, s: cL.s(), por: api.nome(), em: new Date().toISOString() }; } finally { if (r0) mesRows['ct-393|' + iso] = r0; else delete mesRows['ct-393|' + iso]; } }
           return mesGravarH('ct-393', iso, dd, v0).then(function (y) {
             if (anxSess() === se && mesRows) mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: dd, versao: (y && y.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() };
-          }, function (e) { if (anxSess() === se) mesCarrega(true); throw new Error(erroTxt(e)); });
+            if (mesVai) mesFila = true;   // a leitura em curso é de antes desta gravação
+          }, function (e) { if (anxSess() === se) { if (mesVai) mesFila = true; else mesCarrega(true); } throw new Error(erroTxt(e)); });
         } };
     }
     function prPg() {
@@ -4016,13 +4023,26 @@
       return tit('PDFs prontos', 'Carregando…') + prAbas();
     }
     // o que foi respondido nos PDFs prontos, para quem fecha a medição e para o Pacote
+    // o quadro fica num lugar fixo e se completa sozinho quando o que este computador leu chega (sem refazer a página, que pode ter edição)
+    var prNotaN = null;
     function prNota(n, iso) {
-      var D = prDados(iso), l = Object.keys(D).map(function (k) { return D[k]; }).filter(function (d) { return d && d.r; }), por = function (r) { return l.filter(function (d) { return d.r === r; }); };
+      prNotaN = { n: n, iso: iso };
+      if (!prErr) comProntos().then(function () { prNotaPoe(); }, function () { });
+      return '<div id="supPrNota">' + prNotaH(n, iso) + '</div>';
+    }
+    function prNotaPoe() { var e = document.getElementById('supPrNota'), q = prNotaN; if (e && q) { var h = prNotaH(q.n, q.iso); if (e.getAttribute('data-h') !== String(h.length) + h.slice(0, 200)) { e.innerHTML = h; e.setAttribute('data-h', String(h.length) + h.slice(0, 200)); } } }
+    function prNotaH(n, iso) {
+      if (pacEntregue(n) || medEntregue(n)) return '';
+      var D = prDados(iso), ct0 = window.SupProntosTela && window.SupProntos ? window.SupProntosTela.conta(prCtx(), n, iso) : null, L = ct0 && ct0.lido ? ct0 : null, velhas = 0;
+      var l = Object.keys(D).filter(function (k) {
+        if (k.charAt(0) === '_' || !D[k] || !D[k].r || D[k].r === 'ok') return false; if (!L || L.dec[k]) return true;
+        if (L.us[k]) return false; if (L.toda) { velhas++; return false; } return true;   // o arquivo mudou: a resposta de antes não vale mais
+      }).map(function (k) { return D[k]; }), por = function (r) { return l.filter(function (d) { return d.r === r; }); };
       var nm = function (d) { var m = /^(\d+)([A-Z]?)$/.exec(d.prod || ''); return esc((m ? 'P' + (m[1].length < 2 ? '0' : '') + m[1] + m[2] : 'arquivo') + (d.ct ? ' do CT ' + Number(String(d.ct).slice(0, 5)) : '')); };
-      var c = por('corrigir'), a = por('ajustar'), m = por('manter'), s = window.SupProntosTela && window.SupProntos ? window.SupProntosTela.semResposta(prCtx(), n, iso) : 0;
-      if (!c.length && !a.length && !m.length && !s) return '';
+      var c = por('corrigir'), a = por('ajustar'), m = por('manter'), s = L ? L.s : D._lido ? Number(D._lido.s) || 0 : 0;
+      if (!c.length && !a.length && !m.length && !s && !velhas) return '';
       return '<div class="sup-prov"><b>PDFs prontos:</b> ' + [s ? '<b class="sup-falta">' + s + ' sem resposta</b>' : '', c.length ? '<b class="sup-falta">' + c.length + ' para corrigir</b> (' + c.map(nm).join(', ') + ')' : '', a.length ? '<b class="sup-falta">' + a.length + ' para ajustar a quantidade</b> (' + a.map(nm).join(', ') + ')' : '',
-        m.length ? m.length + (m.length === 1 ? ' mantido' : ' mantidos') + ' com motivo' : ''].filter(Boolean).join(' · ') + '. <button type="button" class="sup-lnk" data-s="pr-abre">Abrir</button>' +
+        m.length ? m.length + (m.length === 1 ? ' mantido' : ' mantidos') + ' com motivo' : '', velhas ? velhas + (velhas === 1 ? ' resposta de arquivo que não está mais na pasta' : ' respostas de arquivos que não estão mais na pasta') : '', !L && s && D._lido.por ? 'leitura de ' + esc(D._lido.por) + ' em ' + esc(msRecHora(D._lido.em)) : ''].filter(Boolean).join(' · ') + '. <button type="button" class="sup-lnk" data-s="pr-abre">Abrir</button>' +
         (m.length ? '<ul class="sup-plist">' + m.map(function (d) { return '<li><b>' + nm(d) + '</b> ' + esc(d.mot || '') + ' <small class="sup-cinza">' + esc(d.por || '') + (d.em ? ', ' + esc(msRecHora(d.em)) : '') + '</small></li>'; }).join('') + '</ul>' : '') + '</div>';
     }
     function prAcao(a, b) {
@@ -9453,7 +9473,7 @@
         if (e.target.hasAttribute && e.target.hasAttribute('data-msl')) { msLevTx = e.target.value; return; }   // v438
         if (e.target.hasAttribute && e.target.hasAttribute('data-ft-mot')) { ftMotR[e.target.getAttribute('data-ft-mot')] = e.target.value; return; }   // v441
         if (e.target.hasAttribute('data-ssn')) { ssCampo(e.target); return; }   // v434: o nome curto do serviço
-        if (e.target.hasAttribute('data-pr-mot')) { if (window.SupProntosTela) window.SupProntosTela.campo(e.target); return; }   // v456
+        if (e.target.hasAttribute('data-pr-mot')) { if (window.SupProntosTela) window.SupProntosTela.campo(prCtx(), e.target); return; }   // v456
         if (e.target.hasAttribute('data-pac-ent')) { if (pacObj()) pacObj().muda(e.target); return; }   // v392 (N15): o processo SEI fica guardado a cada letra
         if (e.target.hasAttribute('data-oa')) { if (window.SupOaes) window.SupOaes.campo(oaCtx(), e.target); return; }   // v376
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
