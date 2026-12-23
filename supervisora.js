@@ -3773,6 +3773,12 @@
       }, function (e) { if (anxSess() === se && anxDocs[k] === obj) anxDocs[k] = { estado: 'erro', erro: (e && e.message) || 'rede' }; }).then(anxRedes);
       return anxDocs[k];
     }
+    // v454: os meses anteriores do 393 pedidos juntos, até ANX_JUNTOS de cada vez (antes, um só depois de o outro responder: 12 leituras em
+    // fila, perto de 1 min). Só adianta a leitura: quem escolhe o arquivo continua indo do mês mais novo para o mais velho
+    var ANX_JUNTOS = 6;
+    function anxAdianta(c, ns, n, k) {
+      for (var j = k, vai = 0; j <= 12 && n - j >= 1 && vai < ANX_JUNTOS; j++) if (ns[n - j] && anxLer(c, n - j).estado === 'lendo') vai++;
+    }
     // as medições da construtora com a competência do relatório (todas as do mês, pela referência da medição no site). Erro na leitura
     // fica guardado até "Tentar de novo" (não pede de novo sozinho)
     function anxMps(c, ref) {
@@ -3855,7 +3861,12 @@
       var orig = daObra ? 'aba Arquivos' : 'enviar no site', base = { key: key, orig: orig };
       function r(o) { for (var k2 in base) if (!(k2 in o)) o[k2] = base[k2]; return o; }
       var a = s93 ? anxLer(s93, rf.n) : null, txt93 = '';
-      if (a && a.estado === 'lendo') return r({ lendo: 1, txt: 'procurando no Drive…' });
+      if (a && a.estado === 'lendo') {
+        // v454: enquanto o 393 não responde, já pede o que vem depois dele
+        if (daObra) { var mp0 = anxMps(c, rf.ref); if (mp0 && mp0.ns) mp0.ns.forEach(function (n) { anxLer(c, n); }); }
+        if (ANX_REPETE[tipo]) anxMeds(s93);
+        return r({ lendo: 1, txt: 'procurando no Drive…' });
+      }
       if (!s93) txt93 = 'o 393 não está no site';
       else if (a.estado === 'erro') txt93 = 'não deu para ler os enviados do 393 (' + a.erro + ')';
       base.envia = !!(a && a.envia);
@@ -3895,7 +3906,7 @@
         for (var k = 1; ms.estado === 'ok' && k <= 12 && rf.n - k >= 1; k++) {
           if (!ms.ns[rf.n - k]) continue;
           var b = anxLer(s93, rf.n - k);
-          if (b.estado === 'lendo') return r({ lendo: 1, txt: 'procurando nos meses anteriores…' });
+          if (b.estado === 'lendo') { anxAdianta(s93, ms.ns, rf.n, k); return r({ lendo: 1, txt: 'procurando nos meses anteriores…' }); }
           if (b.estado === 'erro') { falhou = true; txt = 'não deu para ler o Drive da ' + (rf.n - k) + 'ª (' + b.erro + ')'; break; }
           var fa = anxDaSup(key, b.l);
           // (Sol, 7ª rodada) envio parado no meio num mês anterior também segura (o aviso segue até o fim da busca)
