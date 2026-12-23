@@ -7922,7 +7922,11 @@
     function msFaz(p, ok) {
       var ab = msAbre, se = anxSess(), meu = function () { return ab === msAbre && se === anxSess(); }; msGrav = msFazV = true; desenha('manter');
       p.then(function (r) { if (!meu()) return; msGrav = msFazV = false; ok(r); msCarrega(true); desenha('manter'); },
-        function (er) { if (!meu()) return; msGrav = msFazV = false; api.toast('Não deu: ' + msMsg(er) + '.', 7000); if (/conflito|ja_fechada|nao_ha_rascunho|noutra_aberta|ja_usada|nao_e_a_ultima|nao_fechada/.test(er && er.message || '')) msCarrega(true); desenha('manter'); });
+        function (er) { if (!meu()) return; msGrav = msFazV = false;
+          var guardou = false; if (/ja_fechada|nao_ha_rascunho/.test(er && er.message || '') && msR && msSujo && !msR.novo) {   // outra pessoa fechou ou descartou a da tela: o que não foi salvo vira cópia, como no Salvar
+            var eF = msR; msRecPoe(msRecChave(), msRecLimpa({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), n: eF.n, ref: eF.ref, ini: eF.ini, fim: eF.fim, dados: JSON.parse(JSON.stringify(eF.dados)), em: new Date().toISOString() })); msR = null; msSujo = false; guardou = true;
+          }
+          api.toast('Não deu: ' + msMsg(er) + '.' + (guardou ? ' A sua edição ficou guardada: veja o aviso no alto da página.' : ''), 7000); if (/conflito|ja_fechada|nao_ha_rascunho|noutra_aberta|ja_usada|nao_e_a_ultima|nao_fechada/.test(er && er.message || '')) msCarrega(true); desenha('manter'); });
     }
     // v451 (prancha 4): tira a medição da construtora de outra aberta e põe nesta, numa gravação só: ou as duas mudam, ou nenhuma
     function msTraz(c, n) {
