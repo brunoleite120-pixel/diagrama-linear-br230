@@ -485,6 +485,16 @@
     r.pronto = r.tot > 0 && !r.conf && !r.falta && !r.naolida && !r.ler && !r.dec;   // (Neon, v390) sem casas não é pronto
     return r;
   }
+  // v452: as casas que faltam, para o Painel juntar por causa (a mesma conta de cima); null enquanto os meses não foram lidos
+  function faltas(x) {
+    var M = mesDaGrade(x); if (!M || !x.mesLido()) return null;
+    var o = []; x.cts().forEach(function (cid) { COLS.forEach(function (c) { if (casa(x, cid, c[0], M.iso).st === 'falta') o.push({ cid: cid, col: c[0] }); }); });
+    return o;
+  }
+  // os que podem levar o aviso "fora do SEI", e ligar em todos de uma vez (o Painel do mês no celular)
+  function semSeiDe(x) { var M = mesDaGrade(x); return M && x.mesLido() ? semSei(x, M.iso) : []; }
+  function avisarTodos(x) { var M = mesDaGrade(x); if (M && !x.seiEnt(M.iso)) avisar(x, M.iso, semSei(x, M.iso)); }
+  function abreSei(x) { S.sel = {}; var M = mesDaGrade(x); if (!M) return; S.iso = M.iso; S.painel = 'sei'; semSei(x, M.iso).forEach(function (c) { S.sel[c] = true; }); }
   // ---------------------------------------------------------------- v449 (prancha T05 e Celular 2 da proposta geral, 22/12/2026): as perguntas do mês.
   // Três perguntas de sim ou não numa tela só. A resposta mora onde sempre morou (aval.bdpNao, textos.ctrl, textos.oaeTeve): a página do contrato
   // e os relatórios leem a mesma. O que a pessoa marca fica em P.r até salvar; sem resposta não vira "não".
@@ -723,5 +733,5 @@
     return true;
   }
 
-  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, perguntas: perguntas, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, zera: zera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
+  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, faltas: faltas, semSei: semSeiDe, avisarTodos: avisarTodos, abreSei: abreSei, perguntas: perguntas, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, zera: zera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
 })();
