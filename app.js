@@ -6975,6 +6975,13 @@
         if (!foto || !foto.aberta || !foto.aberta()) { fotoCid = null; return false; }   // (revisão) a Foto não abriu (sem o SNV): avisa
         return true;
       },
+      // v449: a foto de um contrato, sem ponto, de dentro das Perguntas do mês (a janela fica como estava)
+      ctFoto: function (cid, aoFechar) {
+        var c = contractById(cid); if (!c || !window.FotoCarimbo || !podeFotos(c) || ctsFoto().indexOf(c) < 0) return false;
+        fotoCid = c.id; abreFoto('', null, null, function () { fotoCid = null; if (!fotoLimpando && banco.login && aoFechar) aoFechar(); });
+        if (!foto || !foto.aberta || !foto.aberta()) { fotoCid = null; return false; }
+        return true;
+      },
       // v381: as NCs de uma OAE (para o croqui e a inspeção): grupo, estado, elementos, desde
       oaeElLimpa: function (k) { delete oaeEl[k]; delete ncqCad[k]; ncqEsquece(k); if (window.NcCroqui) window.NcCroqui.monta(true); },   // v415 (Neon): o croqui das NCs também   // v381: o cadastro mudou
       ncDaOae: function (cid, pid) {
