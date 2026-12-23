@@ -12041,6 +12041,15 @@
     banco: function () { return banco; },
     drive: function () { return driveQ; },
     recusadas: function () { return recusadas().length; },
+    // v453: dá para trocar a versão do app agora sem a pessoa perder nada? (atualizar.js, quando o app volta depois de muito tempo fora)
+    // Nada na fila do banco ou das fotos, nada sendo gravado, nenhuma janela aberta e nenhum campo em edição
+    livre: function () {
+      if (!banco.login || saveTimer || banco.busy || banco.pend.length || camSegura()) return false;
+      var i = driveQ && driveQ.info ? driveQ.info() : null; if (i && (i.n || i.busy || !i.contado)) return false;
+      if (galeria && galeria.baixando && galeria.baixando()) return false;
+      var a = document.activeElement; if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return false;
+      return !Array.prototype.some.call(document.querySelectorAll('[role="dialog"],[aria-modal="true"],#modal'), function (x) { return x.getClientRects().length > 0; });
+    },
     // NC em rascunho guardadas neste aparelho, de qualquer pessoa (aviso-endereco.js): as de quem saiu continuam guardadas aqui
     rascunhos: function () {
       var t = rascTodos(), n = 0;
@@ -12129,9 +12138,13 @@
   window.addEventListener('orientationchange', agendaLargura);
   setTimeout(function () { confereLargura(); mostraLargura(); }, 4000);
 
-  if (init() !== false) {
+  function comeca() {
+    if (init() === false) return;
     window.Unifilar.pronto = true;   // atualizar.js confere isto antes de confirmar ao app que uma versão baixada abriu bem
     setTimeout(function () { var av = avisosInst(); if (av) { av.atualiza(); avisoMenu(); } }, 1500);   // v304
     if (window.AtualizarApp && window.AtualizarApp.pronto) window.AtualizarApp.pronto();   // já, sem esperar o "load"
   }
+  // v453: no app, com uma versão nova já baixada, quem abre é ela: esta só começa se a troca não acontecer
+  var esperaTroca = window.AtualizarApp && window.AtualizarApp.espera;
+  if (esperaTroca) esperaTroca.then(function (trocou) { if (!trocou) comeca(); }); else comeca();
 })();

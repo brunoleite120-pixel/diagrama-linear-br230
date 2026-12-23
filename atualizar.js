@@ -1,8 +1,11 @@
 /*
  * Atualização do app (iPhone e Android) pelo servidor, sem compilar de novo: o app confere no site se há uma versão mais
- * nova do conteúdo (as páginas e os scripts), baixa em segundo plano e troca quando o app é aberto de novo, ou na hora,
- * se a pessoa tocar em "Atualizar agora". Nunca troca sozinho no meio do uso (no Android, abrir a câmera põe o app em
- * segundo plano; trocar ali perderia a foto).
+ * nova do conteúdo (as páginas e os scripts), baixa em segundo plano e troca sem avisar (v453, pedido do usuário):
+ *   1. quando o app é aberto de novo, antes de ele começar, por baixo da tela de abertura (index.html, #cobreApp);
+ *   2. quando ele volta à tela depois de 30 min ou mais fora dela, se não há nada a perder (Unifilar.livre).
+ * Nunca troca no meio do uso (no Android, abrir a câmera põe o app em segundo plano; trocar ali perderia a foto).
+ * Quem quiser trocar já tem "Atualizar agora" no fim do Menu. O aviso na tela ficou só para emergência: <site>/app-aviso.json
+ * { minimo, texto }: quem roda um pacote de ordem menor que o mínimo vê o texto, com "Atualizar agora".
  * Só age no app nativo com o plugin @capgo/capacitor-updater (modo manual, sem a nuvem deles, sem estatísticas: veja
  * capacitor.config.json). No navegador não faz nada: o site já se atualiza sozinho.
  *
@@ -26,7 +29,7 @@
   var K_PRONTA = 'diagrama-linear.app-pronta';   // { id, versao, ordem, texto }: baixada, esperando o app abrir de novo
   var K_TENTOU = 'diagrama-linear.app-tentou';   // versão que acabou de ser posta: se não for a que está rodando, falhou
   var K_FALHOU = 'diagrama-linear.app-falhou';   // versão que não abriu: não baixa de novo
-  var INTERVALO = 30 * 60000, ultima = 0, baixando = false;
+  var INTERVALO = 30 * 60000, FORA = 30 * 60000, saiu = 0, ultima = 0, baixando = false;
 
   function ler(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
   function gravar(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* segue */ } }
@@ -65,14 +68,18 @@
       else el.remove();
     };
   }
-  function cobrir(txt) {
-    var el = document.createElement('div');
+  // a tela de abertura (a mesma do index.html, com o ícone do app): sem texto, para a troca não parecer uma parada
+  function cobrir() {
+    var el = document.getElementById('cobreApp');
+    if (el) return;
+    el = document.createElement('div');
     el.id = 'cobreApp';
-    el.style.cssText = 'position:fixed;inset:0;z-index:4000;display:flex;align-items:center;justify-content:center;background:#F4F6F5;color:#1D4F91;font-size:16px;font-weight:600';
-    el.textContent = txt;
+    el.setAttribute('role', 'status'); el.setAttribute('aria-label', 'Abrindo o VIA-230');
+    el.style.cssText = 'position:fixed;inset:0;z-index:2147482000;display:flex;align-items:center;justify-content:center;background:#1D4F91';
+    el.innerHTML = '<img src="icons/icon-192.png" alt="" width="144" height="144">';
     document.body.appendChild(el);
-    return el;
   }
+  function descobrir() { var el = document.getElementById('cobreApp'); if (el) el.remove(); }
 
   // ---------------------------------------------------------------- trocar
   function pacotes() { return U.list().then(function (r) { return (r && r.bundles) || []; }, function () { return []; }); }
@@ -84,27 +91,49 @@
         gravar(K_PRONTA, null);
         return false;
       }
-      var capa = cobrir('Atualizando o app…');
+      cobrir();
       gravar(K_TENTOU, { versao: p.versao });
       gravar(K_PRONTA, null);
       return U.set({ id: p.id }).then(function () { return true; }, function () {   // set() recarrega a página; só volta aqui se falhar
         gravar(K_TENTOU, null);
-        capa.remove();
         return false;
       });
-    });
+    }).then(function (trocou) { if (!trocou) { descobrir(); menu(); } return trocou; });
   }
-  // ao abrir: se há uma versão nova já baixada, troca antes de a pessoa começar a usar
-  function trocarSePronta() {
+  // a versão nova já baixada e mais nova que esta, se houver
+  function pronta() {
     var p = ler(K_PRONTA);
-    if (!p) return Promise.resolve(false);
-    if (!(p.ordem > A.ordem)) { gravar(K_PRONTA, null); return Promise.resolve(false); }
-    return trocar(p);
+    if (p && !(p.ordem > A.ordem)) { gravar(K_PRONTA, null); p = null; }
+    return p;
+  }
+  // ao abrir: esta versão já estava confirmada; diz isso ao plugin antes de sair, como sempre foi, para ele não a contar como falha
+  function trocarAoAbrir(p) {
+    var fim = false;
+    return new Promise(function (ok) {
+      var acaba = function (v) { if (!fim) { fim = true; ok(v); } };
+      setTimeout(function () { if (!fim) { descobrir(); acaba(false); } }, 8000);   // o plugin não respondeu: o app abre na versão de agora
+      U.notifyAppReady().catch(function () { /* segue */ }).then(function () { return trocar(p); }).then(function (v) { if (v) setTimeout(function () { location.reload(); }, 10000); acaba(v); }, function () { descobrir(); acaba(false); });
+    });
   }
 
   // ---------------------------------------------------------------- conferir e baixar
-  function avisarPronta(p) {
-    aviso('Versão nova do app baixada' + (p.texto ? ' (' + p.texto + ')' : '') + '. Entra quando o app abrir de novo.', 'Atualizar agora', function () { trocar(p); });
+  // no fim do Menu: a versão que espera o app abrir de novo e o botão para quem não quer esperar
+  function menu() {
+    var v = document.getElementById('versaoSite'), el = document.getElementById('versaoPronta'), p = pronta();
+    if (!p) { if (el) el.remove(); return; }
+    if (!v || el) return;
+    el = document.createElement('div'); el.id = 'versaoPronta'; el.className = 'menu-versao';
+    el.innerHTML = 'Versão nova pronta: entra quando o app abrir de novo. <button type="button" class="btn small" style="margin-top:4px">Atualizar agora</button>';
+    el.querySelector('button').addEventListener('click', function () { var q = pronta(); if (q) trocar(q); });
+    v.parentNode.appendChild(el);
+  }
+  // só em emergência (uma mudança que faça a versão antiga parar de funcionar): o app-aviso.json do site diz a ordem mínima
+  function emergencia(p, base) {
+    return fetch(base.replace(/app\/$/, '') + 'app-aviso.json?t=' + Date.now(), { cache: 'no-store' }).then(function (r) { return r.ok ? r.json() : null; }).then(function (a) {
+      if (!a || !(a.minimo > A.ordem) || !(p.ordem >= a.minimo)) return;
+      var t = document.createElement('span'); t.textContent = a.texto || 'Esta versão do app deixou de funcionar. Atualize para continuar.';
+      aviso(t.innerHTML, 'Atualizar agora', function () { var q = pronta(); if (q) trocar(q); });
+    }).catch(function () { /* sem o arquivo, não há emergência */ });
   }
   // versao.json do primeiro endereço que responder (Cloudflare; senão GitHub)
   function versaoEm(i) {
@@ -131,7 +160,7 @@
       }
       if (!v || v.ambiente !== A.nome || !(v.ordem > A.ordem) || !v.arquivo || !v.sha256 || pulada(v.versao)) return;
       var p = ler(K_PRONTA);
-      if (p && p.versao === v.versao) { avisarPronta(p); return; }
+      if (p && p.versao === v.versao) { menu(); return emergencia(p, base); }
       baixando = true;
       var baixa = function (b0) { return U.download({ url: b0 + v.arquivo, version: v.versao, checksum: String(v.sha256).toLowerCase() }); };
       // o pacote não veio do primeiro endereço: tenta o outro (mesmo commit, mesmo arquivo)
@@ -139,7 +168,8 @@
         if (p && p.id && p.id !== b.id) U.delete({ id: p.id }).catch(function () { /* já foi */ });
         var nova = { id: b.id, versao: v.versao, ordem: v.ordem, texto: v.texto || v.versao };
         gravar(K_PRONTA, nova);
-        avisarPronta(nova);
+        menu();
+        return emergencia(nova, base);
       });
     }).catch(function () { /* sem rede ou servidor fora do ar: tenta de novo mais tarde */ }).then(function () { baixando = false; });
   }
@@ -152,6 +182,7 @@
   function pronto() {
     if (confirmado) return;
     confirmado = true;
+    descobrir();   // v453: o app abriu; a tela de abertura sai
     U.notifyAppReady().then(function () {
       // esta versão abriu bem: sai a marca da troca e a falha anotada dela (se tinha travado uma vez)
       var t2 = ler(K_TENTOU), f = falhou();
@@ -163,17 +194,28 @@
   document.addEventListener('DOMContentLoaded', function () {
     var f = falhou(), v = document.getElementById('versaoSite');
     if (f && v) { var sf = document.createElement('span'); sf.id = 'versaoFalha'; sf.textContent = ' · a ' + f.versao + ' não abriu' + (f.n < 2 ? ' uma vez (vai tentar de novo)' : ''); v.appendChild(sf); }
+    menu();
   });
+  // v453: troca já aqui, antes dos outros arquivos: o app.js espera (AtualizarApp.espera) e só começa se a troca não acontecer
+  var p0 = pronta(), espera = p0 ? trocarAoAbrir(p0) : null;
+  // tela de abertura de uma troca que não deu certo (o plugin voltou para esta): não há o que esperar por baixo dela
+  if (!p0 && !(t && t.versao === A.pacote)) descobrir();
+
+  function voltou() {
+    var fora = saiu ? Date.now() - saiu : 0, p = pronta(); saiu = 0;
+    if (p && fora >= FORA && !document.documentElement.classList.contains('camera-aberta') && window.Unifilar && window.Unifilar.livre && window.Unifilar.livre()) { trocar(p).then(function (trocou) { if (!trocou) conferir(false); }); return; }
+    conferir(false);
+  }
   window.addEventListener('load', function () {
     // só confirma quando o app.js chegou ao fim (senão o plugin volta para a anterior)
     if (window.Unifilar && window.Unifilar.pronto) pronto();
-    trocarSePronta().then(function (trocou) {
+    (espera || Promise.resolve(false)).then(function (trocou) {
       if (trocou) return;
       setTimeout(function () { conferir(true); }, 3000);
-      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') conferir(false); });
+      document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') voltou(); else saiu = Date.now(); });
       window.addEventListener('online', function () { conferir(false); });
     });
   });
 
-  window.AtualizarApp = { conferir: function () { conferir(true); }, pronto: pronto, base: BASE, bases: BASES };
+  window.AtualizarApp = { espera: espera, conferir: function () { conferir(true); }, pronto: pronto, base: BASE, bases: BASES };
 })();
