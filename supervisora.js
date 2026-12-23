@@ -5257,7 +5257,7 @@
     var PARTE_NOME = { tec: 'texto técnico', equipe: 'equipe', aval: 'avaliação', check: 'check list geral', dren: 'drenagem', amb: 'ambiental', textos: 'textos' };
     // v309: os textos do mês ("os dois"): o parágrafo de abertura sai da ficha; a lista de serviços, o componente ambiental e a OAE vêm do mês anterior e se editam
     var TEM_OAE = { 'ct-437': 1, 'ct-438': 1 };   // os dois de revestimento primário que também entram no Produto 07
-    function temOae(cid) { if (cid === 'ct-424') return false; var c = ctX(cid); return c ? prodsFi(c, mesSel || (relRef() || {}).iso).l.indexOf('07') >= 0 : !!TEM_OAE[cid]; }   // (Neon, 6ª) pela ficha (melhoria 14)
+    function temOae(cid, iso) { if (cid === 'ct-424') return false; var c = ctX(cid); return c ? prodsFi(c, iso || mesSel || (relRef() || {}).iso).l.indexOf('07') >= 0 : !!TEM_OAE[cid]; }   // (Neon, 6ª) pela ficha (melhoria 14)
     function pvTodos() { var i = mesSel || (relRef() || {}).iso, l = supCts(i); return ['ct-393'].concat(l, relCts('02', i).filter(function (id) { return id !== 'ct-393' && l.indexOf(id) < 0; })); }
     var TXT_AMB = 'Não foi disponibilizado a tabela com a situação das licenças pela construtora até o término da confecção deste relatório.';
     var mesAuto = true, mesSel = null, mesRows = null, mesVai = false, mesErr = '', mesR = null, mesSujo = false, mesGrav = false, mesMsg = '';
@@ -6434,7 +6434,7 @@
     }
     function limpaServ(l) { return (l || []).map(function (x) { return String(x || '').replace(/^[\s•·*\-–]+/, '').replace(/[\s;.,]+$/, '').replace(/\s+/g, ' ').trim(); }).filter(Boolean); }
     function mesLimpa(d) {
-      if (d.textos) { d.textos.servicos = limpaServ(d.textos.servicos); ['ambiental', 'oae'].forEach(function (k) { if (d.textos[k] != null) d.textos[k] = String(d.textos[k]).trim(); }); }
+      if (d.textos) { d.textos.servicos = limpaServ(d.textos.servicos); ['ambiental', 'oae'].forEach(function (k) { if (d.textos[k] != null) d.textos[k] = String(d.textos[k]).trim(); }); if (d.textos.ctrlTxt != null) { d.textos.ctrlTxt = String(d.textos.ctrlTxt).trim(); if (!d.textos.ctrlTxt || d.textos.ctrl !== 'sim') delete d.textos.ctrlTxt; } }
       if (d.equipe) {
         d.equipe.pessoas = (d.equipe.pessoas || []).map(function (p) { return { nome: String(p.nome || '').trim().replace(/\s+/g, ' '), frente: p.frente || '', funcao: String(p.funcao || '').trim() }; }).filter(function (p) { return p.nome; });
         d.equipe.equip = (d.equipe.equip || []).map(function (q) { return { nome: String(q.nome || '').trim(), frente: String(q.frente || '').trim(), qtd: q.qtd }; }).filter(function (q) { return q.nome; });
@@ -6568,7 +6568,7 @@
       var d = mesR; if (!d) return;
       if (a === 'mes-parte') {
         var k = b.dataset.k, r0 = mesRow(cid, mesAntDe(cid, mesSel, k)), base = b.dataset.zero ? null : r0 && r0.dados && r0.dados[k];   // zero (v448): "Começar em branco"
-        var ctrl0 = k === 'textos' && d.textos && d.textos.ctrl, ctrl1 = ctrl0 && d.textos.ctrlTxt;   // a resposta dos ensaios é deste mês e fica noutra tela: voltar ao texto anterior não apaga
+        var ctrl0 = k === 'textos' && d.textos && d.textos.ctrl, ctrl1 = ctrl0 === 'sim' && d.textos.ctrlTxt;   // a resposta dos ensaios é deste mês e fica noutra tela: voltar ao texto anterior não apaga
         if (k === 'textos') { d[k] = base ? trocaMes(base, mesSoma(mesSel, -1), mesSel) : { servicos: [], ambiental: TXT_AMB, oae: '' }; if (ctrl0) d[k].ctrl = ctrl0; if (ctrl1) d[k].ctrlTxt = ctrl1; }
         else d[k] = base ? JSON.parse(JSON.stringify(base)) : k === 'tec' ? { paras: [], pontos: [] } : k === 'equipe' ? { pessoas: [], equip: [] } : k === 'aval' ? { cond: {}, serv: {} } : { itens: {} };   // check, dren e amb: { itens }
         d[k].conf = !base && !b.dataset.zero; delete d[k].fonte; delete d[k].de; if (b.dataset.zero) d[k].de = ''; if (base && P14_CAND.indexOf(cid) >= 0) d[k].de = mesAntDe(cid, mesSel, k);   // v367 (Sol): o copiado do mês anterior pede conferência
@@ -8400,11 +8400,11 @@
           cts: function (iso) {
             return supConstr(iso).map(function (cid) {
               var ps = partesDe(cid, iso), pr = relProds(cid, iso), tx = ps.indexOf('textos') >= 0, c = ct(cid);
-              return { cid: cid, km: ps.indexOf('aval') >= 0, kk: c ? bdpKm(c) : null, ens: tx ? pr.filter(function (p) { return p === '05A' || p === '05B'; })[0] || '' : '', oae: tx && temOae(cid), sei: !!seiDe(cid, iso) };
+              return { cid: cid, km: ps.indexOf('aval') >= 0, kk: c ? bdpKm(c) : null, ens: tx ? pr.filter(function (p) { return p === '05A' || p === '05B'; })[0] || '' : '', oae: tx && temOae(cid, iso), sei: !!seiDe(cid, iso) };
             }).filter(function (i) { return i.km || i.ens || i.oae; });
           },
           kmConta: function (cid, iso, o) { if (['fd', 'veg', 'dren'].some(function (k) { return bdpFaixas(o[k]).indexOf('erro') >= 0; })) return { erro: 1, n: 0 }; var m = relModBdp(ct(cid), iso, { ok: 'houve', fd: o.fd, veg: o.veg, dren: o.dren }); return { n: m ? m.nNao : 0 }; },
-          siac: function (cid, iso) { if (!ssVale(cid, iso)) return {}; var x = ssRascunho(cid, iso, null); if (!x.nomes) return {}; var tx = ssTexto(cid, iso); return { mais: tx.length ? x.nomes.length - ssBate(x, tx).b : 0, oae: temOae(cid) ? x.g.oae.map(function (o) { return SS.nome(o.cod, o.desc, x.G); }).filter(function (n, i, l) { return l.indexOf(n) === i; }) : [] }; },
+          siac: function (cid, iso) { if (!ssVale(cid, iso)) return {}; var x = ssRascunho(cid, iso, null); if (!x.nomes) return {}; var tx = ssTexto(cid, iso); return { mais: tx.length ? x.nomes.length - ssBate(x, tx).b : 0, oae: temOae(cid, iso) ? x.g.oae.map(function (o) { return SS.nome(o.cod, o.desc, x.G); }).filter(function (n, i, l) { return l.indexOf(n) === i; }) : [] }; },
           icmRuim: function (cid, iso) { if (!icmTem(iso, 'npav')) return null; icmCarregaMes(iso); var m = icmMes[iso] && icmMes[iso].npav, li = m && m.dados && icmRevisitas(m.dados.linhas).linhas, c = ctX(cid), ru = li && c && icmCts('npav', iso).some(function (y) { return y.id === cid; }) ? icmRuim(li, c) : 0; return ru >= 0.5 ? Math.round(ru * 100) : null; },
           oaeNeg: function (t) { return OAE_NEG.test(t || ''); }, limpaServ: limpaServ, km: km, cel: anxCel, anxPode: anxPode, anxNome: anxNomeVer,
           anx: function (nome, cid, prod) { return anxSit({ nome: nome, ct: n3(ctX(cid)) }, relRef(), prod); },
@@ -8453,7 +8453,8 @@
     function dedoSai() { if (!dedo) return; dedo = false; if (dedoFica) { dedoFica = false; desenha('manter'); } }
     function desenha(foco) {
       if (!f || !f.isConnected) return;
-      if (dedo && pg === 'perg' && foco === 'manter') { dedoFica = true; return; }
+      if (foco !== 'manter') dedo = false;
+      if (dedo && pg === 'perg') { dedoFica = true; return; }
       dedoFica = false;
       anxSess();   // (Sol, 16ª rodada) trocou a pessoa: o que a anterior montou some antes de qualquer página ler
       var pgEl = f.querySelector('.sup-pg'), y = pgEl ? pgEl.scrollTop : 0;
@@ -8575,10 +8576,10 @@
       // v402 (C15): virou o aparelho ou mudou a largura da janela: a página se refaz no jeito certo (celular ou computador), sem perder rolagem nem o que se digita
       mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
       try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
-      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
+      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { if (window.SupOaes && window.SupOaes.janela && window.SupOaes.janela()) return false;   /* v411: a janela do croqui fecha sozinha */ if (ftAb && f && f.querySelector('.sup-ft')) { ftFecha(); return false; } var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
       dedo = false; dedoFica = false;
-      f.addEventListener('pointerdown', function (e) { if (pg === 'perg' && e.target.closest && e.target.closest('.sup-pq button')) { clearTimeout(dedoT); dedo = true; } }, true);
+      f.addEventListener('pointerdown', function (e) { if (pg === 'perg' && e.target.closest && e.target.closest('.sup-pq button, .sup-pq label.btn')) { clearTimeout(dedoT); dedo = true; } }, true);
       f.addEventListener('click', function () { if (dedo) { dedo = false; if (dedoFica) setTimeout(function () { if (dedoFica) { dedoFica = false; desenha('manter'); } }, 0); } }, true);   // o toque chegou: a ação redesenha; se não redesenhar, o que esperava entra agora
       ['pointerup', 'pointercancel'].forEach(function (t) { f.addEventListener(t, function () { clearTimeout(dedoT); dedoT = setTimeout(dedoSai, 350); }, true); }); f.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') dedoSai(); });   // no toque, o pointerleave vem antes do clique
       f.addEventListener('click', function (e) {

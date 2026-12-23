@@ -6978,7 +6978,8 @@
       // v449: a foto de um contrato, sem ponto, de dentro das Perguntas do mês (a janela fica como estava)
       ctFoto: function (cid, aoFechar) {
         var c = contractById(cid); if (!c || !window.FotoCarimbo || !podeFotos(c) || ctsFoto().indexOf(c) < 0) return false;
-        fotoCid = c.id; abreFoto('', null, null, function () { fotoCid = null; if (!fotoLimpando && banco.login && aoFechar) aoFechar(); });
+        var cod1 = banco.login && banco.login.codigo;
+        fotoCid = c.id; abreFoto('', null, null, function () { fotoCid = null; if (!fotoLimpando && banco.login && banco.login.codigo === cod1 && aoFechar) aoFechar(); });
         if (!foto || !foto.aberta || !foto.aberta()) { fotoCid = null; return false; }
         return true;
       },

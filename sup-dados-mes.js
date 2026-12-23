@@ -162,14 +162,14 @@
     '.sup-dm-bts{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}.sup-dm-rot{margin:10px 0 4px;font-size:11px;font-weight:800;letter-spacing:.07em;text-transform:uppercase;color:var(--ink-3)}' +
     '.sup-dm-tg{display:flex;flex-wrap:wrap;gap:6px}.sup-dm-tg button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border:1px solid var(--line,#D5DAE0);border-radius:8px;background:#fff;font:inherit;font-size:13.5px;font-weight:600;color:var(--ink-2,#333);cursor:pointer}' +
     '.sup-dm-tg button[aria-pressed=true]{background:var(--dnit,#223264);border-color:var(--dnit,#223264);color:#fff}.sup-dm-tg button:disabled{opacity:.45;cursor:default}.sup-dm-tg i{width:9px;height:9px;border-radius:3px}' +
-    '.sup-pq{display:flex;flex-direction:column;gap:12px}.sup-pq-av{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:11px 16px;border-radius:10px;background:var(--dnit-suave,#E8EDF7);color:var(--dnit,#223264);font-size:14.5px;line-height:1.45}.sup-pq-av>span{flex:1 1 260px}.sup-pq-av.al{background:#FFF1CC;color:#5B3D00}' +
+    '.sup-pq{display:flex;flex-direction:column;gap:12px}.sup-pq-av{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:11px 16px;border-radius:10px;background:var(--dnit-suave,#E8EDF7);color:var(--dnit,#223264);font-size:14.5px;line-height:1.45;min-height:56px;box-sizing:border-box}.sup-pq-av>span{flex:1 1 260px}.sup-pq-av.al{background:#FFF1CC;color:#5B3D00}' +
     '.sup-pq-t td{vertical-align:middle;padding:8px 10px}.sup-pq-t th.c,.sup-pq-t td.c{text-align:center}.sup-pq-s{font-size:13px;color:var(--ink-2,#4B5563);line-height:1.4;min-width:170px}.sup-pq-t td.c>small{margin-top:4px}.sup-pq-t tr:has(+.sup-pq-ar) td{border-bottom:0}' +
     '.sup-pq-b{display:inline-flex;gap:6px}.sup-pq-b button{width:52px;height:34px;border:1px solid #AEB6C2;border-radius:8px;background:#fff;font:inherit;font-size:14px;font-weight:700;color:var(--ink,#1F2937);cursor:pointer}.sup-pq-b button:hover:not(:disabled){background:#F6F8FC}.sup-pq-b button[aria-pressed=true]{border:2px solid var(--dnit,#223264);background:var(--dnit-suave,#E8EDF7);color:var(--dnit,#223264)}.sup-pq-b button:focus-visible{outline:2px solid var(--dnit,#223264);outline-offset:2px}.sup-pq-b button:disabled{cursor:default}.sup-pq-b button:disabled:not([aria-pressed=true]){opacity:.5}' +
     '.sup-pq-a{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 12px;border-radius:9px;background:#FFF1CC;color:#5B3D00;font-size:14px;line-height:1.4}.sup-pq-a>span{flex:1 1 260px}' +
     '.sup-pq-c{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border:1px solid var(--line,#D5DAE0);border-radius:12px;background:var(--panel,#fff)}.sup-pq-c h4{margin:0;font-size:16px}.sup-pq .sup-nota{margin:0}.sup-pq #supAnxEnv:empty{display:none}' +
-    '.sup-pq-f{display:flex;flex-wrap:wrap;gap:10px}.sup-pq-f label{flex:1 1 200px;font-size:13px;color:var(--ink-2,#4B5563)}.sup-pq-f input,.sup-pq-f textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;min-height:38px;padding:7px 11px;border:1px solid #AEB6C2;border-radius:8px;background:#fff;font:inherit;font-size:14.5px;color:var(--ink,#1F2937)}.sup-pq-x{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.sup-pq-x:empty{display:none}.sup-pq-x .off{opacity:.5}' +
+    '.sup-pq-f{display:flex;flex-wrap:wrap;gap:10px}.sup-pq-f label{flex:1 1 200px;font-size:13px;color:var(--ink-2,#4B5563)}.sup-pq-f input,.sup-pq-f textarea{display:block;width:100%;box-sizing:border-box;margin-top:4px;min-height:38px;padding:7px 11px;border:1px solid #AEB6C2;border-radius:8px;background:#fff;font:inherit;font-size:14.5px;color:var(--ink,#1F2937)}.sup-pq-x{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.sup-pq-x:empty{display:none}.sup-pq-x .off{opacity:.5;pointer-events:none}.sup-pq-x .sup-anx-up:has(:focus-visible){outline:2px solid var(--dnit,#223264);outline-offset:2px}.sup-pq-1{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 12px}.sup-pq-1 .sup-pq-f{flex:3 1 260px}.sup-pq-1 .sup-pq-x{flex:0 1 auto;min-height:38px}.sup-pq.cel .sup-pq-1 .sup-pq-f,.sup-pq.cel .sup-pq-1 .sup-pq-x{flex:1 1 100%}' +
     '.sup-pq-v{align-self:flex-start;min-height:44px;font-size:15px}.sup-pq.cel{gap:8px}.sup-pq.cel .sup-h h3{font-size:20px}.sup-pq-l{list-style:none;margin:0;padding:0}.sup-pq-l li{border-top:1px solid var(--line-2,#E8EBEF)}.sup-pq-l li>div:first-child{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;min-height:56px;font-size:16px}.sup-pq-l small.sup-falta{flex-basis:100%;text-align:right;padding-bottom:6px;font-size:13px}.sup-pq.cel .sup-pq-b button{width:64px;height:44px;font-size:16px}.sup-pq.cel .sup-pq-a{margin-bottom:10px}.sup-pq.cel .sup-pq-a .btn,.sup-pq.cel .sup-pq-x .btn,.sup-pq.cel .sup-pq-av .btn{min-height:44px}.sup-pq-d{display:flex;flex-direction:column;gap:10px;padding:2px 0 14px}.sup-pq-d label{font-size:15px;font-weight:600}.sup-pq-d input,.sup-pq-d textarea{min-height:44px;font-size:16px}.sup-pq.cel .sup-pq-x .btn{flex:1 1 100%;justify-content:center}' +
-    '.sup-pq-pe{position:sticky;bottom:-20px;z-index:3;padding:10px 0;border-top:1px solid var(--line-2,#E8EBEF);background:var(--panel,#fff)}.sup-pq-pe:empty{display:none}.sup-pq-pe .btn{width:100%;min-height:50px;justify-content:center;font-size:16px}' +
+    '.sup-pq.cel .sup-pq-l .sup-lnk{min-height:44px;margin-left:auto;font-size:14px;text-align:right}.sup-pq-ns{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 4px;font-size:14px;color:var(--ink-2,#4B5563)}.sup-pq-ns .sup-lnk{min-height:44px;font-size:14px}.sup-pq-pe{position:sticky;bottom:-20px;z-index:3;margin:0 -12px;padding:10px 12px;border-top:1px solid var(--line-2,#E8EBEF);background:var(--panel,#fff)}.sup-pq-pe:empty{display:none}.sup-pq-pe .btn{width:100%;min-height:50px;justify-content:center;font-size:16px}' +
     '@media (max-width:700px){.sup-dm-tab td:first-child>small{display:none}.sup-dm-tab td:first-child{white-space:nowrap}}';
   function comCss() {
     if (document.getElementById('sup-dm-css')) return;
@@ -454,7 +454,7 @@
   }
   // "O que o site já sabe"
   function pqSabe(x, it, iso) {
-    var r = x.mesRow(it.cid, iso), t = r && r.dados && r.dados.textos, n = x.pq.limpaServ(t && t.servicos).length, m = mesCurto(x, iso), l = [], pd = pqPede(x, it.cid, iso), s = x.pq.siac(it.cid, iso), ru = it.oae ? x.pq.icmRuim(it.cid, iso) : null;
+    var r = x.mesRow(it.cid, iso), t = r && r.dados && r.dados.textos, n = x.pq.limpaServ(t && t.servicos).length, m = mesCurto(x, iso), l = [], pd = pqPede(x, it.cid, iso), s = x.pq.siac(it.cid, iso), ru = x.pq.icmRuim(it.cid, iso);
     if (t) l.push(n ? n + (n === 1 ? ' serviço' : ' serviços') + ' no texto de ' + m + (pd.length ? ', com ' + eJunta(pd) : '') : 'nenhum serviço no texto de ' + m);
     else l.push('o texto de ' + m + ' ainda não começou');
     if (s.mais) l.push('o SIAC trouxe mais ' + s.mais);
@@ -472,9 +472,9 @@
       return '<button type="button" data-s="dm-pq" data-c="' + esc(it.cid) + '" data-q="' + q[0] + '" data-v="' + v[0] + '" aria-pressed="' + (o.v === v[0]) + '"' + (ed ? '' : ' disabled') + '>' + v[1] + '</button>';
     }).join('') + '</span>' + (s.det ? '<small class="sup-falta">' + esc(s.det) + '</small>' : '');
   }
-  function pqAsk(x, it, iso) {   // marcou "Não" onde o site viu sinal de "sim": pergunta de novo, sem responder pela pessoa
+  function pqAsk(x, it, so) {   // so: no celular, só a pergunta da tela   // marcou "Não" onde o site viu sinal de "sim": pergunta de novo, sem responder pela pessoa
     return PQ.map(function (q) {
-      var a = P.ask[it.cid + '|' + q[0]]; if (!a) return '';
+      var a = P.ask[it.cid + '|' + q[0]]; if (!a || (so && so !== q[0])) return '';
       return '<div class="sup-pq-a" role="alert"><span>' + x.esc(a) + '</span><button type="button" class="btn small" data-s="dm-pq-ask" data-c="' + x.esc(it.cid) + '" data-q="' + q[0] + '" data-v="nao">Não houve</button><button type="button" class="btn small" data-s="dm-pq-ask" data-c="' + x.esc(it.cid) + '" data-q="' + q[0] + '" data-v="sim">Houve</button></div>';
     }).join('');
   }
@@ -482,7 +482,7 @@
     if (!x.pq.anxPode() || !x.relRef() || x.relRef().iso !== P.iso) return '';
     var esc = x.esc, nome = q === 'ens' ? 'Controle tecnológico' : 'Registro fotográfico', st = x.pq.anx(nome, it.cid, q === 'ens' ? it.ens : '07'), tem = st.ok && !st.ant;
     var up = st.envia && ed ? '<label class="btn sup-anx-up' + (x.pq.enviando() || P.vai ? ' off' : '') + '">' + (tem ? 'Trocar o PDF' : q === 'ens' ? 'Anexar o PDF dos ensaios' : 'Anexar o PDF das fotos') + '<input type="file" accept="application/pdf,.pdf" multiple data-pq-up="' + esc(st.key) + '" data-pq-nome="' + esc(nome) + '" data-c="' + esc(it.cid) + '" data-q="' + q + '"' + (x.pq.enviando() || P.vai ? ' disabled' : '') + '></label>' : '';
-    return up + '<small class="' + (tem ? 'sup-cinza' : st.erro ? 'sup-falta' : 'sup-cinza') + '">' + (st.lendo ? 'procurando no Drive…' : tem ? '✓ ' + esc((st.arqs || []).map(function (a) { return x.pq.anxNome(a.nome); }).join(', ') || st.fonte) : st.erro ? 'não deu para ler o Drive agora' : st.envia ? 'ainda sem o PDF' : 'quem envia o PDF é o Administrador ou o engenheiro') + '</small>';
+    return up + '<small class="' + (tem ? 'sup-cinza' : st.erro ? 'sup-falta' : 'sup-cinza') + '">' + (st.lendo ? 'procurando no Drive…' : tem ? '✓ ' + esc((st.arqs || []).map(function (a) { return x.pq.anxNome(a.nome); }).join(', ') || st.fonte) : st.erro ? 'não deu para ler o Drive agora' : st.envia ? 'ainda sem o PDF' : 'quem envia o PDF é o Administrador ou o engenheiro') + '</small>' + [st.aviso, st.incerto].filter(function (t) { return t && typeof t === 'string'; }).map(function (t) { return '<small class="sup-falta">' + esc(t) + '</small>'; }).join('');
   }
   // o que a resposta "Sim" abre
   function pqAbre(x, it, q, iso, ed, cel) {
@@ -492,7 +492,7 @@
         return '<label>' + c[1] + '<input type="text" data-pq="' + esc(k + '|' + c[0]) + '" value="' + esc(o[c[0]] || '') + '" placeholder="todos atendidos" autocomplete="off"' + dis + '></label>';
       }).join('') + '</div>';
     }
-    if (q === 'ens') return '<div class="sup-pq-f"><label>Que ensaios?<input type="text" data-pq="' + esc(k + '|txt') + '" value="' + esc(o.txt || '') + '" placeholder="ex.: grau de compactação, Marshall" maxlength="300" autocomplete="off"' + dis + '></label></div><div class="sup-pq-x">' + pqAnexo(x, it, q, ed) + '</div><p class="sup-nota">O texto do P' + esc(it.ens) + ' muda e o PDF entra no controle tecnológico do contrato.</p>';
+    if (q === 'ens') return '<div class="sup-pq-1"><div class="sup-pq-f"><label>Que ensaios?<input type="text" data-pq="' + esc(k + '|txt') + '" value="' + esc(o.txt || '') + '" placeholder="ex.: grau de compactação, Marshall" maxlength="300" autocomplete="off"' + dis + '></label></div><div class="sup-pq-x">' + pqAnexo(x, it, q, ed) + '</div></div><p class="sup-nota">O texto do P' + esc(it.ens) + ' muda e o PDF entra no controle tecnológico do contrato.</p>';
     var s0 = pqSalvo(x, it.cid, q, iso), copia = s0.v !== 'sim' && s0.txt && s0.txt === o.txt;   // o texto que veio na cópia do mês anterior
     return (copia ? '<p class="sup-nota sup-falta">Este texto veio da cópia de ' + esc(mesCurto(x, x.mesSoma(iso, -1))) + ': confira se vale para ' + esc(mesCurto(x, iso)) + '.</p>' : '') + '<div class="sup-pq-f"><label>Que serviço foi feito?<textarea rows="3" data-pq="' + esc(k + '|txt') + '" placeholder="Descreva o serviço"' + dis + '>' + esc(o.txt || '') + '</textarea></label></div><div class="sup-pq-x">' + (cel && ed && x.api.ctFoto ? '<button type="button" class="btn" data-s="dm-pq-foto" data-c="' + esc(it.cid) + '">Tirar foto</button>' : '') + pqAnexo(x, it, q, ed) + '</div>' +
       '<p class="sup-nota">' + (cel && x.api.ctFoto ? 'A foto fica na Galeria do contrato. ' : '') + 'O texto entra no P07, e o PDF das fotos no registro fotográfico.</p>';
@@ -508,19 +508,19 @@
     if (x.pq.anxPode() && rf0 && rf0.iso === iso) L.forEach(function (it) { [['ens', 'Controle tecnológico', it.ens], ['oae', 'Registro fotográfico', '07']].forEach(function (y) { if (!it[y[0]] || (y[0] === 'ens' && it.sei) || pqVe(x, it.cid, y[0], iso).v !== 'sim') return; var st = x.pq.anx(y[1], it.cid, y[2]); if (!st.ok && !st.lendo && !st.erro) semPdf.push(rotCt(x, it.cid) + (y[0] === 'ens' ? ' (ensaios)' : ' (fotos da OAE)')); }); });
     var env = '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(x.pq.enviando() || '') + '</p>';
     var desc = n && ed ? '<button type="button" class="btn small" data-s="dm-pq-desc"' + tr + '>Descartar o que não salvei</button>' : '';
-    var av = '<div class="sup-pq-av' + (P.msg || P.muda ? ' al' : '') + '" role="status"><span>' + esc(P.muda || '') + (P.msg ? esc(P.msg) + ' ' : '') + '<b>' + C.ok + ' de ' + C.tot + (C.ok === 1 ? ' respondida.' : ' respondidas.') + '</b> ' + (n && ed ? n + (n === 1 ? ' resposta ainda não foi salva.' : ' respostas ainda não foram salvas.') : C.ok < C.tot ? 'Sem resposta não vira "não": fica como falta até alguém dizer.' : semPdf.length ? 'Falta só o PDF: ' + esc(eJunta(semPdf)) + '.' : 'Não falta nenhuma.') + '</span>' + desc + '</div>';
+    var av = '<div class="sup-pq-av' + (P.msg || P.muda ? ' al' : '') + '" role="status"><span>' + esc(P.muda || '') + (P.msg ? esc(P.msg) + ' ' : '') + '<b>' + C.ok + ' de ' + C.tot + (C.ok === 1 ? ' respondida.' : ' respondidas.') + '</b> ' + (n && ed ? n + (n === 1 ? ' resposta ainda não foi salva.' : ' respostas ainda não foram salvas.') : C.ok < C.tot ? 'Sem resposta não vira "não": fica como falta até alguém dizer.' : semPdf.length ? 'Falta só o PDF: ' + esc(eJunta(semPdf)) + '.' : 'Não falta nenhuma.') + '</span>' + (cel ? '' : desc) + '</div>';
     var qs = PQ.filter(function (q) { return L.some(function (it) { return it[q[0]]; }); }), prod = [];
     if (L.some(function (it) { return it.km; })) prod.push('no P02'); ['05A', '05B'].forEach(function (p) { if (L.some(function (it) { return it.ens === p; })) prod.push('no P' + p); }); if (L.some(function (it) { return it.oae; })) prod.push('no P07');
     if (!L.length) return x.tit('As perguntas de ' + m, 'Nenhum contrato deste mês tem pergunta a responder.', volta);
     if (cel) {   // uma pergunta por tela, com os contratos embaixo
-      P.passo = Math.max(0, Math.min(P.passo, qs.length - 1)); var q = qs[P.passo], ult = P.passo === qs.length - 1, nq = Object.keys(P.r).filter(function (k) { return k.split('|')[1] === q[0]; }).length;
-      return '<div class="sup-pq cel"><button type="button" class="sup-lnk sup-pq-v" data-s="' + (P.passo ? 'dm-pq-passo' : 'dm-volta') + '">‹ ' + (P.passo ? esc(qs[P.passo - 1][1]) : 'Dados do mês') + '</button>' + x.tit(q[1], (P.passo + 1) + ' de ' + qs.length + ' · ' + m + ' · entra no ' + q[2]) + erro + av +
-        '<ul class="sup-pq-l">' + L.filter(function (it) { return it[q[0]]; }).map(function (it) { var a = pqAbre(x, it, q[0], iso, ed1, true); return '<li><div>' + pqCt(x, it.cid) + pqBts(x, it, q, iso, ed1) + '</div>' + pqAsk(x, it, iso) + (a ? '<div class="sup-pq-d">' + a + '</div>' : '') + '</li>'; }).join('') + '</ul>' + env +
-        '<div class="sup-pq-pe">' + (ed && (nq || ult) ? '<button type="button" class="btn primary" data-s="dm-pq-salva" data-q="' + q[0] + '"' + (nq ? tr : ' disabled') + '>' + (P.vai ? 'Salvando…' : ult ? 'Salvar as respostas' : 'Salvar e ir para a próxima') + '</button>' : ult ? '' : '<button type="button" class="btn primary" data-s="dm-pq-passo" data-v="1">Ir para a próxima</button>') + '</div></div>';
+      P.passo = Math.max(0, Math.min(P.passo, qs.length - 1)); var q = qs[P.passo], ult = P.passo === qs.length - 1, nq = Object.keys(P.r).filter(function (k) { return ult || k.split('|')[1] === q[0]; }).length;   // a última tela salva também o que ficou das outras
+      return '<div class="sup-pq cel"><button type="button" class="sup-lnk sup-pq-v" data-s="' + (P.passo ? 'dm-pq-passo' : 'dm-volta') + '">‹ ' + (P.passo ? 'Perguntas' : 'Dados do mês') + '</button>' + x.tit(q[1], (P.passo + 1) + ' de ' + qs.length + ' · entra no ' + q[2]) + erro + (P.msg || P.muda || (!n && C.ok === C.tot) ? av : '') +
+        '<ul class="sup-pq-l">' + L.filter(function (it) { return it[q[0]]; }).map(function (it) { var a = pqAbre(x, it, q[0], iso, ed1, true); return '<li><div>' + pqCt(x, it.cid) + pqBts(x, it, q, iso, ed1) + '</div>' + pqAsk(x, it, q[0]) + (a ? '<div class="sup-pq-d">' + a + '</div>' : '') + '</li>'; }).join('') + '</ul>' + env +
+        '<div class="sup-pq-pe">' + (n && ed ? '<div class="sup-pq-ns"><span>' + n + (n === 1 ? ' resposta ainda não foi salva' : ' respostas ainda não foram salvas') + '</span><button type="button" class="sup-lnk" data-s="dm-pq-desc"' + tr + '>Descartar</button></div>' : '') + (ed && (nq || ult) ? '<button type="button" class="btn primary" data-s="dm-pq-salva"' + (ult ? '' : ' data-q="' + q[0] + '"') + (nq ? tr : ' disabled') + '>' + (P.vai ? 'Salvando…' : ult ? 'Salvar as respostas' : 'Salvar e ir para a próxima') + '</button>' : ult ? '' : '<button type="button" class="btn primary" data-s="dm-pq-passo" data-v="1">Ir para a próxima</button>') + '</div></div>';
     }
     var bts = '<div class="sup-hb">' + volta + (ed ? '<button type="button" class="btn primary" data-s="dm-pq-salva"' + (n ? tr : ' disabled') + '>' + (P.vai ? 'Salvando…' : 'Salvar as respostas') + '</button>' : '') + '</div>';
     var tab = '<div class="sup-tab sup-pq-t"><table><thead><tr><th>Contrato</th><th>O que o site já sabe</th>' + qs.map(function (q) { return '<th class="c">' + q[1] + '</th>'; }).join('') + '</tr></thead><tbody>' + L.map(function (it) {
-      var a = pqAsk(x, it, iso);
+      var a = pqAsk(x, it);
       return '<tr><td>' + pqCt(x, it.cid) + '</td><td class="sup-pq-s">' + esc(pqSabe(x, it, iso)) + '</td>' + qs.map(function (q) { return '<td class="c">' + pqBts(x, it, q, iso, ed1) + '</td>'; }).join('') + '</tr>' + (a ? '<tr class="sup-pq-ar"><td colspan="' + (2 + qs.length) + '">' + a + '</td></tr>' : '');
     }).join('') + '</tbody></table></div>';
     var TIT = { km: 'ficou km sem atender', ens: 'houve ensaio', oae: 'houve serviço de OAE' };
@@ -528,9 +528,10 @@
     return '<div class="sup-pq">' + x.tit('As perguntas de ' + m, 'Entram ' + eJunta(prod) + '.', bts) + erro + av + tab + env + car + '</div>';
   }
   // atualiza a conta e os avisos sem trocar os botões de lugar
-  function pqPinta(x) {
-    var r = document.querySelector('.sup-pq'), av = r && r.querySelector('.sup-pq-av>span'), h = document.createElement('div'); if (!av) return;
-    h.innerHTML = perguntas(x); var n = h.querySelector('.sup-pq-av>span'); if (n) av.innerHTML = n.innerHTML;
+  function pqPinta(x, fim) {
+    var r = document.querySelector('.sup-pq'), h = document.createElement('div'); if (!r) return; h.innerHTML = perguntas(x);
+    ['.sup-pq-av', '.sup-pq-pe', '.sup-h [data-s="dm-pq-salva"]'].forEach(function (s) { var a = r.querySelector(s), n = h.querySelector(s); if (a && n) { if (a.tagName === 'BUTTON') a.disabled = n.disabled; else if (a.innerHTML !== n.innerHTML) { a.className = n.className; a.innerHTML = n.innerHTML; } } });
+    if (!fim) return;   // o aviso do campo ("não entendeu") só depois de terminar de digitar
     [].forEach.call(r.querySelectorAll('.sup-pq-b'), function (g) {
       var b = g.querySelector('button'), m = h.querySelector('[data-s="dm-pq"][data-c="' + b.dataset.c + '"][data-q="' + b.dataset.q + '"]'), s = g.parentNode.querySelector('small.sup-falta'), t = m && m.closest('.sup-pq-b').parentNode.querySelector('small.sup-falta');
       if (s) s.remove(); if (t) g.insertAdjacentElement('afterend', t);
@@ -543,8 +544,8 @@
   function pqFoco(s) { var e = document.querySelector('.sup-pq ' + s); if (e) { try { e.focus({ preventScroll: true }); } catch (er) { e.focus(); } if (e.scrollIntoView) e.scrollIntoView({ block: 'nearest' }); } }
   function pqFeito(k) { var o = P.r[k]; delete P.r[k]; return o; }
   // grava contrato por contrato; o que outra pessoa respondeu no meio não é trocado sem avisar
-  function pqSalva(x, iso, ks, fim) {
-    if (P.vai || !ks.length) return; if (x.ocupado()) { x.api.toast('Há outra gravação em andamento: espere terminar.', 4000); return; }
+  function pqSalva(x, iso, ks, fim, pdf) {   // pdf: havia um PDF à espera desta resposta
+    if (P.vai || !ks.length) return; if (x.ocupado()) { x.api.toast('Há outra gravação em andamento: espere terminar.' + (pdf ? ' O PDF não foi enviado.' : ''), 4000); return; }
     var cids = [], er = [], ch = [], nOk = 0, meu = P; ks.forEach(function (k) { var c = k.split('|')[0]; if (cids.indexOf(c) < 0) cids.push(c); });
     P.vai = true; P.msg = ''; x.desenha('manter');
     cids.reduce(function (pr, cid) {
@@ -571,7 +572,7 @@
     }, Promise.resolve()).then(function () {
       if (P !== meu) return;   // a janela foi fechada ou reaberta
       P.vai = false;
-      P.msg = (ch.length ? 'Outra pessoa respondeu enquanto você editava: ' + ch.join('; ') + '. A sua resposta continua na tela; salvar de novo troca pela sua. ' : '') + (er.length ? 'Não deu para salvar ' + er.join('; ') + '. O que você marcou continua na tela: tente salvar de novo.' : '');
+      P.msg = (ch.length ? 'Outra pessoa respondeu enquanto você editava: ' + ch.join('; ') + '. A sua resposta continua na tela; salvar de novo troca pela sua. ' : '') + (er.length ? 'Não deu para salvar ' + er.join('; ') + '. O que você marcou continua na tela: tente salvar de novo. ' : '') + (pdf && (ch.length || er.length) ? 'O PDF não foi enviado: depois de salvar, escolha o arquivo de novo.' : '');
       if (nOk) x.api.toast(nOk + (nOk === 1 ? ' resposta salva.' : ' respostas salvas.'), 3500);
       x.pq.re(!ch.length && !er.length && fim && fim() ? '' : 'manter');   // fim devolve true: outra tela, começa do alto
     });
@@ -605,14 +606,16 @@
       if (!fim) return true; var fs = [].slice.call(t.files || []), key = t.getAttribute('data-pq-up'), nome = t.getAttribute('data-pq-nome'), iso = P.iso, rf = x.relRef(), dono = t.getAttribute('data-c') + '|' + t.getAttribute('data-q'); t.value = '';
       if (!fs.length || !rf || x.seiEnt(iso)) return true;
       var manda = function () { x.pq.envia(key, nome, fs, { n: rf.n }); x.pq.re('manter'); };   // o fim do envio já redesenha esta página, e só ela (semSolta)
-      if (P.r[dono]) pqSalva(x, iso, [dono], manda); else manda();   // a resposta vai antes do PDF
+      if (P.r[dono]) pqSalva(x, iso, [dono], manda, true); else manda();   // a resposta vai antes do PDF
       return true;
     }
     if (!t.hasAttribute('data-pq')) return false;
     var p = t.getAttribute('data-pq').split('|'), k = p[0] + '|' + p[1]; if (P.vai) return true;
     var base = P.r[k] ? P.r[k].b : pqSalvo(x, p[0], p[1], P.iso), o = clone(P.r[k] || base), era = Object.keys(P.r).length; delete o.b; o[p[2]] = t.value;
     if (pqIgual(p[1], o, base)) delete P.r[k]; else { o.b = base; P.r[k] = o; }
-    if (era !== Object.keys(P.r).length) x.desenha('manter'); else if (fim) { if (x.pq.dedo()) x.desenha('manter'); else pqPinta(x); }   // ao sair do campo nada se redesenha: o toque que tirou o cursor dali (Salvar) se perderia
+    // ao digitar e ao sair do campo a tela não se refaz: o teclado do celular perderia a letra e o toque que tirou o cursor dali (Salvar) se perderia.
+    // Com o dedo num botão, o que mudaria a altura das linhas espera o toque terminar
+    if (fim && x.pq.dedo()) x.desenha('manter'); else if (fim || era !== Object.keys(P.r).length) pqPinta(x, fim);
     return true;
   }
 
