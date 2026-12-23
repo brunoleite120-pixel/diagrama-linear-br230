@@ -357,7 +357,7 @@
         return x.mesGuarda(cid, d, r ? r.versao : 0).then(function () { ok.push(cid); if (x.abre() !== ab0) x.relerMes(); else x.gravou(); }, function (e) { er.push(rotCt(x, cid) + ': ' + x.erroTxt(e)); });
       }).catch(function (e) { er.push(rotCt(x, cid) + ': ' + (x.erroTxt(e) || 'erro')); });
     }, Promise.resolve()).then(function () {
-      if (S.ab !== ab) { if (ok.length < lista.length) x.api.toast('A janela foi fechada: gravou em ' + ok.length + ' de ' + lista.length + ' contratos.' + (er.length ? ' Não deu em ' + er.join('; ') + '.' : ''), 7000); return; }
+      if (S.ab !== ab) { x.sei.limpa(); if (ok.length < lista.length) x.api.toast('A janela foi fechada: gravou em ' + ok.length + ' de ' + lista.length + ' contratos.' + (er.length ? ' Não deu em ' + er.join('; ') + '.' : ''), 7000); return; }
       S.vai = false; x.setOcupado(false);
       fim(ok, er);
       if (er.length) { x.api.toast('Não deu em ' + er.join('; ') + '.', 8000); x.relerMes(); }

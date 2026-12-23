@@ -8321,7 +8321,7 @@
         function (e) { if (ab0 === msAbre) { mesGrav = false; if (mesVai) mesFila = true; else mesCarrega(true); semFora(); } throw new Error(erroTxt(e)); });
     }
     // v450 (Opus): a gravação terminou e a pessoa pode já estar noutra página, digitando: a página dela não se refaz
-    function desenhaFora() { if (pg === 'dmes' || ctNaTela()) desenha('manter'); else semFora(); }
+    function desenhaFora() { if (pg === 'dmes' || pg === 'semanais' || ctNaTela()) desenha('manter'); else semFora(); }   // semanais: os botões dela esperam a gravação
     function semFora() {
       if (!f || !f.isConnected) return;
       if (pg === 'perg' && window.SupDadosMes.pqSujo()) { if (dedo) desenha('manter'); else window.SupDadosMes.pqLivre(dmCtx()); return; }   // v449: há resposta marcada: só os botões voltam, sem refazer a tela
@@ -8487,7 +8487,7 @@
       else if (ae && f.contains(ae) && ae.getAttribute && ae.getAttribute('data-pac-ent')) { foco0 = { k: ae.getAttribute('data-pac-ent') }; if (ae.type !== 'date') { try { foco0.a = ae.selectionStart; foco0.b = ae.selectionEnd; } catch (er) { /* sem seleção */ } } }
       var cqC0 = f.querySelector('.sup-oa-cheia'), cqY = cqC0 ? cqC0.scrollTop : 0, cqK = cqC0 ? cqC0.getAttribute('data-k') : '';   // v410: o croqui em tela cheia fica na mesma altura a cada toque (a mesma inspeção)
       var foY = (f.querySelector('.sup-fo-l') || {}).scrollTop || 0, foF = ae && ae.closest && f.contains(ae) && ae.closest('.sup-folha') ? (ae.getAttribute('data-v') || 'x') : null;   // v401: a folha "Escolher página" fica onde estava
-      var dmF = pg === 'dmes' && foco === 'manter' && ae && ae.tagName === 'BUTTON' && ae.getAttribute('data-s') && ae.closest('.sup-dm') ? ['data-s', 'data-v', 'data-cid', 'data-k', 'data-t'].map(function (k) { return ae.hasAttribute(k) ? '[' + k + '="' + String(ae.getAttribute(k)).replace(/["\\]/g, '\\$&') + '"]' : ''; }).join('') : '';   // v450 (Opus): a releitura da grade não tira o teclado do botão em que ele estava
+      var dmF = pg === 'dmes' && foco === 'manter' && ae && ae.tagName === 'BUTTON' && ae.getAttribute('data-s') && ae.closest('.sup-dm') ? ['data-s', 'data-v', 'data-cid', 'data-k', 'data-t'].map(function (k) { return ae.hasAttribute(k) ? '[' + k + '="' + String(ae.getAttribute(k)).replace(/["\\]/g, '\\$&') + '"]' : ':not([' + k + '])'; }).join('') : '';   // v450 (Opus): a releitura da grade não tira o teclado do botão em que ele estava
       f.innerHTML = html();
       var dmB = dmF && f.querySelector('.sup-dm button' + dmF); if (dmB && !dmB.disabled) dmB.focus({ preventScroll: true });
       var fo2 = f.querySelector('.sup-fo-l'); if (fo2 && foY) fo2.scrollTop = foY;
