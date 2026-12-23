@@ -101,13 +101,15 @@
     // o que o PDF diz de cada contrato (ano, término e PI): só anota; ficha() compara com o cadastro na hora de mostrar
     var fj = {}, por = {}, poe = function (c, k, v, p) { var q = c.id + '|' + k + '|' + v, f = fj[q] = fj[q] || { c: c.id, k: k, v: v, pgs: [] }; if (f.pgs.indexOf(p) < 0) f.pgs.push(p); };
     (X.cts || []).forEach(function (c) { por[c.num.slice(0, 5)] = c; });
+    var ant1 = '', doCt = (X.cts || []).filter(function (c) { return ct && c.num === ct; })[0];
     P.forEach(function (t, k) {
       var ns = {}, z, u = t.replace(/\s+/g, ' '), re = /(?:\b(\d\d)\s?)?\b(0\d{4})\/(20\d\d)\b/g;
       while ((z = re.exec(u))) {
         var c = por[z[2]]; if (!c || (z[1] ? z[1] !== '02' : !/(contrato|\bCTs?\b|n[º°.o])[^0-9]{0,25}$/i.test(u.slice(Math.max(0, z.index - 40), z.index)))) continue;   // o mesmo número em outra regional (10 00709/2019) não é este contrato
         ns[c.id] = c; if (c.num !== z[2] + '/' + z[3]) poe(c, 'ano', z[3], k + 1);
       }
-      var ks = Object.keys(ns); if (ks.length !== 1) return; var c1 = ns[ks[0]];
+      // a lista de dados do contrato que continua na página de baixo, sem repetir o número: só no relatório daquele contrato
+      var ks = Object.keys(ns), c1 = ks.length === 1 ? ns[ks[0]] : !ks.length && doCt && ant1 === doCt.id ? doCt : null; ant1 = ks.length === 1 ? ks[0] : ''; if (!c1) return;
       re = /(Inicial[ \t]+d[oe][ \t]+)?T[ÉE]RMINO(?:[ \t]+D[AOE]S?)?(?:[ \t]+(?:SERVI[ÇC]OS|VIG[ÊE]NCIA|EXECU[ÇC][ÃA]O|CONTRATO))?[ \t]*:?[ \t]*(\d\d)\/(\d\d)\/(\d{4})/gi;   // na mesma linha: em tabela, o rótulo é do cabeçalho e a data de baixo pode ser de outra coluna
       while ((z = re.exec(t))) if (!z[1]) poe(c1, 't', z[4] + '-' + z[3] + '-' + z[2], k + 1);
       re = /\(PI\)\s*:?\s*R\$\s*([\d.]+,\d\d)/gi;
@@ -146,7 +148,7 @@
     (outros || []).forEach(function (o) {
       if (o === x) return; var q;
       if (o.n === x.n && o.sig === x.sig) { ach.push({ r: 'dupla', nv: 'aviso', t: 'O conteúdo é igual ao de "' + o.nome + '".', pgs: [] }); return; }
-      if (TEC.test(x.prod) && o.n === x.n && o.prod === x.prod && o.pgs && (q = iguais(ph, o.pgs)) >= 5) ach.push({ r: 'copia', nv: 'aviso', t: q + ' páginas com o mesmo texto de "' + o.nome + '", da mesma medição.', pgs: [] });
+      if (TEC.test(x.prod) && o.n === x.n && o.prod === x.prod && o.pgs && (q = iguais(ph, o.pgs)) >= 10) ach.push({ r: 'copia', nv: 'aviso', t: q + ' páginas com o mesmo texto de "' + o.nome + '", da mesma medição.', pgs: [] });
       if (ft.length >= 10 && o.fotos && o.prod === x.prod && o.n !== x.n && !jaF[o.n] && (q = iguais(ft, o.fotos)) >= 10 && q >= ft.length * 0.1) { jaF[o.n] = 1; ach.push({ r: 'foto', nv: 'erro', t: q + ' fotos iguais às da ' + o.n + 'ª (de ' + ft.length + ' fotos no arquivo).', pgs: [] }); }
       if (TEC.test(x.prod) && ph.length >= 5 && o.pgs && (o.prod !== x.prod || o.n !== x.n) && (q = iguais(ph, o.pgs)) >= 10 && q >= ph.length * 0.3) ach.push({ r: 'copia', nv: 'erro', t: q + ' páginas com o mesmo texto do ' + rot(o.prod) + ' da ' + o.n + 'ª (de ' + ph.length + ' com texto).', pgs: [] });
     });

@@ -30,4 +30,5 @@ ok(!tem(a([capa, 'Contrato 02 00709/2021\nTérmino vigência Início serviços T
 ok(tem(a([capa, 'APRESENTAÇÃO O 46º Relatório Mensal do Produto 14C foi feito', fim]), 'num', 'erro') && !tem(a([capa, 'O 47º Relatório Mensal do Produto 14C foi feito', fim]), 'num'), 'nº no texto da apresentação');
 ok(a(['', ''], 'PRODUTO 13 a.pdf').sig !== a(['', ''], 'PRODUTO 13 b.pdf').sig && a([capa, meio, fim], 'a.pdf').sig === a([capa, meio, fim], 'b.pdf').sig, 'digitalizado: a assinatura usa os bytes');
 ok(tem(a([capa, new Array(12).join('item de Curva S, não foram anexados ao presente; ') + meio, fim]), 'vazio', 'erro'), 'não foram anexados');
+r = a([capa.replace('14C', '14E'), 'Dados do Contrato 02 00709/2021 da obra', 'continua: Término da Vigência: 09/09/2029 ' + meio, 'Término da Vigência: 08/08/2028 ' + meio, fim], 'PROD.14E 02 00709.2021.pdf'); ok(/09\/09\/2029/.test(JSON.stringify(r.ach)) && !/08\/08\/2028/.test(JSON.stringify(r.ach)), 'a lista que continua na página de baixo');
 console.log(n + ' conferências, ' + f + ' falhas'); process.exit(f ? 1 : 0);

@@ -99,11 +99,13 @@
           if (!vivo() || !r) return;
           s.fora = s.fora.filter(function (z) { return z !== c; });
           if (r.fora) { s.fora.push(c); return; }
-          var a = E().analisa({ nome: f.name, caminho: c, P: r.P, fotos: r.fotos, imp: r.imp }, ctx); Object.keys(a).forEach(function (k) { x[k] = a[k]; }); x.n = n; x.nC = a.n; poe();
+          var a = E().analisa({ nome: f.name, caminho: c, P: r.P, fotos: r.fotos, imp: r.imp }, ctx); Object.keys(a).forEach(function (k) { x[k] = a[k]; }); x.n = n; x.nC = a.n; X.cts(quais({ l: [x] })); poe();
         }, function (e) { if (!vivo()) return; var d = E().deNome(c); x.prod = d.prod; x.ct = d.ct; x.pags = 0; x.sig = 'erro|' + f.size + '|' + f.lastModified; x.err = errTxt(e); x.ach = [{ r: 'abre', nv: 'erro', t: 'Não deu para ler: ' + x.err + '.', pgs: [] }]; poe(); }).then(vai);
         function poe() { s.l = s.l.filter(function (z) { return z.cam !== c; }); s.l.push(x); arqs[n + '|' + c] = f; if (urls[n + '|' + c]) { URL.revokeObjectURL(urls[n + '|' + c]); delete urls[n + '|' + c]; } }
       };
       return vai();
+    }).then(function () {   // a ficha do SIAC dos contratos citados: sem ela, prazo e PI ainda não viram aviso, e a conta sairia menor (até 20 s)
+      var t0 = Date.now(); meu.nome = ''; return new Promise(function (ok) { (function ve() { if (!vivo() || parar || Date.now() - t0 > 20000 || !X.cts(quais(s)).some(function (c) { return c.lendo; })) { ok(); return; } X.prog('Lendo a ficha do SIAC dos contratos…'); setTimeout(ve, 300); })(); });
     }).then(function () {
       if (!vivo()) return; lendo = null; var par = parar; parar = false;
       if (par && pasta && s0.l.length) { X.toast('Leitura parada: ficou a leitura de antes.', 6000); X.desenha(); return; }
@@ -119,11 +121,13 @@
   function quais(s) { var o = {}; s.l.forEach(function (x) { (x.fatos || []).forEach(function (f) { if (f.k !== 'ano') o[f.c] = 1; }); }); return Object.keys(o); }   // os contratos cuja ficha do SIAC a comparação usa
   // a conta desta leitura vai para o mês, para quem fecha a medição em outro computador; sem permissão ou sem o mês lido, fica só aqui
   function resumo(X, n, iso) {
-    if (!X.pode(n) || !X.lido() || !st[n] || st[n].vindo) return; var u = unidades(X, n, iso), v = { l: st[n].l.length, s: abertos(u), por: X.nome(), em: new Date().toISOString() }, a = X.dados(iso)._lido;
-    if (a && a.l === v.l && a.s === v.s) return; if (!a && !v.s) return;
+    var s = st[n]; if (!X.pode(n) || !X.lido() || !s || s.vindo || !s.pasta || s.parcial) return;   // só a pasta inteira: um arquivo avulso não vale como conta do mês
+    var u = unidades(X, n, iso), v = { l: s.l.length, a: chaves(u), por: X.nome(), em: new Date().toISOString() }, a = X.dados(iso)._lido;
+    if (Object.keys(u.lendo).length || (!a && !v.a.length)) return;
     X.grava(iso, function (P) { P._lido = v; }).then(null, function () { });
   }
-  function abertos(U) { return U.filter(function (u) { return u.ach.length && !u.dec; }).length; }
+  function chaves(U) { return U.filter(function (u) { return u.ach.length && !u.dec; }).map(function (u) { return u.k; }); }
+  function abertos(U) { return chaves(U).length; }
   // uma linha da tabela por arquivo; as fichas das pontes (P09 e P14A) numa linha só; o que falta, numa linha sem arquivo
   function unidades(X, n, iso) {
     var s = st[n], H = E().hash, o = [], g = {}, outros = [], ja = {}, me = X.medidos(iso, n);
@@ -205,7 +209,7 @@
     if (U.length) {
       var falta = X.entregue(n) ? 0 : abertos(U), sm = Object.keys(U.sem || {}), ld = Object.keys(U.lendo || {});
       h += '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + (s.pasta ? esc(s.pasta) : 'Arquivos lidos') + '</h4><span class="sup-sel ' + (X.entregue(n) ? 'cz">medição entregue' : falta ? 'lar">' + falta + ' para responder' : 'ok">tudo respondido') + '</span></div>' +
-        (s.parcial ? '<p class="sup-nota sup-falta">A leitura foi parada no meio: escolha a pasta de novo para conferir o que falta.</p>' : '') + (ld.length ? '<p class="sup-nota">Lendo a ficha do SIAC do CT ' + esc(ld.join(', ')) + '…</p>' : '') + (sm.length ? '<p class="sup-nota sup-falta">Não deu para conferir prazo e PI do CT ' + esc(sm.join(', ')) + ': o cadastro e a ficha do SIAC não responderam ou não têm esses dados.</p>' : '') +
+        (s.parcial ? '<p class="sup-nota sup-falta">A leitura foi parada no meio: escolha a pasta de novo para conferir o que falta.</p>' : '') + (ld.length ? '<p class="sup-nota">Lendo a ficha do SIAC do CT ' + esc(ld.join(', ')) + '…</p>' : '') + (sm.length ? '<p class="sup-nota sup-falta">Não deu para conferir prazo e PI do CT ' + esc(sm.join(', ')) + ': o cadastro e a ficha do SIAC não responderam ou não têm esses dados. <button type="button" class="btn small" data-s="pr-siac">Tentar de novo</button></p>' : '') +
         '<div class="sup-tab sup-fix1"><table class="sup-pr"><thead><tr><th>Arquivo lido</th><th>O que o site achou</th><th></th><th></th></tr></thead><tbody>' + U.map(function (u) {
           us[u.k] = 1; var c = chip(u), o = ab && ab.n === n && ab.k === u.k ? ab.m : '', d = u.dec && u.dec.r !== 'ok' ? u.dec : null, bt = '', de = esc(rotU(u));
           if (u.l.length && (u.ach.length || !u.grupo)) bt += '<button type="button" class="btn small" data-s="pr-ab" data-v="pg" data-k="' + esc(u.k) + '" aria-expanded="' + (o === 'pg') + '" aria-label="Ver páginas: ' + de + '">Ver páginas</button>';
@@ -227,8 +231,9 @@
     sessao(X); var rf = X.relRef(); if (!rf) return; var n = rf.n, k = b.dataset.k;
     if (a === 'pr-para') { parar = true; b.disabled = true; return; }
     // cada toque refaz a página: o foco volta ao botão tocado ou, se ele sumiu, ao primeiro da mesma linha
-    var foca = function () { var q = function (s) { return document.querySelector('.sup-pg ' + s); }, x = q('[data-s="' + a + '"][data-k="' + k + '"]' + (b.dataset.v ? '[data-v="' + b.dataset.v + '"]' : '')) || q('[data-s^="pr-"][data-k="' + k + '"]') || q('[data-s="pr-aba"][aria-pressed="true"]'); if (x && !x.disabled) x.focus({ preventScroll: true }); };
-    if (a === 'pr-todas') { todos = true; X.desenha(); return; }
+    var foca = function () { var ae = document.activeElement; if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return; var q = function (s) { return document.querySelector('.sup-pg ' + s); }, x = q('[data-s="' + a + '"][data-k="' + k + '"]' + (b.dataset.v ? '[data-v="' + b.dataset.v + '"]' : '')) || q('[data-s^="pr-"][data-k="' + k + '"]') || q('[data-s="pr-aba"][aria-pressed="true"]'); if (x && !x.disabled) x.focus({ preventScroll: true }); };
+    if (a === 'pr-todas') { todos = true; X.desenha(); foca(); return; }
+    if (a === 'pr-siac') { X.siacDeNovo(); X.desenha(); return; }
     if (a === 'pr-ab') { ab = ab && ab.n === n && ab.k === k && ab.m === b.dataset.v ? null : { n: n, k: k, m: b.dataset.v }; X.desenha(); foca(); return; }
     if (a !== 'pr-pg' && a !== 'pr-dec') return;
     var u = unidades(X, n, rf.iso).filter(function (z) { return z.k === k; })[0];
@@ -245,8 +250,8 @@
     X.grava(rf.iso, function (P) {
       if (!v) { delete P[k]; return; }
       P[k] = { nome: u.grupo ? u.l.length + ' PDFs' : u.l.length ? u.l[0].nome.slice(0, 160) : '', prod: u.prod || '', ct: u.ct || '', fp: u.fp, vis: u.vis, r: v, mot: m.slice(0, 400), av: u.ach.slice(0, 5).map(function (z) { return z.t.slice(0, 180); }), por: X.nome(), em: new Date().toISOString() };
-    }, function () { return st[n] && !st[n].vindo && st[n].l.length ? { l: st[n].l.length, s: function () { return abertos(unidades(X, n, rf.iso)); } } : null; }).then(function () { if (se !== ses) return; grav = false; delete mot[n + '|' + k]; motGuarda(); if (ab && ab.k === k) ab = null; X.toast(!v ? 'Resposta desfeita.' : v === 'ajustar' ? 'Guardado. Mude a quantidade em Nossa medição.' : 'Guardado.', 4000); X.desenha(); foca(); },
-      function (e) { if (se !== ses) return; grav = false; X.toast('Não deu para guardar: ' + ((e && e.message) || 'erro') + '. Tente de novo.', 8000); X.desenha(); });
+    }).then(function () { if (se !== ses) return; grav = false; delete mot[n + '|' + k]; motGuarda(); if (ab && ab.k === k) ab = null; X.toast(!v ? 'Resposta desfeita.' : v === 'ajustar' ? 'Guardado. Mude a quantidade em Nossa medição.' : 'Guardado.', 4000); X.desenha(); foca(); if (!v) resumo(X, n, rf.iso); },
+      function (e) { if (se !== ses) return; grav = false; X.toast('Não deu para guardar: ' + ((e && e.message) || 'erro') + '. Tente de novo.', 8000); X.desenha(); foca(); });
   }
   window.SupProntosTela = {
     pagina: pagina, acao: acao, zera: zera,
@@ -257,7 +262,7 @@
     conta: function (X, n, iso) {
       sessao(X); for (var i = -3; i <= 3; i++) if (n + i > 0) traz(X, n + i);
       var s = st[n]; if (s.vindo || lendo) return null; if (!s.l.length) return { lido: false };
-      var U = unidades(X, n, iso), r = { lido: true, s: abertos(U), dec: {}, us: {}, toda: !!s.pasta && !s.parcial }; U.forEach(function (u) { r.us[u.k] = 1; if (u.dec) r.dec[u.k] = 1; }); return r;
+      var U = unidades(X, n, iso), r = { lido: true, a: chaves(U), dec: {}, us: {}, toda: !!s.pasta && !s.parcial }; U.forEach(function (u) { r.us[u.k] = 1; if (u.dec) r.dec[u.k] = 1; }); return r;
     }
   };
 })();

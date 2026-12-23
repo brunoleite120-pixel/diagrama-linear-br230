@@ -4005,11 +4005,11 @@
         pode: function (n) { return api.pode() && !medEntregue(n) && !pacEntregue(n); }, mesErro: function () { return mesErr; },
         traz: function (k) { return guardaOp('pgs', 'readonly', function (st) { return st.get(guardaId(anxSessao) + '|' + k); }); },
         guarda: function (k, v) { if (anxSessao) guardaOp('pgs', 'readwrite', function (st) { return st.put(v, guardaId(anxSessao) + '|' + k); }).catch(function () { }); },
-        grava: function (iso, muda, conta) {   // conta: a da leitura deste computador, refeita com a resposta já posta
+        siacDeNovo: function () { Object.keys(pvErr).forEach(function (k) { if (pvErr[k] && !pvDados[k]) pvErr[k] = ''; }); },
+        grava: function (iso, muda) {
           if (!mesLido()) { mesCarrega(true); return Promise.reject(new Error('o mês ainda está sendo lido')); }
           var se = anxSess(), row = mesRow('ct-393', iso), dd = JSON.parse(JSON.stringify((row && row.dados) || {})), v0 = row ? row.versao : 0;
           if (!dd.prontos || typeof dd.prontos !== 'object') dd.prontos = {}; muda(dd.prontos);
-          var cL = conta && conta(); if (cL && mesRows) { var r0 = mesRows['ct-393|' + iso]; mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: dd, versao: v0 }; try { dd.prontos._lido = { l: cL.l, s: cL.s(), por: api.nome(), em: new Date().toISOString() }; } finally { if (r0) mesRows['ct-393|' + iso] = r0; else delete mesRows['ct-393|' + iso]; } }
           return mesGravarH('ct-393', iso, dd, v0).then(function (y) {
             if (anxSess() === se && mesRows) mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: dd, versao: (y && y.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() };
             if (mesVai) mesFila = true;   // a leitura em curso é de antes desta gravação
@@ -4036,13 +4036,17 @@
       var D = prDados(iso), ct0 = window.SupProntosTela && window.SupProntos ? window.SupProntosTela.conta(prCtx(), n, iso) : null, L = ct0 && ct0.lido ? ct0 : null, velhas = 0;
       var l = Object.keys(D).filter(function (k) {
         if (k.charAt(0) === '_' || !D[k] || !D[k].r || D[k].r === 'ok') return false; if (!L || L.dec[k]) return true;
-        if (L.us[k]) return false; if (L.toda) { velhas++; return false; } return true;   // o arquivo mudou: a resposta de antes não vale mais
+        if (L.us[k]) return false; if (L.toda) { if (k.charAt(0) !== 'f') velhas++; return false; } return true;   // o arquivo mudou: a resposta de antes não vale mais
       }).map(function (k) { return D[k]; }), por = function (r) { return l.filter(function (d) { return d.r === r; }); };
       var nm = function (d) { var m = /^(\d+)([A-Z]?)$/.exec(d.prod || ''); return esc((m ? 'P' + (m[1].length < 2 ? '0' : '') + m[1] + m[2] : 'arquivo') + (d.ct ? ' do CT ' + Number(String(d.ct).slice(0, 5)) : '')); };
-      var c = por('corrigir'), a = por('ajustar'), m = por('manter'), s = L ? L.s : D._lido ? Number(D._lido.s) || 0 : 0;
+      var c = por('corrigir'), a = por('ajustar'), m = por('manter'), s = 0, ab = {}, M = D._lido;
+      if (L) L.a.forEach(function (k) { ab[k] = 1; });
+      // a conta do mês (a última pasta inteira lida em qualquer computador), menos o que foi respondido depois dela; a leitura inteira daqui manda
+      if (!(L && L.toda) && M && Array.isArray(M.a)) M.a.forEach(function (k) { if (!(L && L.us[k]) && !(D[k] && D[k].r && String(D[k].em) > String(M.em))) ab[k] = 1; });
+      s = Object.keys(ab).length;
       if (!c.length && !a.length && !m.length && !s && !velhas) return '';
       return '<div class="sup-prov"><b>PDFs prontos:</b> ' + [s ? '<b class="sup-falta">' + s + ' sem resposta</b>' : '', c.length ? '<b class="sup-falta">' + c.length + ' para corrigir</b> (' + c.map(nm).join(', ') + ')' : '', a.length ? '<b class="sup-falta">' + a.length + ' para ajustar a quantidade</b> (' + a.map(nm).join(', ') + ')' : '',
-        m.length ? m.length + (m.length === 1 ? ' mantido' : ' mantidos') + ' com motivo' : '', velhas ? velhas + (velhas === 1 ? ' resposta de arquivo que não está mais na pasta' : ' respostas de arquivos que não estão mais na pasta') : '', !L && s && D._lido.por ? 'leitura de ' + esc(D._lido.por) + ' em ' + esc(msRecHora(D._lido.em)) : ''].filter(Boolean).join(' · ') + '. <button type="button" class="sup-lnk" data-s="pr-abre">Abrir</button>' +
+        m.length ? m.length + (m.length === 1 ? ' mantido' : ' mantidos') + ' com motivo' : '', velhas ? velhas + (velhas === 1 ? ' resposta de arquivo que não está mais na pasta' : ' respostas de arquivos que não estão mais na pasta') : '', !L && s && M && M.por ? 'leitura de ' + esc(M.por) + ' em ' + esc(msRecHora(M.em)) : ''].filter(Boolean).join(' · ') + '. <button type="button" class="sup-lnk" data-s="pr-abre">Abrir</button>' +
         (m.length ? '<ul class="sup-plist">' + m.map(function (d) { return '<li><b>' + nm(d) + '</b> ' + esc(d.mot || '') + ' <small class="sup-cinza">' + esc(d.por || '') + (d.em ? ', ' + esc(msRecHora(d.em)) : '') + '</small></li>'; }).join('') + '</ul>' : '') + '</div>';
     }
     function prAcao(a, b) {
@@ -8603,7 +8607,7 @@
       if (pvDados[cid] || pvVai[cid] || pvErr[cid] || !api.medLer) return;   // v370: com erro, só lê de novo pelo "Tentar de novo" (sem laço de redesenho)
       var req = {}; pvVai[cid] = req; pvErr[cid] = '';   // (Neon, 2ª) a resposta de uma leitura antiga não sobrescreve a nova
       api.medLer(cid).then(function (r) { if (pvVai[cid] === req) pvDados[cid] = r || { mps: [] }; }, function (e) { if (pvVai[cid] === req) pvErr[cid] = String((e && e.message) || e || 'erro'); })
-        .then(function () { if (pvVai[cid] !== req) return; pvVai[cid] = false; anxDfpMemo = {};
+        .then(function () { if (pvVai[cid] !== req) return; pvVai[cid] = false; anxDfpMemo = {}; prNotaPoe();
           var sl = f && f.isConnected && f.querySelector('.sup-ss-lendo[data-cid="' + cid + '"], .sup-ss-erro[data-cid="' + cid + '"]'); if (sl) { var rT = mesRow(cid, mesSel); sl.outerHTML = ssHtml(cid, mesR ? mesR.textos : rT && rT.dados && rT.dados.textos, ctNaTela() ? ctSiac && ctEdita() : !!mesR); var so = f.querySelector('[data-mt="oaeTeve"]'), soL = so && so.closest('label'); if (soL && mesR && !f.querySelector('#ssOae-' + cid)) soL.insertAdjacentHTML('afterend', ssOae(cid)); } /* v376/v434: só o quadro do SIAC, sem redesenhar o que está sendo digitado */ if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || (pg.indexOf('rel:') === 0 && !sujo) || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); });
     }
     function pvMeses(ini, fim) { var d = Number(dias(ini, fim)); return d > 0 ? Math.max(1, Math.round(d / 30.4375)) : 0; }   // 558: 1.095 dias = 36 meses
