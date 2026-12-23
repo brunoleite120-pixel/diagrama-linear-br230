@@ -899,6 +899,7 @@
       pasta: pasta, pastaAntiga: pastaAntiga, pastaAntes: pastaAntes };
   }
 
+  var gravando = 0;   // v453: fotos sendo guardadas no aparelho agora (o fechar() tira a tela antes de a última gravação acabar)
   function FotoCarimbo(opts) {
     var snv = opts.snv, Ref = window.MapaSNV && window.MapaSNV.Ref;
     if (!snv || !Ref) return null;
@@ -2073,6 +2074,7 @@
       // sem mudança: a varredura da abertura seguinte (app.js) só manda ao Drive o rascunho de um app fechado à força
       if (a.como === 'fila' || (a.feita === a.ver && (!final || (a.como === como && !a.rasc)))) return guardaP;
       var ver = a.ver;
+      gravando++;   // v453: a troca de versão do app espera (Unifilar.livre)
       a.guardando = true; renderGuarda();
       guardaP = guardaP.then(function () {
         if (a.descartada) return;
@@ -2099,7 +2101,7 @@
         // (Neon, 2ª) o cartão do croqui não fica em "Guardando a foto na NC…" para sempre
         var es = st === a && root ? q('.ft-ncq [data-ncq-espera]') : null;
         if (es) es.textContent = 'A foto não entrou na NC: não deu para guardar no app. Ela fica sem lugar no croqui por enquanto.';
-      }).then(function () { if (st === a) renderGuarda(); });
+      }).then(function () { gravando--; if (st === a) renderGuarda(); });
       return guardaP;
     }
     // v415 (Neon): a camada "Ampliar" do croqui não fica dentro da tela para a próxima foto
@@ -3759,6 +3761,7 @@
   }
 
   FotoCarimbo.readExif = readExif;
+  FotoCarimbo.gravando = function () { return gravando > 0; };
   FotoCarimbo.gpsQuente = GPSQ;
   FotoCarimbo.readMeta = readMeta;
   // as regras das opções, sem tela (para os testes em node)

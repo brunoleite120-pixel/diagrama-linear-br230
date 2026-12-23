@@ -83,18 +83,23 @@
 
   // ---------------------------------------------------------------- trocar
   function pacotes() { return U.list().then(function (r) { return (r && r.bundles) || []; }, function () { return []; }); }
-  function trocar(p) {
+  // vale (opcional): ainda pode? Conferido depois da resposta do plugin, que pode demorar; se não, a versão fica pronta para a próxima abertura
+  function trocar(p, vale) {
     return pacotes().then(function (bs) {
+      if (vale && !vale()) return false;
       var b = bs.filter(function (x) { return x.id === p.id; })[0];
       if (!b || /error|delet/.test(b.status)) {   // sumiu ou falhou: esquece; a próxima conferência baixa de novo se for o caso
         if (b && b.status === 'error') contaFalha(p.versao);
         gravar(K_PRONTA, null);
         return false;
       }
-      cobrir();
+      cobrir(); setTimeout(descobrir, 12000);   // o plugin não respondeu: o app não fica coberto para sempre
       gravar(K_TENTOU, { versao: p.versao });
       gravar(K_PRONTA, null);
-      return U.set({ id: p.id }).then(function () { return true; }, function () {   // set() recarrega a página; só volta aqui se falhar
+      return U.set({ id: p.id }).then(function () {
+        setTimeout(function () { if (!vale || vale()) location.reload(); }, 5000);   // reserva: a troca valeu e a página não recarregou
+        return true;
+      }, function () {   // set() recarrega a página; só volta aqui se falhar
         gravar(K_TENTOU, null);
         return false;
       });
@@ -107,12 +112,13 @@
     return p;
   }
   // ao abrir: esta versão já estava confirmada; diz isso ao plugin antes de sair, como sempre foi, para ele não a contar como falha
+  // (se ela mesma acabou de ser posta e ainda não abriu bem uma vez, não: só o pronto() confirma)
   function trocarAoAbrir(p) {
-    var fim = false;
+    var fim = false, venceu = false, nova = t && t.versao === A.pacote;
     return new Promise(function (ok) {
       var acaba = function (v) { if (!fim) { fim = true; ok(v); } };
-      setTimeout(function () { if (!fim) { descobrir(); acaba(false); } }, 8000);   // o plugin não respondeu: o app abre na versão de agora
-      U.notifyAppReady().catch(function () { /* segue */ }).then(function () { return trocar(p); }).then(function (v) { if (v) setTimeout(function () { location.reload(); }, 10000); acaba(v); }, function () { descobrir(); acaba(false); });
+      setTimeout(function () { if (!fim) { venceu = true; descobrir(); acaba(false); } }, 8000);   // o plugin não respondeu: o app abre na versão de agora, e a troca atrasada não vale mais
+      (nova ? Promise.resolve() : U.notifyAppReady().catch(function () { /* segue */ })).then(function () { return trocar(p, function () { return !venceu; }); }).then(acaba, function () { descobrir(); acaba(false); });
     });
   }
 
@@ -203,7 +209,8 @@
 
   function voltou() {
     var fora = saiu ? Date.now() - saiu : 0, p = pronta(); saiu = 0;
-    if (p && fora >= FORA && !document.documentElement.classList.contains('camera-aberta') && window.Unifilar && window.Unifilar.livre && window.Unifilar.livre()) { trocar(p).then(function (trocou) { if (!trocou) conferir(false); }); return; }
+    var livre = function () { return !document.documentElement.classList.contains('camera-aberta') && !!(window.Unifilar && window.Unifilar.livre && window.Unifilar.livre()); };
+    if (p && fora >= FORA && livre()) { trocar(p, livre).then(function (trocou) { if (!trocou) conferir(false); }); return; }
     conferir(false);
   }
   window.addEventListener('load', function () {
