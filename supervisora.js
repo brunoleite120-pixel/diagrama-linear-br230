@@ -1808,6 +1808,11 @@
     function chuvaN(iso) { var a = artRef(); return a ? a.n + (Number(iso.slice(0, 4)) - Number(a.ref.slice(0, 4))) * 12 + Number(iso.slice(5, 7)) - Number(a.ref.slice(5, 7)) : 0; }
     function chuvaAntTxt(x, iso) { return 'Dados de ' + mesNome(x.mes) + '. Os de ' + mesNome(iso) + ' não estavam no SIAC em ' + dBr(String(x.em || '').slice(0, 10)) + '.'; }
     function chuvaProxTxt(x, iso) { return 'Os dados de pluviometria de ' + mesNome(iso) + ' não estavam no SIAC em ' + dBr(String(x.em || '').slice(0, 10)) + ' e serão apresentados no relatório da ' + ordinal(chuvaN(iso) + 1) + ' medição.'; }
+    // v451: a chuva do mês anterior ficou para este relatório, e ela não saiu no do mês dela. Se já está no mês dela, sai lá, a não ser que tenha chegado depois da entrega
+    function chuvaFicou(cid, iso) {
+      var iA = mesSoma(iso, -1), cA = relParte(cid, iA, 'chuvaEsc'), m; if (!cA || cA.esc !== 'prox') return null; if (!relParte(cid, iA, 'chuva')) return cA;
+      m = medEntregue(chuvaN(iA)); return m && !(Date.parse((mesRow(cid, iA) || {}).em) <= Date.parse(m.entregue_em)) ? cA : null;
+    }
     var chCola = '', chColaT = '', chTodos = false;   // chColaT: o que se digita na caixa, para não sumir num redesenho nem num erro
     // (Neon, v439) a chuva que ficou para este relatório é guardada no mês DESTE relatório (sup_mes.dados.chuvaAnt): o mês dela já pode estar entregue
     function chuvaAntDe(cid, iso) { var x = relParte(cid, iso, 'chuvaAnt'), iA = mesSoma(iso, -1); return x && x.mes === iA ? x : medEntregue(chuvaN(iA)) ? relParte(cid, iA, 'chuva') : null; }
@@ -1935,8 +1940,8 @@
             det: ch ? (/^RDO/.test(ch.fonte || '') ? 'tirado do RDO' : ch.fonte === 'colada' ? ch.arquivo : 'pluviometria do SIAC') : ce ? (ce.esc === 'prox' ? 'fica para o relatório da ' + ordinal(chuvaN(iso) + 1) : 'a de ' + mesNome(ce.mes, true) + '') + ', por escolha' + (ce.por ? ' de ' + ce.por : '') + '; o relatório diz isso'
               : 'a de ' + mesNome(iso, true) + ' ainda não está no SIAC: decida o que fazer', m: cd.blocos.chuva ? cd.blocos.chuva.m : cu && !ce ? relModChuva(c, cu.ch, cu.iso) : null, txt: ce && ce.esc === 'prox' ? chuvaProxTxt(ce, iso) : '' });
           // a que ficou do mês passado para este relatório
-          var iA = mesSoma(iso, -1), cA = relParte(c.id, iA, 'chuvaEsc');
-          if (cA && cA.esc === 'prox' && (medEntregue(chuvaN(iA)) || (relParte(c.id, iso, 'chuvaAnt') && !msAbDe(iA)) || !relParte(c.id, iA, 'chuva'))) {   // (Neon) se a chuva chegou antes da entrega, ela saiu no relatório do mês dela: não repete aqui
+          var iA = mesSoma(iso, -1);
+          if (chuvaFicou(c.id, iso)) {   // (Neon) se a chuva chegou antes da entrega, ela saiu no relatório do mês dela: não repete aqui
             var chA = chuvaAntDe(c.id, iso);
             if (chA) cd.blocos.chuvaAnt = { m: relModChuva(c, chA, iA), nome: 'controle pluviométrico de ' + mesNome(iA) }; else cd.chuvaAntFalta = iA;
             bl.push({ k: 'chuvaAnt', dec: true, nome: 'Controle pluviométrico de ' + mesNome(iA, true), st: chA ? 'auto' : 'mao', det: chA ? 'ficou do relatório anterior e entra neste' : 'ficou para este relatório, mas ainda não está no site: sai com marca amarela', m: cd.blocos.chuvaAnt && cd.blocos.chuvaAnt.m });
@@ -4279,7 +4284,8 @@
       return c;
     }
     function ftDe(id, rf, st) { var r = ftRes[id + '|' + rf.n + '|' + st.key]; return r && r.fp === anxFp(st) ? r : null; }
-    function ftMot(r, iso) { var x = (((mesRow('ct-393', iso) || {}).dados || {}).fotosRep || {})[r.key]; return x && x.fp === r.fp && x.mot ? x : null; }
+    function ftMot(r, iso) { var x = (((mesRow('ct-393', iso) || {}).dados || {}).fotosRep || {})[r.key]; return x && x.fp === r.fp && x.mot && (x.ps ? r.pares.every(function (q) { return x.ps.indexOf(ftPar(q)) >= 0; }) : r.pares.length <= (x.q || 0)) ? x : null; }   // v451: a anterior aberta pode ter trocado as fotos depois
+    function ftPar(q) { return q.a.p + '.' + q.a.o + '>' + q.b.n; }
     function ftNs(l) { return l.map(function (n) { return n + 'ª'; }).join(', ').replace(/, ([^,]*)$/, ' e $1'); }
     function ftEnt(n) { var m = medN(n); return !m || !msDoSite(n) || !!msEntregue(m); }   // v451: a outra medição já foi ao SEI?
     function ftQt(l) { var n = l.length, e = l.every(function (q) { return ftEnt(q.b.n); }); return n + (e ? (n === 1 ? ' foto já entregue' : ' fotos já entregues') : n === 1 ? ' foto repetida' : ' fotos repetidas'); }
@@ -4356,7 +4362,7 @@
         if (!r || ftVai || !api.pode() || medEntregue(rf.n)) return;
         if (mot.length < 5) { api.toast('Escreva o motivo de manter as fotos.', 4000); if (tx) tx.focus(); return; }
         var iso = rf.iso, ab0 = msAbre, row = mesRow('ct-393', iso), dd = JSON.parse(JSON.stringify((row && row.dados) || {}));
-        dd.fotosRep = dd.fotosRep || {}; dd.fotosRep[k] = { fp: r.fp, q: r.pares.length, mot: mot.slice(0, 400), por: api.nome(), em: hoje() };
+        dd.fotosRep = dd.fotosRep || {}; dd.fotosRep[k] = { fp: r.fp, q: r.pares.length, ps: r.pares.map(ftPar), mot: mot.slice(0, 400), por: api.nome(), em: hoje() };
         ftVai = true; ftMotR[k] = mot; desenha('manter');
         mesGravarH('ct-393', iso, dd, row ? row.versao : 0).then(function (y) {
           if (anxSess() !== se || ab0 !== msAbre) return; ftVai = false; ftMotAb = ''; delete ftMotR[k];
@@ -5850,7 +5856,7 @@
     function msAbDe(iso) { return msAbertas().filter(function (m) { return String(m.ref).slice(0, 7) === String(iso || '').slice(0, 7); })[0] || null; }   // v451: a medição aberta daquele mês
     // v451: o mês que ficou para depois já foi incluído num relatório seguinte, também aberto
     function seiNoutra(cid, iso, de) {
-      var F = msFim(), fim = F ? String(F.ref).slice(0, 7) + '-01' : iso;
+      var lm = (msD && msD.meds) || [], F = lm[lm.length - 1], fim = F ? String(F.ref).slice(0, 7) + '-01' : iso;
       for (var m = mesSoma(iso, 1); m <= fim; m = mesSoma(m, 1)) { var o = seiVale(cid, m) && seiOp(cid, m, de); if (o && o.op === 'incluir') return m; }
       return '';
     }
@@ -6008,12 +6014,13 @@
         else poe('km', 'Km não atendidos', ruim ? 'há km que o site não entendeu' : bn.ok === 'houve' ? 'houve: diga quais km' : 'responder', tem(['02']), 'falta');
       }
       // a chuva: no Produto 02 ela falta até alguém importar, colar ou decidir (a mesma conta do relatório)
-      var ch = d.chuva, ce = ch ? null : chuvaEscDe(cid, mesSel), iA = mesSoma(mesSel, -1), cA = relParte(cid, iA, 'chuvaEsc'), p2 = tem(['02']).length;
-      var deve = !ent && p2 && cA && cA.esc === 'prox' && !chuvaAntDe(cid, mesSel) && (medEntregue(chuvaN(iA)) || !relParte(cid, iA, 'chuva'));
+      var ch = d.chuva, ce = ch ? null : chuvaEscDe(cid, mesSel), iA = mesSoma(mesSel, -1), p2 = tem(['02']).length;
+      var deve = !ent && p2 && chuvaFicou(cid, mesSel) && !chuvaAntDe(cid, mesSel);
       var cu = !ch && !ce && ent && p2 ? chuvaUlt(cid, mesSel) : null; if (cu) ce = { esc: 'ant', mes: cu.iso };   // medição entregue antes da escolha: saiu com a anterior (a mesma regra do relatório)
       o = casa('chuva');
       if (deve) poe('chuva', 'Chuva', 'a de ' + mesNome(iA) + ' ficou para este relatório', tem(['02']), 'falta');
       else if (ch) poe('chuva', 'Chuva', dBr(ch.ini).slice(0, 5) + ' a ' + dBr(ch.fim).slice(0, 5), tem(['02']), 'ok', 'no site');
+      else if (p2 && chuvaVelha(cid, mesSel)) poe('chuva', 'Chuva', 'a de ' + mesNome(chuvaVelha(cid, mesSel)) + ' chegou depois da escolha', tem(['02']), 'copia', 'conferir');   // v451
       else if (ce) poe('chuva', 'Chuva', ce.esc === 'prox' ? 'fica para o relatório seguinte' : 'entra a de ' + mesNome(ce.mes), tem(['02']), 'ok', 'decidido');
       else poe('chuva', 'Chuva', p2 ? 'importar do SIAC, colar, usar a anterior ou deixar para depois' : 'importar do SIAC', tem(['02']), p2 ? 'falta' : o.st, o.st === 'na' && !p2 ? 'sem no SIAC' : '');
       var p5 = tem(['05A', '05B']), pf = tem(['05A', '05B', '07']), t = d.textos;
@@ -6111,8 +6118,8 @@
         return o + mesTextos(cid, d, 2) + (!o && d.textos.ctrl === 'sim' ? ctAnxHtml(ctAnexos(cid, relProds(cid, mesSel).filter(function (p) { return /^05/.test(p); }), rf, /^controle tecn/i), rf) : '');
       }
       if (k === 'chuva') {
-        var p2 = relProds(cid, mesSel).indexOf('02') >= 0, cA = relParte(cid, mesSoma(mesSel, -1), 'chuvaEsc');
-        return (rf && p2 && cA && cA.esc === 'prox' ? chuvaAntCx(c, mesSel) : '') + (rf && p2 ? chuvaDecide(c, mesSel, relBlocos('02', mesSel)) : '') + chuvaSecao(cid, d, seiEnt(mesSel));
+        var p2 = relProds(cid, mesSel).indexOf('02') >= 0;
+        return (rf && p2 && chuvaFicou(cid, mesSel) ? chuvaAntCx(c, mesSel) : '') + (rf && p2 ? chuvaDecide(c, mesSel, relBlocos('02', mesSel)) : '') + chuvaSecao(cid, d, seiEnt(mesSel));
       }
       if (k === 'fotos' || k === 'anexos') return ctAnxHtml(ctAnexos(cid, relProds(cid, mesSel).filter(function (p) { return k === 'fotos' ? /^(05|07)/.test(p) : /^14/.test(p); }), rf, k === 'fotos' ? /^(?!controle tecn)/i : null), rf);
       if (k === 'art') {
@@ -6804,7 +6811,7 @@
     // Quantidades de regra fixa (análise de 07/12): o km dos produtos é a tabela de trechos do contrato antigo, não o SNV;
     // o 07 conta 1 mês quando a Plenus (424) tem medição entrando nesta. O resto é decisão do mês (à mão), copiado da anterior para conferir.
     var KM05A = 451.92;
-    var msBaseM = {}, msDeNovo = false, msLida = false;   // v451
+    var msBaseM = {}, msDeNovo = false, msLida = false, msFazV = false;   // v451
     var MS_REGRA = [
       ['PRODUTO 01 -4ª e 5ª ETAPA', function () { return 0.9672; }, '0,9672 do mês'],
       ['PRODUTO 02 -4ª e 5ª ETAPA', function () { return 1; }, '1 mês'],
@@ -7111,9 +7118,10 @@
       var cit = (base && base.dados && base.dados.citadas) || {}, por = {}, sE = (e && e.dados && e.dados.sel) || {};
       ((msD && msD.constr) || []).forEach(function (m) {
         // sem número na memória da anterior (os 14): o que é até a competência dela já foi coberto
-        if ((sE[m.c] || []).indexOf(m.n) < 0 && (cit[m.c] == null ? m.ref && base.ref && m.ref <= base.ref : m.n <= cit[m.c])) return;   // v451: a que já está marcada aqui aparece sempre (senão não dava para tirar)
-        if (msUsada(m.c, m.n)) return;
-        (por[m.c] = por[m.c] || []).push({ n: m.n, ref: m.ref || '', total: m.total, depois: !!(m.ref && ref && m.ref > ref), outra: (msNoutra(m.c, m.n, e ? e.n : null) || {}).n });
+        var ou = msNoutra(m.c, m.n, e ? e.n : null), us = msUsada(m.c, m.n), viz = ou && e && ou.n >= e.n - 1;   // v451: a que está na aberta logo antes já é citada por ela, e mesmo assim aparece para trazer
+        if (!viz && (sE[m.c] || []).indexOf(m.n) < 0 && (cit[m.c] == null ? m.ref && base.ref && m.ref <= base.ref : m.n <= cit[m.c])) return;   // v451: a que já está marcada aqui aparece sempre (senão não dava para tirar)
+        if (us && (sE[m.c] || []).indexOf(m.n) < 0) return;   // v451: marcada aqui e presa noutra que fechou depois: aparece, para dar para tirar
+        (por[m.c] = por[m.c] || []).push({ n: m.n, ref: m.ref || '', total: m.total, depois: !!(m.ref && ref && m.ref > ref), outra: us ? us.sup : (ou || {}).n, presa: !!us });
       });
       return por;
     }
@@ -7167,7 +7175,7 @@
       // (Sol, 16ª rodada) uma fechada escolhida no seletor (que não é a de trabalho) abre só para consulta, com o Excel dela
       var rfS = relRef(), mSel = rfS && (msD.meds || []).filter(function (m) { return m.n === rfS.n && m.estado === 'fechada'; })[0], emCurso = r || msR;
       if (mSel && (emCurso || mSel.n !== u.n)) {
-        return cab + '<p class="sup-nota">Mostrando a <b>' + ordinal(mSel.n) + '</b> (' + esc(refNome(mSel.ref)) + '), escolhida no seletor Medição: fechada' +
+        return cab + msRecAviso(null) + '<p class="sup-nota">Mostrando a <b>' + ordinal(mSel.n) + '</b> (' + esc(refNome(mSel.ref)) + '), escolhida no seletor Medição: fechada' +
           (mSel.fechada_por ? ' por ' + esc(mSel.fechada_por) + (mSel.fechada_em ? ' em ' + esc(dBr(String(mSel.fechada_em))) : '') : '') + ' · ' + dinheiro(mSel.dados.total) + ' no mês · acumulado ' + dinheiro(mSel.dados.acum) + '.' +
           (emCurso ? ' A ' + ordinal(emCurso.n) + ', em montagem, abre escolhendo a ' + ordinal(emCurso.n) + ' no seletor Medição.' : '') + '</p>' +
           (podeReabrir() && mSel.n === msUltF().n && msFechadas() > 1 ? '<p><button type="button" class="btn" data-s="ms-reabrir">Reabrir a ' + ordinal(mSel.n) + '</button></p>' : '') + msExcelSec(mSel.n, true) + msResumoItens(mSel.dados.itens, mSel.n) + p14Resumo(mSel.dados, mSel.n) + msOaeResumo(mSel.dados, mSel.n);
@@ -7224,12 +7232,14 @@
         var ps = [], us = {}, q = {}, sd = {}, un = {}, fimL = {}, tq = {};
         bs.forEach(function (m, i) { m.dados.itens.forEach(function (x) { var c = pCod(x.d); if (!c) return; if (x.k) { us[x.l] = 1; if (!q[c]) { q[c] = []; ps.push(c); un[c] = x.un || (/^08B$/.test(c) ? 'km' : ''); } q[c][i] = p15((q[c][i] || 0) + x.k); } }); });
         ps.sort();
+        var z0 = {}; if (bs.length) bs[0].dados.itens.forEach(function (x) { var c = pCod(x.d); if (q[c] && x.qc > 0 && (us[x.l] || /^(09|14[ACDE])$/.test(c))) z0[c] = p15((z0[c] || 0) + (x.qc - (x.ia || 0) > 1e-6 ? x.qc - (x.ia || 0) : 0)); });
+        ps.forEach(function (c) { if (z0[c] === 0) fimL[c] = bs[0].n - 1; });
         bs.forEach(function (m, i) { var z = {}; m.dados.itens.forEach(function (x) { var c = pCod(x.d); if (q[c] && x.qc > 0) tq[c] = 1; if (q[c] && x.qc > 0 && (us[x.l] || /^(09|14[ACDE])$/.test(c))) z[c] = p15((z[c] || 0) + (x.qc - x.m > 1e-6 ? x.qc - x.m : 0)); }); ps.forEach(function (c) { sd[c] = z[c] || 0; if (!sd[c] && fimL[c] == null) fimL[c] = m.n; }); });
         var pas = {}; bs.forEach(function (m, i) { m.dados.itens.forEach(function (x) { if (x.k && x.qc > 0 && x.m > x.qc + 1e-6) (pas[pCod(x.d)] = pas[pCod(x.d)] || {})[i] = 1; }); });
         var uni = function (c) { var v = String(un[c]).toLowerCase(); return /m[êe]s/.test(v) ? 'meses' : /m2|m²/.test(v) ? 'm²' : /km/.test(v) ? 'km' : 'un.'; };
         var nf = function (v) { return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 4 }); };
         T = '<div class="sup-tab sup-fix1 sup-ab-t"><table><thead><tr><th>Produto</th>' + bs.map(function (m) { return '<th class="n' + (m.n === rf.n ? ' on' : '') + '">' + ordinal(m.n) + '</th>'; }).join('') + '<th class="n">Saldo depois da ' + ordinal(F.n) + '</th></tr></thead><tbody>' +
-          ps.map(function (c) { return '<tr><td><b>P' + c + '</b></td>' + bs.map(function (m, i) { return '<td class="n' + (m.n === rf.n ? ' on' : '') + '">' + (q[c][i] ? nf(q[c][i]) + (pas[c] && pas[c][i] ? ' <span class="sup-sel lar">passa</span>' : '') : '<span class="sup-cinza">—</span>') + '</td>'; }).join('') + '<td class="n">' + (sd[c] ? nf(sd[c]) + ' ' + uni(c) : !tq[c] ? '<span class="sup-cinza">sem quantidade contratada</span>' : '<span class="sup-sel lar">acaba na ' + ordinal(fimL[c]) + '</span>') + '</td></tr>'; }).join('') +
+          ps.map(function (c) { return '<tr><td><b>P' + c + '</b></td>' + bs.map(function (m, i) { return '<td class="n' + (m.n === rf.n ? ' on' : '') + '">' + (q[c][i] ? nf(q[c][i]) + (pas[c] && pas[c][i] ? ' <span class="sup-sel lar">passa</span>' : '') : '<span class="sup-cinza">—</span>') + '</td>'; }).join('') + '<td class="n">' + (sd[c] ? nf(sd[c]) + ' ' + uni(c) : !tq[c] ? '<span class="sup-cinza">sem quantidade contratada</span>' : '<span class="sup-sel lar">' + (fimL[c] < bs[0].n ? 'sem saldo desde a ' : 'acaba na ') + ordinal(fimL[c]) + '</span>') + '</td></tr>'; }).join('') +
           '<tr class="tot"><td><b>Valor do mês</b></td>' + bs.map(function (m) { return '<td class="n' + (m.n === rf.n ? ' on' : '') + '"><b>' + dinheiro(m.dados.total) + '</b></td>'; }).join('') + '<td></td></tr></tbody></table></div>';
       }
       return '<section class="sup-abs"><div class="sup-pcard-h"><b>Medições abertas</b>' + (l.length ? '<button type="button" class="btn small" data-s="ms-ab" aria-expanded="' + msAbT + '">' + (msAbT ? 'Esconder produtos e saldos' : 'Ver produtos e saldos') + '</button>' : '') + '</div><ul class="sup-abl">' + fe + cs + bt + '</ul>' + T + '</section>';
@@ -7245,7 +7255,7 @@
           var on = sel.indexOf(m.n) >= 0;
           if (m.outra && !on) return '<span class="sup-ms-chip fora">' + ordinal(m.n) + ' · ' + esc(refNome(m.ref)) + ' · está na ' + ordinal(m.outra) + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-traz" data-c="' + esc(cid) + '" data-n="' + m.n + '">Trazer para cá</button>' : '') + '</span>';
           return '<label class="sup-ms-chip' + (on ? ' on' : '') + (m.depois ? ' dep' : '') + '"><input type="checkbox" data-mss="' + esc(cid) + '|' + m.n + '"' + (on ? ' checked' : '') + (pode ? '' : ' disabled') + '>' +
-            ordinal(m.n) + ' · ' + esc(refNome(m.ref)) + (m.depois ? ' (depois do mês)' : '') + (on && cit[cid] && m.n <= cit[cid] ? ' (a ' + ordinal(u.n) + ' já cita a ' + ordinal(cit[cid]) + ')' : '') + '</label>';
+            ordinal(m.n) + ' · ' + esc(refNome(m.ref)) + (m.depois ? ' (depois do mês)' : '') + (on && m.outra ? ' (' + (m.presa ? 'já entrou' : 'também está') + ' na ' + ordinal(m.outra) + ': desmarque)' : on && cit[cid] && m.n <= cit[cid] ? ' (a ' + ordinal(u.n) + ' já cita a ' + ordinal(cit[cid]) + ')' : '') + '</label>';
         }).join('') + mao.map(function (x) { return '<span class="sup-ms-chip on mao">' + ordinal(x.n) + ' · à mão' + (pode ? ' <button type="button" class="sup-x" data-s="ms-mao-del" data-c="' + esc(cid) + '" data-n="' + x.n + '" aria-label="Tirar">×</button>' : '') + '</span>'; }).join('');
         var vai = ent.length ? 'cita a <b>' + ordinal(Math.max.apply(null, ent)) + '</b>' : '<span class="sup-cinza">sem medição nova: fica a ' + (cit[cid] ? ordinal(cit[cid]) : '—') + '</span>';
         return '<tr><td><span class="sup-ct"><i style="background:' + (c0 ? api.ctCor(c0) : '#9aa5b1') + '"></i><b>' + esc(ctCurto(cid)) + '</b></span></td><td class="n">' + (cit[cid] ? ordinal(cit[cid]) : '—') + '</td>' +
@@ -7253,7 +7263,7 @@
       }).join('');
       var opts = lista().map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(api.ctNumero(c) || api.ctNome(c)) + '</option>'; }).join('');
       return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Medições das construtoras</h4></div>' +
-        '<p class="sup-nota">As que estão no banco e ainda não entraram numa medição fechada; a que está em outra medição aberta diz em qual. Marcadas, entram nesta; o número vai para as memórias. A que não estiver no banco você junta à mão.</p>' +
+        '<p class="sup-nota">As que estão no banco e ainda não entraram numa medição fechada; a que está na aberta anterior, ou numa seguinte, diz em qual e dá para trazer. Marcadas, entram nesta; o número vai para as memórias. A que não estiver no banco você junta à mão.</p>' +
         '<div class="sup-tab"><table><thead><tr><th>Contrato</th><th class="n">Na ' + ordinal(u.n) + '</th><th>Disponíveis</th><th>Nesta</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         (pode ? '<div class="sup-ms-mao"><span>Juntar à mão:</span><select data-msm="c">' + opts + '</select><input data-msm="n" inputmode="numeric" placeholder="nº" aria-label="Número da medição"><button type="button" class="btn" data-s="ms-mao-add">Juntar</button></div>' : '') + '</section>';
     }
@@ -7704,7 +7714,7 @@
     }
     function msMsg(e) {
       var m = e && e.message || '';
-      return /conflito/.test(m) ? 'outra pessoa salvou antes de você; a tela foi atualizada' : /ja_usada/.test(m) ? 'uma das medições das construtoras já entrou em outra medição nossa'
+      return /conflito/.test(m) ? 'outra pessoa salvou antes de você; a tela foi atualizada' : /ja_usada/.test(m) ? (/^constr\|/.test(e && e.detalhe || '') ? msNoutraTxt(e.detalhe) + ', que já fechou: desmarque' : 'uma das medições das construtoras já entrou em outra medição nossa')
         : /noutra_aberta/.test(m) ? msNoutraTxt(e && e.detalhe) : /base_mudou/.test(m) ? 'a medição anterior mudou: confira os números desta e feche de novo'
         : /feche_a_anterior/.test(m) ? 'feche antes a medição anterior' : /mes_futuro/.test(m) ? 'só se abre medição até o mês corrente' : /nao_e_a_ultima/.test(m) ? 'só vale para a última'
         : /foi_fechada_antes/.test(m) ? 'ela já foi fechada uma vez: não se descarta' : /ja_fechada|nao_ha_rascunho/.test(m) ? 'outra pessoa fechou ou descartou esta medição' : /nao_fechada/.test(m) ? 'a medição já está aberta'
@@ -7806,7 +7816,7 @@
           api.toast('Outra pessoa ' + (saiu ? 'fechou ou descartou' : 'gravou') + ' a ' + ordinal(e.n) + ' antes. A sua edição ficou guardada: veja o aviso no alto da página.', 8000); desenha('manter'); return;
         }
         if (gravou) { msSujo = false; api.toast('A ' + ordinal(e.n) + ' foi salva, mas não fechou: ' + msMsg(er) + '.', 8000); msCarrega(true); desenha('manter'); return; }   // v451: sem reler, a versão da tela ficava velha
-        api.toast('Não deu: ' + msMsg(er) + '.', 7000); if (/noutra_aberta/.test(cod)) msCarrega(true); desenha('manter');
+        api.toast('Não deu: ' + msMsg(er) + '.', 7000); if (/noutra_aberta|ja_usada/.test(cod)) msCarrega(true); desenha('manter');
       });
     }
     function msSolta() {   // (Astra, 5ª) a gravação acabou: solta os botões e os campos da tela, sem redesenhar
@@ -7910,9 +7920,9 @@
     }
     // v451: descartar, reabrir e trazer: a tela fica presa enquanto o banco responde, e a resposta só mexe na janela e na pessoa que pediram
     function msFaz(p, ok) {
-      var ab = msAbre, se = anxSess(), meu = function () { return ab === msAbre && se === anxSess(); }; msGrav = true; desenha('manter');
-      p.then(function (r) { if (!meu()) return; msGrav = false; ok(r); msCarrega(true); desenha('manter'); },
-        function (er) { if (!meu()) return; msGrav = false; api.toast('Não deu: ' + msMsg(er) + '.', 7000); if (/conflito|ja_fechada|nao_ha_rascunho|noutra_aberta|nao_e_a_ultima|nao_fechada/.test(er && er.message || '')) msCarrega(true); desenha('manter'); });
+      var ab = msAbre, se = anxSess(), meu = function () { return ab === msAbre && se === anxSess(); }; msGrav = msFazV = true; desenha('manter');
+      p.then(function (r) { if (!meu()) return; msGrav = msFazV = false; ok(r); msCarrega(true); desenha('manter'); },
+        function (er) { if (!meu()) return; msGrav = msFazV = false; api.toast('Não deu: ' + msMsg(er) + '.', 7000); if (/conflito|ja_fechada|nao_ha_rascunho|noutra_aberta|ja_usada|nao_e_a_ultima|nao_fechada/.test(er && er.message || '')) msCarrega(true); desenha('manter'); });
     }
     // v451 (prancha 4): tira a medição da construtora de outra aberta e põe nesta, numa gravação só: ou as duas mudam, ou nenhuma
     function msTraz(c, n) {
@@ -7922,7 +7932,14 @@
       if (!window.confirm('Trazer a ' + ordinal(n) + ' do ' + ctCurto(c) + ' para a ' + ordinal(e.n) + '? Ela sai da ' + ordinal(o.n) + ', e as duas ficam salvas na hora' + (msSujo ? ', com o que você já mudou nesta tela' : '') + '.')) return;
       var dE = JSON.parse(JSON.stringify(e.dados)), dO = JSON.parse(JSON.stringify(o.dados)), sem = function (d) { d.sel = d.sel || {}; d.sel[c] = (d.sel[c] || []).filter(function (x) { return x !== n; }); d.mao = (d.mao || []).filter(function (x) { return !(x.c === c && x.n === n); }); };
       sem(dO); sem(dE); dE.sel[c].push(n); dE.sel[c].sort(function (a, b) { return a - b; });
-      var gE = msDados({ n: e.n, ref: e.ref, dados: dE }, u).dados, cO = msConta(msBase(o.n - 1), dO); ['itens', 'citadas', 'total', 'acum', 'extenso'].forEach(function (k) { dO[k] = cO[k]; });
+      // na ordem da sequência: o acumulado da menor já sem (ou com) ela é o executado anterior da seguinte
+      var gE = null, bC = msBase(Math.min(o.n, e.n) - 1);
+      for (var nC = Math.min(o.n, e.n); nC <= Math.max(o.n, e.n); nC++) {
+        var mC = medN(nC), dC = nC === o.n ? dO : (mC || {}).dados;
+        if (nC === e.n) dC = gE = msDados({ n: e.n, ref: e.ref, dados: dE }, bC).dados;
+        else { var cC = msConta(bC, dC || {}); dC = nC === o.n ? dO : JSON.parse(JSON.stringify(dC || {})); ['itens', 'citadas', 'total', 'acum', 'extenso'].forEach(function (k) { dC[k] = cC[k]; }); }
+        bC = { n: nC, ref: (mC || e).ref, dados: dC };
+      }
       var env = function (m, d) { return { n: m.n, ref: String(m.ref).slice(0, 7), ini: String(m.ini || '').slice(0, 10) || null, fim: String(m.fim || '').slice(0, 10) || null, dados: d, versao: m.versao || 0 }; };
       msFaz(api.medSupTrazer(env(o, dO), env(e, gE)), function (r) {
         msPoe({ n: o.n, dados: dO, versao: r.de }); msPoe({ n: e.n, ref: e.ref, ini: e.ini, fim: e.fim, estado: 'rascunho', dados: gE, versao: r.para });
@@ -8714,6 +8731,7 @@
     function ir(v) {
       // v383 (N14): tocar de novo na página aberta só volta ao alto; refazer a página apagava o que estava digitado
       if (v === pg) { var p0 = f && f.querySelector('.sup-pg'); if (p0) p0.scrollTop = 0; return; }
+      if (msFazV) { api.toast('Gravando a medição: espere terminar.', 3000); return; }   // v451: a resposta pode trocar o mês da tela
       if (sujo && !window.confirm(sujoMsg())) return;
       if (pg === 'perg' && !pqSai()) return;   // v449
       if (v !== pg) { s3R = null; s3Msg = ''; ajR = {}; }
@@ -8776,7 +8794,7 @@
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
       icmMesErr = {}; dmErr = ''; pacErr = '';   // (Neon, v390/v391) reabrir a janela tenta de novo
       if (window.SupDadosMes) window.SupDadosMes.zera();   // v450
-      mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msLida = false; msR = null; msSujo = false; msErr = ''; msGrav = false; msXl = null; msAbre++; msOaeAb = false; msOaeCand = null; msOaeVai = false; msOaeErr = ''; msOaeLe = {}; msLevAb = null; msLevTx = null; icmListaErr = false; chCola = ''; chColaT = ''; chTodos = false; chGrav = false; ftAb = ''; ftMotAb = ''; ftVai = false; ftMg++; pvDados = {}; pvErr = {}; pvVai = {}; ssEst = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera();
+      mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msLida = false; msR = null; msSujo = false; msErr = ''; msGrav = false; msFazV = false; msXl = null; msAbre++; msOaeAb = false; msOaeCand = null; msOaeVai = false; msOaeErr = ''; msOaeLe = {}; msLevAb = null; msLevTx = null; icmListaErr = false; chCola = ''; chColaT = ''; chTodos = false; chGrav = false; ftAb = ''; ftMotAb = ''; ftVai = false; ftMg++; pvDados = {}; pvErr = {}; pvVai = {}; ssEst = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera();
       // v402 (C15): virou o aparelho ou mudou a largura da janela: a página se refaz no jeito certo (celular ou computador), sem perder rolagem nem o que se digita
       mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
       try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
