@@ -8399,6 +8399,9 @@
           delete icmMesErr[iso]; icmCarregaMes(iso, true); desenha('manter');
         },
         icmLido: function () { return !!icmLista; }, icmTem: icmTem, icmDe: function (cid) { var tem = function (t) { return icmCts(t).some(function (c) { return c.id === cid; }); }; return tem('pav') ? 'pav' : tem('npav') ? 'npav' : ''; },
+        // v450: a chave "fora do SEI" e a linha da supervisão na grade
+        sei: { vale: seiVale, mps: seiMps, muda: function (cid) { seiAcao('mes-sei', null, cid); }, livre: function () { return !mesR && !relOcupado(); }, limpa: function () { relRes = {}; anxDfpMemo = {}; } },
+        sup3: function (iso) { var d = s3Dados(iso), m = d.chuvaSup && Array.isArray(d.chuvaSup.mm) ? d.chuvaSup.mm : [], q = d.equipeMes, r = !!(q && Array.isArray(q.pessoas)); return { nd: s3Dias(iso), dias: m.filter(function (v) { return typeof v === 'number'; }).length, pess: (r ? q : eqAtual()).pessoas.length, retrato: r, plano: !!(d.plano && d.plano.conf) }; },
         // v449: as perguntas do mês
         abreParte: function (cid, k) { if (!pqSai()) return; mesCid = cid; ctIr(k, true); dmVolta = false; ctVolta = ''; ir('mes:' + cid); },
         pq: {
