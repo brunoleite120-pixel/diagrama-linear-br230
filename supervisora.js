@@ -5333,6 +5333,7 @@
       if (mesVai || (mesRows && !forca) || (mesErr && !mesLeu && !forca) || !api.mesLer) return;   // v394: depois de uma falha sem leitura válida, só com Tentar de novo
       mesVai = true;
       api.mesLer().then(function (r) {
+        if (mesFila && mesLeu) return;   // v449 (Neon): gravou-se no meio desta leitura: ela é de antes da gravação e vem outra a seguir
         var m = {}; (r || []).forEach(function (x) { m[x.contrato + '|' + String(x.mes).slice(0, 10)] = x; }); mesRows = m; mesErr = ''; mesLeu = true;
       }, function (e) { mesRows = mesLeu ? mesRows : null; mesErr = 'Não deu para ler os meses agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; })
         .then(function () { mesVai = false; if (mesFila) { mesFila = false; mesCarrega(true); return; } if (mesDepois) { var md0 = mesDepois; mesDepois = null; md0(!mesErr); } if ((/^(mes|constr|aval|siac|textos|anx|dmes|pacote|painel)/.test(pg) || pg === 'rel' || (pg.indexOf('rel:') === 0 && !sujo)) || pg === 'geral' || (!sujo && !eqR && !mesR && !msSujo)) desenha('manter'); else if (pg === 's393') { s3Captura(); desenha('manter'); } });   // v394 (Neon)
@@ -5617,7 +5618,7 @@
         var mu = dm.n != null ? sv.med[dm.n] : null, mi = mu && /^(\d{4})-(\d{2})/.exec(mu.ini || '');
         return { sem: 1, esperado: mi ? dm.n + (Number(iso.slice(0, 4)) - Number(mi[1])) * 12 + Number(iso.slice(5, 7)) - Number(mi[2]) : null };
       }
-      var G = ssNomes(), g = SS.monta(sv, dm.n, temOae(cid)), e0 = est || { k: ssMapa(), rot: ssMapa(), rotOn: true, up: ssMapa(), nome: ssMapa() };
+      var G = ssNomes(), g = SS.monta(sv, dm.n, temOae(cid, iso)), e0 = est || { k: ssMapa(), rot: ssMapa(), rotOn: true, up: ssMapa(), nome: ssMapa() };
       // (Neon, 1ª) o que a pessoa tirou de propósito e salvou (textos.siac.sem da mesma medição) vale no resumo, no Painel e ao Editar de novo
       var tS = ssTxtObj(cid, iso), sem = tS && tS.siac && tS.siac.n === dm.n && Array.isArray(tS.siac.sem) ? tS.siac.sem : [];
       if (!est || est.semN !== dm.n) { sem.forEach(function (k) { if (e0.k[k] === undefined) e0.k[k] = false; }); if (est) est.semN = dm.n; }
@@ -8319,7 +8320,11 @@
       return mesGuarda(cid, d, r ? r.versao : 0).then(function () { relRes = {}; anxDfpMemo = {}; if (ab0 !== msAbre) { if (mesVai) mesFila = true; else mesCarrega(true); return; } mesGrav = false; if (mesVai) mesFila = true; semFora(); },   // a leitura em curso é de antes desta gravação: lê de novo depois dela (v449)   // gravou: outra abertura da janela só relê
         function (e) { if (ab0 === msAbre) { mesGrav = false; if (mesVai) mesFila = true; else mesCarrega(true); semFora(); } throw new Error(erroTxt(e)); });
     }
-    function semFora() { if (f && f.isConnected && (pg === 'perg' || (pg !== 'semanais' && !edAberta() && !eqR && !sujo && !oaEd()))) desenha('manter'); }   // a pessoa já está noutra página: ela mostra o que acabou de gravar
+    function semFora() {
+      if (!f || !f.isConnected) return;
+      if (pg === 'perg' && window.SupDadosMes.pqSujo()) { if (dedo) desenha('manter'); else window.SupDadosMes.pqLivre(dmCtx()); return; }   // v449: há resposta marcada: só os botões voltam, sem refazer a tela
+      if (pg !== 'semanais' && !edAberta() && !eqR && !sujo && !oaEd()) desenha('manter');
+    }   // a pessoa já está noutra página: ela mostra o que acabou de gravar
     function semCtx() {
       return { api: api, tit: tit, rf: relRef, sess: anxSess, cel: anxCel, mesNome: mesNome, mesSoma: mesSoma, limpaServ: limpaServ, cor: ctCorDe, dia: seiDia, mesLido: function () { return !!mesRows && mesLeu; }, mesErr: function () { return mesErr; },
         usarMes: function (iso) { if (!mesR && !edAberta() && iso && mesSel !== iso && !selMed(iso)) { mesSel = iso; mesAuto = false; } }, entregue: function (n) { return !!medEntregue(n); },
@@ -8576,12 +8581,12 @@
       // v402 (C15): virou o aparelho ou mudou a largura da janela: a página se refaz no jeito certo (celular ou computador), sem perder rolagem nem o que se digita
       mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
       try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
-      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera(); });   // v376: fechou, o que estava no meio das OAEs para
+      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; clearTimeout(dedoT); dedo = false; dedoFica = false; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { if (window.SupOaes && window.SupOaes.janela && window.SupOaes.janela()) return false;   /* v411: a janela do croqui fecha sozinha */ if (ftAb && f && f.querySelector('.sup-ft')) { ftFecha(); return false; } var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
       dedo = false; dedoFica = false;
       f.addEventListener('pointerdown', function (e) { if (pg === 'perg' && e.target.closest && e.target.closest('.sup-pq button, .sup-pq label.btn')) { clearTimeout(dedoT); dedo = true; } }, true);
       f.addEventListener('click', function () { if (dedo) { dedo = false; if (dedoFica) setTimeout(function () { if (dedoFica) { dedoFica = false; desenha('manter'); } }, 0); } }, true);   // o toque chegou: a ação redesenha; se não redesenhar, o que esperava entra agora
-      ['pointerup', 'pointercancel'].forEach(function (t) { f.addEventListener(t, function () { clearTimeout(dedoT); dedoT = setTimeout(dedoSai, 350); }, true); }); f.addEventListener('pointerleave', function (e) { if (e.pointerType === 'mouse') dedoSai(); });   // no toque, o pointerleave vem antes do clique
+      ['pointerup', 'pointercancel'].forEach(function (t) { f.addEventListener(t, function () { clearTimeout(dedoT); dedoT = setTimeout(dedoSai, 350); }, true); }); f.addEventListener('pointerleave', function (e) { if (!dedo) return; clearTimeout(dedoT); if (e.pointerType === 'mouse') dedoSai(); else dedoT = setTimeout(dedoSai, 350); });   // no toque, o pointerleave vem antes do clique
       f.addEventListener('click', function (e) {
         var b = e.target.closest('[data-s]');
         if (!b) return;

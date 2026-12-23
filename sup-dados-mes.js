@@ -409,7 +409,7 @@
   function pqIso(x) {
     var M = mesDaGrade(x); P.muda = '';
     if (M && P.iso && M.iso !== P.iso && pqSujo()) {   // a medição de trabalho mudou numa leitura por trás: o que foi marcado fica até salvar ou descartar
-      P.muda = 'A medição de trabalho agora é a de ' + x.mesNome(M.iso) + ', mas você ainda está em ' + mesCurto(x, P.iso) + ': salve ou descarte o que marcou. '; return { n: x.mesMed(P.iso), iso: P.iso };
+      P.muda = 'A medição de trabalho agora é a de ' + x.mesNome(M.iso) + ', mas você ainda está em ' + mesCurto(x, P.iso) + '' + (x.seiEnt(P.iso) ? ', que já foi entregue: descarte o que marcou. ' : ': salve ou descarte o que marcou. '); return { n: x.mesMed(P.iso), iso: P.iso };
     }
     if (M && P.iso !== M.iso) { P.iso = M.iso; P.r = {}; P.ask = {}; P.msg = ''; P.passo = 0; }
     return M;
@@ -507,8 +507,8 @@
     var L = x.pq.cts(iso), ed = x.api.pode() && !x.seiEnt(iso), C = pqConta(x, iso), n = Object.keys(P.r).length, cel = x.pq.cel(), tr = P.vai || x.ocupado() ? ' disabled' : '', ed1 = ed && !P.vai;
     if (x.pq.anxPode() && rf0 && rf0.iso === iso) L.forEach(function (it) { [['ens', 'Controle tecnológico', it.ens], ['oae', 'Registro fotográfico', '07']].forEach(function (y) { if (!it[y[0]] || (y[0] === 'ens' && it.sei) || pqVe(x, it.cid, y[0], iso).v !== 'sim') return; var st = x.pq.anx(y[1], it.cid, y[2]); if (!st.ok && !st.lendo && !st.erro) semPdf.push(rotCt(x, it.cid) + (y[0] === 'ens' ? ' (ensaios)' : ' (fotos da OAE)')); }); });
     var env = '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(x.pq.enviando() || '') + '</p>';
-    var desc = n && ed ? '<button type="button" class="btn small" data-s="dm-pq-desc"' + tr + '>Descartar o que não salvei</button>' : '';
-    var av = '<div class="sup-pq-av' + (P.msg || P.muda ? ' al' : '') + '" role="status"><span>' + esc(P.muda || '') + (P.msg ? esc(P.msg) + ' ' : '') + '<b>' + C.ok + ' de ' + C.tot + (C.ok === 1 ? ' respondida.' : ' respondidas.') + '</b> ' + (n && ed ? n + (n === 1 ? ' resposta ainda não foi salva.' : ' respostas ainda não foram salvas.') : C.ok < C.tot ? 'Sem resposta não vira "não": fica como falta até alguém dizer.' : semPdf.length ? 'Falta só o PDF: ' + esc(eJunta(semPdf)) + '.' : 'Não falta nenhuma.') + '</span>' + (cel ? '' : desc) + '</div>';
+    var desc = n ? '<button type="button" class="btn small" data-s="dm-pq-desc"' + tr + '>Descartar o que não salvei</button>' : '';
+    var av = '<div class="sup-pq-av' + (P.msg || P.muda ? ' al' : '') + '" role="status"><span>' + esc(P.muda || '') + (P.msg ? esc(P.msg) + ' ' : '') + '<b>' + C.ok + ' de ' + C.tot + (C.ok === 1 ? ' respondida.' : ' respondidas.') + '</b> ' + (n ? n + (n === 1 ? ' resposta ainda não foi salva.' : ' respostas ainda não foram salvas.') : C.ok < C.tot ? 'Sem resposta não vira "não": fica como falta até alguém dizer.' : semPdf.length ? 'Falta só o PDF: ' + esc(eJunta(semPdf)) + '.' : 'Não falta nenhuma.') + '</span>' + (cel ? '' : desc) + '</div>';
     var qs = PQ.filter(function (q) { return L.some(function (it) { return it[q[0]]; }); }), prod = [];
     if (L.some(function (it) { return it.km; })) prod.push('no P02'); ['05A', '05B'].forEach(function (p) { if (L.some(function (it) { return it.ens === p; })) prod.push('no P' + p); }); if (L.some(function (it) { return it.oae; })) prod.push('no P07');
     if (!L.length) return x.tit('As perguntas de ' + m, 'Nenhum contrato deste mês tem pergunta a responder.', volta);
@@ -516,7 +516,7 @@
       P.passo = Math.max(0, Math.min(P.passo, qs.length - 1)); var q = qs[P.passo], ult = P.passo === qs.length - 1, nq = Object.keys(P.r).filter(function (k) { return ult || k.split('|')[1] === q[0]; }).length;   // a última tela salva também o que ficou das outras
       return '<div class="sup-pq cel"><button type="button" class="sup-lnk sup-pq-v" data-s="' + (P.passo ? 'dm-pq-passo' : 'dm-volta') + '">‹ ' + (P.passo ? 'Perguntas' : 'Dados do mês') + '</button>' + x.tit(q[1], (P.passo + 1) + ' de ' + qs.length + ' · entra no ' + q[2]) + erro + (P.msg || P.muda || (!n && C.ok === C.tot) ? av : '') +
         '<ul class="sup-pq-l">' + L.filter(function (it) { return it[q[0]]; }).map(function (it) { var a = pqAbre(x, it, q[0], iso, ed1, true); return '<li><div>' + pqCt(x, it.cid) + pqBts(x, it, q, iso, ed1) + '</div>' + pqAsk(x, it, q[0]) + (a ? '<div class="sup-pq-d">' + a + '</div>' : '') + '</li>'; }).join('') + '</ul>' + env +
-        '<div class="sup-pq-pe">' + (n && ed ? '<div class="sup-pq-ns"><span>' + n + (n === 1 ? ' resposta ainda não foi salva' : ' respostas ainda não foram salvas') + '</span><button type="button" class="sup-lnk" data-s="dm-pq-desc"' + tr + '>Descartar</button></div>' : '') + (ed && (nq || ult) ? '<button type="button" class="btn primary" data-s="dm-pq-salva"' + (ult ? '' : ' data-q="' + q[0] + '"') + (nq ? tr : ' disabled') + '>' + (P.vai ? 'Salvando…' : ult ? 'Salvar as respostas' : 'Salvar e ir para a próxima') + '</button>' : ult ? '' : '<button type="button" class="btn primary" data-s="dm-pq-passo" data-v="1">Ir para a próxima</button>') + '</div></div>';
+        '<div class="sup-pq-pe">' + (n ? '<div class="sup-pq-ns"><span>' + n + (n === 1 ? ' resposta ainda não foi salva' : ' respostas ainda não foram salvas') + '</span><button type="button" class="sup-lnk" data-s="dm-pq-desc"' + tr + '>Descartar</button></div>' : '') + (ed && (nq || ult) ? '<button type="button" class="btn primary" data-s="dm-pq-salva"' + (ult ? '' : ' data-q="' + q[0] + '"') + (nq ? tr : ' disabled') + '>' + (P.vai ? 'Salvando…' : ult ? 'Salvar as respostas' : 'Salvar e ir para a próxima') + '</button>' : ult ? '' : '<button type="button" class="btn primary" data-s="dm-pq-passo" data-v="1">Ir para a próxima</button>') + '</div></div>';
     }
     var bts = '<div class="sup-hb">' + volta + (ed ? '<button type="button" class="btn primary" data-s="dm-pq-salva"' + (n ? tr : ' disabled') + '>' + (P.vai ? 'Salvando…' : 'Salvar as respostas') + '</button>' : '') + '</div>';
     var tab = '<div class="sup-tab sup-pq-t"><table><thead><tr><th>Contrato</th><th>O que o site já sabe</th>' + qs.map(function (q) { return '<th class="c">' + q[1] + '</th>'; }).join('') + '</tr></thead><tbody>' + L.map(function (it) {
@@ -530,13 +530,20 @@
   // atualiza a conta e os avisos sem trocar os botões de lugar
   function pqPinta(x, fim) {
     var r = document.querySelector('.sup-pq'), h = document.createElement('div'); if (!r) return; h.innerHTML = perguntas(x);
-    ['.sup-pq-av', '.sup-pq-pe', '.sup-h [data-s="dm-pq-salva"]'].forEach(function (s) { var a = r.querySelector(s), n = h.querySelector(s); if (a && n) { if (a.tagName === 'BUTTON') a.disabled = n.disabled; else if (a.innerHTML !== n.innerHTML) { a.className = n.className; a.innerHTML = n.innerHTML; } } });
+    var D = '[data-s="dm-pq-desc"]', a = r.querySelector('.sup-pq-av'), n = h.querySelector('.sup-pq-av'), l = r.querySelector('.sup-pq-l'), ad, nd;
+    if (a && !n) a.remove(); else if (!a && n && l) l.parentNode.insertBefore(n, l);   // no celular a faixa só aparece quando tem o que dizer
+    else if (a && n) {   // o botão Descartar não é trocado: quem chegou nele pelo teclado perderia o lugar
+      a.className = n.className; a.querySelector('span').innerHTML = n.querySelector('span').innerHTML; ad = a.querySelector(D); nd = n.querySelector(D);
+      if (ad && nd) ad.disabled = nd.disabled; else if (ad) ad.remove(); else if (nd) a.appendChild(nd);
+    }
+    ['.sup-pq-pe', '.sup-h [data-s="dm-pq-salva"]'].forEach(function (s) { var b = r.querySelector(s), m = h.querySelector(s); if (b && m) { if (b.tagName === 'BUTTON') b.disabled = m.disabled; else if (b.innerHTML !== m.innerHTML) b.innerHTML = m.innerHTML; } });
     if (!fim) return;   // o aviso do campo ("não entendeu") só depois de terminar de digitar
     [].forEach.call(r.querySelectorAll('.sup-pq-b'), function (g) {
       var b = g.querySelector('button'), m = h.querySelector('[data-s="dm-pq"][data-c="' + b.dataset.c + '"][data-q="' + b.dataset.q + '"]'), s = g.parentNode.querySelector('small.sup-falta'), t = m && m.closest('.sup-pq-b').parentNode.querySelector('small.sup-falta');
       if (s) s.remove(); if (t) g.insertAdjacentElement('afterend', t);
     });
   }
+  function pqLivre(x) { if (!P.vai) pqPinta(x); }   // acabou uma gravação de fora: os botões voltam
   function pqMarca(x, cid, q, iso, v) {
     var k = cid + '|' + q, base = P.r[k] ? P.r[k].b : pqSalvo(x, cid, q, iso), o = clone(P.r[k] || base); delete o.b; o.v = v; delete P.ask[k]; P.msg = '';
     if (pqIgual(q, o, base)) delete P.r[k]; else { o.b = base; P.r[k] = o; }
@@ -545,7 +552,7 @@
   function pqFeito(k) { var o = P.r[k]; delete P.r[k]; return o; }
   // grava contrato por contrato; o que outra pessoa respondeu no meio não é trocado sem avisar
   function pqSalva(x, iso, ks, fim, pdf) {   // pdf: havia um PDF à espera desta resposta
-    if (P.vai || !ks.length) return; if (x.ocupado()) { x.api.toast('Há outra gravação em andamento: espere terminar.' + (pdf ? ' O PDF não foi enviado.' : ''), 4000); return; }
+    if (!ks.length) return; if (P.vai && !pdf) return; if (P.vai || x.ocupado()) { x.api.toast('Há outra gravação em andamento: espere terminar.' + (pdf ? ' O PDF não foi enviado.' : ''), 4000); return; }
     var cids = [], er = [], ch = [], nOk = 0, meu = P; ks.forEach(function (k) { var c = k.split('|')[0]; if (cids.indexOf(c) < 0) cids.push(c); });
     P.vai = true; P.msg = ''; x.desenha('manter');
     cids.reduce(function (pr, cid) {
@@ -605,8 +612,9 @@
     if (t.hasAttribute('data-pq-up')) {
       if (!fim) return true; var fs = [].slice.call(t.files || []), key = t.getAttribute('data-pq-up'), nome = t.getAttribute('data-pq-nome'), iso = P.iso, rf = x.relRef(), dono = t.getAttribute('data-c') + '|' + t.getAttribute('data-q'); t.value = '';
       if (!fs.length || !rf || x.seiEnt(iso)) return true;
-      var manda = function () { x.pq.envia(key, nome, fs, { n: rf.n }); x.pq.re('manter'); };   // o fim do envio já redesenha esta página, e só ela (semSolta)
-      if (P.r[dono]) pqSalva(x, iso, [dono], manda, true); else manda();   // a resposta vai antes do PDF
+      if (rf.iso !== iso) { x.api.toast('A medição mudou: o PDF não foi enviado. Escolha o arquivo de novo.', 5000); return true; }
+      var manda = function () { x.pq.envia(key, nome, fs, { n: rf.n }); };   // o fim do envio já redesenha esta página, e só ela (semSolta)
+      if (P.r[dono]) pqSalva(x, iso, [dono], manda, true); else { manda(); x.pq.re('manter'); }   // a resposta vai antes do PDF
       return true;
     }
     if (!t.hasAttribute('data-pq')) return false;
@@ -619,5 +627,5 @@
     return true;
   }
 
-  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, perguntas: perguntas, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
+  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, perguntas: perguntas, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, pqLivre: pqLivre, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
 })();
