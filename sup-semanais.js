@@ -244,13 +244,13 @@
 
   // o contrato no mês: serviços sem repetir (com as semanas de cada um), fotos com a legenda corrigida e os avisos
   function junto(x, cid, n, iso) {
-    var sm = doMes(iso), e = ed(iso, n), sv = [], fs = [], vistas = {}, ant = {}, sa = x.salvo(cid, x.mesSoma(iso, -1));
-    String((sa && sa.marcas) || '').split(' ').forEach(function (m) { if (m) ant[m] = 1; });
+    var sm = doMes(iso), e = ed(iso, n), sv = [], fs = [], vistas = {}, ant = {};
+    [-1, 1].forEach(function (p) { var i = x.mesSoma(iso, p), sa = x.salvo(cid, i); String((sa && sa.marcas) || '').split(' ').forEach(function (m) { if (m && !ant[m]) ant[m] = i; }); });   // v451: o mês seguinte também pode ter sido montado antes
     sm.forEach(function (r, i) {
       var c = r.cts[n]; if (!c) return;
       c.serv.forEach(function (t) { var k = letras(t), a = sv.filter(function (y) { return y.k === k; })[0]; if (!a) sv.push(a = { k: k, orig: t, w: [] }); if (a.w.indexOf(i) < 0) a.w.push(i); });
       c.fotos.forEach(function (f, j) {
-        var id = r.ini + '|' + n + '|' + j, m = e.foto[id] || {}, rep = vistas[f.m] ? 'repetida da semana ' + vistas[f.m] : ant[f.m] ? 'já saiu em ' + x.mesNome(x.mesSoma(iso, -1)).split(' de ')[0] : '';
+        var id = r.ini + '|' + n + '|' + j, m = e.foto[id] || {}, rep = vistas[f.m] ? 'repetida da semana ' + vistas[f.m] : ant[f.m] ? (ant[f.m] > iso ? 'já está em ' : 'já saiu em ') + x.mesNome(ant[f.m]).split(' de ')[0] : '';
         if (!vistas[f.m]) vistas[f.m] = periodo(r);
         fs.push({ id: id, w: i, leg: m.leg != null ? m.leg : f.leg, orig: f.leg, on: m.on != null ? m.on : !rep, rep: rep, b: f.b, m: f.m, pag: f.pag, arq: r.nome });
       });

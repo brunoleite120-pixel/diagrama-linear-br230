@@ -103,10 +103,9 @@
     // ---------------------------------------------------------------- a medição do pacote
     // a que está em montagem; sem rascunho, a última fechada que ainda não foi entregue; senão a seguinte (a da página Anexos)
     function escolheN() {
-      var r = X.msRasc(), u = X.msUlt(), w = X.trabN ? X.trabN() : null;
-      if (r) return r.n;
-      if (u && w === u.n) return u.n;   // v389 (Neon): a mesma regra da medição de trabalho (fechada e não entregue; a carga inicial conta como entregue)
-      return null;
+      // v451: com várias abertas, a próxima a ir para o SEI: a fechada mais antiga ainda não entregue; senão, a primeira aberta
+      var l = X.meds() || [], m = l.filter(X.msFalta)[0] || l.filter(function (x) { return x.estado === 'rascunho'; })[0];
+      return m ? m.n : null;
     }
     function med(n) {
       var l = X.meds() || [], m = l.filter(function (x) { return x.n === n; })[0] || null, rf = X.relRef();
@@ -115,7 +114,7 @@
       var o = { n: n, versao: m ? m.versao || 0 : 0, fechadaEm: m && m.fechada_em ? String(m.fechada_em) : '', ref: ref, ini: m && m.ini ? String(m.ini).slice(0, 10) : ref ? ref + '-01' : '', fim: m && m.fim ? String(m.fim).slice(0, 10) : fimP, estado: m ? m.estado : '', total: null, extenso: '' };
       var oa = m && m.dados && m.dados.oae, its = null;   // v419 (D9): o boletim desta medição, para avisar quando o "se aplica" do P09/P14A não bate
       if (m && m.estado === 'fechada' && m.dados) { o.total = m.dados.total; o.extenso = m.dados.extenso || (typeof m.dados.total === 'number' ? X.extenso(m.dados.total) : ''); its = m.dados.itens || null; }
-      else if (m && m.estado === 'rascunho' && X.msUlt()) { try { var c = X.msConta(X.msUlt(), m.dados || {}); o.total = c.total; o.extenso = c.extenso; its = c.itens; } catch (e) { /* sem conta */ } }
+      else if (m && m.estado === 'rascunho') { try { var c = X.msBase(m.n).dados; o.total = c.total; o.extenso = X.extenso(c.total); its = c.itens; } catch (e) { /* sem conta */ } }
       // (Neon, v419) a quantidade do produto no boletim (das OAEs ou digitada à mão, em qualquer das etapas)
       var qd = function (re) { return (its || []).filter(function (it) { return re.test(String(it.d || '').trim()); }).reduce(function (a, it) { return a + (Number(it.k) || 0); }, 0); };
       o.oae = { p09: oa && Array.isArray(oa.p09) ? oa.p09.length : 0, p14: oa && Array.isArray(oa.p14) ? oa.p14.length : 0,
@@ -336,7 +335,7 @@
       var rf = X.relRef();
       if (!rf) return X.tit('Pacote para o SEI', 'Falta a carga da 46ª em Nossa medição.');
       var m = med(rf.n), E = estado(m), ent = entLer(m.n), cel = X.anxCel(), ocupa = X.anxOcupa() || st.dipVai;
-      var en0 = escolheN(), dica = en0 && en0 !== m.n ? '<span class="sup-cinza">a que está fechando é a ' + ordinal(en0) + ' (troque no seletor Medição)</span>' : '';
+      var en0 = escolheN(), dica = en0 && en0 !== m.n ? '<span class="sup-cinza">a próxima a ir para o SEI é a ' + ordinal(en0) + ' (troque no seletor Medição)</span>' : '';
       var faltaZip = faltaDe(m, E);
       var bts = '<div class="pac-topo">' + dica +
         (cel ? '' : '<button type="button" class="btn primary" data-s="pac-zip"' + (E.tudo && !ocupa ? '' : ' disabled') + (E.tudo ? '' : ' title="Falta: ' + esc(faltaZip.join('; ')) + '"') + '>Baixar o pacote (.zip)</button>') + '</div>';
@@ -432,7 +431,7 @@
       if (ent && !corr) {
         return '<div class="pac-ent-ok"><span class="sup-sel ' + (ent.gravando ? 'az">gravando' : 'ok">entregue') + '</span><span>Processo SEI <b>' + esc(ent.processo) + '</b> · protocolada em <b>' + esc(dBr(ent.data)) + '</b></span>' +
           '<small class="sup-cinza">marcado por ' + esc(ent.por) + (ent.em ? ' em ' + esc(dBr(ent.em.slice(0, 10))) : '') + (ent.n > 1 ? ' · corrigido ' + (ent.n - 1) + (ent.n === 2 ? ' vez' : ' vezes') : '') + '</small>' +
-          (pode ? bt('Corrigir', 'pac-ent-corrige') : '') + '</div><p class="sup-nota">A ' + ordinal(m.n) + ' fica só leitura: não reabre em Nossa medição. A seguinte já pode começar.</p>' +
+          (pode ? bt('Corrigir', 'pac-ent-corrige') : '') + '</div><p class="sup-nota">A ' + ordinal(m.n) + ' fica só leitura: não reabre em Nossa medição.</p>' +
           (ent.gravando ? '' : X.medEntregue(m.n) ? '<p class="sup-nota">Mês travado no banco (dados do mês, ICM e reabrir).' + (ehAdm() ? ' ' + bt('Desfazer a entrega', 'pac-desfaz') : '') + '</p>'
             : '<p class="sup-nota sup-falta">O mês ainda não está travado no banco.' + (pode ? ' ' + bt('Travar o mês', 'pac-trava') : '') + (ehAdm() ? ' ' + bt('Desfazer a entrega', 'pac-desfaz') : '') + '</p>');
       }
@@ -444,7 +443,7 @@
       return '<div class="pac-ent-f"><label>Processo SEI<input type="text" data-pac-ent="proc" value="' + esc(v.proc) + '" placeholder="50602.00____/2026-__" inputmode="numeric" maxlength="20"></label>' +
         '<label>Data do protocolo<input type="date" data-pac-ent="data" value="' + esc(v.data) + '" max="' + hoje() + '"></label>' +
         bt(corr ? 'Corrigir a entrega da ' + ordinal(m.n) : 'Marcar a ' + ordinal(m.n) + ' como entregue', 'pac-ent', '', true) + (corr ? bt('Cancelar', 'pac-ent-cancela') : '') +
-        '<span class="sup-nota">a medição fica só leitura; a seguinte já pode começar</span></div>';
+        '<span class="sup-nota">a medição fica só leitura e não reabre</span></div>';
     }
     function cartaNome(m) { var d = hoje(); return 'CARTA ALT ' + (st.num[m.n] || 'XXX') + '-' + d.slice(0, 4) + ' - Encaminhamento da ' + m.n + 'ª medição - ' + d.slice(8, 10) + '.' + d.slice(5, 7) + '.' + d.slice(2, 4) + '.docx'; }
     function dipNome(m) { return 'Declaração Individual de Part. Magna e Enecon - ' + m.n + 'ª (' + (m.ref ? MESES[Number(m.ref.slice(5, 7)) - 1].slice(0, 3).toUpperCase() + '-' + m.ref.slice(2, 4) : '') + ').pdf'; }
@@ -554,8 +553,7 @@
     }
     function dipPodeMontar(m) {
       // (Sol, F5 2ª rodada) a medição de trabalho: a em montagem; sem ela, a última fechada ainda não entregue; senão a seguinte
-      var w = X.trabN ? X.trabN() : null;   // v389 (Neon): a medição de trabalho, a mesma regra das outras páginas
-      return w != null && m.n >= w;
+      return !!X.artRef() && !X.relFoi(m.n);   // v389 (Neon): a medição de trabalho, a mesma regra das outras páginas; v451: a fechada e não entregue conta, mesmo com a seguinte aberta
     }
     function dipPdf(m) {
       if (!dipPodeMontar(m)) return Promise.reject(new Error('a equipe guardada é a de hoje; para a ' + ordinal(m.n) + ' use o PDF das DIPs que foi enviado naquele mês'));

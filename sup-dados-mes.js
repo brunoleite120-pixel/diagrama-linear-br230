@@ -50,7 +50,7 @@
     var p = d && d[k];
     if (!p) return { st: 'falta', txt: 'falta' };
     if (p.conf) return { st: 'ok', txt: 'conferido ✓' };
-    return { st: 'copia', txt: (p.fonte && !d.copiadoDe ? 'importado' : 'copiado') + ' · conferir' };
+    return { st: 'copia', txt: (p.fonte && !d.copiadoDe ? 'importado' : p.de === '' ? 'em edição' : 'copiado') + ' · conferir' };
   }
   // a casa: estado, texto e para onde leva
   function casa(x, cid, col, iso) {
@@ -101,10 +101,10 @@
     if (!x.mesLido()) return { st: 'ler', txt: 'lendo…' };
     if (col === 'chuva') {
       if (d && d.chuva) return { st: 'ok', txt: '✓', tt: 'pluviometria do SIAC', ir: 'siac' };
+      if (d && d.chuvaEsc && x.chuvaVelha && x.chuvaVelha(cid, iso)) return { st: 'copia', txt: 'chegou outra', tt: 'a chuva de ' + x.mesNome(x.chuvaVelha(cid, iso)) + ' chegou depois da escolha: confira', ir: 'siac' };   // v451
       if (d && d.chuvaEsc) return { st: 'auto', txt: d.chuvaEsc.esc === 'prox' ? 'fica para depois' : 'usa a anterior', tt: 'decidido' + (d.chuvaEsc.por ? ' por ' + d.chuvaEsc.por : '') + '; o relatório diz isso', ir: 'siac' };   // v448: decidida não é falta (a mesma conta do "O que falta")
-      var ra = x.mesRow(cid, x.mesSoma(iso, -1));
-      // a mesma regra do "O que falta": só falta quando o mês anterior tinha chuva
-      return ra && ra.dados && ra.dados.chuva ? { st: 'falta', txt: 'falta', tt: 'falta a pluviometria do SIAC', ir: 'siac' } : { st: 'na', txt: 'sem no SIAC', tt: 'o mês anterior também não tem chuva no site', ir: 'siac' };
+      // a mesma regra do "O que falta": só falta quando o contrato já teve chuva no site (v451: não só no mês anterior, que também pode estar esperando)
+      return x.chuvaTeve(cid, iso) ? { st: 'falta', txt: 'falta', tt: 'falta a pluviometria do SIAC', ir: 'siac' } : { st: 'na', txt: 'sem no SIAC', tt: 'este contrato não teve chuva no site nos últimos 12 meses', ir: 'siac' };
     }
     if (col === 'equipe') {
       if (ps.indexOf('equipe') < 0) return { st: 'na', txt: /não foram escolhidos/.test(x.foraP14(cid)) ? 'decidir P14' : 'não se aplica', tt: x.foraP14(cid) };
@@ -208,12 +208,14 @@
     if (!lido) return '<div class="sup-dm">' + h + (x.mesErr() ? '' : '<p class="sup-nota">Lendo os meses das construtoras…</p>') + '</div>';
 
     // antes de começar / o que ainda dá para copiar
+    var sc = x.semComeco ? x.semComeco(iso) : '';   // v451: o mês anterior é de uma medição aberta que ainda não começou
     if (!iniciados.length) {
       h += '<section class="sup-dm-cx"><h4>Antes de começar<span>' + esc(cap(na)) + ' é o mês anterior</span></h4>' +
         (cop.length ? '<p>' + esc(cap(nm.replace(/ de \d{4}$/, ''))) + ' ainda não começou. O site copia de ' + esc(deMeses(x, iso, cop)) + ', para os ' + cop.length + ' contratos: equipes e equipamentos, notas de avaliação, check lists, textos do mês e o texto técnico dos Produtos 14. ' +
           'A chuva e a medição de cada construtora aparecem sozinhas quando a rotina do SIAC gravar; o ICM entra quando você importar.</p>' +
           (pode ? '<div class="sup-dm-bts"><button type="button" class="btn primary" data-s="dm-comeca"' + (ocup ? ' disabled' : '') + '>' + (S.vai ? 'Copiando…' : 'Começar ' + esc(nm.replace(/ de \d{4}$/, '')) + ' copiando ' + esc(deMeses(x, iso, cop))) + '</button>' +
             '<button type="button" class="btn" data-s="dm-escolher" aria-expanded="' + (S.painel === 'escolher') + '"' + (ocup ? ' disabled' : '') + '>Escolher o que copiar…</button></div>' : x.seiEnt(iso) ? '' : '<p class="sup-nota">Quem começa o mês: Administrador, engenheiro e auxiliar.</p>')
+          : sc ? '<p>' + esc(cap(na)) + ' ainda não começou. Comece ' + esc(na) + ' primeiro: este mês copia dele.</p><div class="sup-dm-bts"><button type="button" class="btn primary" data-s="mes-ir" data-v="' + esc(sc) + '"' + (ocup ? ' disabled' : '') + '>Ir para ' + esc(na) + '</button></div>'
           : '<p>' + esc(cap(na)) + ' não tem dados para copiar. Comece cada contrato na página do item (toque numa casa).</p>') + '</section>';
     }
     var it = pode ? cts.filter(function (cid) { var r = x.mesRow(cid, iso); return intacto(r && r.dados); }) : [], av = pode ? semSei(x, iso) : [], tr = ocup ? ' disabled' : '';
@@ -322,7 +324,7 @@
         }).join('') + '</div>' +
         (col ? (nA ? '<p style="margin-top:10px">Marcar <b>' + esc(nomeCol) + '</b> como conferido em <b>' + nA + (nA === 1 ? ' contrato' : ' contratos') + '</b>: ' + esc(A.l.map(function (y) { return rotCt(x, y.cid); }).join(', ')) + '. ' +
           'Quer dizer que alguém olhou cada um; o seu nome fica como quem salvou. Depois disso, "Desfazer o começo" deixa de valer nesses contratos.</p>' : '') +
-          (A.mud.length ? '<p' + (nA ? '' : ' style="margin-top:10px"') + '><b>Para olhar um por um:</b> ' + esc(eJunta(A.mud.map(function (cid) { return rotCt(x, cid); }))) + (A.mud.length === 1 ? ' mudou depois da cópia ou foi importado' : ' mudaram depois da cópia ou foram importados') + '. Toque na casa para abrir e conferir.</p>' : '') : '<p class="sup-nota" style="margin-top:10px">Escolha a coluna.</p>') +
+          (A.mud.length ? '<p' + (nA ? '' : ' style="margin-top:10px"') + '><b>Para olhar um por um:</b> ' + esc(eJunta(A.mud.map(function (cid) { return rotCt(x, cid); }))) + (A.mud.length === 1 ? ' está diferente do mês de onde veio (mudou aqui ou lá depois da cópia, ou foi importado)' : ' estão diferentes do mês de onde vieram (mudaram aqui ou lá depois da cópia, ou foram importados)') + '. Toque na casa para abrir e conferir.</p>' : '') : '<p class="sup-nota" style="margin-top:10px">Escolha a coluna.</p>') +
         '<div class="sup-dm-bts">' + (nA ? '<button type="button" class="btn primary" data-s="dm-marca-ok"' + (ocup ? ' disabled' : '') + '>' + (S.vai ? 'Marcando…' : 'Marcar ' + nA + ' como conferido' + (nA === 1 ? '' : 's')) + '</button>' : '') +
         '<button type="button" class="btn" data-s="dm-fecha">Cancelar</button></div></section>';
     }

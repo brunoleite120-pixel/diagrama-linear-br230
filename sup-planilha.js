@@ -290,6 +290,7 @@
           else if (vk.f || typeof vk.v !== 'number' || Math.abs(vk.v - kk) > 1e-12) { x = poe(x, 'K' + r, kk); mexidas++; } }
       }
       var difQ = []; (med.base || []).forEach(function (b) { var v9 = b.l >= 13 && b.l <= 148 && typeof b.m === 'number' ? valor(x, 'I' + b.l, ss) : null; if (v9 && v9.existe && !v9.f && Math.abs((Number(v9.v) || 0) - b.m) > 1e-4) difQ.push('linha ' + b.l + ' (planilha ' + (Number(v9.v) || 0) + ', site ' + b.m + ')'); });
+      if (med.baseSite && (difQ.length || difBase)) throw new Error('a planilha escolhida não é a da ' + (N - 1) + 'ª de agora (' + (difQ.length || difBase) + ' item(ns) com o acumulado diferente do site): monte a da ' + (N - 1) + 'ª de novo, abra no Excel, salve e escolha aqui');   // v451: com a anterior ainda aberta, o modelo guardado pode ter ficado velho
       if (difQ.length) av.push('Quantidade anterior diferente entre a planilha e o acumulado da ' + (N - 1) + 'ª no site: ' + difQ.slice(0, 6).join('; ') + (difQ.length > 6 ? ' e mais ' + (difQ.length - 6) : '') + '; valeu a da planilha.');   // v442
       if (contas.length) trocas.push('Boletim: ' + contas.length + ' item(ns) com o executado anterior escrito como conta receberam o acumulado da ' + (N - 1) + 'ª (' + contas.join(', ') + ')');
       if (difBase) av.push(difBase + ' item(ns) com o acumulado da ' + (N - 1) + 'ª diferente entre a planilha e o site: valeu o da planilha (executado anterior).');

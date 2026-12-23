@@ -6900,6 +6900,7 @@
       // v312: a nossa medição (tabelas med_sup e med_sup_uso, migração 35)
       medSupLer: function () { return window.Banco.medSupLer(banco.login.codigo); },
       medSupGravar: function (n, ref, ini, fim, dados, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupGravar(banco.login.codigo, n, ref, ini, fim, dados, versao); },
+      medSupTrazer: function (de, para) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupTrazer ? window.Banco.medSupTrazer(banco.login.codigo, de, para) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); },   // v451
       medSupFechar: function (n, versao, dados, uso) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupFechar(banco.login.codigo, n, versao, dados, uso); },
       medSupReabrir: function (n, motivo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupReabrir(banco.login.codigo, n, motivo); },
       medSupEntrega: function (n, processo, data, desfazer, motivo) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupEntrega ? window.Banco.medSupEntrega(banco.login.codigo, n, processo, data, desfazer, motivo) : Promise.reject(new Error('atualize o app')); },

@@ -226,6 +226,7 @@
     // v312: a nossa medição (migração 35)
     medSupLer: function (cred) { return rpc('med_sup_ler', { p_cred: cred }); },
     medSupGravar: function (cred, n, ref, ini, fim, dados, versao) { return rpc('med_sup_gravar', { p_cred: cred, p_n: n, p_ref: ref, p_ini: ini, p_fim: fim, p_dados: dados, p_versao: versao || 0 }); },
+    medSupTrazer: function (cred, de, para) { return rpc('med_sup_trazer', { p_cred: cred, p_de: de, p_para: para }); },   // v451 (migração 46)
     medSupFechar: function (cred, n, versao, dados, uso) { return rpc('med_sup_fechar', { p_cred: cred, p_n: n, p_versao: versao, p_dados: dados, p_uso: uso }); },
     medSupReabrir: function (cred, n, motivo) { return rpc('med_sup_reabrir', { p_cred: cred, p_n: n, p_motivo: motivo }); },
     // v376 (36): a entrega trava o mês no banco; histórico das gravações
