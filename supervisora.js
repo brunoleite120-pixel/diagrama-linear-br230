@@ -7164,6 +7164,7 @@
       o.oae = msOaeLimpa(d.oae); if (!o.oae) delete o.oae;   // v419 (F1)
       o.mem = msMemLimpa(d.mem); if (!o.mem) delete o.mem;   // v442
       o.p14x = p14Limpa(d.p14x); if (!o.p14x) delete o.p14x;   // v446
+      o.eqp = msEqpLimpa(d.eqp); if (!o.eqp) delete o.eqp;   // v455
       var nm = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0; };   // (Neon, v438) a escolha medido × levantado vai junto
       Object.keys(d.lev && typeof d.lev === 'object' ? d.lev : {}).forEach(function (l) {
         var y = d.lev[l]; if (!lin.test(l) || !y || typeof y !== 'object' || !nm(y.km) || !nm(y.k)) return;
@@ -7276,9 +7277,10 @@
       un(a.kr, b.kr).forEach(function (l) { if ((a.kr || {})[l] !== (b.kr || {})[l]) q++; });
       if (msOaeSig(a.oae) !== msOaeSig(b.oae)) q++;   // v419 (F1)
       if (p14Sig(a.p14x) !== p14Sig(b.p14x)) q++;   // v446
+      var ea = (msEqpLimpa(a.eqp) || {}).man || {}, eb = (msEqpLimpa(b.eqp) || {}).man || {}, cfE = 0; un(ea, eb).forEach(function (l) { if (JSON.stringify(ea[l] || null) !== JSON.stringify(eb[l] || null)) cfE++; });   // v455: decisões da comparação com a equipe
       var ma = msMemLimpa(a.mem) || {}, mb = msMemLimpa(b.mem) || {}; un(ma, mb).forEach(function (c) { if (JSON.stringify(ma[c] || null) !== JSON.stringify(mb[c] || null)) q++; });   // v442
       un(a.lev, b.lev).forEach(function (l) { if (JSON.stringify((a.lev || {})[l] || null) !== JSON.stringify((b.lev || {})[l] || null)) q++; });   // v437
-      var cf = 0; un(a.cop, b.cop).forEach(function (l) { if (!!(a.cop || {})[l] !== !!(b.cop || {})[l]) cf++; });
+      var cf = cfE; un(a.cop, b.cop).forEach(function (l) { if (!!(a.cop || {})[l] !== !!(b.cop || {})[l]) cf++; });
       var pares = function (d) { var o = {}; Object.keys(d.sel || {}).forEach(function (c) { (d.sel[c] || []).forEach(function (n) { o[c + ':' + n] = 'banco'; }); }); (d.mao || []).forEach(function (x) { o[x.c + ':' + x.n] = o[x.c + ':' + x.n] || 'mao'; }); return o; };
       var pa = pares(a), pb = pares(b), m = 0;
       un(pa, pb).forEach(function (x) { if (pa[x] !== pb[x]) m++; });
@@ -7289,7 +7291,7 @@
       if (!api.pode()) return '';
       var k = msRecChave(), l = msRecLista(k); if (!l.length) return '';
       var onde = msRecSoMem[k] ? 'só nesta janela (o aparelho não deixou guardar: não recarregue a página antes de decidir)' : 'neste aparelho';
-      var rb = msRasc(), bd = rb && rb.dados ? { k: rb.dados.k || {}, kr: rb.dados.kr || {}, cop: rb.dados.cop || {}, sel: rb.dados.sel || {}, mao: rb.dados.mao || [], oae: rb.dados.oae || null, mem: rb.dados.mem || null, p14x: rb.dados.p14x || null, lev: rb.dados.lev || {}, ini: String(rb.ini || '').slice(0, 10), fim: String(rb.fim || '').slice(0, 10) } : null;
+      var rb = msRasc(), bd = rb && rb.dados ? { k: rb.dados.k || {}, kr: rb.dados.kr || {}, cop: rb.dados.cop || {}, sel: rb.dados.sel || {}, mao: rb.dados.mao || [], oae: rb.dados.oae || null, mem: rb.dados.mem || null, p14x: rb.dados.p14x || null, eqp: rb.dados.eqp || null, lev: rb.dados.lev || {}, ini: String(rb.ini || '').slice(0, 10), fim: String(rb.fim || '').slice(0, 10) } : null;
       return l.map(function (rc) {
         var quando = msRecHora(rc.em), bD = '<button type="button" class="btn small" data-s="ms-rec-desc" data-id="' + esc(rc.id) + '">Descartar a minha</button>';
         if (msVai) return '<div class="sup-ms-rec" role="status"><p><b>A sua edição da ' + esc(ordinal(rc.n)) + ' ficou guardada ' + esc(onde) + '.</b> Lendo a versão do banco…</p></div>';
@@ -7425,7 +7427,7 @@
       var r = msRasc(); if (msR && !msR.novo && !msSujo && r && r.n !== msR.n) msR = null;
       if (msR) return msR;
       if (r) msR = { n: r.n, ref: r.ref, ini: String(r.ini || '').slice(0, 10), fim: String(r.fim || '').slice(0, 10), versao: r.versao,
-        dados: msUneMao(JSON.parse(JSON.stringify({ k: r.dados.k || {}, kr: r.dados.kr || {}, cop: r.dados.cop || {}, sel: r.dados.sel || {}, mao: r.dados.mao || [], lev: r.dados.lev || {}, oae: msOaeLimpa(r.dados.oae), mem: msMemLimpa(r.dados.mem), p14x: p14Limpa(r.dados.p14x) }))), motivo: r.motivo };   // v419: e as OAEs do mês
+        dados: msUneMao(JSON.parse(JSON.stringify({ k: r.dados.k || {}, kr: r.dados.kr || {}, cop: r.dados.cop || {}, sel: r.dados.sel || {}, mao: r.dados.mao || [], lev: r.dados.lev || {}, oae: msOaeLimpa(r.dados.oae), mem: msMemLimpa(r.dados.mem), p14x: p14Limpa(r.dados.p14x), eqp: msEqpLimpa(r.dados.eqp) }))), motivo: r.motivo };   // v419: e as OAEs do mês
       return msR;
     }
     function ctCurto(cid) { var c = ct(cid); return c ? (api.ctNumero(c) || api.ctNome(c)) : cid.replace(/^ct-/, 'CT '); }
@@ -7454,7 +7456,9 @@
           '<p class="sup-nota">O site copia da ' + ordinal(u.n) + ' as quantidades que são decisão do mês (para você conferir; o P09 e os Produtos 12 a 18 se escolhem de novo em cada mês), calcula as de regra fixa e lista as medições das construtoras que ainda não entraram.</p>' : '<p class="sup-nota">Nenhuma medição em andamento.</p>') +
           msExcelSec(u.n, true) + msResumoItens(u.dados.itens, u.n) + p14Resumo(u.dados, u.n) + msOaeResumo(u.dados, u.n);
       }
-      var e = msEdita(), c = msConta(u, e.dados), disp = msDisp(u, e.ref, e);
+      var e = msEdita(), c = msConta(u, e.dados);
+      if (msEq.on) return msEqPg(u, e, c, pode);   // v455
+      var disp = msDisp(u, e.ref, e);
       return cab + hist + msMudou(u, e) + msRecAviso(e) + (e.motivo ? '<p class="sup-nota sup-falta">Reaberta: ' + esc(e.motivo) + '</p>' : '') +
         '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(e.n) + ' medição · ' + esc(refNome(e.ref)) + '</h4><span class="sup-sel' + (e.novo ? ' lar">ainda não salva' : '">rascunho') + '</span></div>' +
           (pode ? '<div class="sup-ms-per"><label>Período <input type="date" data-msp="ini" value="' + esc(e.ini) + '"></label><label>a <input type="date" data-msp="fim" value="' + esc(e.fim) + '"></label></div>'
@@ -7820,7 +7824,7 @@
         return '<tr' + (it.k ? '' : ' class="sup-cinza"') + '><td>' + esc(it.d) + '</td><td class="n">' + esc(it.un) + '</td><td class="n sup-ms-q">' + q + '</td>' +
           '<td class="n">' + dinheiro(it.lv) + '</td><td class="n">' + qtd(it.m) + (it.qc ? ' <small>de ' + qtd(it.qc) + '</small>' : '') + '</td></tr>' + msLevCx(e, it, pode);
       }).join('');
-      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Boletim do mês</h4><button type="button" class="btn" data-s="ms-todos">' + (msTodos ? 'Só os que mudam' : 'Todos os ' + c.itens.length + ' itens') + '</button></div>' +
+      return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Boletim do mês</h4><button type="button" class="btn sup-rel-pc" data-s="ms-eq">Comparar com a equipe</button><button type="button" class="btn" data-s="ms-todos">' + (msTodos ? 'Só os que mudam' : 'Todos os ' + c.itens.length + ' itens') + '</button></div>' +
         '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-ms-bol sup-fix1"><table><thead><tr><th>Item</th><th class="n">Un.</th><th class="n">Quantidade do mês</th><th class="n">Valor do mês</th><th class="n">Acumulado</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         '<p class="sup-nota">Valor = quantidade × preço unitário, com os centavos cortados nos itens em que a planilha corta. Executado anterior = acumulado da ' + ordinal(u.n) + '.</p></section>';
     }
@@ -7995,6 +7999,7 @@
       var lv0 = msLevVale(e.ref, e.dados, c.itens); if (e.dados.lev) e.dados.lev = lv0; if (Object.keys(lv0).length) dados.lev = lv0;   // v437: a escolha medido × levantado
       var me0 = msMemLimpa(e.dados.mem); if (me0) dados.mem = me0;   // v442
       var p40 = e.n > 46 ? p14Limpa(e.dados.p14x) : null; if (p40) dados.p14x = p40;   // v446
+      var eq0 = msEqpLimpa(e.dados.eqp); if (eq0) dados.eqp = eq0;   // v455: o que foi mantido na comparação com a planilha da equipe
       var oa0 = msOaeLimpa(e.dados.oae); if (oa0) dados.oae = oa0;   // v419 (F1): as OAEs do mês ficam na medição (e, fechada, valem como já medidas)
       return { dados: dados, c: c };
     }
@@ -8091,6 +8096,7 @@
     function msAcao(a, b) {
       var u = msUlt();
       if (a === 'ms-todos') { msTodos = !msTodos; desenha('manter'); return; }
+      if (/^ms-eq(-volta|-ir)?$/.test(a)) { msEqAcao(a, b); return; }   // v455: abrir e voltar também para quem só consulta
       if (a === 'ms-xl-monta') { var nX = Number(b.dataset.n), mX = msModLe(nX - 1).v; if (!mX || (msXl && msXl.vai)) return; var aX; try { aX = new File([mX.blob], mX.nome, { type: mX.blob.type }); } catch (eF) { aX = mX.blob; aX.nome = mX.nome; } msExcel(nX, aX); return; }   // v447
       if (a === 'ms-oae-ir') {   // v419: da lista das OAEs (T12), na medição de trabalho (o seletor vai junto)
         var aW = oaCtx().medOae(); ir('medsup'); if (pg !== 'medsup') return;   // v451: a medição escrita no botão, e não a primeira aberta
@@ -8115,6 +8121,7 @@
       }
       if (a === 'ms-traz') { msTraz(b.dataset.c, Number(b.dataset.n)); return; }
       if (a === 'ms-oae-tira') { msOaeMarca(b.dataset.t, b.dataset.v, false); return; }
+      if (a.indexOf('ms-eq-') === 0) { msEqAcao(a, b); return; }   // v455: mexe no rascunho: só depois das travas de quem edita e de gravando
       if (a === 'ms-regra') { var er = msEdita(); if (er && er.dados.kr) { delete er.dados.kr[b.dataset.l]; msSujo = true; desenha('manter'); } return; }
       if (a === 'ms-lev-icm') { var eI = msEdita(); if (eI) selMed(eI.ref.slice(0, 7) + '-01'); ir('icm'); return; }
       if (a === 'ms-mem-mais' || a === 'ms-mem-tira') {   // v442
@@ -8272,6 +8279,132 @@
     // v389 (Neon, 2ª): sair da Nossa medição larga a edição; se era a seguinte começada só na tela, o mês automático volta para a de trabalho
     function msLarga() { var novo = !!(msR && msR.novo); msR = null; msSujo = false; msLevAb = null; msLevTx = null; if (!msOaeVai) { msOaeCand = null; msOaeDuas = {}; } if (novo) mesTela(msFim() ? String(msFim().ref).slice(0, 7) + '-01' : mesPadrao()); }   // (Neon, 2ª) ao voltar, a medida escolhida na OAE já aparece
     function msSai() { return !msSujo || window.confirm('A medição tem mudanças não salvas. Sair sem salvar?'); }
+
+    // ---------------- v455 (prancha 10 da proposta geral): comparar com a planilha da equipe. A pessoa escolhe o Excel, o site lê no próprio aparelho
+    // (sup-equipe.js) e mostra item a item o que difere do rascunho; nada na planilha muda e nada se aplica de uma vez. "Usar" põe a quantidade da equipe
+    // no rascunho (só vale depois de Salvar); "Manter" guarda na medição (dados.eqp.man) que a diferença foi vista, com os dois números: se um mudar, ela
+    // volta. P14C, P14D e P14E vêm dos contratos do mês, e o P09 e o P14A das OAEs do mês, quando já escolhidas: ali o botão leva à escolha.
+    // É uma vista da Nossa medição (pg continua 'medsup'): as travas de sair sem salvar são as mesmas.
+    var msEq = { on: false }, eqP = null;
+    function comEquipe() {
+      if (window.SupEquipe) return Promise.resolve(window.SupEquipe);
+      if (eqP) return eqP;
+      eqP = new Promise(function (ok, no) {
+        var sc = document.createElement('script'); sc.src = 'sup-equipe.js';
+        sc.onload = function () { if (window.SupEquipe) ok(window.SupEquipe); else { eqP = null; no(new Error('leitor incompleto')); } };
+        sc.onerror = function () { eqP = null; sc.remove(); no(new Error('sem sinal para carregar o leitor da planilha')); };
+        document.head.appendChild(sc);
+      });
+      return eqP;
+    }
+    function msEqpLimpa(x) {   // só passa o que tem o formato da decisão (vem do banco ou de uma cópia guardada no aparelho)
+      if (!x || typeof x !== 'object' || !x.man || typeof x.man !== 'object') return null;
+      var o = {}, tem = false, nm = function (v) { return typeof v === 'number' && isFinite(v); };
+      Object.keys(x.man).slice(0, 200).forEach(function (l) {
+        var y = x.man[l]; if (!/^[A-Za-z0-9._\-]{1,24}$/.test(l) || !y || !nm(y.s) || !nm(y.e)) return;
+        o[l] = { s: y.s, e: y.e, por: String(y.por || '').slice(0, 80), em: String(y.em || '').slice(0, 30) }; if (typeof y.c === 'string' && y.c) o[l].c = y.c.slice(0, 200); tem = true;
+      });
+      return tem ? { man: o } : null;
+    }
+    function msEqLe(file) {
+      if (!file || msEq.vai) return;
+      var se = anxSess(), q = msEq = { on: true, vai: true, ses: se, nome: String(file.name || 'planilha').slice(0, 160), salva: file.lastModified ? new Date(file.lastModified).toISOString() : '', us: {} };
+      desenha('manter');
+      Promise.all([comLeitor(), comEquipe()]).then(function (x) { return x[0].ler(file).then(function (w) { return x[1].ler(w.abas, file.name); }); })
+        .then(function (r) { q.eq = r; }, function (er) { q.err = erroTxt(er); })
+        .then(function () { q.vai = false; if (msEq === q && msVivo()) desenha('manter'); });
+    }
+    function msEqMan(e, it, y) { var m = ((e.dados.eqp || {}).man || {})[it.l]; return m && Math.abs(m.s - it.k) < 1e-6 && Math.abs(m.e - y.k) < 1e-6 && (m.c || '') === msEqCts(e, it) ? m : null; }
+    function msEqCts(e, it) { var c = msMemCod(it.d); return msEqP14(e, it) ? (((p14Limpa(e.dados.p14x) || {})[c]) || []).filter(function (y) { return y[1] > 0; }).map(function (y) { return y[0]; }).sort().join(',') : ''; }   // no P14 a decisão vale para os contratos daquele dia
+    function msEqP14(e, it) { return e.n > 46 && P14_K.indexOf(msMemCod(it.d)) >= 0; }
+    function msEqOae(e, it) { return !!(it.oae || msOaeProdTem(e.dados, it)); }
+    function msEqProd(it) { var c = pCod(it.d), nm = String(it.d || '').replace(/^PRODUTO\s*\d+\s*-?\s*(?:[A-Z](?![A-Za-zÀ-ú]))?/i, '').replace(/^[\s-]*(?:4ª e 5ª ETAPA|\d+ª ADEQUAÇÃO)?[\s-]*/i, ''), et = /4ª e 5ª ETAPA|\d+ª ADEQUAÇÃO/i.exec(it.d); return '<b>' + esc(c ? 'P' + c : String(it.d).slice(0, 30)) + '</b> <small title="' + esc(it.d) + '">' + esc(nm.length > 70 ? nm.slice(0, 68) + '…' : nm) + (et ? ' · ' + esc(et[0].toLowerCase()) : '') + '</small>'; }
+    function msEqSite(u, e, it) {
+      if (msEqP14(e, it)) {
+        if (!it.k) return p14Limpa(e.dados.p14x) ? 'nenhum contrato' : 'sem quantidade';
+        var k4 = msMemCod(it.d), l4 = p14Limpa(e.dados.p14x) ? ((e.dados.p14x[k4]) || []).filter(function (y) { return y[1] > 0; }) : null;
+        return '<b>' + qtd(it.k) + '</b>' + (l4 ? '<small>' + esc(l4.map(function (y) { return p14Rot(y[0]); }).join(', ')) + '</small>' : '<small class="sup-falta">copiado da ' + ordinal(u.n) + ', sem contrato escolhido</small>');
+      }
+      if (it.oae) { var p9 = MS_OAE.p09.test(String(it.d).trim()), no = p9 ? e.dados.oae.p09.length : e.dados.oae.p14.length; return '<b>' + qtd(it.k) + '</b><small>' + no + (p9 ? (no === 1 ? ' OAE' : ' OAEs') : no === 1 ? ' inspeção' : ' inspeções') + ' do mês</small>'; }
+      return it.k ? '<b>' + qtd(it.k) + '</b>' + ((e.dados.cop || {})[it.l] ? '<small class="sup-falta">copiado da ' + ordinal(u.n) + '</small>' : '') : MS_OAE.p09.test(String(it.d).trim()) ? 'nenhuma OAE' : 'sem quantidade';
+    }
+    function msEqDela(y) {   // o que a planilha mede, com o que a memória dela diz que foi
+      if (!y.k) return 'não mede';
+      var m = (msEq.eq.mem || {})[window.SupEquipe.cod(y.d)], t = '';
+      if (m) { var li = m.li.filter(function (z) { return z.e; }); t = /^PRODUTO\s*0?9(?!\d)/i.test(y.d) && li.length > 2 ? li.length + ' pontes: ' + li.map(function (z) { return z.e; }).join(', ') : li.length > 1 ? li.map(function (z) { return z.e; }).join('; ') : m.t; }
+      return '<b>' + qtd(y.k) + '</b>' + (y.un && y.un.length < 7 ? ' ' + esc(y.un) : '') + (t ? '<small title="' + esc(t) + '">' + esc(t.length > 130 ? t.slice(0, 128) + '…' : t) + '</small>' : '');
+    }
+    function msEqSinal(v) { return !v ? '0,00' : (v > 0 ? '+' : '−') + dinheiro(Math.abs(v)).replace('R$ ', ''); }
+    function msEqPg(u, e, c, pode) {
+      var X = '.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', q = msEq, ok = !!q.eq && q.ses === anxSess();
+      var up = function (t, cl) { return '<label class="btn sup-up' + (cl || '') + '"' + (q.vai ? ' aria-disabled="true"' : '') + '>' + t + '<input type="file" accept="' + X + '" data-ms-eq' + (q.vai ? ' disabled' : '') + '></label>'; };
+      var cab = tit('Comparar com a planilha da equipe', 'O site lê a planilha escolhida, só neste aparelho. Nada nela é alterado.', '<div class="sup-hb"><button type="button" class="btn" data-s="ms-eq-volta">‹ Nossa medição</button>' + (ok || q.err ? up('Escolher outra planilha') : '') + '</div>');
+      if (q.vai) return cab + '<p class="sup-nota" role="status">Lendo ' + esc(q.nome) + '…</p>';
+      if (q.err && q.ses === anxSess()) return cab + '<p class="sup-nota sup-falta" role="alert">Não deu para ler ' + esc(q.nome) + ': ' + esc(q.err) + '.</p>';
+      if (!ok) return cab + '<section class="sup-mes-sec"><p class="sup-nota">Escolha o Excel da ' + ordinal(e.n) + ' feito pela equipe. O site compara cada item do Boletim com o rascunho e mostra só o que difere.</p><p>' + up('Escolher a planilha da ' + ordinal(e.n), ' primary') + '</p></section>';
+      var E = q.eq, nP = E.n || E.nNome;
+      if (nP !== e.n) {
+        var oM = nP && medN(nP);
+        return cab + '<p class="sup-prov"><b>' + (nP ? 'Esta planilha é da ' + ordinal(nP) + ', e a medição na tela é a ' + ordinal(e.n) + '.' : 'Não achei o número da medição nesta planilha.') + '</b> ' + esc(q.nome) + '. ' + (oM && oM.estado === 'rascunho' ? 'Troque a medição no alto da coluna ou escolha a planilha da ' + ordinal(e.n) + '.' : 'Escolha a planilha da ' + ordinal(e.n) + '.') + '</p>';
+      }
+      if (q.de !== e) { q.de = e; q.us = {}; }   // outra edição na tela: não há o que desfazer
+      var r = window.SupEquipe.comparar(c.itens, E), tr = msGrav ? ' disabled data-trav-grav' : '', dec = 0;
+      var ls = r.pares.filter(function (p) { return p.dk || p.dv || q.us[p.it.l] || (msEqP14(e, p.it) && p.it.k > 0); });
+      var lin = ls.map(function (p) {
+        var it = p.it, y = p.eq, n9 = '<small>o relatório do P09 ainda pede escolher as OAEs do mês</small>', p9 = MS_OAE.p09.test(String(it.d).trim()), man = msEqMan(e, it, y), us = q.us[it.l] && !p.dk, p14 = msEqP14(e, it), oa = msEqOae(e, it), bt = '';
+        if (us || man) dec++;
+        if (us) bt = '<span class="sup-sel ok">usado da equipe</span>' + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-eq-desf" data-l="' + it.l + '"' + tr + '>desfazer</button>' : '') + (p9 && it.k && !oa ? n9 : '');
+        else if (man) bt = '<span class="sup-sel az">mantido</span>' + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-eq-desm" data-l="' + it.l + '"' + tr + '>desfazer</button>' : '') + (man.por ? '<small>por ' + esc(man.por) + (man.em ? ' em ' + esc(dBr(man.em.slice(0, 10))) : '') + '</small>' : '');
+        else if (!pode) bt = '<span class="sup-sel lar">difere</span>';
+        else bt = (p14 ? '<button type="button" class="btn small" data-s="ms-eq-ir" data-v="supMs14">Contratos do mês</button>' : oa ? '<button type="button" class="btn small" data-s="ms-eq-ir" data-v="supMsOae">OAEs do mês</button>'
+          : p.dk ? '<button type="button" class="btn small" data-s="ms-eq-usar" data-l="' + it.l + '" aria-label="Usar a quantidade da equipe em ' + esc(pCod(it.d)) + '"' + tr + '>Usar</button>' : '') +
+          '<button type="button" class="btn small" data-s="ms-eq-man" data-l="' + it.l + '" aria-label="Manter a quantidade do site em ' + esc(pCod(it.d)) + '"' + tr + '>Manter</button>' +
+          (p14 && !p.dk ? '<small>mesma quantidade: confira o contrato</small>' : p9 && !oa && y.k ? n9 : '');
+        return '<tr><td>' + msEqProd(it) + '</td><td>' + msEqSite(u, e, it) + '</td><td class="d">' + msEqDela(y) + '</td><td class="n v">' + msEqSinal(p.dv) + '</td><td class="b">' + bt + '</td></tr>';
+      }).join('');
+      var falta = ls.length - dec, ig = r.pares.filter(function (p) { return ls.indexOf(p) < 0 && (p.it.k || p.eq.k); }).length;
+      var T = '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(e.n) + ', item a item</h4><span class="sup-sel ' + (falta ? 'lar">' + falta + ' para decidir' : 'ok">' + (ls.length ? 'tudo decidido' : 'tudo igual')) + '</span></div>' +
+        (ls.length ? '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-fix1"><table class="sup-eq"><thead><tr><th>Item</th><th>No site</th><th>Planilha da equipe</th><th class="n">Diferença (R$)</th><th></th></tr></thead><tbody>' + lin + '</tbody>' +
+          '<tfoot><tr><td>Total da ' + ordinal(e.n) + '</td><td>' + dinheiro(r.total) + '</td><td>' + dinheiro(E.total) + '</td><td class="n v">' + msEqSinal(r2(E.total - r.total)) + '</td><td></td></tr></tfoot></table></div>' : '<p class="sup-nota">Todas as quantidades e valores do mês são iguais: ' + dinheiro(r.total) + '.</p>') +
+        (ls.length ? '<p class="sup-nota">' + (ig === 1 ? 'Um item medido é igual' : ig + ' itens medidos são iguais') + ' nos dois. "Usar" muda só o rascunho e vale depois de Salvar.</p>' : '') + '</section>';
+      var nv = r.ant.filter(function (x) { return !x.arred; }), ar = r.ant.filter(function (x) { return x.arred; });
+      var U = '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Acumulado até a ' + ordinal(u.n) + '</h4><span class="sup-sel ' + (nv.length ? 'lar">' + nv.length + (nv.length === 1 ? ' diferente' : ' diferentes') : 'ok">confere') + '</span></div>' +
+        (nv.length ? '<div class="sup-tab sup-fix1"><table class="sup-eq"><thead><tr><th>Item</th><th class="n">No site</th><th class="n">Planilha da equipe</th><th class="n">Falta no site</th></tr></thead><tbody>' + nv.map(function (x) { return '<tr><td>' + msEqProd(x.it) + '</td><td class="n">' + qtd(x.it.ia) + '</td><td class="n">' + qtd(x.eq.ia) + '</td><td class="n v">' + (x.d > 0 ? '' : '−') + qtd(Math.abs(x.d)) + (x.it.un ? ' ' + esc(x.it.un) : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+          '<p class="sup-nota">' + (u.prov ? 'A ' + ordinal(u.n) + ' ainda está em rascunho: abra a ' + ordinal(u.n) + ' e compare com a planilha dela.' : 'A ' + ordinal(u.n) + ' está fechada: o acerto não se faz nesta tela.') + '</p>'
+          : '<p class="sup-nota">O executado anterior é o mesmo nos dois: ' + dinheiro(r.antSite) + (Math.abs(r.antSite - r.antEq) > 0.02 ? ' no site e ' + dinheiro(r.antEq) + ' na planilha' : '') + '.</p>') +
+        (ar.length ? '<p class="sup-nota">Só arredondamento em ' + ar.map(function (x) { return 'P' + esc(pCod(x.it.d)) + ' (' + qtd(x.it.ia) + ' × ' + qtd(x.eq.ia) + ')'; }).join(', ') + '.</p>' : '') + '</section>';
+      var F = r.semPar.concat(r.sobra).length ? '<p class="sup-prov"><b>Itens sem par:</b> ' + r.semPar.map(function (it) { return esc(String(it.d).slice(0, 50)) + ' (só no site)'; }).concat(r.sobra.map(function (y) { return esc(y.d.slice(0, 50)) + ' (só na planilha, linha ' + y.r + ')'; })).join('; ') + '.</p>' : '';
+      return cab + msRecAviso(e) + T + F + (c.avisos.length ? '<ul class="sup-ms-av">' + c.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') + U +
+        '<p class="sup-prov"><b>Origem:</b> ' + esc(q.nome) + (q.salva ? ', salva em ' + esc(msRecHora(q.salva)) : '') + '. O site não guarda a planilha: a comparação vale enquanto esta janela estiver aberta.</p>' +
+        (pode ? '<div class="sup-pe"><span class="sup-st">' + (msGrav ? 'Gravando…' : msSujo ? 'Mudanças não salvas' : '') + '</span><button type="button" class="btn primary" data-s="ms-salvar"' + (msGrav ? ' disabled' : '') + '>Salvar rascunho</button></div>' : '');
+    }
+    function msEqAcao(a, b) {   // os botões da comparação; true = era dela
+      if (a === 'ms-eq') { msEq.on = true; desenha(); return true; }
+      if (a === 'ms-eq-volta') { msEq.on = false; desenha(); return true; }
+      if (a === 'ms-eq-ir') { msEq.on = false; if (b.dataset.v === 'supMsOae') msOaeAb = true; desenha(); var id = b.dataset.v; setTimeout(function () { var s = f && f.querySelector('#' + id); if (s) s.scrollIntoView({ block: 'start' }); }, 60); return true; }
+      if (!/^ms-eq-(usar|man|desf|desm)$/.test(a)) return false;
+      var u = msUlt(), e = msEdita(), l = b.dataset.l; if (!api.pode() || !u || !e || !msEq.eq || (msEq.eq.n || msEq.eq.nNome) !== e.n) return true;
+      var p = window.SupEquipe.comparar(msConta(u, e.dados).itens, msEq.eq).pares.filter(function (x) { return String(x.it.l) === l; })[0]; if (!p) return true;
+      var it = p.it, d = e.dados, c4 = msMemCod(it.d), us = msEq.us = msEq.us || {}, CH = ['k', 'kr', 'cop'];
+      if (a === 'ms-eq-usar') {
+        if (msEqP14(e, it) || msEqOae(e, it)) return true;
+        var antes = {}; CH.forEach(function (x) { if (d[x] && d[x].hasOwnProperty(l)) antes[x] = d[x][l]; });
+        var rg = msRegra(it), v = p.eq.k, memo = '';
+        if (rg) { d.kr = d.kr || {}; if (Math.abs(v - rg[1](d.sel || {}, d)) < 1e-6) delete d.kr[l]; else d.kr[l] = v; } else { if (v) d.k[l] = v; else delete d.k[l]; if (d.cop) delete d.cop[l]; }
+        // a memória de cálculo do produto, quando ainda está em branco, recebe o que a da equipe diz
+        var m = c4 && v ? (msEq.eq.mem || {})[c4] : null, y0 = m ? (d.mem || {})[c4] : null;
+        if (m && (m.t || m.li.length) && !(y0 && (String(y0.t || '').trim() || (y0.li || []).length))) { var lm = msMemLimpa((function () { var o = {}; o[c4] = m; return o; })()); if (lm) { msMemObj(e, c4); d.mem[c4] = lm[c4]; antes.mem = c4; antes.memJ = JSON.stringify(lm[c4]); memo = ' A descrição da memória de cálculo veio junto: confira em Memórias por demanda.'; } }
+        us[l] = antes; if (d.eqp && d.eqp.man) delete d.eqp.man[l];
+        api.toast('P' + pCod(it.d) + ': ' + (v ? qtd(v) : 'nada') + ' no rascunho. Falta Salvar.' + memo, memo ? 7000 : 3500);
+      } else if (a === 'ms-eq-desf') {
+        var x0 = us[l]; if (!x0) return true;
+        CH.forEach(function (x) { if (x0.hasOwnProperty(x)) { d[x] = d[x] || {}; d[x][l] = x0[x]; } else if (d[x]) delete d[x][l]; });
+        if (x0.mem && d.mem && JSON.stringify(d.mem[x0.mem]) === x0.memJ) delete d.mem[x0.mem];   // o que a pessoa já mexeu na descrição fica
+        delete us[l];
+      } else if (a === 'ms-eq-man') { d.eqp = msEqpLimpa(d.eqp) || { man: {} }; d.eqp.man[l] = { s: it.k, e: p.eq.k, por: api.nome(), em: new Date().toISOString() }; var c14 = msEqCts(e, it); if (c14) d.eqp.man[l].c = c14; delete us[l]; }
+      else if (d.eqp && d.eqp.man) delete d.eqp.man[l];
+      msSujo = true; desenha('manter'); return true;
+    }
 
     // ---------------- previsto e realizado (v314): a tabela "valores previstos e realizados" e a Curva S de cada contrato do Produto 02.
     // Previsto do mês = PI ÷ prazo em meses (pedido de 08/12: "como na 46ª", 558 = R$ 54.649.000 ÷ 36). PI e prazo vêm do SIAC (os vigentes,
@@ -8998,6 +9131,7 @@
     }
     function ir(v) {
       // v383 (N14): tocar de novo na página aberta só volta ao alto; refazer a página apagava o que estava digitado
+      if (v === 'medsup' && pg === v && msEq.on && !msGrav) { msEq.on = false; desenha(); return; }   // v455: o menu volta da comparação para a medição; o que mudou fica
       if (v === pg) { var p0 = f && f.querySelector('.sup-pg'); if (p0) p0.scrollTop = 0; return; }
       if (msFazV) { api.toast('Gravando a medição: espere terminar.', 3000); return; }   // v451: a resposta pode trocar o mês da tela
       if (sujo && !window.confirm(sujoMsg())) return;
@@ -9007,7 +9141,7 @@
       if (eqR && eqSujo && v !== pg && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return;
       if (v !== pg && !mesSai()) return;
       if (v !== pg && pg === 'medsup' && !msSai()) return;
-      if (v !== pg) { ctSiac = false; eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; if (pg === 'medsup') msLarga(); }
+      if (v !== pg) { ctSiac = false; eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; msEq.on = false; if (pg === 'medsup') msLarga(); }
       if (v !== pg && pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return; window.SupOaes.sai(); }   // v376
       ftAb = ''; ftMotAb = ''; ftMg++;   // v441: a janela das fotos não volta sozinha
       pcAb = ''; pcTodas = false;   // v452
@@ -9063,7 +9197,7 @@
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
       icmMesErr = {}; dmErr = ''; pacErr = '';   // (Neon, v390/v391) reabrir a janela tenta de novo
       if (window.SupDadosMes) window.SupDadosMes.zera();   // v450
-      mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msLida = false; msR = null; msSujo = false; msErr = ''; msGrav = false; msFazV = false; msXl = null; msAbre++; msOaeAb = false; msOaeCand = null; msOaeVai = false; msOaeErr = ''; msOaeLe = {}; msLevAb = null; msLevTx = null; icmListaErr = false; chCola = ''; chColaT = ''; chTodos = false; chGrav = false; ftAb = ''; ftMotAb = ''; ftVai = false; ftMg++; pvDados = {}; pvErr = {}; pvVai = {}; ssEst = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera();
+      msEq = { on: false }; mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msLida = false; msR = null; msSujo = false; msErr = ''; msGrav = false; msFazV = false; msXl = null; msAbre++; msOaeAb = false; msOaeCand = null; msOaeVai = false; msOaeErr = ''; msOaeLe = {}; msLevAb = null; msLevTx = null; icmListaErr = false; chCola = ''; chColaT = ''; chTodos = false; chGrav = false; ftAb = ''; ftMotAb = ''; ftVai = false; ftMg++; pvDados = {}; pvErr = {}; pvVai = {}; ssEst = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera();
       // v402 (C15): virou o aparelho ou mudou a largura da janela: a página se refaz no jeito certo (celular ou computador), sem perder rolagem nem o que se digita
       mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
       try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
@@ -9194,6 +9328,7 @@
         if (t.hasAttribute && t.hasAttribute('data-rel-n')) { relN = Number(t.value) || null; relRes = {}; relCorte = { modo: 'epoca', data: '' }; desenha('manter'); return; }
         if (t.hasAttribute && t.hasAttribute('data-rel-corte') && relOcupado()) { desenha('manter'); api.toast('Espere terminar o que está sendo montado para trocar o corte.', 5000); return; }
         if (t.hasAttribute && t.hasAttribute('data-rel-corte')) { if (t.getAttribute('data-rel-corte') === 'modo') relCorte.modo = t.value; else relCorte.data = /^\d{4}-\d{2}-\d{2}$/.test(t.value) ? t.value : ''; relRes = {}; desenha('manter'); return; }
+        if (t.hasAttribute && t.hasAttribute('data-ms-eq')) { var fq = t.files && t.files[0]; t.value = ''; msEqLe(fq); return; }   // v455
         if (t.hasAttribute && t.hasAttribute('data-rel-xlsx')) { var fr = t.files && t.files[0]; t.value = ''; relAuditar(fr); return; }
         if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }
         if (t.hasAttribute && t.hasAttribute('data-me-xlsx')) { var fe = t.files && t.files[0]; t.value = ''; eqImporta(fe); return; }
