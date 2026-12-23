@@ -3775,9 +3775,11 @@
     }
     // v454: os meses anteriores do 393 pedidos juntos, até ANX_JUNTOS de cada vez (antes, um só depois de o outro responder: 12 leituras em
     // fila, perto de 1 min). Só adianta a leitura: quem escolhe o arquivo continua indo do mês mais novo para o mais velho
-    var ANX_JUNTOS = 6;
+    // e só enquanto houver menos de ANX_TETO leituras em curso ao todo (o script do Google aceita 30 ao mesmo tempo, somando a equipe)
+    var ANX_JUNTOS = 6, ANX_TETO = 12;
+    function anxLendo() { return Object.keys(anxDocs).filter(function (x) { return anxDocs[x].estado === 'lendo'; }).length; }
     function anxAdianta(c, ns, n, k) {
-      for (var j = k, vai = 0; j <= 12 && n - j >= 1 && vai < ANX_JUNTOS; j++) if (ns[n - j] && anxLer(c, n - j).estado === 'lendo') vai++;
+      for (var j = k, vai = 0; j <= 12 && n - j >= 1 && vai < ANX_JUNTOS; j++) if (ns[n - j]) { if (!anxDocs[c.id + '|' + (n - j)] && anxLendo() >= ANX_TETO) return; if (anxLer(c, n - j).estado === 'lendo') vai++; }
     }
     // as medições da construtora com a competência do relatório (todas as do mês, pela referência da medição no site). Erro na leitura
     // fica guardado até "Tentar de novo" (não pede de novo sozinho)
@@ -4317,7 +4319,9 @@
         (anxOcupa ? '<p class="sup-nota" id="supAnxPdfProg" role="status">' + esc(anxOcupa) + '</p>' : '') +
         fimBancoAviso(rf.n) + '<ul class="sup-anx">' + h + fora + foraV + '</ul>' + (prontos && !cel ? '<p><button type="button" class="btn primary" data-s="anx-zip"' + (anxOcupa ? ' disabled' : '') + '>Baixar o .zip da ' + rf.n + 'ª (' + prontos + (prontos === 1 ? ' relatório' : ' relatórios') + ')</button></p>' : '') + '</section>';
     }
+    var anxTentaT = 0;
     function anxTenta() {
+      var ag = Date.now(); if (ag - anxTentaT < 5000 && anxLendo()) { api.toast('Já estou lendo o Drive de novo.', 3000); return; } anxTentaT = ag;   // v454: cliques seguidos não multiplicam as leituras
       Object.keys(pvErr).forEach(function (k) { if (pvErr[k]) { pvErr[k] = ''; delete pvDados[k]; } });
       icmMesErr = {}; if (mesErr) mesCarrega(true);   // v447 (Neon)
       anxDocs = {};   // (Sol, 3ª rodada) lê tudo de novo: serve também para um arquivo posto direto no Drive
