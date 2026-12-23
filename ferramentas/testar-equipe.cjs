@@ -12,4 +12,13 @@ r = E.comparar([it(9, D13, 1, 0.05, 100), it(5, D14, 14, 1, 10)], e); ok(r.pares
 r = E.comparar([it(4, 'PRODUTO 99 - Outro', 1, 1, 1)], e); ok(r.semPar.length, 1); ok(r.sobra.length, 2);
 a.throws(function () { E.ler([{ nome: 'Plan1', linhas: [['x']] }], 'x.xlsx'); }, /Boletim/); n++;
 a.throws(function () { E.ler([{ nome: 'Boletim', linhas: [H, ['1', 'PRODUTO 13 - A', '', '', 2, 'x', 1, 1, null, null, null, null, null, null]] }], 'x.xlsx'); }, /abra no Excel/); n++;
+// v455, revisão: texto ou erro no lugar do número, quantidade sem valor, TOTAL GERAL e arredondamento só até R$ 1,00
+var troca = function (l, c, v) { var b = bol(0.05, 1); b[1].linhas[l][c] = v; return b; };
+a.throws(function () { E.ler(troca(3, 10, '#REF!'), 'x'); }, /linha 4 do Boletim.*Executado no mês tem "#REF!"/); n++;
+a.throws(function () { E.ler(troca(3, 10, '0,05'), 'x'); }, /"0,05" no lugar de um número/); n++;
+a.throws(function () { E.ler(troca(3, 11, null), 'x'); }, /linha 4 .*sem o valor em R\$/); n++;
+ok(E.ler(troca(3, 10, ' - '), 'x').linhas[0].k, 0, 'traço vale vazio');
+var bg = bol(0.05, 1); bg[1].linhas.push(['TOTAL GERAL', '', '', '', '', '', '', 0, '', 260, '', 15, '', 275], ['', 'PRODUTO 13 - quadro de baixo', '', '', 1, 'x', 1, 1, 9, 9, 9, 9, 9, 9]); e = E.ler(bg, 'x'); ok(e.geral, { ja: 260, lv: 15 }); ok(e.linhas.length, 2, 'para no TOTAL GERAL');
+e = E.ler(bol(0.05, 1), 'x'); var i13 = it(4, D13, 1.0004, 0.05, 100), i14 = it(5, D14, 14.995, 1, 10000); i14.ja = 149950; r = E.comparar([i13, i14], e); ok(r.ant.map(function (x) { return x.arred; }), [true, false], 'o segundo passa de R$ 1,00');
+i13 = it(4, D13, 1, 0.05, 100); i13.ja = 90; r = E.comparar([i13], e); ok(r.ant.map(function (x) { return [x.d, x.v]; }), [[0, 10]], 'quantidade igual e valor diferente aparece');
 console.log(n + ' verificações da comparação com a equipe passaram.');

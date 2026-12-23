@@ -58,7 +58,7 @@
     for (var k = 0; k < linhas.length; k++) if (!linhas[k]) linhas[k] = [];
     return linhas;
   }
-  function ler(arq) {
+  function ler(arq, quais) {   // quais (opcional): função que recebe o nome da aba e diz se lê as linhas dela (v455)
     return (arq.arrayBuffer ? arq.arrayBuffer() : new Response(arq).arrayBuffer()).then(function (buf) {
       var zip = arquivos(buf);
       return Promise.all([texto(zip, 'xl/workbook.xml'), texto(zip, 'xl/_rels/workbook.xml.rels'), texto(zip, 'xl/sharedStrings.xml')]).then(function (r) {
@@ -71,7 +71,7 @@
           var alvo = String(rels[id] || '').replace(/^\//, '');
           return { nome: x.getAttribute('name'), arq: /^xl\//.test(alvo) ? alvo : 'xl/' + alvo, oculta: /hidden/i.test(x.getAttribute('state') || '') };
         });
-        return Promise.all(sh.map(function (s) { return texto(zip, s.arq).then(function (t) { return { nome: s.nome, oculta: s.oculta, linhas: t ? aba(xml(t), ss) : [] }; }); }));
+        return Promise.all(sh.map(function (s) { if (quais && !quais(s.nome)) return { nome: s.nome, oculta: s.oculta, linhas: [] }; return texto(zip, s.arq).then(function (t) { return { nome: s.nome, oculta: s.oculta, linhas: t ? aba(xml(t), ss) : [] }; }); }));
       }).then(function (abas) { return { abas: abas }; });
     });
   }

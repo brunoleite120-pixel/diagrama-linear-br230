@@ -8150,7 +8150,7 @@
         var rc = msRecLista().filter(function (x) { return x.id === b.dataset.id; })[0], er0 = msEdita();
         if (!rc || !er0 || er0.n !== rc.n || er0.novo) { api.toast('A ' + (rc ? ordinal(rc.n) : 'medição') + ' não está mais em rascunho.', 5000); desenha('manter'); return; }
         if (msSujo && !window.confirm('Você já mudou a tela depois do aviso. Usar a edição guardada troca essas mudanças. Continuar?')) return;
-        msLevAb = null; msLevTx = null; er0.dados = msUneMao(JSON.parse(JSON.stringify(rc.dados))); if (rc.ini) er0.ini = rc.ini; if (rc.fim) er0.fim = rc.fim;
+        msLevAb = null; msLevTx = null; er0.dados = msUneMao(JSON.parse(JSON.stringify(rc.dados))); msEq.us = {};   /* v455: o desfazer da comparação era da versão do banco */ if (rc.ini) er0.ini = rc.ini; if (rc.fim) er0.fim = rc.fim;
         msOaeLe = {};   // (Neon, v419) leitura de área pendente não cai na edição recuperada
         var dupR = msOaeDup(er0.dados.oae); if (dupR.length) { var usR = msOaeUsadas(), oR = msOaeLimpa(er0.dados.oae); oR.p09 = oR.p09.filter(function (x) { return !usR['p09|' + x.k]; }); oR.p14 = oR.p14.filter(function (x) { return !usR['p14|' + x.k + '|' + x.id]; }); er0.dados.oae = msOaeLimpa(oR); if (!er0.dados.oae) delete er0.dados.oae; api.toast('Saíram da edição guardada (já estão em outra medição): ' + dupR.join('; ') + '.', 8000); }
         var saiR = [], ficaR = function (c, n) { var o = (msNoutra(c, n, er0.n) || {}).n || (msUsada(c, n) || {}).sup; if (o) saiR.push('a ' + ordinal(n) + ' do ' + ctCurto(c) + ' (na ' + ordinal(o) + ')'); return !o; };   // v451: a que foi para outra medição não volta
@@ -8302,7 +8302,7 @@
       var o = {}, tem = false, nm = function (v) { return typeof v === 'number' && isFinite(v); };
       Object.keys(x.man).slice(0, 200).forEach(function (l) {
         var y = x.man[l]; if (!/^[A-Za-z0-9._\-]{1,24}$/.test(l) || !y || !nm(y.s) || !nm(y.e)) return;
-        o[l] = { s: y.s, e: y.e, por: String(y.por || '').slice(0, 80), em: String(y.em || '').slice(0, 30) }; if (typeof y.c === 'string' && y.c) o[l].c = y.c.slice(0, 200); tem = true;
+        o[l] = { s: y.s, e: y.e, por: String(y.por || '').slice(0, 80), em: String(y.em || '').slice(0, 30) }; if (typeof y.a === 'string' && /^[a-z0-9]{1,12}$/.test(y.a)) o[l].a = y.a; tem = true;
       });
       return tem ? { man: o } : null;
     }
@@ -8310,29 +8310,35 @@
       if (!file || msEq.vai) return;
       var se = anxSess(), q = msEq = { on: true, vai: true, ses: se, nome: String(file.name || 'planilha').slice(0, 160), salva: file.lastModified ? new Date(file.lastModified).toISOString() : '', us: {} };
       desenha('manter');
-      Promise.all([comLeitor(), comEquipe()]).then(function (x) { return x[0].ler(file).then(function (w) { return x[1].ler(w.abas, file.name); }); })
+      Promise.all([comLeitor(), comEquipe()]).then(function (x) { if (file.size > 15e6) throw new Error('o arquivo tem mais de 15 MB, e a planilha da medição tem menos de 1 MB: confira se é ela'); return x[0].ler(file, function (a) { return /boletim|^\s*produto/i.test(a || ''); }).then(function (w) { return x[1].ler(w.abas, file.name); }); })
         .then(function (r) { q.eq = r; }, function (er) { q.err = erroTxt(er); })
         .then(function () { q.vai = false; if (msEq === q && msVivo()) desenha('manter'); });
     }
-    function msEqMan(e, it, y) { var m = ((e.dados.eqp || {}).man || {})[it.l]; return m && Math.abs(m.s - it.k) < 1e-6 && Math.abs(m.e - y.k) < 1e-6 && (m.c || '') === msEqCts(e, it) ? m : null; }
-    function msEqCts(e, it) { var c = msMemCod(it.d); return msEqP14(e, it) ? (((p14Limpa(e.dados.p14x) || {})[c]) || []).filter(function (y) { return y[1] > 0; }).map(function (y) { return y[0]; }).sort().join(',') : ''; }   // no P14 a decisão vale para os contratos daquele dia
+    function msEqMan(e, it, y) { var m = ((e.dados.eqp || {}).man || {})[it.l]; return m && Math.abs(m.s - it.k) < 1e-6 && Math.abs(m.e - y.k) < 1e-6 && m.a === msEqAss(e, it, y) ? m : null; }
+    // a decisão vale para o que estava dos dois lados naquele dia: os contratos (com a parte de cada um) ou as OAEs do site e o que a memória da equipe diz
+    function msEqAss(e, it, y) {
+      var c = msMemCod(it.d), m = (msEq.eq.mem || {})[window.SupEquipe.cod(y.d)], s = JSON.stringify([msEqP14(e, it) ? (((p14Limpa(e.dados.p14x) || {})[c]) || []).filter(function (z) { return z[1] > 0; }).map(function (z) { return z[0] + ':' + z[1]; }).sort() : '', it.oae ? msOaeSig(e.dados.oae) : '', m ? [m.t, m.li] : '']), h = 5381, g = 52711;
+      for (var i = 0; i < s.length; i++) { h = ((h * 33) ^ s.charCodeAt(i)) >>> 0; g = ((g * 31) + s.charCodeAt(i)) >>> 0; }
+      return (h.toString(36) + g.toString(36)).slice(0, 12);
+    }
     function msEqP14(e, it) { return e.n > 46 && P14_K.indexOf(msMemCod(it.d)) >= 0; }
     function msEqOae(e, it) { return !!(it.oae || msOaeProdTem(e.dados, it)); }
     function msEqProd(it) { var c = pCod(it.d), nm = String(it.d || '').replace(/^PRODUTO\s*\d+\s*-?\s*(?:[A-Z](?![A-Za-zÀ-ú]))?/i, '').replace(/^[\s-]*(?:4ª e 5ª ETAPA|\d+ª ADEQUAÇÃO)?[\s-]*/i, ''), et = /4ª e 5ª ETAPA|\d+ª ADEQUAÇÃO/i.exec(it.d); return '<b>' + esc(c ? 'P' + c : String(it.d).slice(0, 30)) + '</b> <small title="' + esc(it.d) + '">' + esc(nm.length > 70 ? nm.slice(0, 68) + '…' : nm) + (et ? ' · ' + esc(et[0].toLowerCase()) : '') + '</small>'; }
-    function msEqSite(u, e, it) {
+    function msEqSite(u, e, it, y) {
       if (msEqP14(e, it)) {
         if (!it.k) return p14Limpa(e.dados.p14x) ? 'nenhum contrato' : 'sem quantidade';
         var k4 = msMemCod(it.d), l4 = p14Limpa(e.dados.p14x) ? ((e.dados.p14x[k4]) || []).filter(function (y) { return y[1] > 0; }) : null;
         return '<b>' + qtd(it.k) + '</b>' + (l4 ? '<small>' + esc(l4.map(function (y) { return p14Rot(y[0]); }).join(', ')) + '</small>' : '<small class="sup-falta">copiado da ' + ordinal(u.n) + ', sem contrato escolhido</small>');
       }
       if (it.oae) { var p9 = MS_OAE.p09.test(String(it.d).trim()), no = p9 ? e.dados.oae.p09.length : e.dados.oae.p14.length; return '<b>' + qtd(it.k) + '</b><small>' + no + (p9 ? (no === 1 ? ' OAE' : ' OAEs') : no === 1 ? ' inspeção' : ' inspeções') + ' do mês</small>'; }
-      return it.k ? '<b>' + qtd(it.k) + '</b>' + ((e.dados.cop || {})[it.l] ? '<small class="sup-falta">copiado da ' + ordinal(u.n) + '</small>' : '') : MS_OAE.p09.test(String(it.d).trim()) ? 'nenhuma OAE' : 'sem quantidade';
+      return it.k ? '<b>' + msEqQ(it.k, y.k) + '</b>' + ((e.dados.cop || {})[it.l] ? '<small class="sup-falta">copiado da ' + ordinal(u.n) + '</small>' : '') : MS_OAE.p09.test(String(it.d).trim()) ? 'nenhuma OAE' : 'sem quantidade';
     }
-    function msEqDela(y) {   // o que a planilha mede, com o que a memória dela diz que foi
+    function msEqQ(a, b) { var t = qtd(a); return b != null && t === qtd(b) && Math.abs(a - b) > 1e-6 * Math.max(1, Math.abs(a)) ? String(Math.round(a * 1e8) / 1e8).replace('.', ',') : t; }   // com 4 casas os dois lados sairiam iguais: mostra mais casas
+    function msEqDela(y, it) {   // o que a planilha mede, com o que a memória dela diz que foi
       if (!y.k) return 'não mede';
       var m = (msEq.eq.mem || {})[window.SupEquipe.cod(y.d)], t = '';
       if (m) { var li = m.li.filter(function (z) { return z.e; }); t = /^PRODUTO\s*0?9(?!\d)/i.test(y.d) && li.length > 2 ? li.length + ' pontes: ' + li.map(function (z) { return z.e; }).join(', ') : li.length > 1 ? li.map(function (z) { return z.e; }).join('; ') : m.t; }
-      return '<b>' + qtd(y.k) + '</b>' + (y.un && y.un.length < 7 ? ' ' + esc(y.un) : '') + (t ? '<small title="' + esc(t) + '">' + esc(t.length > 130 ? t.slice(0, 128) + '…' : t) + '</small>' : '');
+      return '<b>' + msEqQ(y.k, it.k) + '</b>' + (y.un && y.un.length < 7 ? ' ' + esc(y.un) : '') + (t ? '<small title="' + esc(t) + '">' + esc(t.length > 130 ? t.slice(0, 128) + '…' : t) + '</small>' : '');
     }
     function msEqSinal(v) { return !v ? '0,00' : (v > 0 ? '+' : '−') + dinheiro(Math.abs(v)).replace('R$ ', ''); }
     function msEqPg(u, e, c, pode) {
@@ -8343,6 +8349,7 @@
       if (q.err && q.ses === anxSess()) return cab + '<p class="sup-nota sup-falta" role="alert">Não deu para ler ' + esc(q.nome) + ': ' + esc(q.err) + '.</p>';
       if (!ok) return cab + '<section class="sup-mes-sec"><p class="sup-nota">Escolha o Excel da ' + ordinal(e.n) + ' feito pela equipe. O site compara cada item do Boletim com o rascunho e mostra só o que difere.</p><p>' + up('Escolher a planilha da ' + ordinal(e.n), ' primary') + '</p></section>';
       var E = q.eq, nP = E.n || E.nNome;
+      if (E.n && E.nNome && E.n !== E.nNome) return cab + '<p class="sup-prov"><b>O nome do arquivo diz ' + ordinal(E.nNome) + ', e o Boletim dentro dele diz ' + ordinal(E.n) + '.</b> ' + esc(q.nome) + '. Acerte o número na planilha (ou no nome do arquivo) e escolha de novo: assim não se compara a medição errada.</p>';
       if (nP !== e.n) {
         var oM = nP && medN(nP);
         return cab + '<p class="sup-prov"><b>' + (nP ? 'Esta planilha é da ' + ordinal(nP) + ', e a medição na tela é a ' + ordinal(e.n) + '.' : 'Não achei o número da medição nesta planilha.') + '</b> ' + esc(q.nome) + '. ' + (oM && oM.estado === 'rascunho' ? 'Troque a medição no alto da coluna ou escolha a planilha da ' + ordinal(e.n) + '.' : 'Escolha a planilha da ' + ordinal(e.n) + '.') + '</p>';
@@ -8354,27 +8361,30 @@
         var it = p.it, y = p.eq, n9 = '<small>o relatório do P09 ainda pede escolher as OAEs do mês</small>', p9 = MS_OAE.p09.test(String(it.d).trim()), man = msEqMan(e, it, y), us = q.us[it.l] && !p.dk, p14 = msEqP14(e, it), oa = msEqOae(e, it), bt = '';
         if (us || man) dec++;
         if (us) bt = '<span class="sup-sel ok">usado da equipe</span>' + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-eq-desf" data-l="' + it.l + '"' + tr + '>desfazer</button>' : '') + (p9 && it.k && !oa ? n9 : '');
-        else if (man) bt = '<span class="sup-sel az">mantido</span>' + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-eq-desm" data-l="' + it.l + '"' + tr + '>desfazer</button>' : '') + (man.por ? '<small>por ' + esc(man.por) + (man.em ? ' em ' + esc(dBr(man.em.slice(0, 10))) : '') + '</small>' : '');
+        else if (man) bt = '<span class="sup-sel az">mantido</span>' + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-eq-desm" data-l="' + it.l + '"' + tr + '>desfazer</button>' : '') + (man.por ? '<small>por ' + esc(man.por) + (man.em ? ' em ' + esc(msRecHora(man.em)) : '') + '</small>' : '');
         else if (!pode) bt = '<span class="sup-sel lar">difere</span>';
         else bt = (p14 ? '<button type="button" class="btn small" data-s="ms-eq-ir" data-v="supMs14">Contratos do mês</button>' : oa ? '<button type="button" class="btn small" data-s="ms-eq-ir" data-v="supMsOae">OAEs do mês</button>'
           : p.dk ? '<button type="button" class="btn small" data-s="ms-eq-usar" data-l="' + it.l + '" aria-label="Usar a quantidade da equipe em ' + esc(pCod(it.d)) + '"' + tr + '>Usar</button>' : '') +
           '<button type="button" class="btn small" data-s="ms-eq-man" data-l="' + it.l + '" aria-label="Manter a quantidade do site em ' + esc(pCod(it.d)) + '"' + tr + '>Manter</button>' +
           (p14 && !p.dk ? '<small>mesma quantidade: confira o contrato</small>' : p9 && !oa && y.k ? n9 : '');
-        return '<tr><td>' + msEqProd(it) + '</td><td>' + msEqSite(u, e, it) + '</td><td class="d">' + msEqDela(y) + '</td><td class="n v">' + msEqSinal(p.dv) + '</td><td class="b">' + bt + '</td></tr>';
+        return '<tr><td>' + msEqProd(it) + '</td><td>' + msEqSite(u, e, it, y) + '</td><td class="d">' + msEqDela(y, it) + '</td><td class="n v">' + msEqSinal(p.dv) + '</td><td class="b">' + bt + '</td></tr>';
       }).join('');
-      var falta = ls.length - dec, ig = r.pares.filter(function (p) { return ls.indexOf(p) < 0 && (p.it.k || p.eq.k); }).length;
+      var sp = r.semPar.map(function (it) { return { d: it.d, k: it.k || 0, v: it.lv || 0, un: it.un, o: 'só no site' }; }).concat(r.sobra.map(function (y) { return { d: y.d, k: y.k, v: y.lv, un: y.un, o: 'só na planilha, linha ' + y.r }; })), spM = sp.filter(function (x) { return x.k || x.v; }).length;
+      var falta = ls.length - dec + spM, ig = r.pares.filter(function (p) { return ls.indexOf(p) < 0 && (p.it.k || p.eq.k); }).length;
       var T = '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + ordinal(e.n) + ', item a item</h4><span class="sup-sel ' + (falta ? 'lar">' + falta + ' para decidir' : 'ok">' + (ls.length ? 'tudo decidido' : 'tudo igual')) + '</span></div>' +
         (ls.length ? '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-fix1"><table class="sup-eq"><thead><tr><th>Item</th><th>No site</th><th>Planilha da equipe</th><th class="n">Diferença (R$)</th><th></th></tr></thead><tbody>' + lin + '</tbody>' +
-          '<tfoot><tr><td>Total da ' + ordinal(e.n) + '</td><td>' + dinheiro(r.total) + '</td><td>' + dinheiro(E.total) + '</td><td class="n v">' + msEqSinal(r2(E.total - r.total)) + '</td><td></td></tr></tfoot></table></div>' : '<p class="sup-nota">Todas as quantidades e valores do mês são iguais: ' + dinheiro(r.total) + '.</p>') +
-        (ls.length ? '<p class="sup-nota">' + (ig === 1 ? 'Um item medido é igual' : ig + ' itens medidos são iguais') + ' nos dois. "Usar" muda só o rascunho e vale depois de Salvar.</p>' : '') + '</section>';
-      var nv = r.ant.filter(function (x) { return !x.arred; }), ar = r.ant.filter(function (x) { return x.arred; });
-      var U = '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Acumulado até a ' + ordinal(u.n) + '</h4><span class="sup-sel ' + (nv.length ? 'lar">' + nv.length + (nv.length === 1 ? ' diferente' : ' diferentes') : 'ok">confere') + '</span></div>' +
-        (nv.length ? '<div class="sup-tab sup-fix1"><table class="sup-eq"><thead><tr><th>Item</th><th class="n">No site</th><th class="n">Planilha da equipe</th><th class="n">Falta no site</th></tr></thead><tbody>' + nv.map(function (x) { return '<tr><td>' + msEqProd(x.it) + '</td><td class="n">' + qtd(x.it.ia) + '</td><td class="n">' + qtd(x.eq.ia) + '</td><td class="n v">' + (x.d > 0 ? '' : '−') + qtd(Math.abs(x.d)) + (x.it.un ? ' ' + esc(x.it.un) : '') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+          '<tfoot><tr><td>Total da ' + ordinal(e.n) + '</td><td>' + dinheiro(r.total) + '</td><td>' + dinheiro(E.total) + '</td><td class="n v">' + msEqSinal(r2(E.total - r.total)) + '</td><td></td></tr></tfoot></table></div>' : spM ? '<p class="sup-nota">Os itens que têm par são iguais. Total: ' + dinheiro(r.total) + ' no site e ' + dinheiro(E.total) + ' na planilha.</p>' : '<p class="sup-nota">Todas as quantidades e valores do mês são iguais: ' + dinheiro(r.total) + '.</p>') +
+        (ls.length ? '<p class="sup-nota">' + (ig === 1 ? 'Um item medido é igual' : ig + ' itens medidos são iguais') + ' nos dois. "Usar" muda só o rascunho e vale depois de Salvar.</p>' : '') +
+        (sp.length ? '<p class="sup-nota sup-falta"><b>Sem par (a descrição do item é outra na planilha):</b> ' + sp.map(function (x) { return esc(String(x.d).slice(0, 60)) + (x.k || x.v ? ', ' + qtd(x.k) + (x.un ? ' ' + esc(x.un) : '') + ', ' + dinheiro(x.v) : ', sem quantidade no mês') + ' (' + x.o + ')'; }).join('; ') + '. Confira estes à mão.</p>' : '') +
+        (E.geral && E.geral.lv != null && Math.abs(E.geral.lv - E.total) > 0.05 ? '<p class="sup-nota sup-falta">Na planilha, o TOTAL GERAL do mês é ' + dinheiro(E.geral.lv) + ', e a soma dos itens é ' + dinheiro(E.total) + '.</p>' : '') + '</section>';
+      var nv = r.ant.filter(function (x) { return !x.arred; }), ar = r.ant.filter(function (x) { return x.arred; }), dA = r2(r.antEq - r.antSite), okA = !nv.length && Math.abs(dA) <= 1;
+      var U = '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Acumulado até a ' + ordinal(u.n) + '</h4><span class="sup-sel ' + (nv.length ? 'lar">' + nv.length + (nv.length === 1 ? ' diferente' : ' diferentes') : okA ? 'ok">confere' : 'lar">valores diferentes') + '</span></div>' +
+        (nv.length ? '<div class="sup-tab sup-fix1"><table class="sup-eq"><thead><tr><th>Item</th><th class="n">No site</th><th class="n">Planilha da equipe</th><th class="n">Falta no site</th><th class="n">Diferença (R$)</th></tr></thead><tbody>' + nv.map(function (x) { return '<tr><td>' + msEqProd(x.it) + '</td><td class="n">' + msEqQ(x.it.ia, x.eq.ia) + '</td><td class="n">' + msEqQ(x.eq.ia, x.it.ia) + '</td><td class="n v">' + (x.d ? (qtd(Math.abs(x.d)) === '0' ? 'menos de 0,0001' : qtd(Math.abs(x.d))) + (x.it.un ? ' ' + esc(x.it.un) : '') + (x.d < 0 ? '<small>a mais no site</small>' : '') : '—') + '</td><td class="n v">' + msEqSinal(x.v) + '</td></tr>'; }).join('') + '</tbody></table></div>' +
           '<p class="sup-nota">' + (u.prov ? 'A ' + ordinal(u.n) + ' ainda está em rascunho: abra a ' + ordinal(u.n) + ' e compare com a planilha dela.' : 'A ' + ordinal(u.n) + ' está fechada: o acerto não se faz nesta tela.') + '</p>'
-          : '<p class="sup-nota">O executado anterior é o mesmo nos dois: ' + dinheiro(r.antSite) + (Math.abs(r.antSite - r.antEq) > 0.02 ? ' no site e ' + dinheiro(r.antEq) + ' na planilha' : '') + '.</p>') +
+          : okA ? '<p class="sup-nota">O executado anterior é o mesmo nos dois: ' + dinheiro(r.antSite) + '.</p>' : '<p class="sup-nota">Os itens que têm par conferem, mas o total é ' + dinheiro(r.antSite) + ' no site e ' + dinheiro(r.antEq) + ' na planilha.</p>') +
+        (E.geral && E.geral.ja != null && Math.abs(E.geral.ja - E.ant) > 0.05 ? '<p class="sup-nota sup-falta">Na planilha, o TOTAL GERAL do executado anterior é ' + dinheiro(E.geral.ja) + ', e a soma dos itens é ' + dinheiro(E.ant) + ' (' + msEqSinal(r2(E.geral.ja - E.ant)) + '): confira a fórmula do total.</p>' : '') +
         (ar.length ? '<p class="sup-nota">Só arredondamento em ' + ar.map(function (x) { return 'P' + esc(pCod(x.it.d)) + ' (' + qtd(x.it.ia) + ' × ' + qtd(x.eq.ia) + ')'; }).join(', ') + '.</p>' : '') + '</section>';
-      var F = r.semPar.concat(r.sobra).length ? '<p class="sup-prov"><b>Itens sem par:</b> ' + r.semPar.map(function (it) { return esc(String(it.d).slice(0, 50)) + ' (só no site)'; }).concat(r.sobra.map(function (y) { return esc(y.d.slice(0, 50)) + ' (só na planilha, linha ' + y.r + ')'; })).join('; ') + '.</p>' : '';
-      return cab + msRecAviso(e) + T + F + (c.avisos.length ? '<ul class="sup-ms-av">' + c.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') + U +
+      return cab + msRecAviso(e) + T + (c.avisos.length ? '<ul class="sup-ms-av">' + c.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') + U +
         '<p class="sup-prov"><b>Origem:</b> ' + esc(q.nome) + (q.salva ? ', salva em ' + esc(msRecHora(q.salva)) : '') + '. O site não guarda a planilha: a comparação vale enquanto esta janela estiver aberta.</p>' +
         (pode ? '<div class="sup-pe"><span class="sup-st">' + (msGrav ? 'Gravando…' : msSujo ? 'Mudanças não salvas' : '') + '</span><button type="button" class="btn primary" data-s="ms-salvar"' + (msGrav ? ' disabled' : '') + '>Salvar rascunho</button></div>' : '');
     }
@@ -8383,11 +8393,12 @@
       if (a === 'ms-eq-volta') { msEq.on = false; desenha(); return true; }
       if (a === 'ms-eq-ir') { msEq.on = false; if (b.dataset.v === 'supMsOae') msOaeAb = true; desenha(); var id = b.dataset.v; setTimeout(function () { var s = f && f.querySelector('#' + id); if (s) s.scrollIntoView({ block: 'start' }); }, 60); return true; }
       if (!/^ms-eq-(usar|man|desf|desm)$/.test(a)) return false;
-      var u = msUlt(), e = msEdita(), l = b.dataset.l; if (!api.pode() || !u || !e || !msEq.eq || (msEq.eq.n || msEq.eq.nNome) !== e.n) return true;
+      var u = msUlt(), e = msEdita(), l = b.dataset.l; if (!api.pode() || !u || !e || !msEq.eq || (msEq.eq.n || msEq.eq.nNome) !== e.n || (msEq.eq.nNome && msEq.eq.nNome !== e.n)) return true;
       var p = window.SupEquipe.comparar(msConta(u, e.dados).itens, msEq.eq).pares.filter(function (x) { return String(x.it.l) === l; })[0]; if (!p) return true;
-      var it = p.it, d = e.dados, c4 = msMemCod(it.d), us = msEq.us = msEq.us || {}, CH = ['k', 'kr', 'cop'];
+      var it = p.it, d = e.dados, c4 = msMemCod(it.d), us = msEq.us = msEq.us || {}, CH = ['k', 'kr', 'cop', 'lev'];
       if (a === 'ms-eq-usar') {
         if (msEqP14(e, it) || msEqOae(e, it)) return true;
+        if (p.eq.k < 0 && msRegra(it)) { api.toast('A planilha traz quantidade negativa: use número com vírgula (ex.: 0,5) na Nossa medição.', 5000); return true; }
         var antes = {}; CH.forEach(function (x) { if (d[x] && d[x].hasOwnProperty(l)) antes[x] = d[x][l]; });
         var rg = msRegra(it), v = p.eq.k, memo = '';
         if (rg) { d.kr = d.kr || {}; if (Math.abs(v - rg[1](d.sel || {}, d)) < 1e-6) delete d.kr[l]; else d.kr[l] = v; } else { if (v) d.k[l] = v; else delete d.k[l]; if (d.cop) delete d.cop[l]; }
@@ -8401,7 +8412,7 @@
         CH.forEach(function (x) { if (x0.hasOwnProperty(x)) { d[x] = d[x] || {}; d[x][l] = x0[x]; } else if (d[x]) delete d[x][l]; });
         if (x0.mem && d.mem && JSON.stringify(d.mem[x0.mem]) === x0.memJ) delete d.mem[x0.mem];   // o que a pessoa já mexeu na descrição fica
         delete us[l];
-      } else if (a === 'ms-eq-man') { d.eqp = msEqpLimpa(d.eqp) || { man: {} }; d.eqp.man[l] = { s: it.k, e: p.eq.k, por: api.nome(), em: new Date().toISOString() }; var c14 = msEqCts(e, it); if (c14) d.eqp.man[l].c = c14; delete us[l]; }
+      } else if (a === 'ms-eq-man') { d.eqp = msEqpLimpa(d.eqp) || { man: {} }; d.eqp.man[l] = { s: it.k, e: p.eq.k, a: msEqAss(e, it, p.eq), por: api.nome(), em: new Date().toISOString() }; delete us[l]; }
       else if (d.eqp && d.eqp.man) delete d.eqp.man[l];
       msSujo = true; desenha('manter'); return true;
     }
