@@ -17,8 +17,8 @@
   var COPIA = [['equipe', 'Equipes e equipamentos', ['equipe']], ['aval', 'Notas de avaliação', ['aval']],
     ['check', 'Check lists (geral, drenagem e ambiental)', CHECKS], ['textos', 'Textos do mês', ['textos']], ['tec', 'Texto técnico dos Produtos 14', ['tec']]];
   var MARCA = [['equipe', 'Equipe'], ['aval', 'Avaliação'], ['check', 'Check lists'], ['textos', 'Textos do mês']];
-  var S = { painel: '', escolha: null, coluna: '', sel: {}, vai: false, pend: false, iso: '' };
-  function zera() { S.vai = false; S.pend = false; S.iso = ''; pqZera(); }   // a janela abriu ou fechou
+  var S = { painel: '', escolha: null, coluna: '', sel: {}, vai: false, pend: false, iso: '', ab: 0 };
+  function zera() { S.ab++; S.vai = false; S.pend = false; S.iso = ''; pqZera(); }   // a janela abriu ou fechou
   function fechaQuadro() { S.painel = ''; S.escolha = null; S.coluna = ''; S.sel = {}; }
 
   // O mês da grade: o da medição da supervisora em montagem (rascunho) ou o seguinte à última fechada. É a única leitura do
@@ -156,7 +156,7 @@
     '.sup-dm{display:flex;flex-direction:column;gap:12px}.sup-dm>*{margin:0}.sup-dm .sup-h{align-items:center}.sup-dm .sup-h h3{margin:0;font-size:22px;line-height:1.2}.sup-dm .sup-h p{margin:4px 0 0;font-size:14px}.sup-dm .sup-h .sup-hb{flex:0 1 auto}' +
     '.sup-dm-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.sup-dm-bar .btn{min-height:36px}.sup-dm-bar .fim{display:flex;flex-wrap:wrap;gap:4px 16px;margin-left:auto}.sup-dm-lk{min-height:32px;padding:0 2px;border:0;background:none;font:inherit;font-size:14px;font-weight:600;color:var(--dnit-2,#1D4F91);cursor:pointer}.sup-dm-lk:hover{text-decoration:underline}.sup-dm-lk:disabled{opacity:.5;cursor:default}.sup-dm-lk:focus-visible{outline:2px solid var(--dnit,#223264);outline-offset:1px;border-radius:4px}' +
     '.sup-dm-seg{display:inline-flex;border:1px solid var(--line,#D5DAE0);border-radius:8px;overflow:hidden;background:#fff}.sup-dm-seg button{min-height:34px;padding:0 13px;border:0;background:#fff;font:inherit;font-size:14px;font-weight:600;color:var(--ink,#1B2330);cursor:pointer}.sup-dm-seg button+button{border-left:1px solid var(--line,#D5DAE0)}.sup-dm-seg button[aria-pressed=true]{background:var(--dnit-suave,#E6EBF7);color:var(--dnit,#223264);font-weight:700}.sup-dm-seg button:focus-visible{outline:2px solid var(--dnit,#223264);outline-offset:-2px}' +
-    '.sup-dm-tab{position:relative}.sup-dm-tg button[aria-pressed=true] i{box-shadow:0 0 0 1.5px rgba(255,255,255,.8)}.sup-dm-tab table{table-layout:fixed;min-width:860px;font-size:13.5px}.sup-dm-tab th,.sup-dm-tab td{text-align:center}.sup-dm-tab th{padding:9px 6px;font-size:12.5px;border-bottom-width:1px;white-space:normal;line-height:1.25}.sup-dm-tab td{height:41px;padding:0 4px;vertical-align:middle}.sup-dm-tab tbody tr:last-child td{border-bottom:0}' +
+    '.sup-dm{container-type:inline-size}@container (max-width:861px){.sup-dm .sup-desliza{display:block;margin:0 0 6px;font-size:12.5px;color:var(--ink-3)}}.sup-dm-tab{position:relative}.sup-dm-tg button[aria-pressed=true] i{box-shadow:0 0 0 1.5px rgba(255,255,255,.8)}.sup-dm-tab table{table-layout:fixed;min-width:860px;font-size:13.5px}.sup-dm-tab th,.sup-dm-tab td{text-align:center}.sup-dm-tab th{padding:9px 6px;font-size:12.5px;border-bottom-width:1px;white-space:normal;line-height:1.25}.sup-dm-tab td{height:41px;padding:0 4px;vertical-align:middle}.sup-dm-tab tbody tr:last-child td{border-bottom:0}' +
     '.sup-dm-tab th:nth-child(1){width:19%}.sup-dm-tab th:nth-child(2){width:14.5%}.sup-dm-tab th:nth-child(3){width:7.5%}.sup-dm-tab th:nth-child(8){width:11.5%}.sup-dm-tab th:nth-child(9){width:10.5%}.sup-dm-tab th:nth-child(1),.sup-dm-tab td:nth-child(1),.sup-dm-tab th:nth-child(2),.sup-dm-tab td:nth-child(2){text-align:left;padding-left:12px}.sup-dm-tab th:nth-child(2),.sup-dm-tab td:nth-child(2){padding-left:6px}' +
     '.sup-dm-tab td:first-child,.sup-dm-tab th:first-child{position:sticky;left:0;z-index:1;background:var(--panel,#fff)}.sup-dm-tab thead th:first-child{z-index:2;background:#F7F8FA}.sup-dm-tab tr.dm-sem td:first-child b{color:var(--ink-3)}' +
     '.sup-dm-ct{display:flex;align-items:center;gap:7px;width:100%;min-height:34px;border:0;background:none;padding:0;font:inherit;color:var(--ink,#1B2330);text-align:left;cursor:pointer}.sup-dm-ct i{flex:none;width:9px;height:9px;border-radius:3px}.sup-dm-ct b{white-space:nowrap}.sup-dm-ct span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:#56606F}.sup-dm-ct:hover b{text-decoration:underline;text-underline-offset:3px}' +
@@ -213,7 +213,7 @@
         (cop.length ? '<p>' + esc(cap(nm.replace(/ de \d{4}$/, ''))) + ' ainda não começou. O site copia de ' + esc(deMeses(x, iso, cop)) + ', para os ' + cop.length + ' contratos: equipes e equipamentos, notas de avaliação, check lists, textos do mês e o texto técnico dos Produtos 14. ' +
           'A chuva e a medição de cada construtora aparecem sozinhas quando a rotina do SIAC gravar; o ICM entra quando você importar.</p>' +
           (pode ? '<div class="sup-dm-bts"><button type="button" class="btn primary" data-s="dm-comeca"' + (ocup ? ' disabled' : '') + '>' + (S.vai ? 'Copiando…' : 'Começar ' + esc(nm.replace(/ de \d{4}$/, '')) + ' copiando ' + esc(deMeses(x, iso, cop))) + '</button>' +
-            '<button type="button" class="btn" data-s="dm-escolher"' + (ocup ? ' disabled' : '') + '>Escolher o que copiar…</button></div>' : x.seiEnt(iso) ? '' : '<p class="sup-nota">Quem começa o mês: Administrador, engenheiro e auxiliar.</p>')
+            '<button type="button" class="btn" data-s="dm-escolher" aria-expanded="' + (S.painel === 'escolher') + '"' + (ocup ? ' disabled' : '') + '>Escolher o que copiar…</button></div>' : x.seiEnt(iso) ? '' : '<p class="sup-nota">Quem começa o mês: Administrador, engenheiro e auxiliar.</p>')
           : '<p>' + esc(cap(na)) + ' não tem dados para copiar. Comece cada contrato na página do item (toque numa casa).</p>') + '</section>';
     }
     var it = pode ? cts.filter(function (cid) { var r = x.mesRow(cid, iso); return intacto(r && r.dados); }) : [], av = pode ? semSei(x, iso) : [], tr = ocup ? ' disabled' : '';
@@ -346,22 +346,22 @@
   // grava um contrato por vez, no mês da grade (mesGuarda grava no mês da tela; se a tela trocar de mês no meio, para)
   function emFila(x, iso, lista, fazer, fim) {
     var ok = [], er = [];
-    var ab0 = x.abre();   // fechou e reabriu a janela no meio: esta fila para e não mexe na abertura nova
+    var ab0 = x.abre(), ab = S.ab;   // fechou a janela no meio: esta fila para no contrato em curso e não mexe na abertura nova
     S.vai = true; x.setOcupado(true); x.desenha('manter');
     lista.reduce(function (p, cid) {
       return p.then(function () {
-        if (x.abre() !== ab0) return null;
+        if (S.ab !== ab) return null;
         if (x.mesSel() !== iso) { er.push(rotCt(x, cid) + ': a tela trocou de mês'); return null; }
         var r = x.mesRow(cid, iso), d = fazer(cid, r);
         if (!d) return null;
         return x.mesGuarda(cid, d, r ? r.versao : 0).then(function () { ok.push(cid); if (x.abre() !== ab0) x.relerMes(); else x.gravou(); }, function (e) { er.push(rotCt(x, cid) + ': ' + x.erroTxt(e)); });
       }).catch(function (e) { er.push(rotCt(x, cid) + ': ' + (x.erroTxt(e) || 'erro')); });
     }, Promise.resolve()).then(function () {
-      if (x.abre() !== ab0) return;
+      if (S.ab !== ab) { if (ok.length < lista.length) x.api.toast('A janela foi fechada: gravou em ' + ok.length + ' de ' + lista.length + ' contratos.' + (er.length ? ' Não deu em ' + er.join('; ') + '.' : ''), 7000); return; }
       S.vai = false; x.setOcupado(false);
       fim(ok, er);
-      if (er.length) { x.api.toast('Não deu em ' + er.join('; ') + '.', 8000); x.mesCarrega(true); }
-      x.desenha('manter'); foca('.sup-dm-seg button', true);
+      if (er.length) { x.api.toast('Não deu em ' + er.join('; ') + '.', 8000); x.relerMes(); }
+      x.desenhaFora(); foca('.sup-dm-seg button', true);
     });
   }
   function copiar(x, iso, ks, cts) {
@@ -450,6 +450,7 @@
     var pinta = function (s) { x.desenha('manter'); foca(s || '[data-s="' + a + '"]' + (b.dataset.v != null ? '[data-v="' + b.dataset.v + '"]' : '') + (b.dataset.t ? '[data-t="' + b.dataset.t + '"]' : '')); };   // o foco do teclado fica no botão tocado
     if (a === 'dm-fecha') { var ab = { marcar: 'dm-marcar', sei: 'dm-sei-ab', desfazer: 'dm-desfazer', escolher: 'dm-escolher' }[S.painel]; fechaQuadro(); pinta('[data-s="' + ab + '"]'); return; }
     if (a === 'dm-comeca') { copiar(x, iso, null, x.cts()); return; }
+    if (a === 'dm-escolher' && S.painel === 'escolher') { fechaQuadro(); pinta(); return; }
     if (a === 'dm-escolher') {
       var p = {}, c = {}; COPIA.forEach(function (y) { p[y[0]] = true; }); x.cts().forEach(function (cid) { if (copiaveis(x, cid, iso).length) c[cid] = true; });
       S.escolha = { p: p, c: c }; S.painel = 'escolher'; pinta(); return;

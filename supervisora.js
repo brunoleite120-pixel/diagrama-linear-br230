@@ -5855,8 +5855,8 @@
       var r = mesRow(cid, mesSel), d = JSON.parse(JSON.stringify((r && r.dados) || {})), ab0 = msAbre;
       if (mudar(d, { por: api.nome(), em: new Date().toISOString() }) === false) return;
       mesGrav = true; desenha('manter');
-      return mesGuarda(cid, d, r ? r.versao : 0).then(function () { if (ab0 !== msAbre) return; mesGrav = false; if (mesVai) mesFila = true; relRes = {}; anxDfpMemo = {}; api.toast(msg, 4000); desenha('manter'); },
-        function (e) { if (ab0 !== msAbre) return; mesGrav = false; api.toast('Não deu para gravar: ' + erroTxt(e) + '.', 6000); if (mesVai) mesFila = true; else mesCarrega(true); desenha('manter'); });
+      return mesGuarda(cid, d, r ? r.versao : 0).then(function () { if (ab0 !== msAbre) return; mesGrav = false; if (mesVai) mesFila = true; relRes = {}; anxDfpMemo = {}; api.toast(msg, 4000); desenhaFora(); },
+        function (e) { if (ab0 !== msAbre) return; mesGrav = false; api.toast('Não deu para gravar: ' + erroTxt(e) + '.', 6000); if (mesVai) mesFila = true; else mesCarrega(true); desenhaFora(); });
     }
     function seiAcao(a, b, cid) {
       var mN = mesNome(mesSel), s = seiDe(cid, mesSel);
@@ -8320,6 +8320,8 @@
       return mesGuarda(cid, d, r ? r.versao : 0).then(function () { relRes = {}; anxDfpMemo = {}; if (ab0 !== msAbre) { if (mesVai) mesFila = true; else mesCarrega(true); return; } mesGrav = false; if (mesVai) mesFila = true; semFora(); },   // a leitura em curso é de antes desta gravação: lê de novo depois dela (v449)   // gravou: outra abertura da janela só relê
         function (e) { if (ab0 === msAbre) { mesGrav = false; if (mesVai) mesFila = true; else mesCarrega(true); semFora(); } throw new Error(erroTxt(e)); });
     }
+    // v450 (Opus): a gravação terminou e a pessoa pode já estar noutra página, digitando: a página dela não se refaz
+    function desenhaFora() { if (pg === 'dmes' || ctNaTela()) desenha('manter'); else semFora(); }
     function semFora() {
       if (!f || !f.isConnected) return;
       if (pg === 'perg' && window.SupDadosMes.pqSujo()) { if (dedo) desenha('manter'); else window.SupDadosMes.pqLivre(dmCtx()); return; }   // v449: há resposta marcada: só os botões voltam, sem refazer a tela
@@ -8400,7 +8402,7 @@
         },
         icmLido: function () { return !!icmLista; }, icmTem: icmTem, icmDe: function (cid) { var tem = function (t) { return icmCts(t).some(function (c) { return c.id === cid; }); }; return tem('pav') ? 'pav' : tem('npav') ? 'npav' : ''; },
         // v450: a chave "fora do SEI" e a linha da supervisão na grade
-        abre: function () { return msAbre; }, mesLimpa: mesLimpa, trocaMes: trocaMes, relerMes: function () { if (mesVai) mesFila = true; else mesCarrega(true); },
+        abre: function () { return msAbre; }, mesLimpa: mesLimpa, trocaMes: trocaMes, relerMes: function () { if (mesVai) mesFila = true; else mesCarrega(true); }, desenhaFora: desenhaFora,
         gravou: function () { if (mesVai) mesFila = true; },   // a leitura em curso é de antes da gravação: lê de novo depois dela
         sei: { vale: seiVale, mps: seiMps, muda: function (cid) { return seiAcao('mes-sei', null, cid); }, livre: function () { return !mesR && !relOcupado(); }, limpa: function () { relRes = {}; anxDfpMemo = {}; } },
         sup3: function (iso) { var d = s3Dados(iso), m = d.chuvaSup && Array.isArray(d.chuvaSup.mm) ? d.chuvaSup.mm : [], q = d.equipeMes, r = !!(q && Array.isArray(q.pessoas)); return { nd: s3Dias(iso), dias: m.filter(function (v) { return typeof v === 'number'; }).length, pess: (r ? q : eqAtual()).pessoas.length, retrato: r, plano: !!(d.plano && d.plano.conf) }; },
@@ -8485,7 +8487,9 @@
       else if (ae && f.contains(ae) && ae.getAttribute && ae.getAttribute('data-pac-ent')) { foco0 = { k: ae.getAttribute('data-pac-ent') }; if (ae.type !== 'date') { try { foco0.a = ae.selectionStart; foco0.b = ae.selectionEnd; } catch (er) { /* sem seleção */ } } }
       var cqC0 = f.querySelector('.sup-oa-cheia'), cqY = cqC0 ? cqC0.scrollTop : 0, cqK = cqC0 ? cqC0.getAttribute('data-k') : '';   // v410: o croqui em tela cheia fica na mesma altura a cada toque (a mesma inspeção)
       var foY = (f.querySelector('.sup-fo-l') || {}).scrollTop || 0, foF = ae && ae.closest && f.contains(ae) && ae.closest('.sup-folha') ? (ae.getAttribute('data-v') || 'x') : null;   // v401: a folha "Escolher página" fica onde estava
+      var dmF = pg === 'dmes' && foco === 'manter' && ae && ae.tagName === 'BUTTON' && ae.getAttribute('data-s') && ae.closest('.sup-dm') ? ['data-s', 'data-v', 'data-cid', 'data-k', 'data-t'].map(function (k) { return ae.hasAttribute(k) ? '[' + k + '="' + String(ae.getAttribute(k)).replace(/["\\]/g, '\\$&') + '"]' : ''; }).join('') : '';   // v450 (Opus): a releitura da grade não tira o teclado do botão em que ele estava
       f.innerHTML = html();
+      var dmB = dmF && f.querySelector('.sup-dm button' + dmF); if (dmB && !dmB.disabled) dmB.focus({ preventScroll: true });
       var fo2 = f.querySelector('.sup-fo-l'); if (fo2 && foY) fo2.scrollTop = foY;
       var cq2 = f.querySelector('.sup-oa-cheia'); if (cq2 && cqY && cq2.getAttribute('data-k') === cqK) cq2.scrollTop = cqY;
       // v410 (3ª revisão do Astra): na tela cheia do croqui o foco não se perde num redesenho (também os que chegam depois, quando
