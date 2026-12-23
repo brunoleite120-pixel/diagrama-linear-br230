@@ -778,14 +778,14 @@
       if (!fd) { if (dmErr || mesErr) o.erros.push('a grade de Dados do mês'); else o.lendo = true; }
       (fd || []).forEach(function (x) {
         var esp = pcEspera(x.cid, iso);
-        poe(x.col === 'med' ? 'med' : x.col === 'chuva' ? (esp ? 'med' : 'chuva') : x.col === 'icm' ? 'icm' : 'mes', 'dados', { cid: x.cid, k: x.col, txt: PC_COL[x.col] || x.col });
+        poe(x.col === 'med' ? 'med' : x.col === 'chuva' ? (esp ? 'med' : 'chuva') : x.col === 'icm' ? (icmListaErr ? 'ler' : 'icm') : 'mes', 'dados', { cid: x.cid, k: x.col, txt: PC_COL[x.col] || x.col });
       });
       // 2) e 3) os relatórios e os anexos deles
       rels4(rf.n).forEach(function (x) {
         var id = x[3] || x[0]; if (!relZero(id)) return;
         var p = pe[id] || (pe[id] = relPend(id, rf)); if (p.lendo) o.lendo = true;
         if (p.erro) o.erros.push('o P' + id);
-        p.falta.forEach(function (i) { poe(i.bl ? pcDoBloco(i, iso, id) : i.ca || 'out', 'rel', { cid: i.bl ? pcCid(i, id) : i.cid, cids: i.bl ? null : i.cids, prod: id, k: i.k, pq: i.pq, txt: i.txt }); });
+        p.falta.forEach(function (i) { poe(i.bl ? pcDoBloco(i, iso, id) : i.ca === 'icm' && icmListaErr ? 'ler' : i.ca || 'out', 'rel', { cid: i.bl ? pcCid(i, id) : i.cid, cids: i.bl ? null : i.cids, prod: id, k: i.k, pq: i.pq, txt: i.txt }); });
         if (p.lendo || p.erro) return;
         var tv = relTrava(id, p.bs || []);   // leitura que falhou ou não acabou (o ICM, os meses): dizer, e não contar os anexos dele
         if (tv.length) { if (tv.erro) o.erros.push('o P' + id + ' (leitura sem resposta)'); else o.lendo = true; return; }
@@ -880,7 +880,8 @@
         d.sei = { fora: true, fotos: s.fotos === 'depois' ? 'depois' : 'anexo', por: '', em: new Date().toISOString() };
         x[k] = { contrato: cid, mes: rf.iso, dados: d, versao: r ? r.versao : 0, por: '', em: '' };
       });
-      try { mesRows = x; anxDfpMemo = {}; K2 = pcConta(rf, {}); } catch (e) { K2 = null; } finally { mesRows = r0; anxDfpMemo = m0; }
+      var ft0 = ftRes, ftC = {}; Object.keys(ft0 || {}).forEach(function (k) { ftC[k] = ft0[k]; });   // a conferência das fotos repetidas também fica como estava
+      try { mesRows = x; anxDfpMemo = {}; ftRes = ftC; K2 = pcConta(rf, {}); } catch (e) { K2 = null; } finally { mesRows = r0; anxDfpMemo = m0; ftRes = ft0; }
       return K2;
     }
     function pcSeiTxt(rf, K, c) {
