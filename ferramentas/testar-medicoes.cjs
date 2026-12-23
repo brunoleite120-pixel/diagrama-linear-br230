@@ -48,8 +48,8 @@ function motor(source) {
   vm.runInContext(fs.readFileSync(path.join(raiz, 'medicoes.js'), 'utf8'), ctx);
   // Expõe as funções privadas só nesta cópia em memória; não altera o app nem a API publicada.
   var seam = "  window.Teste = { configurar: function (cts, dados, papel, acesso) { state = normalize(clone({contracts: cts, activeId: cts[0] && cts[0].id})); banco.on = true; banco.login = papel ? {codigo:'tk_teste', papel:papel} : null; banco.acesso = acesso || null; analise = {dados:dados || {}, estado:{}}; Object.keys(analise.dados).forEach(function (id) { analise.estado[id] = 'ok'; }); visaoOn = true; }, papel: function (p, a) { banco.login = p ? {codigo:'tk_teste',papel:p} : null; banco.acesso = a || null; podarAnalise(); }, parte:parte, anOf:anOf, anCalc:anCalc, carregar:carregarAnalise, abrir: typeof abrirMedicoes === 'function' ? abrirMedicoes : function(){}, render:renderAll, sair: function(){setVisao(false);renderAll();}, visao: function(){setVisao(true);renderAll();}, folhas:function(id){return renderSheets(contractById(id));}, dados:function(){return analise.dados;}, resetEstado: function(id){delete analise.estado[id];}, estado: function(id){return analise.estado[id];} }; renderEditor = function(){}; renderPreview = function(){}; save = function(){};\n";
-  // o app.js termina com "if (init() !== false) {" (antes era "init();"): a costura entra no lugar e o init não roda
-  source = source.replace(/^  init\(\);\r?\n/m, seam).replace(/^  if \(init\(\) !== false\) \{\r?\n/m, seam + '  if (false) {\n');
+  // o app.js termina com "function comeca() {" e o init dentro dela (v453; antes, "if (init() !== false) {" e "init();"): a costura entra antes e o init não roda
+  source = source.replace(/^  init\(\);\r?\n/m, seam).replace(/^  if \(init\(\) !== false\) \{\r?\n/m, seam + '  if (false) {\n').replace(/^  function comeca\(\) \{\r?\n    if \(init\(\) === false\) return;\r?\n/m, seam + '  function comeca() {\n    return;\n');
   vm.runInContext(source, ctx);
   return { api: w.Teste, w: w, doc: d.document, els: d.els, banco: banco, loc: loc };
 }
