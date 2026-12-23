@@ -6812,7 +6812,7 @@
   var supv = null;
   // v299: os documentos das medições no Drive da equipe (script das fotos, docs_*): veem Administrador, engenheiro, auxiliar e
   // analista (o script confere de novo, com os contratos do analista); o fiscal não. v370: também a página Anexos da Supervisão
-  var docsAberto = false;   // v453: há arquivo subindo em partes (livre()); se o envio parar no meio, fica assim até abrir o app de novo
+  var docsN = 0, docsAberto = false;   // v453: pedidos de envio em curso (podem ser dois arquivos juntos) e se há arquivo subindo em partes (livre()); se o envio parar no meio, fica assim até abrir o app de novo
   function docsApi() {
     return {
       pode: function () { return !!(driveReady() && driveQ && banco.login && ['criador', 'responsavel', 'engenheiro', 'auxiliar', 'equipe', 'analista'].indexOf(banco.login.papel) >= 0); },
@@ -6822,9 +6822,9 @@
         if (!driveReady() || !driveQ || !banco.login) return Promise.reject(new Error('sem acesso ao Drive'));
         var b = { ambiente: window.AMBIENTE.nome, codigo: banco.login.codigo };
         Object.keys(corpo).forEach(function (k) { b[k] = corpo[k]; });
-        var env = /^docs_enviar_/.test(corpo.acao || ''); if (env) docsAberto = true;
+        var env = /^docs_enviar_/.test(corpo.acao || ''); if (env) { docsAberto = true; docsN++; }
         var pd = driveQ.post(banco.cfg.driveFotos.url, b, ms);
-        return env ? pd.then(function (r) { if (r && (r.fim || r.ja)) docsAberto = false; return r; }) : pd;
+        return env ? pd.then(function (r) { docsN--; if (r && (r.fim || r.ja)) docsAberto = false; return r; }, function (e) { docsN--; throw e; }) : pd;
       }
     };
   }
@@ -12048,9 +12048,10 @@
     // Nada na fila do banco ou das fotos, nada sendo gravado ou enviado, nenhum rascunho só na memória, nenhuma janela aberta e nenhum campo em edição
     livre: function () {
       if (!banco.login || saveTimer || banco.busy || banco.pend.length || camSegura()) return false;
-      if (rascSoMem || docsAberto || Object.keys(mnePend).length || (window.FotoCarimbo && window.FotoCarimbo.gravando && window.FotoCarimbo.gravando())) return false;
+      if (rascSoMem || guardadasMem || docsAberto || docsN || Object.keys(mnePend).length || (window.FotoCarimbo && window.FotoCarimbo.gravando && window.FotoCarimbo.gravando())) return false;
       var i = driveQ && driveQ.info ? driveQ.info() : null; if (i && (i.n || i.busy || !i.contado)) return false;
-      if (galeria && galeria.baixando && galeria.baixando()) return false;
+      if (galeria && ((galeria.baixando && galeria.baixando()) || (galeria.ocupado && galeria.ocupado()))) return false;
+      if (medicoes && medicoes.ocupado && medicoes.ocupado()) return false;
       var a = document.activeElement; if (a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) return false;
       return !Array.prototype.some.call(document.querySelectorAll('[role="dialog"],[aria-modal="true"],#modal'), function (x) { return x.getClientRects().length > 0; });
     },

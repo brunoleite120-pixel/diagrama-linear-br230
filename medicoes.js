@@ -3081,6 +3081,7 @@
       // v433 (Neon): os documentos do Drive (lista, arquivos guardados, versões abertas) são de quem saiu; antes (v299) ficavam
       // v433: as escolhas do "Baixar e ver" sem tela, para o teste (c17): os cinco de uma lista do Drive e o plano do .zip
       _t: { bvEscolhe: bvEscolhe, bvZipPlano: bvZipPlano, estado: function () { return { docBusy: docBusy, envia: !!envia, ver: !!verFecha }; } },
+      ocupado: function () { return !!(docBusy || envPlano || envia); },   // v453: documento vindo ou indo, ou escolhido e ainda não enviado (Unifilar.livre)
       limpar: function () { soltaFolhas(true);   // v433 (Neon, 5ª): a troca de pessoa não empilha tela: a entrada é reaproveitada (regra 3)
         clearTimeout(bvTimer); docs = {}; docsCache = {}; docsVelhas = {}; envPlano = null; if (envia) envia.parar = true; envia = null; if (verFecha) verFecha(); docBusy = ''; geracao++; cache = {}; cid = ''; med = null; busca = ''; grupo = null; etapas = {}; matrizScroll = null; abertos = {}; host.innerHTML = ''; }
     };
