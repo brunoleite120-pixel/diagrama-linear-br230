@@ -8454,12 +8454,17 @@
       for (var j = 0; j < c.length; j++) { try { var l = raiz.querySelectorAll(c[j]); if (l.length === 1 && l[0] === el) return c[j]; } catch (er) { /* seletor inválido */ } }
       return null;
     }
+    var tecla = 0, teclaT = 0, compoe = false;   // v449: a última letra digitada nas Perguntas do mês, e o acento em composição
     var dedo = false, dedoFica = false, dedoT = 0;   // v449: nas Perguntas do mês, uma leitura por trás que chega com o dedo no botão espera ele sair (o toque se perdia)
     function dedoSai() { if (!dedo) return; dedo = false; if (dedoFica) { dedoFica = false; desenha('manter'); } }
     function desenha(foco) {
       if (!f || !f.isConnected) return;
       if (foco !== 'manter') dedo = false;
       if (dedo && pg === 'perg') { dedoFica = true; return; }
+      if (pg === 'perg' && foco === 'manter' && (compoe || Date.now() - tecla < 700) && document.activeElement && document.activeElement.hasAttribute('data-pq')) {   // leitura por trás no meio da digitação: espera a pessoa parar (o acento pela metade se perderia)
+        clearTimeout(teclaT); teclaT = setTimeout(function () { if (pg === 'perg') desenha('manter'); }, 750); return;
+      }
+      clearTimeout(teclaT); tecla = 0;
       dedoFica = false;
       anxSess();   // (Sol, 16ª rodada) trocou a pessoa: o que a anterior montou some antes de qualquer página ler
       var pgEl = f.querySelector('.sup-pg'), y = pgEl ? pgEl.scrollTop : 0;
@@ -8581,9 +8586,14 @@
       // v402 (C15): virou o aparelho ou mudou a largura da janela: a página se refaz no jeito certo (celular ou computador), sem perder rolagem nem o que se digita
       mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
       try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
-      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; clearTimeout(dedoT); dedo = false; dedoFica = false; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera(); });   // v376: fechou, o que estava no meio das OAEs para
+      pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; clearTimeout(dedoT); clearTimeout(teclaT); dedo = false; dedoFica = false; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { if (window.SupOaes && window.SupOaes.janela && window.SupOaes.janela()) return false;   /* v411: a janela do croqui fecha sozinha */ if (ftAb && f && f.querySelector('.sup-ft')) { ftFecha(); return false; } var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
-      dedo = false; dedoFica = false;
+      dedo = false; dedoFica = false; tecla = 0; compoe = false;
+      f.addEventListener('compositionstart', function () { compoe = true; }); f.addEventListener('compositionend', function () { compoe = false; }); f.addEventListener('focusout', function () { compoe = false; });
+      f.addEventListener('click', function (e) {
+        tecla = 0; compoe = false;   // o toque num botão responde na hora
+        if (pg === 'perg' && e.target.hasAttribute && e.target.hasAttribute('data-pq-up')) window.SupDadosMes.pqEscolhe(e.target, dmCtx);
+      }, true);
       f.addEventListener('pointerdown', function (e) { if (pg === 'perg' && e.target.closest && e.target.closest('.sup-pq button, .sup-pq label.btn')) { clearTimeout(dedoT); dedo = true; } }, true);
       f.addEventListener('click', function () { if (dedo) { dedo = false; if (dedoFica) setTimeout(function () { if (dedoFica) { dedoFica = false; desenha('manter'); } }, 0); } }, true);   // o toque chegou: a ação redesenha; se não redesenhar, o que esperava entra agora
       ['pointerup', 'pointercancel'].forEach(function (t) { f.addEventListener(t, function () { clearTimeout(dedoT); dedoT = setTimeout(dedoSai, 350); }, true); }); f.addEventListener('pointerleave', function (e) { if (!dedo) return; clearTimeout(dedoT); if (e.pointerType === 'mouse') dedoSai(); else dedoT = setTimeout(dedoSai, 350); });   // no toque, o pointerleave vem antes do clique
@@ -8739,7 +8749,7 @@
       });
       f.addEventListener('input', function (e) {
         if (pg === 'semanais' && window.SupSemanais && window.SupSemanais.campo(semCtx(), e.target, false)) return;   // v445
-        if (pg === 'perg' && window.SupDadosMes && window.SupDadosMes.pqCampo(dmCtx(), e.target, false)) return;   // v449
+        if (pg === 'perg' && window.SupDadosMes && window.SupDadosMes.pqCampo(dmCtx(), e.target, false)) { tecla = Date.now(); return; }   // v449
         if (ctCampo(e.target)) { ctPega(); if (e.target.hasAttribute('data-sv')) { ctServLe(); return; } }   // v448
         if (e.target.hasAttribute && e.target.hasAttribute('data-ch-cola')) { chColaT = e.target.value; return; }   // v439
         if (e.target.hasAttribute && e.target.hasAttribute('data-msl')) { msLevTx = e.target.value; return; }   // v438

@@ -607,12 +607,17 @@
     var cp = v === 'sim' ? '[data-pq^="' + k + '|"]' : ''; pqFoco(cp && document.querySelector('.sup-pq ' + cp) ? cp : '[data-s="dm-pq"][data-c="' + cid + '"][data-q="' + q + '"][data-v="' + (b.dataset.v || 'nao') + '"]');
   }
   // o que se digita: guarda na hora; o selo e a conta mudam ao sair do campo
+  // a tela pode se refazer com a janela de escolher o arquivo aberta: o campo sai da página, mas o PDF escolhido tem de chegar (Neon, 3ª revisão)
+  function pqEscolhe(t, ctx) {
+    t._iso = P.iso; if (t._pq) return; t._pq = true;
+    t.addEventListener('change', function () { if (!t.isConnected && document.querySelector('.sup-pq')) pqCampo(ctx(), t, true); else if (!t.isConnected) ctx().api.toast('A página mudou: o PDF não foi enviado. Escolha o arquivo de novo.', 5000); });
+  }
   function pqCampo(x, t, fim) {
     if (!t.hasAttribute || !P.iso) return false;
     if (t.hasAttribute('data-pq-up')) {
       if (!fim) return true; var fs = [].slice.call(t.files || []), key = t.getAttribute('data-pq-up'), nome = t.getAttribute('data-pq-nome'), iso = P.iso, rf = x.relRef(), dono = t.getAttribute('data-c') + '|' + t.getAttribute('data-q'); t.value = '';
       if (!fs.length || !rf || x.seiEnt(iso)) return true;
-      if (rf.iso !== iso) { x.api.toast('A medição mudou: o PDF não foi enviado. Escolha o arquivo de novo.', 5000); return true; }
+      if (rf.iso !== iso || (t._iso && t._iso !== iso)) { x.api.toast('A medição mudou: o PDF não foi enviado. Escolha o arquivo de novo.', 5000); return true; }
       var manda = function () { x.pq.envia(key, nome, fs, { n: rf.n }); };   // o fim do envio já redesenha esta página, e só ela (semSolta)
       if (P.r[dono]) pqSalva(x, iso, [dono], manda, true); else { manda(); x.pq.re('manter'); }   // a resposta vai antes do PDF
       return true;
@@ -627,5 +632,5 @@
     return true;
   }
 
-  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, perguntas: perguntas, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, pqLivre: pqLivre, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
+  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, perguntas: perguntas, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
 })();
