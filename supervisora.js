@@ -269,7 +269,7 @@
       var rf = relRef(), m = rf && msD && (msD.meds || []).filter(function (x) { return x.n === rf.n; })[0], tt = m && msBase(m.n).dados.total, pt = pcTot && rf && pcTot.n === rf.n && pg === 'painel' ? pcTot : null;   // v452: a conta só no Painel, que é onde ela é refeita
       return '<label class="sup-selmed"><span>Medição</span><select data-sel-med="1" aria-label="Medição em que todas as páginas trabalham">' + o + '</select>' +
         (m ? '<small>' + (medEntregue(m.n) ? 'entregue' : m.estado === 'rascunho' ? 'rascunho' : 'fechada') + (typeof tt === 'number' ? ' · ' + esc(dinheiro(tt)) : '') + '</small>' : '') +
-        (pt && (pt.tot || !pt.lendo) ? '<small class="fa">' + (pt.lendo ? 'contando o que falta…' : pt.tot ? pcQ(pt.tot, 'falta', 'faltas') + ' para fechar' : 'nada falta') + '</small>' : '') + '</label>';
+        (pt ? '<small class="fa">' + (pt.lendo ? 'contando o que falta…' : pt.furo && !pt.tot ? 'conta incompleta' : pt.tot ? pcQ(pt.tot, 'falta', 'faltas') + ' para fechar' : 'nada falta') + '</small>' : '') + '</label>';
     }
     // v401 (M2, prancha final T00): no celular, a fileira de páginas (7,5 telas de largura) dá lugar a dois seletores no padrão da barra de filtro:
     // Medição (a mesma lista do computador) e Página (abre a folha "Escolher página", com os três grupos e a contagem de cada página)
@@ -737,6 +737,7 @@
     var PC_COL = { med: 'medição da construtora', chuva: 'chuva', equipe: 'equipe', aval: 'notas de avaliação', check: 'check lists', textos: 'textos do mês', icm: 'levantamento do ICM' };
     var PC_MES = { aval: 1, check: 1, dren: 1, amb: 1, ambtx: 1, eqp: 1, eqq: 1, serv: 1, tec: 1, eqc: 1, eqqc: 1, inst: 1 };
     var PC_FICHA = { cad: 1, intro: 1, prazos: 1, cons: 1, sup: 1, ct: 1, mestra: 1, fixos: 1, bdp: 1 };
+    var PC_SUP = { sup: 1, chuva: 1, eqs: 1, eqq: 1, art: 1 };
     var PC_ICM = { planilha: 1, lev: 1, unif: 1, diagrama: 1, graficos: 1, resumo: 1 };
     var PC_SIAC = { fin: 1, curva: 1, adm: 1, emp: 1, res61: 1, form63: 1, avanco: 1, pontes: 1 };
     // a assinatura da apresentação que fica para o Word: decisão de alguém, guardada no mês do 393 (sup_mes.dados.assinWord = { por, em })
@@ -747,9 +748,10 @@
     function pcTem(cid, iso) { return ((msD && msD.constr) || []).some(function (m) { return m.c === cid && String(m.ref || '').slice(0, 7) === iso.slice(0, 7); }); }   // a medição do mês está no site
     function pcEspera(cid, iso) { return cid !== 'ct-393' && !!msD && !pcTem(cid, iso) && !seiDe(cid, iso); }   // não chegou, e ninguém ligou o aviso "fora do SEI"
     function pcParte(cid, iso, k) { var r = mesRow(cid, iso); return !!(r && r.dados && r.dados[k]); }
-    function pcDoBloco(i, iso) {
-      var k = i.k, cid = i.cid;
-      if (i.naoLeu) return 'ler';
+    function pcCid(i, id) { return P14[id] && PC_SUP[i.k] ? 'ct-393' : i.cid; }   // nos P14 os blocos da supervisora vêm com o contrato da obra
+    function pcDoBloco(i, iso, id) {
+      var k = i.k, cid = pcCid(i, id);
+      if (i.naoLeu || (PC_ICM[k] && icmListaErr)) return 'ler';
       if (k === 'assin') return 'assin';
       if (i.pq) return pcParte(cid, iso, i.pq === 'km' ? 'aval' : 'textos') ? 'perg' : 'mes';   // sem as notas ou os textos do mês não há onde responder
       if (k === 'chuva' || k === 'chuvaAnt') return cid === 'ct-393' ? 's393' : pcEspera(cid, iso) ? 'med' : 'chuva';
@@ -773,7 +775,7 @@
       var poe = function (ca, src, it) { (por[ca] = por[ca] || { id: ca, l: [] }).l.push({ src: src, cid: it.cid || '', cids: it.cids || (it.cid ? [it.cid] : []), prod: it.prod || '', txt: it.txt, k: it.k || '', pq: it.pq || '', envia: it.envia }); o[src]++; o.tot++; };
       // 1) Dados do mês
       p1Conta(); var fd = null; try { fd = window.SupDadosMes && window.SupDadosMes.faltas ? window.SupDadosMes.faltas(dmCtx()) : null; } catch (e) { o.erros.push('a grade de Dados do mês'); fd = []; }
-      if (!fd) { if (dmErr) o.erros.push('a grade de Dados do mês'); else o.lendo = true; }
+      if (!fd) { if (dmErr || mesErr) o.erros.push('a grade de Dados do mês'); else o.lendo = true; }
       (fd || []).forEach(function (x) {
         var esp = pcEspera(x.cid, iso);
         poe(x.col === 'med' ? 'med' : x.col === 'chuva' ? (esp ? 'med' : 'chuva') : x.col === 'icm' ? 'icm' : 'mes', 'dados', { cid: x.cid, k: x.col, txt: PC_COL[x.col] || x.col });
@@ -783,9 +785,11 @@
         var id = x[3] || x[0]; if (!relZero(id)) return;
         var p = pe[id] || (pe[id] = relPend(id, rf)); if (p.lendo) o.lendo = true;
         if (p.erro) o.erros.push('o P' + id);
-        p.falta.forEach(function (i) { poe(i.bl ? pcDoBloco(i, iso) : i.ca || 'out', 'rel', { cid: i.cid, cids: i.bl ? null : i.cids, prod: id, k: i.k, pq: i.pq, txt: i.txt }); });
-        if (o.semDrive || p.lendo || p.erro || !p.cp) return;
-        if (relTrava(id, p.bs || []).length) return;   // a leitura que falhou já está em "falta" do relatório
+        p.falta.forEach(function (i) { poe(i.bl ? pcDoBloco(i, iso, id) : i.ca || 'out', 'rel', { cid: i.bl ? pcCid(i, id) : i.cid, cids: i.bl ? null : i.cids, prod: id, k: i.k, pq: i.pq, txt: i.txt }); });
+        if (p.lendo || p.erro) return;
+        var tv = relTrava(id, p.bs || []);   // leitura que falhou ou não acabou (o ICM, os meses): dizer, e não contar os anexos dele
+        if (tv.length) { if (tv.erro) o.erros.push('o P' + id + ' (leitura sem resposta)'); else o.lendo = true; return; }
+        if (o.semDrive || !p.cp) return;
         p.cp.forEach(function (sl) {
           if (!sl || sl.t !== 'anexo') return;
           var st = anxSit(sl, rf, id);
@@ -847,14 +851,15 @@
       return '<button type="button" class="btn ' + (cls || 'small') + '" data-s="pc-ir" data-v="' + esc(c.bt.v) + '" data-p="' + esc(c.bt.d) + '" aria-label="' + esc(c.bt.t + ': ' + c.tit) + '">' + esc(c.bt.t) + '</button>';
     }
     function pcOcup() { return pcVai || mesGrav; }
-    function pcResumo(K) { return K.tot ? '<b>' + pcQ(K.tot, 'falta', 'faltas') + '</b> em ' + pcQ(K.l.length, 'causa', 'causas') + (K.lendo ? ' · contando…' : '') : K.lendo ? 'Contando o que falta…' : 'Nada falta nos dados, nos relatórios e nos anexos.'; }
+    function pcResumo(K) { return K.tot ? '<b>' + pcQ(K.tot, 'falta', 'faltas') + '</b> em ' + pcQ(K.l.length, 'causa', 'causas') + (K.lendo ? ' · contando…' : '') : K.lendo ? 'Contando o que falta…' : pcFuro(K) ? 'A conta está incompleta: uma leitura não respondeu.' : K.semDrive ? 'Nada falta nos dados e nos relatórios.' : 'Nada falta nos dados, nos relatórios e nos anexos.'; }
+    function pcFuro(K) { return K.erros.length > 0 || !!K.semResp; }
     // o que a conta não pôde ver
     function pcNotas(rf, K) {
       var l = [], aw = assinWord(rf.iso);
-      if (K.erros.length) l.push('<span class="sup-falta">Não deu para contar: ' + esc(K.erros.join(', ')) + '.</span>');
-      if (K.semResp) l.push('<span class="sup-falta">' + pcQ(K.semResp, 'anexo', 'anexos') + ' sem resposta do Drive.</span> <button type="button" class="btn small" data-s="anx-tenta">Tentar de novo</button>');
+      if (K.erros.length) l.push('<span class="sup-falta">Não deu para contar: ' + esc(pcE(K.erros)) + '.</span> <button type="button" class="btn small" data-s="pc-tenta">Tentar de novo</button>');
+      if (K.semResp) l.push('<span class="sup-falta">' + pcQ(K.semResp, 'anexo', 'anexos') + ' sem resposta do Drive.</span>' + (K.erros.length ? '' : ' <button type="button" class="btn small" data-s="pc-tenta">Tentar de novo</button>'));
       if (K.semDrive) l.push('Os anexos não entram na conta: o seu acesso não abre os documentos do Drive.');
-      if (aw) l.push('A assinatura da apresentação fica para o Word, por escolha de ' + esc(aw.por || '?') + '.' + (api.pode() && !medEntregue(rf.n) ? ' <button type="button" class="sup-lnk" data-s="pc-assin" data-v=""' + (pcOcup() ? ' disabled' : '') + '>Voltar a cobrar</button>' : ''));
+      if (aw && !(api.admin && api.admin())) l.push('A assinatura da apresentação fica para o Word, por escolha de ' + esc(aw.por || '?') + '.' + (api.pode() && !medEntregue(rf.n) ? ' <button type="button" class="sup-lnk" data-s="pc-assin" data-v=""' + (pcOcup() ? ' disabled' : '') + '>Voltar a cobrar</button>' : ''));
       return l.map(function (t) { return '<p class="sup-nota">' + t + '</p>'; }).join('');
     }
     // as faltas de uma causa, uma linha por contrato (ou por relatório, quando não é de um contrato)
@@ -866,39 +871,44 @@
         return '<li>' + (eCt ? '<span class="sup-ct"><i style="background:' + (k === 'ct-393' ? 'var(--dnit)' : ctCorDe(k)) + '"></i><b>CT ' + esc(pcCt(k)) + '</b></span>' : '<b>' + esc(g[k][0].p.join(', ')) + '</b>') + '<span>' + g[k].map(function (y) { return esc(y.t) + (eCt ? ' <small class="sup-cinza">' + esc(y.p.join(', ')) + '</small>' : ''); }).join(' · ') + '</span></li>';
       }).join('') + '</ul>';
     }
-    // com o aviso ligado, o que sai da conta: a medição, as perguntas de ensaio, as fotos, o diário e a lista de serviços do P05; entra o PDF das fotos dos semanais
-    function pcSaem(K, c) {
-      var n = 0;
-      K.l.forEach(function (y) { y.l.forEach(function (i) { if (c.sei.indexOf(i.cid) < 0) return; var p5 = /^05[AB]$/.test(i.prod);
-        if ((i.src === 'dados' && i.k === 'med') || (p5 && i.src === 'anx' && /^(fotos|rdo|ctrl)$/.test(i.k)) || (p5 && i.src === 'rel' && (i.pq === 'ens' || i.k === 'serv'))) n++; }); });
-      if (!K.semDrive) c.sei.forEach(function (cid) { var s = ((mesRow(cid, K.iso) || {}).dados || {}).sei; if (!(s && s.fotos === 'depois')) n--; });
-      return n;
+    // o que sobra com o aviso ligado: a mesma conta, refeita como se o aviso já estivesse gravado (nada é gravado; os meses voltam na hora)
+    function pcComSei(rf, c) {
+      var r0 = mesRows, m0 = anxDfpMemo, x = {}, K2 = null; if (!r0) return null;
+      Object.keys(r0).forEach(function (k) { x[k] = r0[k]; });
+      c.sei.forEach(function (cid) {
+        var k = cid + '|' + rf.iso, r = x[k], d = {}, s = (r && r.dados && r.dados.sei) || {}; Object.keys((r && r.dados) || {}).forEach(function (y) { d[y] = r.dados[y]; });
+        d.sei = { fora: true, fotos: s.fotos === 'depois' ? 'depois' : 'anexo', por: '', em: new Date().toISOString() };
+        x[k] = { contrato: cid, mes: rf.iso, dados: d, versao: r ? r.versao : 0, por: '', em: '' };
+      });
+      try { mesRows = x; anxDfpMemo = {}; K2 = pcConta(rf, {}); } catch (e) { K2 = null; } finally { mesRows = r0; anxDfpMemo = m0; }
+      return K2;
     }
-    function pcSeiTxt(K, c) {
-      if (!c.sei || !c.sei.length || K.lendo) return ''; var s = pcSaem(K, c);
-      return 'Com o aviso "fora do SEI" em ' + pcQ(c.sei.length, 'contrato', 'contratos') + ', a ' + K.n + 'ª cai de ' + K.tot + ' para ' + (K.tot - s) + ' faltas.';
+    function pcSeiTxt(rf, K, c) {
+      if (!c.sei || !c.sei.length || K.lendo || K.erros.length || K.semResp) return '';   // com a conta incompleta não há o que prometer
+      var K2 = pcComSei(rf, c); if (!K2 || K2.lendo || K2.erros.length || K2.semResp || K2.tot >= K.tot) return '';
+      return 'Com o aviso "fora do SEI" em ' + pcQ(c.sei.length, 'contrato', 'contratos') + ', a ' + K.n + 'ª cai de ' + K.tot + ' para ' + pcQ(K2.tot, 'falta', 'faltas') + '.';
     }
     // computador: a tabela
     function pcTab(rf, K) {
-      if (!K.tot) return '<section class="sup-pcard sup-pcard-l sup-pc"><div class="sup-pcard-h"><b>O que falta, por causa</b></div><p class="sup-nota' + (K.lendo ? '' : ' sup-ok') + '">' + pcResumo(K) + '</p>' + pcNotas(rf, K) + '</section>';
+      if (!K.tot) return '<section class="sup-pcard sup-pcard-l sup-pc"><div class="sup-pcard-h"><b>O que falta, por causa</b></div><p class="sup-nota' + (K.lendo || pcFuro(K) ? '' : ' sup-ok') + '">' + pcResumo(K) + '</p>' + pcNotas(rf, K) + '</section>';
       return '<section class="sup-pc"><div class="sup-tab"><table class="sup-pc-t"><thead><tr><th scope="col">O que falta, por causa</th><th scope="col">Quem resolve</th><th scope="col" class="n">Faltas</th><th><span class="sr-only">Resolver</span></th></tr></thead><tbody>' +
         K.l.map(function (c) {
-          var ab = pcAb === c.id, sx = ab && c.id === 'med' ? pcSeiTxt(K, c) : '';
+          var ab = pcAb === c.id, sx = ab && c.id === 'med' ? pcSeiTxt(rf, K, c) : '';
           return '<tr' + (ab ? ' class="ab"' : '') + '><td><button type="button" class="sup-pc-c" data-s="pc-ab" data-v="' + c.id + '" aria-expanded="' + ab + '"><b>' + esc(c.tit) + '</b><small>' + esc(c.sub) + '</small></button></td><td>' + esc(c.quem) + '</td><td class="n"><b>' + c.n + '</b></td><td class="b">' + pcBt(c) + '</td></tr>' +
             (ab ? '<tr class="sup-pc-ar"><td colspan="4">' + (sx ? '<p class="sup-nota">' + esc(sx) + '</p>' : '') + pcItens(c) + '</td></tr>' : '');
         }).join('') + '</tbody><tfoot><tr><td colspan="2">Faltas da ' + K.n + 'ª: ' + K.dados + ' nos dados, ' + K.rel + ' nos relatórios e ' + pcQ(K.anx, 'anexo', 'anexos') + (K.lendo ? ' · contando…' : '') + '</td><td class="n"><b>' + K.tot + '</b></td><td></td></tr></tfoot></table></div>' + pcNotas(rf, K) + '</section>';
     }
     // celular: as perguntas primeiro, depois um cartão por causa; tocar abre a causa
     function pcCel(rf, K) {
-      var pq = K.l.filter(function (c) { return c.id === 'perg'; })[0], l = K.l.filter(function (c) { return c !== pq; }), mx = pcTodas || l.length <= 6 ? l.length : 5;
+      var pq = api.pode() ? K.l.filter(function (c) { return c.id === 'perg'; })[0] : null, l = K.l.filter(function (c) { return c !== pq; }), mx = pcTodas || l.length <= 6 ? l.length : 5;
       if (!K.tot) return pcNotas(rf, K);
-      return '<section class="sup-pc-cel">' + (pq && api.pode() ? '<div class="sup-pc-pri"><span><b>Comece ' + (pq.np === 1 ? 'pela pergunta que falta' : 'pelas ' + pq.np + ' perguntas') + '</b><small>sim ou não, ' + (pq.np === 1 ? 'resolve ' : 'resolvem ') + pcQ(pq.n, 'falta', 'faltas') + '</small></span><button type="button" class="btn primary" data-s="pc-ir" data-v="perg">Abrir</button></div>' : '') +
+      return '<section class="sup-pc-cel">' + (pq ? '<div class="sup-pc-pri"><span><b>Comece ' + (pq.np === 1 ? 'pela pergunta que falta' : 'pelas ' + pq.np + ' perguntas') + '</b><small>sim ou não, ' + (pq.np === 1 ? 'resolve ' : 'resolvem ') + pcQ(pq.n, 'falta', 'faltas') + '</small></span><button type="button" class="btn primary" data-s="pc-ir" data-v="perg">Abrir</button></div>' : '') +
         '<ul>' + l.slice(0, mx).map(function (c) { return '<li><button type="button" data-s="pc-ab" data-v="' + c.id + '"><span><b>' + esc(c.curto) + '</b><small>' + esc(c.id === 'med' ? pcQ(c.cts.length, 'contrato', 'contratos') : c.sub) + '</small></span><strong>' + c.n + '</strong><i aria-hidden="true">›</i></button></li>'; }).join('') + '</ul>' +
         (l.length > mx || (pcTodas && l.length > 6) ? '<button type="button" class="btn sup-pc-mais" data-s="pc-todas" aria-expanded="' + pcTodas + '">' + (pcTodas ? 'Mostrar menos' : 'Ver as outras ' + (l.length - mx)) + '</button>' : '') + pcNotas(rf, K) + '</section>';
     }
     function pcTela(rf, K) {
       var c = K.l.filter(function (x) { return x.id === pcAb; })[0]; if (!c) { pcAb = ''; return ''; }
-      var sx = c.id === 'med' ? pcSeiTxt(K, c) : '', p14 = p14De(rf.n).st === 'decidir', corpo;
+      var sx = c.id === 'med' ? pcSeiTxt(rf, K, c) : '', p14 = p14De(rf.n).st === 'decidir', corpo;
       if (c.id === 'med') corpo = '<ul class="sup-pc-cts">' + c.cts.map(function (cid) {
         var n = c.l.filter(function (i) { return i.cid === cid; }).length, s = c.sei.indexOf(cid) >= 0 ? '<span class="sup-sel lar">fora do SEI?</span>' : p14 && !seiVale(cid, rf.iso) ? '<span class="sup-sel ver">decidir P14</span>' : '';
         return '<li><button type="button" data-s="pc-ct" data-v="' + esc(cid) + '"><span class="sup-ct"><i style="background:' + ctCorDe(cid) + '"></i><b>CT ' + esc(pcCt(cid)) + '</b></span><small class="sup-cinza">' + pcQ(n, 'falta', 'faltas') + '</small>' + s + '</button></li>';
@@ -934,6 +944,7 @@
       var rf = relRef(), v = b.dataset.v || ''; if (!rf) return;
       if (a === 'pc-mais') { if (ev && ev.preventDefault) ev.preventDefault(); pcMais = !pcMais; var dl = b.closest('details'); if (dl) dl.open = pcMais; return; }
       if (a === 'pc-visto') { pcGuarda(rf, pcTodasMed(rf)); desenha('manter'); return; }
+      if (a === 'pc-tenta') { dmErr = ''; anxTenta(); return; }
       if (a === 'pc-ab') {
         var de = pcAb, cel = anxCel(); pcAb = v && pcAb !== v ? v : ''; pcN = rf.n; desenha(cel && pcAb ? '' : 'manter');
         var alvo = cel && pcAb ? f.querySelector('.sup-pc-vo') : f.querySelector('[data-s="pc-ab"][data-v="' + (v || de) + '"]'); if (alvo) alvo.focus({ preventScroll: !(cel && !pcAb) }); return;
@@ -941,7 +952,7 @@
       if (a === 'pc-todas') { pcTodas = !pcTodas; desenha('manter'); var bt = f.querySelector('[data-s="pc-todas"]'); if (bt) bt.focus({ preventScroll: true }); return; }
       if (a === 'pc-ir') { if (v === 'anx' && b.dataset.p) anxAberto[b.dataset.p] = true; ir(v); if (v === 'anx' && b.dataset.p && pg === 'anx') { var ln = f.querySelector('[data-s="anx-abre"][data-p="' + b.dataset.p + '"]'); if (ln) ln.scrollIntoView({ block: 'start' }); } return; }
       if (a === 'pc-ct') { if (ctNaTela()) return; ctIr('', false); ir('mes:' + v); return; }
-      if (a === 'pc-sei') { if (!window.SupDadosMes || pcOcup()) return; window.SupDadosMes.abreSei(dmCtx()); ir('dmes'); var q = f && f.querySelector('.sup-dm-cx .btn.primary'); if (q) q.focus(); return; }
+      if (a === 'pc-sei') { if (!window.SupDadosMes || pcOcup()) return; window.SupDadosMes.abreSei(dmCtx()); ir('dmes'); var q = f && f.querySelector('[data-s="dm-sei-ok"]'); if (q) q.focus(); return; }
       if (a === 'pc-sei-ok') { if (!window.SupDadosMes || pcOcup()) return; window.SupDadosMes.avisarTodos(dmCtx()); return; }
       if (a === 'pc-assin') {
         if (pcOcup() || !api.pode() || medEntregue(rf.n)) return;
@@ -949,7 +960,7 @@
         var iso = rf.iso, row = mesRow('ct-393', iso), d = JSON.parse(JSON.stringify((row && row.dados) || {})), v0 = row ? row.versao : 0;
         if (v) d.assinWord = { por: api.nome(), em: new Date().toISOString() }; else delete d.assinWord;
         pcVai = true; desenha('manter');
-        mesGravarH('ct-393', iso, d, v0).then(function (r) { if (mesRows) mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: d, versao: (r && r.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() }; api.toast(v ? 'A assinatura fica para o Word: sai da lista do que falta.' : 'A assinatura volta para a lista do que falta.', 4000); },
+        mesGravarH('ct-393', iso, d, v0).then(function (r) { if (mesRows) mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: d, versao: (r && r.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() }; if (mesVai) mesFila = true; api.toast(v ? 'A assinatura fica para o Word: sai da lista do que falta.' : 'A assinatura volta para a lista do que falta.', 4000); },
           function (e) { api.toast('Não deu para gravar: ' + erroTxt(e) + '.', 6000); mesCarrega(true); })
           .then(function () { pcVai = false; if (f && f.isConnected) desenha('manter'); });
       }
@@ -1021,7 +1032,7 @@
         (ent ? '<li><b>' + (ent.gravando ? 'Gravando a entrega' : 'Entregue') + '</b> · processo ' + esc(ent.processo) + (ent.data ? ' em ' + esc(dBr(ent.data)) : '') + '</li>' : '<li>Depois de protocolar, anote o processo SEI em "Entregue".</li>') + '</ul>';
       var c2 = (m ? '<p class="sup-nota">A ' + rf.n + 'ª está ' + (m.estado === 'fechada' ? 'fechada' : 'em rascunho') + (m.por ? ' · ' + esc(m.por) : '') + '.</p>' : '') + lst(p2, 4, 'p2');
       var cel = anxCel(), pe = {}, K = (ent && !ent.gravando) || medEntregue(rf.n) ? null : pcConta(rf, pe);   // v452: entregue não tem o que resolver
-      pcTot = K ? { n: rf.n, tot: K.tot, lendo: K.lendo } : null;
+      pcTot = K ? { n: rf.n, tot: K.tot, lendo: K.lendo, furo: pcFuro(K) } : null;
       if (cel && K && pcAb) { var dt = pcTela(rf, K); if (dt) return dt; }
       var nCf = p1.concat(p2, cad).filter(function (i) { return i.nv === 'aviso'; }).length;
       var topo = cel && K ? tit(ordinal(rf.n) + ' · ' + mesNome(rf.iso).split(' ')[0], pcResumo(K)) : tit('Fechar a ' + rf.n + 'ª · ' + mesNome(rf.iso), K ? 'Resolva por causa: uma ação tira várias faltas de uma vez.' : 'A medição foi entregue: aqui fica o retrato dela.');
