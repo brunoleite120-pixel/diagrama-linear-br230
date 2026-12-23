@@ -6082,7 +6082,8 @@
       var k = lin.k, k1 = ctChave(k), r = mesRow(cid, mesSel), ed = !!mesR || ctEdita(), dv = mesR || (r && r.dados) || {}, p = CT_ED[k] && k !== 'km' && k !== 'ensaios' ? dv[k1] : null, cop = !!(p && !p.conf), h;
       var vista = ed && !mesR; if (vista) mesR = ctCopia(cid);   // só para desenhar os campos: a edição começa no primeiro toque
       try { h = ctMiolo(cid, k, rf, !ed); } finally { if (vista) mesR = null; }
-      var de = p && (p.de === '' ? '' : p.de || dv.copiadoDe), sel = p ? (cop ? '<span class="sup-sel az">' + (p.fonte && !dv.copiadoDe ? 'importado' : de ? 'copiado de ' + esc(mesNome(de, true)) : 'em edição') + ' · falta conferir</span>' : '<span class="sup-sel ok">conferido</span>') : k === 'eventos' ? '' : '<span class="sup-sel ' + lin.cls + '">' + esc(lin.txt) + '</span>';
+      var fal = !!p && k !== 'check' && lin.st === 'falta';   // conferida, mas com falta: o mesmo selo da lista, com o motivo
+      var de = p && (p.de === '' ? '' : p.de || dv.copiadoDe), sel = p ? (cop ? '<span class="sup-sel az">' + (p.fonte && !dv.copiadoDe ? 'importado' : de ? 'copiado de ' + esc(mesNome(de, true)) : 'em edição') + ' · falta conferir</span>' : fal ? '<span class="sup-sel lar">' + esc(lin.txt) + '</span>' : '<span class="sup-sel ok">conferido</span>') : k === 'eventos' ? '' : '<span class="sup-sel ' + lin.cls + '">' + esc(lin.txt) + '</span>';
       var abas = k !== 'check' ? '' : '<div class="sup-seg" role="group" aria-label="Check list">' + AV_TABS.slice(1).map(function (y) { var q = dv[y[0]]; return '<button type="button" data-s="av-tab" data-v="' + y[0] + '" aria-pressed="' + (k1 === y[0]) + '">' + esc(y[1].replace('Check list geral', 'Geral')) + (q ? q.conf ? '' : ' <small>conferir</small>' : ' <small>falta</small>') + '</button>'; }).join('') + '</div>';
       var tr = mesGrav ? ' disabled' : '', pe = '';
       if (ed && dv[k1]) pe = '<div class="sup-ct-pe"><button type="button" class="btn primary" data-s="mes-grava" data-cid="' + esc(cid) + '"' + tr + '>Salvar</button>' +
@@ -6093,7 +6094,7 @@
         (p && !cop && ed ? '<button type="button" class="sup-lnk" data-s="ct-desconf"' + tr + '>Voltar a "falta conferir"</button>' : '') +
         (r && !histC[hk] ? '<button type="button" class="sup-lnk" data-s="hist-ver" data-a="sup_mes" data-k="' + esc(cid + '|' + mesSel) + '">Quem mudou</button>' : '') + (r && r.por ? '<span class="sup-cinza">salvo por ' + esc(r.por) + (r.em ? ' em ' + esc(dBr(String(r.em))) : '') + '</span>' : '') + '</div>' + (r && histC[hk] ? histHtml('sup_mes', cid + '|' + mesSel, 'deste mês') : '');
       return '<section class="sup-ct-p" id="supSec-' + k + '"><button type="button" class="btn small sup-ct-lista" data-s="ct-lista">‹ Partes do contrato</button><div class="sup-mes-sh"><h4>' + esc(lin.nome) + '</h4>' + (lin.ps.length ? '<span class="sup-cinza">' + esc(lin.ps.map(ctProd).join(', ')) + '</span>' : '') + sel + '</div>' + abas +
-        '<div class="sup-ct-m">' + h + '</div>' + pe + pes + '</section>';
+        (fal && lin.det ? '<p class="sup-nota sup-falta">' + esc(lin.det) + '.</p>' : '') + '<div class="sup-ct-m">' + h + '</div>' + pe + pes + '</section>';
     }
     function mesCt(cid) {
       mesCarrega(); msCarrega(); icmCarregaLista();
@@ -6443,7 +6444,7 @@
     // v384 (N02): as partes que a pessoa mudou (equipe, avaliação, check lists, textos…), comparando com o mês de quando a edição começou
     function mesPartesMudadas() {
       var d = mesR || {}, b0 = mesLimpa(JSON.parse(JSON.stringify(mesR0 || {})));
-      return Object.keys(d).concat(Object.keys(b0)).filter(function (k, i, l) { return l.indexOf(k) === i && JSON.stringify(d[k]) !== JSON.stringify(b0[k]); });
+      return Object.keys(d).concat(Object.keys(b0)).filter(function (k, i, l) { return l.indexOf(k) === i && !jIgual(d[k], b0[k]); });
     }
     // v448 (Neon): campo a campo. Notas × km (as duas em aval) e serviços × ensaios (as duas em textos) são telas diferentes da mesma parte:
     // o que a pessoa não mudou fica como a outra salvou. Lista (serviços, pessoas) e a resposta dos km valem inteiras
@@ -6521,7 +6522,7 @@
       if (v && k === 'tec' && !tecOk(d.tec)) { api.toast('O texto técnico está vazio ou tem ponto sem título ou sem texto: complete antes de marcar como conferido.', 6000); return; }
       d[k].conf = v; mesGrav = true; if (ctNaTela()) desenha('manter'); var ab0 = msAbre;   // (Astra, v384, 2ª)
       mesGuarda(cid, d, r.versao).then(function () { if (ab0 !== msAbre) return; mesGrav = false; api.toast(PARTE_NOME[k].charAt(0).toUpperCase() + PARTE_NOME[k].slice(1) + ' de ' + ctRot(cid) + (v ? ': conferido.' : ': falta conferir.')); desenha('manter'); },
-        function (e) { if (ab0 !== msAbre) return; mesGrav = false; api.toast('Não deu para marcar: ' + erroTxt(e) + '.', 6000); mesCarrega(true); });
+        function (e) { if (ab0 !== msAbre) return; mesGrav = false; api.toast('Não deu para marcar: ' + erroTxt(e) + '.', 6000); mesCarrega(true); if (ctNaTela()) desenha('manter'); });
     }
     function mesCampo(t) {
       var d = mesR; if (!d || mesGrav) return;
@@ -8466,6 +8467,7 @@
       if (foco0) { var nfl = foco0.sel ? f.querySelectorAll(foco0.sel) : f.querySelectorAll('[data-pac-ent="' + foco0.k + '"]'), nf = nfl.length === 1 ? nfl[0] : null; /* (Astra, v400) só se ainda for um campo só */ if (nf && foco0.v != null && nf.value !== foco0.v && !nf.disabled) { nf.value = foco0.v; nf.addEventListener('blur', function () { nf.dispatchEvent(new Event('change', { bubbles: true })); }, { once: true }); } /* (Astra, v400) ao sair do campo, o texto devolvido vai para a página como se tivesse sido digitado agora */ if (nf) { try { nf.focus({ preventScroll: true }); if (foco0.a != null && nf.setSelectionRange) nf.setSelectionRange(foco0.a, foco0.b); } catch (er) { /* campo de data */ } } }
       // v384 (N13): gravando, nada se digita (a resposta do banco marcava como salvo o que chegou depois do envio)
       if ((msGrav && pg === 'medsup') || (mesGrav && (mesR || ctNaTela()))) [].forEach.call(f.querySelectorAll('.sup-pg input, .sup-pg select, .sup-pg textarea'), function (x) { if (!x.disabled) { x.disabled = true; x.setAttribute('data-trav-grav', '1'); } });
+      if (mesGrav && ctNaTela()) [].forEach.call(f.querySelectorAll('.sup-ct-ib'), function (x) { x.disabled = true; });
     }
     // v383 (N14): a pergunta de sair sem salvar, a mesma para o menu, o ×, o Esc e o Voltar (antes faltavam páginas, como o Previsto)
     function sujoMsg() {
@@ -8632,6 +8634,7 @@
           var cP = t.getAttribute('data-evt-pdf'), rP = relRef(), fP = t.files, cc = ctX(cP);
           if (rP && rP.iso !== mesSel) api.toast('Escolha no alto a medição de ' + mesNome(mesSel) + ' para anexar o PDF deste mês.', 6000);
           else if (!rP) api.toast('Lendo a medição da supervisora… tente de novo em instantes.', 5000);
+          else if (rP && medEntregue(rP.n)) api.toast('A ' + rP.n + 'ª já foi entregue: só leitura.', 5000);
           else if (fP && fP.length) anxEnviar('evt-' + cP, 'evento do mês (' + (cc ? relRot(cc) : cP) + ')', fP, { soPacote: true });   // (Neon, 5ª) não está em relatório: não derruba os PDFs finais
           t.value = ''; return;
         }
