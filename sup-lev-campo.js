@@ -192,7 +192,7 @@ window.LevCampo = function (X) {
     });
   }
   function espTx() {
-    var ks = Object.keys(F), r = ks.filter(function (k) { return F[k].erro; }), n = ks.length - r.length;
+    var ks = Object.keys(F), r = ks.filter(function (k) { return F[k].erro; }), n = ks.length - r.length; r = r.filter(function (k) { return F[k].erro === F[r[0]].erro && F[k].lev === F[r[0]].lev; });   // um motivo por vez
     return (n ? '<p class="lvc-esp" role="status">' + (n === 1 ? '1 vista guardada no app, esperando' : n + ' vistas guardadas no app, esperando') + (X.online() ? ' a vez de subir.' : ' sinal.') + '</p>' : '') +
       (r.length ? '<div class="lvc-esp ruim" role="alert">' + (r.length === 1 ? '1 vista não subiu: ' : r.length + ' vistas não subiram: ') + esc(F[r[0]].erro) + (cab && F[r[0]].lev !== cab.lev && F[r[0]].nome ? ' (' + esc(F[r[0]].nome) + ')' : '') + '. ' +
         (confD ? '<b>Apagar ' + (r.length === 1 ? 'esta vista e a foto dela' : 'estas ' + r.length + ' vistas e as fotos delas') + ' deste celular?</b> <button type="button" data-l="descS">Apagar</button><button type="button" data-l="descN">Não</button>'
@@ -206,7 +206,7 @@ window.LevCampo = function (X) {
   function chips(a, l, on) { return '<div class="lvc-ch">' + l.map(function (x) { return '<button type="button" data-l="' + a + '" data-v="' + esc(x) + '" aria-pressed="' + ([].concat(on || []).indexOf(x) >= 0) + '">' + esc(x) + '</button>'; }).join('') + '</div>'; }
   function fim_() {
     var n = presas();
-    return cabH(cab.cab.nome, 'Encerrado') + '<div class="lvc-c"><div class="lvc-in"><div class="lvc-cx"><b>Este levantamento foi encerrado.</b><p>' + (n ? (n === 1 ? '1 vista sua ainda está guardada neste celular. ' : n + ' vistas suas ainda estão guardadas neste celular. ') + 'As de antes do encerramento sobem sozinhas; para as outras, peça ao engenheiro para reabrir.' : 'Tudo o que você fotografou já subiu.') + '</p></div>' + rascTx() + '<div class="lvc-espx">' + espTx() + '</div></div></div>';
+    return cabH(cab.cab.nome, 'Encerrado') + '<div class="lvc-c"><div class="lvc-in"><div class="lvc-cx"><b>Este levantamento foi encerrado.</b><p>' + (n ? (n === 1 ? '1 vista sua ainda está guardada neste celular. ' : n + ' vistas suas ainda estão guardadas neste celular. ') + 'As de antes do encerramento sobem sozinhas; para as outras, peça ao engenheiro para reabrir.' : 'Não há mais nada seu guardado neste celular.') + '</p></div>' + rascTx() + '<div class="lvc-espx">' + espTx() + '</div></div></div>';
   }
   function rascTx() { return rascP ? '<div class="lvc-cx"><b>Uma foto ficou sem terminar</b><p>' + esc(rascP.id ? num(Number(rascP.id.slice(3))) + ', tirada ' : 'Tirada ') + 'às ' + new Date(rascP.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + (cab && rascP.lev !== cab.lev ? ', no ' + esc(rascP.levNome || 'levantamento anterior') : '') + '. Ela está guardada no app.</p>' + b('rasc', 'Continuar', 'p') + b('rascx', 'Descartar a foto', 'l') + '</div>' : ''; }
   function lista_() {
@@ -316,7 +316,9 @@ window.LevCampo = function (X) {
   }
   function larga() { if (V && V.url) URL.revokeObjectURL(V.url); V = null; tela = 'lista'; if (cab && tipos().indexOf(tp) < 0) tp = tipos()[0]; }
   function guarda() {
-    if (falta() || guardando) return; guardando = true; pinta1(); var v = V, g = ger, x = v.id ? acha(v.id) : null, id = v.id || 'n-' + v.nid, kmV = x ? x[1] : kmN(v.km), em = v.em || new Date().toISOString(), dt = new Date(em);
+    if (falta() || guardando) return; guardando = true; pinta1(); var v = V, g = ger, x = v.id ? acha(v.id) : null, id = v.id || 'n-' + v.nid, kmV = x ? x[1] : kmN(v.km), em = v.em || new Date().toISOString(), dt;
+    if (/:\d\d\.000Z$/.test(em)) em = em.replace('.000Z', '.' + ('00' + (1 + Math.floor(Math.random() * 999))).slice(-3) + 'Z');   // a câmera do aparelho dá a hora sem milésimos: duas fotos do mesmo minuto não podem ter a mesma hora (é por ela que o Desfazer acha a vista)
+    dt = new Date(em);
     var d = { t: v.t, sit: v.sit, em: em, km: kmV, lado: x ? x[2] : v.lado }; if (v.sit === 'in') d.mot = v.mot.slice(); if (v.obs.trim()) d.obs = v.obs.trim(); if (v.retro.trim() && v.sit !== 'fo') d.retro = v.retro.trim(); if (!x && v.tp) d.tp = v.tp;
     if (v.ll) { d.lat = Math.round(v.ll[0] * 1e7) / 1e7; d.lng = Math.round(v.ll[1] * 1e7) / 1e7; if (v.acc != null) d.acc = Math.round(v.acc); }
     var p2 = function (n) { return ('0' + n).slice(-2); };
@@ -338,7 +340,7 @@ window.LevCampo = function (X) {
     if (a === 'relista') { erroL = ''; desenha(); return entra(); }
     if (a === 'denovo') { Object.keys(F).forEach(function (k) { if (F[k].erro) { F[k].erro = ''; F[k].prox = 0; } }); espera(); return bomba(true); }
     if (a === 'desc1' || a === 'descN') { confD = a === 'desc1'; espera(); var bd = el.querySelector(confD ? '[data-l="descN"]' : '[data-l="desc1"]'); if (bd) bd.focus(); return; }
-    if (a === 'descS') { confD = false; Object.keys(F).forEach(function (k) { var z = F[k]; if (!z.erro) return; delete F[k]; filaMuda(z, function () { return false; }).catch(function () { }); }); lsPoe(); return desenha(true); }
+    if (a === 'descS') { confD = false; var r0 = F[Object.keys(F).filter(function (k) { return F[k].erro; })[0]]; Object.keys(F).forEach(function (k) { var z = F[k]; if (!r0 || z.erro !== r0.erro || z.lev !== r0.lev) return; delete F[k]; filaMuda(z, function () { return false; }).catch(function () { }); }); lsPoe(); return desenha(true); }
     if (a === 'traz') return traz(50, true);
     if (a === 'tp') { tp = v; alvo = ''; fixo = false; return desenha(); }
     if (a === 'ir') { alvo = v; fixo = true; return desenha(true); }
@@ -374,7 +376,7 @@ window.LevCampo = function (X) {
   }
   function entra() { var g = ger; return lerLista().then(function () { if (g !== ger) return; erroL = ''; return rascLe(); }, function (e) { if (g === ger) erroL = String((e && e.message) || 'erro'); }).then(function () { if (g !== ger || !el) return; if (tela === 'lista') desenha(); atualiza().then(function () { if (el && g === ger && tela === 'lista' && Date.now() - toque > 1500) desenha(); if (g === ger) traz(8, false); }); bomba(true); }); }
   function abrir() {
-    if (el || !cab) return; ger++; IM = {}; ordI = []; volta = document.activeElement; tela = 'lista'; V = null; ult = null; alvo = ''; fixo = false; if (tipos().indexOf(tp) < 0) tp = tipos()[0];
+    if (el || !cab) return; ger++; IM = {}; ordI = []; volta = document.activeElement; tela = 'lista'; V = null; ult = null; alvo = ''; fixo = confD = false; if (tipos().indexOf(tp) < 0) tp = tipos()[0];
     el = document.createElement('div'); el.className = 'lvc'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'lvcT');
     el.addEventListener('click', clique); el.addEventListener('input', muda); el.addEventListener('change', muda); el.addEventListener('keydown', tecla); el.addEventListener('pointerdown', function () { toque = Date.now(); }); el.addEventListener('scroll', function () { toque = Date.now(); }, true);
     document.body.appendChild(el); document.documentElement.style.overflow = 'hidden';
