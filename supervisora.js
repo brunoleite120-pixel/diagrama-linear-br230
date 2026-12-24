@@ -2173,7 +2173,14 @@
         passado: relPassado, rele: function (cid) { delete pvDados[cid]; pvErr[cid] = ''; pvVai[cid] = false; pvCarrega(cid); },
         // v458: as fotos do mês. O relatório fotográfico da Sinalisa é o anexo "fotos" do 709 (o da aba Arquivos, o escolhido em "Usar como" ou o enviado aqui)
         fotArq: function (iso) { var rf = relRef(); return !anxPode() ? { txt: 'não aparece para este acesso' } : !rf || rf.iso !== iso ? { lendo: 1 } : anxSit({ nome: 'Relatório fotográfico', ct: '709' }, rf, '06'); },
-        fotLinha: function (st) { var rf = relRef(); return rf ? '<ul class="sup-anx sup-p6-anx">' + anxLi('06', rf, { nome: 'Relatório fotográfico', ct: '709' }, st, '') + '</ul>' + '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv || '') + '</p>' : ''; },   // a linha do anexo: Enviar, Usar como, Desfazer
+        // o relatório fotográfico que o site não achou pelo nome (ou não soube ler): os arquivos da pasta, um por linha, e o envio
+        fotLinha: function (st) {
+          var rf = relRef(), nm = 'Relatório fotográfico', bt = function (id, t) { return '<button type="button" class="btn small" data-s="anx-usar" data-cid="' + esc((id ? st : st.usado).cid) + '" data-tipo="' + esc((id ? st : st.usado).tipo) + '" data-id="' + esc(id) + '" data-nome="' + nm + '">' + t + '</button>'; }; if (!rf) return '';
+          var o = !st.ok && st.outros || [];
+          return '<div class="sup-p6-anx">' + (st.usado ? '<p class="sup-nota">Arquivo escolhido: ' + st.arqs.map(function (a) { return esc(anxNomeVer(a.nome)); }).join(', ') + '. ' + bt('', 'Desfazer') + '</p>' : '') +
+            (o.length ? '<p class="sup-nota">Se for um destes, na aba Arquivos, escolha:</p><ul>' + o.map(function (x) { return '<li><span>' + esc(anxNomeVer(x.nome)) + '</span>' + bt(x.id, 'Usar este') + '</li>'; }).join('') + '</ul>' : '') +
+            (st.envia ? '<label class="btn small sup-anx-up">Enviar o PDF<input type="file" accept="application/pdf,.pdf" multiple data-anx-up="' + esc(st.key) + '" data-anx-nome="' + nm + '"></label>' : '') + '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv || '') + '</p></div>';
+        },
         fotLib: function () { return Promise.all([comScript('sup-p06-fotos.js', 'SupP06Fotos'), comPdfLeitor()]).then(function (r) { return { S: r[0], L: r[1] }; }); },
         fotBaixa: function (dono, f9) { return anxBaixa(ctX(dono.id) || dono, f9, '', anxSess(), false, true); }, fotTenta: function () { Object.keys(anxDocs).forEach(function (k) { if (anxDocs[k].estado === 'erro') delete anxDocs[k]; }); },
         galeria: function (cid) { return api.ctFotos ? api.ctFotos(cid) : Promise.resolve(null); }, minis: function () { if (api.minis) api.minis(); },
