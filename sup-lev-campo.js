@@ -14,7 +14,7 @@ window.LevCampo = function (X) {
     pi: { um: 'pintura', n: 'fotos da pintura', nome: 'Pintura', na: 'da pintura', nova: 'Trecho que não está na lista', q: 'Como está a pintura?', mot: ['Apagada', 'Falhada', 'Suja', 'Falta pintura', 'Outro'] }
   };
   var cab = null, L = null, M = {}, F = {}, agora = null, ses = '', tp = 'pl', el = null, tela = 'lista', alvo = '', fixo = false, V = null, fix = null, erroG = '', gps = null, toque = 0;
-  var db = null, IM = {}, ordI = [], bx = {}, bombando = false, tb = 0, hist = false, pula = null, erroL = '', lendo = false, guardando = false, falhaDb = false, rascP = null, kmMao = null, volta = null, ger = 0, gp = 0, trazN = 0, pronta = false;   // ger: a tela aberta; gp: a pessoa entrando
+  var db = null, IM = {}, ordI = [], bx = {}, bombando = false, tb = 0, hist = false, pula = null, erroL = '', lendo = false, guardando = false, falhaDb = false, rascP = null, kmMao = null, volta = null, ger = 0, gp = 0, trazN = 0, pronta = false, confD = false;   // ger: a tela aberta; gp: a pessoa entrando
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function mil(v) { return Number(v).toLocaleString('pt-BR'); }
   function km2(v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
@@ -39,7 +39,7 @@ window.LevCampo = function (X) {
   function tira(n, k) { return tx(n, 'readwrite', function (s) { s.delete(k); }); }
   function pega(n, k) { return tx(n, 'readonly', function (s) { return s.get(k); }); }
   function kf(z) { return z.lev + '|' + z.id + '|' + z.uid; }
-  function leve(z) { return { uid: z.uid, lev: z.lev, id: z.id, d: z.d, desc: z.desc, tent: z.tent || 0, prox: z.prox || 0, erro: z.erro || '', temBuf: !!(z.buf || z.temBuf) }; }
+  function leve(z) { return { uid: z.uid, lev: z.lev, id: z.id, d: z.d, desc: z.desc, tent: z.tent || 0, prox: z.prox || 0, erro: z.erro || '', temBuf: !!(z.buf || z.temBuf), nome: z.nome || '' }; }
   // a fila, uma por vez e sem as fotos: num dia inteiro sem sinal elas não cabem na memória de um celular simples
   function filaLe() {
     return abreDb().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction('fila', 'readonly'), l = [], c = t.objectStore('fila').openCursor(); c.onsuccess = function () { var k = c.result; if (!k) return; l.push(leve(k.value)); k.continue(); }; t.oncomplete = function () { ok(l); }; t.onerror = t.onabort = function () { no(t.error || new Error('aparelho')); }; }); });
@@ -162,7 +162,7 @@ window.LevCampo = function (X) {
 
   // ---------------------------------------------------------------- a fila: a foto no Drive, depois a vista no banco
   function erroCod(e) { return String((e && (e.erro || e.code)) || (e && e.message) || e || ''); }
-  var DEFINITIVO = { sem_permissao: 'este acesso não pode fotografar o levantamento', encerrado: 'o levantamento já foi encerrado', nao_existe: 'o levantamento não existe mais', dados_invalidos: 'o banco recusou os dados', id_invalido: 'o banco recusou os dados', faltam_dados: 'o banco recusou os dados', nao_e_foto: 'o arquivo não é uma foto', falta_foto: 'a foto não chegou ao Drive' };
+  var DEFINITIVO = { sem_permissao: 'este acesso não pode fotografar o levantamento', encerrado: 'o levantamento já foi encerrado', nao_existe: 'o levantamento não existe mais', dados_invalidos: 'o banco recusou os dados', id_invalido: 'o banco recusou os dados', faltam_dados: 'o banco recusou os dados', nao_e_foto: 'o arquivo não é uma foto', falta_foto: 'a foto não chegou ao Drive', tipo_invalido: 'este levantamento não tem esse tipo' };
   function manda(z) {
     // cada passo confere se quem está no app ainda é quem fotografou: o envio usa o acesso de agora
     var g = gp, meu = function () { if (g !== gp || z.uid !== X.uid()) throw new Error('trocou_pessoa'); };
@@ -194,7 +194,9 @@ window.LevCampo = function (X) {
   function espTx() {
     var ks = Object.keys(F), r = ks.filter(function (k) { return F[k].erro; }), n = ks.length - r.length;
     return (n ? '<p class="lvc-esp" role="status">' + (n === 1 ? '1 vista guardada no app, esperando' : n + ' vistas guardadas no app, esperando') + (X.online() ? ' a vez de subir.' : ' sinal.') + '</p>' : '') +
-      (r.length ? '<div class="lvc-esp ruim" role="alert">' + (r.length === 1 ? '1 vista não subiu: ' : r.length + ' vistas não subiram: ') + esc(F[r[0]].erro) + '. <button type="button" data-l="denovo">Tentar de novo</button></div>' : '');
+      (r.length ? '<div class="lvc-esp ruim" role="alert">' + (r.length === 1 ? '1 vista não subiu: ' : r.length + ' vistas não subiram: ') + esc(F[r[0]].erro) + (cab && F[r[0]].lev !== cab.lev && F[r[0]].nome ? ' (' + esc(F[r[0]].nome) + ')' : '') + '. ' +
+        (confD ? '<b>Apagar ' + (r.length === 1 ? 'esta vista e a foto dela' : 'estas ' + r.length + ' vistas e as fotos delas') + ' deste celular?</b> <button type="button" data-l="descS">Apagar</button><button type="button" data-l="descN">Não</button>'
+          : '<button type="button" data-l="denovo">Tentar de novo</button><button type="button" data-l="desc1">Descartar</button>') + '</div>' : '');
   }
   function espera() { if (el && cab && cab.cab.fim && tela === 'lista') return desenha(); var e = el && el.querySelector('.lvc-espx'); if (e) e.innerHTML = espTx(); }
 
@@ -312,20 +314,22 @@ window.LevCampo = function (X) {
     if (rascP.cru) { var c = rascP; tp = c.t; return tiraFoto(c.id, c.sit, c); }   // o app fechou antes do carimbo: ele é posto agora
     V = Object.assign({}, rascP, { rk: rk(rascP.lev), url: URL.createObjectURL(new Blob([rascP.buf], { type: 'image/jpeg' })), ok: true }); tp = V.t; rascP = null; tela = 'vista'; desenha(true);
   }
-  function larga() { if (V && V.url) URL.revokeObjectURL(V.url); V = null; tela = 'lista'; }
+  function larga() { if (V && V.url) URL.revokeObjectURL(V.url); V = null; tela = 'lista'; if (cab && tipos().indexOf(tp) < 0) tp = tipos()[0]; }
   function guarda() {
     if (falta() || guardando) return; guardando = true; pinta1(); var v = V, g = ger, x = v.id ? acha(v.id) : null, id = v.id || 'n-' + v.nid, kmV = x ? x[1] : kmN(v.km), em = v.em || new Date().toISOString(), dt = new Date(em);
     var d = { t: v.t, sit: v.sit, em: em, km: kmV, lado: x ? x[2] : v.lado }; if (v.sit === 'in') d.mot = v.mot.slice(); if (v.obs.trim()) d.obs = v.obs.trim(); if (v.retro.trim() && v.sit !== 'fo') d.retro = v.retro.trim(); if (!x && v.tp) d.tp = v.tp;
     if (v.ll) { d.lat = Math.round(v.ll[0] * 1e7) / 1e7; d.lng = Math.round(v.ll[1] * 1e7) / 1e7; if (v.acc != null) d.acc = Math.round(v.acc); }
     var p2 = function (n) { return ('0' + n).slice(-2); };
     if (v.buf) d.nome = 'FOTO ' + (x ? num(x[0]) : 'NOVA ' + v.nid) + ' - KM ' + km2(kmV) + (d.lado ? ' ' + d.lado : '') + ' - ' + dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate()) + ' ' + p2(dt.getHours()) + 'h' + p2(dt.getMinutes()) + 'm' + p2(dt.getSeconds()) + '.jpg';
-    var z = { uid: v.uid, lev: v.lev, rk: v.rk, id: id, d: d, buf: v.buf || null, desc: T[v.t].nome + ' · ' + (x ? num(x[0]) : 'fora da lista de 2023') + ' · km ' + km2(kmV) + ' ' + (d.lado || '') + ' · ' + ({ ad: 'adequada', 'in': 'inadequada: ' + (d.mot || []).join(', ').toLowerCase(), fo: 'não está mais lá' })[d.sit], tent: 0 };
+    var z = { uid: v.uid, lev: v.lev, nome: v.levNome, rk: v.rk, id: id, d: d, buf: v.buf || null, desc: T[v.t].nome + ' · ' + (x ? num(x[0]) : 'fora da lista de 2023') + ' · km ' + km2(kmV) + ' ' + (d.lado || '') + ' · ' + ({ ad: 'adequada', 'in': 'inadequada: ' + (d.mot || []).join(', ').toLowerCase(), fo: 'não está mais lá' })[d.sit], tent: 0 };
     tx2(z).then(function () {
       guardando = false; if (z.uid === X.uid()) F[z.lev + '|' + id] = leve(z); if (g !== ger) return; ultima = kmV; lsPoe(); ult = { lev: v.lev, id: id, em: em, tx: (x ? num(x[0]) : 'a nova, km ' + km2(kmV)) + ': ' + { ad: 'adequada', 'in': 'inadequada', fo: 'não está mais lá' }[d.sit] }; larga(); alvo = ''; fixo = false; desenha(true); X.toast(x ? num(x[0]) + ' guardada.' : 'Guardada como nova.', 2500); X.muda(); bomba();
     }, function () { guardando = false; if (g !== ger) return; v.erroG = true; desenha(); X.toast('O celular não deixou guardar (sem espaço?). Nada foi perdido: libere espaço e toque de novo.', 8000); });
   }
   // a vista entra na fila e o rascunho sai, juntos: ou os dois, ou nenhum
-  function tx2(z) { return abreDb().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction(['fila', 'kv'], 'readwrite'); t.objectStore('fila').put(z, kf(z)); if (z.rk) t.objectStore('kv').delete(z.rk); t.oncomplete = function () { ok(); }; t.onerror = t.onabort = function () { no(t.error || new Error('aparelho')); }; }); }); }
+  function tx2(z) { return abreDb().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction(['fila', 'kv'], 'readwrite'); var f = t.objectStore('fila'), q = f.get(kf(z));
+    // o que está na fila para esta placa sai, mas as vistas que a pessoa já desfez vão junto: o banco pode ter recebido alguma
+    q.onsuccess = function () { var v = q.result && q.result.d; if (v) { var l = (v.desf || []).concat(v.tira ? [v.de] : [], z.d.tira ? z.d.desf || [] : []); if (l.length) z.d.desf = l.slice(-20); } f.put(z, kf(z)); }; if (z.rk) t.objectStore('kv').delete(z.rk); t.oncomplete = function () { ok(); }; t.onerror = t.onabort = function () { no(t.error || new Error('aparelho')); }; }); }); }
 
   // ---------------------------------------------------------------- eventos, abrir e fechar
   function clique(ev) {
@@ -333,6 +337,8 @@ window.LevCampo = function (X) {
     if (a === 'x') return tela === 'lista' ? fecha() : volta1();
     if (a === 'relista') { erroL = ''; desenha(); return entra(); }
     if (a === 'denovo') { Object.keys(F).forEach(function (k) { if (F[k].erro) { F[k].erro = ''; F[k].prox = 0; } }); espera(); return bomba(true); }
+    if (a === 'desc1' || a === 'descN') { confD = a === 'desc1'; espera(); var bd = el.querySelector(confD ? '[data-l="descN"]' : '[data-l="desc1"]'); if (bd) bd.focus(); return; }
+    if (a === 'descS') { confD = false; Object.keys(F).forEach(function (k) { var z = F[k]; if (!z.erro) return; delete F[k]; filaMuda(z, function () { return false; }).catch(function () { }); }); lsPoe(); return desenha(true); }
     if (a === 'traz') return traz(50, true);
     if (a === 'tp') { tp = v; alvo = ''; fixo = false; return desenha(); }
     if (a === 'ir') { alvo = v; fixo = true; return desenha(true); }
@@ -385,7 +391,7 @@ window.LevCampo = function (X) {
   }
   function troca() {   // entrou, saiu ou trocou a pessoa: nada de uma fica na tela da outra
     var s = X.sess();
-    if (s !== ses) { ses = s; pronta = false; if (el) { X.fotoFecha(); fecha(); } gp++; cab = null; M = {}; F = {}; agora = null; L = null; rascP = null; ult = null; ultima = kmMao = null; clearTimeout(tb); bombando = lendo = false; }
+    if (s !== ses) { ses = s; pronta = false; if (el) { X.fotoFecha(); fecha(); } gp++; cab = null; M = {}; F = {}; agora = null; L = null; rascP = null; ult = null; ultima = kmMao = null; confD = false; clearTimeout(tb); bombando = lendo = false; }
     if (pronta || !s || !X.pode()) return; pronta = true;   // só consulta (outra aba editando) não fecha nada: só espera a vez
     var g = gp; doAparelho().then(lerSeTem).then(rascLe).then(function () { if (g !== gp) return; X.muda(); bomba(); return atualiza(); });   // já lê o levantamento aberto, para o cartão estar lá no primeiro toque
   }
