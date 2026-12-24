@@ -1359,7 +1359,30 @@
       q('[data-ft="folha-padrao"]').focus();
     }
 
+    // v460 (levantamento da sinalização): uma foto só, entregue a quem abriu (opts.uma), sem passar pela Galeria nem pela tela do carimbo.
+    // uma = { titulo, desc, km, lado, kmDe(km do site) -> km do carimbo, onFoto({ blob, ll, acc, kmSite, em }), onSai() }
+    // km e lado: os da lista (a placa já conhecida); sem eles, o do GPS passado por kmDe. Sem GPS, a coordenada não sai no carimbo
+    // snv: a versão da régua desse km, que sai no carimbo no lugar da do site
+    function umaPoe(a, u) {
+      a.desc = u.desc || ''; a.pid = ''; a.soGps = true; a.dist = null; a.snvV = u.snv || '';
+      if (u.km != null) { a.km = u.km; a.ramal = ''; } else if (a.km != null && !a.ramal && u.kmDe) a.km = u.kmDe(a.km);
+      a.side = u.lado || '';
+      return a;
+    }
+    function umaEntrega() {
+      var u = opts.uma, a = st, kmSite = a.ramal ? null : a.km;
+      umaPoe(a, u);
+      if (cam) stopCam();
+      startMsg('Pondo o carimbo…');
+      withItem(a, makeBlob).then(function (b) {
+        if (opts.uma !== u) return;
+        if (!b) { startMsg('Não deu para preparar a foto. Tire outra.'); q('.ft-start').hidden = false; return; }
+        opts.uma = null; close();
+        u.onFoto({ blob: b, ll: a.ll, acc: a.acc, kmSite: kmSite, em: a.date });
+      });
+    }
     function startView() {
+      if (opts.uma && cam) { close(); return; }   // fechar a câmera volta a quem abriu
       fechaNcqAmp();
       fechaFolha(true);
       if (cam && cam.shots.length) avisoCapturas(cam.shots.length);
@@ -1614,6 +1637,7 @@
         // foto guardada que voltou da galeria para o carimbo: nada é gravado por cima dela até a pessoa confirmar (v168)
         pend: !!(ex && ex.confirmar) };
       place(st, ex, file, from);
+      if (opts.uma) { umaEntrega(); return; }
       showWork();
     }
     // posição, data, lote e ponto de uma foto (a única ou cada uma do lote de fotos)
@@ -1925,7 +1949,7 @@
     }
     function lines() {
       var c = contract(), out = [], C = set.campos, p = findPoint(st.pid);
-      var ll = st.ll || (st.km != null ? refR(st.ramal).at(st.km) : null);
+      var ll = st.ll || (st.km != null && !st.soGps ? refR(st.ramal).at(st.km) : null);
       if (C.rodkm) out.push(st.km != null ? kmLine(st.km, st.side, st.dist, C.lado, st.ramal) : rodovia().replace(/^BR-/, 'BR '));
       // altitude só com a posição do GPS (a do km informado à mão não tem altura); com as coordenadas desligadas, vai sozinha
       var alt = C.alt && st.ll && st.alt != null ? altTxt(st.alt) : '';
@@ -1944,7 +1968,7 @@
       if (C.supervisora && c && c.supervisora) out.push((sup ? 'Supervisora: ' : 'Supervisão: ') + c.supervisora);
       var desc = (st.desc || '').trim() || (st.bi != null && batch ? batch.common.trim() : '');
       if (C.desc && desc) out.push({ wrap: desc });
-      if (C.snv) out.push(snvTxt(snv.versao));
+      if (C.snv) out.push(snvTxt(st.snvV || snv.versao));
       return out;
     }
     // sem logo e sem nenhuma linha na legenda: a foto sairia sem carimbo; fica no aparelho, não vai ao Drive
@@ -2368,6 +2392,7 @@
     // `presets`: dados de cada foto da "Câmera com GPS", na mesma ordem
     function onFiles(list, from, presets) {
       var files = Array.prototype.slice.call(list || []);
+      if (opts.uma) files = files.slice(0, 1);
       if (files.length <= 1) { onFile(files[0], from, presets && presets[0]); return; }
       startMsg('');
       // só os arquivos do celular são cortados (eles continuam lá para abrir depois); a câmera do app já trava em MAX_FOTOS,
@@ -3095,7 +3120,7 @@
       g.beginPath(); g.rect(0, 0, BW, BH); g.rect(cx - rw / 2, cy - rh / 2, rw, rh); g.fill('evenodd');
       g.save();
       g.translate(cx, cy); g.rotate(rel * Math.PI / 180); g.translate(-qd.w / 2, -qd.h / 2);
-      try { withItem(camPrev(), function () { carimbo(g, qd.w, qd.h); }); } catch (e) { /* a prévia não pode travar a câmera */ }
+      try { withItem(opts.uma ? umaPoe(camPrev(), opts.uma) : camPrev(), function () { carimbo(g, qd.w, qd.h); }); } catch (e) { /* a prévia não pode travar a câmera */ }
       g.restore();
     }
     function camPop(qual, btn) {
@@ -3142,10 +3167,11 @@
       else {
         var a = identify(loc.km, loc.ramal);
         if (a && a.c.tipo === 'oae' && !pertoPonto(a)) a = null;   // Proarte: só sugere a ponte a até 150 m dela
+        if (opts.uma) { a = null; if (!loc.ramal && opts.uma.kmDe) loc = { km: opts.uma.kmDe(loc.km), side: '', dist: loc.dist, ramal: '' }; }   // v460: o km da lista
         h = (prov ? '<span class="ft-warn">Confirmando o GPS</span> · posição de ' + idadeTxt(f) + ' atrás · ' : 'GPS ' + Math.round(f.acc || 0) + ' m · ') +
           '<b>' + esc(kmLine(loc.km, loc.dist >= 10 ? loc.side : '', loc.dist, true, loc.ramal)) + '</b>' +
           (a ? ' · ' + esc(a.p.nome) + (a.d === 0 ? ' (aqui)' : ' a ' + (a.d < 1 ? Math.round(a.d * 1000) + ' m' : nf(a.d, 1) + ' km')) : '');
-        lot = gpsLot(loc.km, loc.ramal);
+        lot = opts.uma ? '' : gpsLot(loc.km, loc.ramal);
       }
       var nLot = lot ? lotsAt(loc.km, loc.ramal).length : 0;
       el.innerHTML = nc + '<span class="ft-camgl"><i aria-hidden="true"' + (prov ? ' class="prov"' : '') + '></i>' + h + '</span>' +
@@ -3245,6 +3271,7 @@
         renderCam();
         if (c.shots.length >= MAX_FOTOS) notify('Limite de ' + MAX_FOTOS + ' fotos: toque em Concluir para salvar estas; depois continue fotografando.');
         else if (!fix && !pv) notify(gpsBloq ? 'Foto sem local: a localização está bloqueada.' : 'Foto tirada. O km entra quando o GPS responder (até 1 min).');
+        if (opts.uma) { camDone(); return; }   // v460: uma foto só; sem GPS ainda, espera como o Concluir
         if (sh.meta.espera) camEspera();
       });
     }
@@ -3318,6 +3345,7 @@
     // com fotos tiradas, fechar pergunta antes: elas já estão guardadas no aparelho, sem carimbo
     function camCancel() {
       if (!cam) return;
+      if (opts.uma) { close(); return; }
       // (Neon, 1ª) Fechar durante a espera do Concluir: a espera para (a pergunta de sair não é atropelada pela tela do carimbo)
       if (cam.aguarda) { cam.aguarda = false; renderCam(); }
       if (cam.shots.length) { camAsk(); return; }
@@ -3716,6 +3744,7 @@
       opts.initialKm = null; onde = { sig: '', aberta: false, busca: '', meu: false, kmRuim: false };   // v213
       // foto da não conformidade: { cid, pid, svc, nome, ponto, desc } (a foto fica no contrato e no ponto da NC e entra na lista dela)
       opts.nc = o.nc || null;
+      opts.uma = o.uma || null;   // v460
       opts.aoFechar = typeof o.aoFechar === 'function' ? o.aoFechar : null;   // v424 (F7): quem abriu (a inspeção da OAE) sabe que fechou
       if (!root) build();
       root.classList.toggle('ft-sobre', !!document.querySelector('.modal'));   // v424 (F7): aberta de dentro de uma janela (a inspeção da OAE), fica por cima dela
@@ -3724,11 +3753,13 @@
       refreshLogo();
       startGps();
       startView();
+      if (opts.uma) { q('#ftTitle').textContent = opts.uma.titulo || 'Foto'; if (camSupported()) openCam(); }
       refreshDrive();
       if (o.fotos && o.fotos.length) onFiles(o.fotos.map(function (x) { return x.file; }), 'camapp', o.fotos.map(function (x) { return x.meta; }));
       setTimeout(function () { var x = q('.ft-x'); if (x) x.focus(); }, 30);
     }
     function close() {
+      var u0 = opts.uma; opts.uma = null;   // v460: fechou sem foto
       fechaNcqAmp();
       fechaFolha(true);
       if (cam && cam.shots.length) avisoCapturas(cam.shots.length);
@@ -3740,6 +3771,7 @@
       st = null;
       clearBatch();
       if (opts.aoFechar) { var af = opts.aoFechar; opts.aoFechar = null; try { af(); } catch (e) { /* quem abriu já saiu */ } }
+      if (u0 && u0.onSai) u0.onSai();
     }
 
     // o padrão da equipe mudou no banco

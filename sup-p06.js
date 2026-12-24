@@ -499,12 +499,59 @@ window.SupP06 = function (X) {
     if (!lvVai) { lvVai = true; X.levLib().then(function (F) { LV = F({ baixa: X.levBaixa, erroTxt: X.erroTxt, toast: X.toast, kmN: X.kmN }); }).catch(function (e) { lvErro = X.erroTxt(e); }).then(function () { lvVai = false; X.redes(); }); }
     return '<p role="status">Abrindo as fotos…</p>';
   }
+  // v460 (prancha P06 · Levantamento novo · 2): começar um levantamento novo, aqui; fotografar é no celular (sup-lev-campo.js)
+  var nv = { st: '', l: [], ab: false, grav: false, erro: '', nome: '', ini: '', t: { pl: true }, nomeSeu: false };
+  function nvLe() {
+    if (nv.st || !X.levNovo) return; var z = nv; z.st = 'lendo';
+    X.levNovo.ler(null, null).then(function (l) { z.l = Array.isArray(l) ? l : []; z.st = 'ok'; }, function (e) { z.st = 'erro'; z.erro = X.erroTxt(e); }).then(function () { if (z === nv) X.redes(); });
+  }
+  function nvAberto() { return nv.l.filter(function (z) { return z.cab && !z.cab.fim; })[0] || null; }
+  function nvHoje() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
+  function nvForm() {
+    var dis = nv.grav ? ' disabled' : '', ck = function (k, t, s) { return '<label class="sup-p6-nvt"><input type="checkbox" data-p6="nvt" data-k="' + k + '"' + (nv.t[k] ? ' checked' : '') + dis + '><b>' + t + '</b><span class="sup-nota">' + s + '</span></label>'; };
+    return '<div class="sup-p6-nv"><b class="t">Começar um levantamento novo</b><p class="sup-nota">A lista de ' + LEV.ano + ' vira o roteiro: o celular mostra a próxima placa perto de quem está na pista.</p>' +
+      '<div class="sup-p6-nvc"><label>Nome<input type="text" maxlength="60" data-p6="nvnome" value="' + esc(nv.nome) + '"' + dis + '></label><label>Começa em<input type="date" data-p6="nvini" value="' + esc(nv.ini) + '"' + dis + '></label></div><b>O que entra</b>' +
+      ck('pl', 'Placas', mil(LEV.l[1][1]) + ' na lista. O Termo de Referência pede uma inspeção por placa por ano') + ck('de', 'Defensas', mil(LEV.l[2][1]) + ' fotos na lista') + ck('pi', 'Pintura', mil(LEV.l[0][1]) + ' fotos na lista, uma por km') +
+      '<p class="sup-nota">Fotografam o Administrador, o engenheiro e o auxiliar de engenharia, pelo botão Foto do app. O levantamento de ' + LEV.ano + ' continua guardado e citado até este terminar.</p>' +
+      '<div class="sup-ms-lb"><button type="button" class="btn primary" data-s="p6-nvcria"' + dis + '>' + (nv.grav ? 'Começando…' : 'Começar') + '</button><button type="button" class="btn" data-s="p6-nvfecha"' + dis + '>Cancelar</button></div></div>';
+  }
+  function nvAnda(z) {
+    var c = z.conta || {}, NT = { pl: ['placas', LEV.l[1][1]], de: ['defensas', LEV.l[2][1]], pi: ['fotos da pintura', LEV.l[0][1]] }, ts = ['pl', 'de', 'pi'].filter(function (k) { return (z.cab.tipos || []).indexOf(k) >= 0; }), n = function (k, s) { return Number(c[k + '-' + s]) || 0; };
+    var soma = function (s) { return ts.reduce(function (a, k) { return a + n(k, s); }, 0); }, tot = ts.reduce(function (a, k) { return a + NT[k][1]; }, 0), v = soma('ad') + soma('in') + soma('fo');
+    return '<div class="sup-p6-nv"><p class="sup-p6-lt"><b>' + esc(z.cab.nome) + '</b> <span class="sup-nota">em andamento desde ' + esc(X.dBr(String(z.cab.inicio).slice(0, 10))) + ' · ' + (ts.length === 1 ? 'só ' : '') + ts.map(function (k) { return NT[k][0]; }).join(', ') + '</span></p>' +
+      '<p class="sup-p6-nvn"><span><b>' + mil(v) + '</b> de ' + mil(tot) + ' vistas</span><span><b>' + mil(soma('ad')) + '</b> adequadas</span><span><b>' + mil(soma('in')) + '</b> inadequadas</span><span><b>' + mil(soma('fo')) + '</b> não estão mais lá</span><span><b>' + mil(Number(c.nova) || 0) + '</b> novas</span></p>' +
+      '<div class="sup-p6-nvb" role="img" aria-label="' + mil(v) + ' de ' + mil(tot) + ' vistas"><i style="width:' + (tot ? v / tot * 100 : 0) + '%"></i></div><p class="sup-nota">Para fotografar: no celular, toque em Foto e em "' + esc(z.cab.nome) + '".</p><div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-nvrele">Atualizar</button></div></div>';
+  }
+  function nvHtml() {
+    var av = '<b>É de ' + LEV.ano + '.</b> O Termo de Referência pede ao menos uma inspeção por placa por ano.', cx = function (t) { return '<div class="sup-ms-lcx sup-p6-gx">' + t + '</div>'; };
+    nvLe(); var z = nvAberto(); if (z) return nvAnda(z);
+    if (nv.ab) return nvForm();
+    if (nv.st === 'erro') return cx('<p>' + av + '</p><p class="sup-falta">Não deu para ver se há um levantamento novo: ' + esc(nv.erro) + '. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>');
+    return cx('<p>' + av + ' Falta um levantamento novo.</p>' + (nv.st === 'ok' && X.levNovo.podeAbrir() ? '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-nvabre">Começar um levantamento novo</button></div>' : ''));
+  }
+  function nvAcao(a) {
+    if (nv.grav) return;
+    if (a === 'p6-nvrele') { nv.st = ''; X.desenha(); return X.foco('.sup-p6 [data-s="p6-nvrele"]', true); }
+    if (a === 'p6-nvabre') { nv.ab = true; nv.ini = nv.ini || nvHoje(); if (!nv.nomeSeu) nv.nome = 'Levantamento de ' + nv.ini.slice(0, 4); X.desenha(); return X.foco('.sup-p6 [data-p6="nvnome"]', true); }
+    if (a === 'p6-nvfecha') { nv.ab = false; X.desenha(); return X.foco('.sup-p6 [data-s="p6-nvabre"]', true); }
+    if (a !== 'p6-nvcria') return; var ts = ['pl', 'de', 'pi'].filter(function (k) { return nv.t[k]; }), z = nv;
+    if (!nv.nome.trim()) return X.toast('Dê um nome ao levantamento.', 4000); if (!/^\d{4}-\d{2}-\d{2}$/.test(nv.ini)) return X.toast('Escolha o dia em que começa.', 4000); if (!ts.length) return X.toast('Marque o que entra: placas, defensas ou pintura.', 4000);
+    nv.grav = true; X.desenha();
+    X.levNovo.abrir(nv.nome.trim(), nv.ini, ts).then(function () { z.ab = false; X.toast(z.nome.trim() + ' começou. No celular, ele aparece no botão Foto.', 6000); }, function (e) {
+      var m = String((e && (e.code || e.message)) || ''); X.toast(m === 'ja_aberto' ? 'Já há um levantamento em andamento.' : m === 'data_invalida' ? 'Confira o dia em que começa.' : 'Não deu para começar: ' + X.erroTxt(e) + '.', 6000); if (m === 'ja_aberto') z.ab = false;
+    }).then(function () { z.grav = false; z.st = ''; if (z === nv) { X.desenha(); X.foco('.sup-p6 [data-s="p6-nvrele"], .sup-p6 [data-s="p6-nvcria"]', true); } });
+  }
+  function nvCampo(t, fim) {
+    var k = t.getAttribute('data-p6');
+    if (k === 'nvt') nv.t[t.getAttribute('data-k')] = t.checked; else if (k === 'nvnome') { nv.nome = t.value.slice(0, 60); nv.nomeSeu = true; }
+    else if (k === 'nvini') { nv.ini = t.value; if (fim && !nv.nomeSeu && /^\d{4}/.test(nv.ini)) { nv.nome = 'Levantamento de ' + nv.ini.slice(0, 4); var n = document.querySelector('.sup-p6 [data-p6="nvnome"]'); if (n) n.value = nv.nome; } }
+  }
   function cxLev(iso) {
     var fo = levFolhas(iso), g = guardado(iso).lev, ed = pode(iso), b = function (v, t, on) { return '<button type="button" data-s="p6-lev" data-v="' + v + '" aria-pressed="' + on + '"' + (grav ? ' disabled' : '') + '>' + t + '</button>'; };
     return '<div class="sup-p6 sup-p6-f"><p class="sup-nota">Fica guardado uma vez, com a data. Todo relatório cita; só leva as folhas quando você pedir.</p><p class="sup-p6-lt"><b>Levantamento de ' + LEV.ano + '</b> <span class="sup-nota">' + LEV.l.map(function (x) { return mil(x[1]) + ' ' + x[2]; }).join(' · ') + '</span></p>' +
       (ed ? '<div class="sup-seg" role="group" aria-label="Neste relatório">' + b('cita', 'Só citar neste relatório', !fo) + b('folhas', 'Levar as folhas (' + LEV.pags + ' páginas)', fo) + '</div>' : '<p class="sup-nota">' + (fo ? 'Este relatório leva as folhas em anexo.' : 'Este relatório só cita o levantamento.') + '</p>') +
       (fo ? '<p class="sup-nota">Pedido por ' + esc(g.por || '?') + (g.em ? ' em ' + esc(dia(g.em)) : '') + '. Envie em Relatórios e anexos os PDFs da tabela das placas e das folhas de fotos.</p>' : '') +
-      '<div class="sup-ms-lcx sup-p6-gx"><p><b>É de ' + LEV.ano + '.</b> O Termo de Referência pede ao menos uma inspeção por placa por ano. Falta um levantamento novo.</p></div>' + levFotos() + '</div>';
+      nvHtml() + (nv.ab ? '' : levFotos()) + '</div>';
   }
   function acaoFotos(a, v, iso, m) {
     if (a === 'p6-ftudo') { tudoF = !tudoF; X.desenha(); return X.foco('.sup-p6 [data-s="p6-ftudo"]', true); }
@@ -617,6 +664,7 @@ window.SupP06 = function (X) {
     if (a === 'p6-todos') { todos = !todos; return X.desenha(); }
     if (a === 'p6-outras') { outras = !outras; return X.desenha(); }
     if (a === 'p6-lvabre') { lvErro = ''; return X.desenha(); }
+    if (/^p6-nv/.test(a)) return nvAcao(a);
     if (/^p6-lv/.test(a)) { if (LV) LV.acao(a, v); return; }
     if (/^p6-(f|gal|lev)/.test(a)) return acaoFotos(a, v, iso, m);
     if (!m.ns || grav || !pode(iso)) return;
@@ -630,6 +678,7 @@ window.SupP06 = function (X) {
     X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s^="p6-ok-"]:not([disabled]), .sup-p6 [data-s="p6-mudar"], .sup-p6 .sup-seg button, .sup-p6 button');
   }
   function campo(t, fim) {
+    if (/^nv/.test(t.getAttribute('data-p6'))) return nvCampo(t, fim);
     if (t.getAttribute('data-p6') === 'levkm') { if (LV && fim) LV.campo(t); return; }
     var iso = X.iso(), m = iso ? mes(iso) : {}, k = t.getAttribute('data-k'); if (!m.ns || !pode(iso)) return;
     var y = rasc(iso, m, 'check'), z = y[k] = y[k] || {};
@@ -652,5 +701,5 @@ window.SupP06 = function (X) {
       .then(function () { larga(qual); X.toast(qual === 'marcas' ? 'Serviços inspecionados conferidos.' : qual === 'fotos' ? 'Fotos do mês conferidas.' : 'Check list conferido.', 4000); }, function (e) { X.toast('Não deu para gravar: ' + X.erroTxt(e) + '.', 6000); })
       .then(function () { grav = false; X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s="p6-mudar"], .sup-p6 [data-s="p6-ok-' + qual + '"]', true); });
   }
-  return { blocos: blocos, corpo: corpo, caixa: caixa, acao: acao, campo: campo, mudei: mudei, larga: function () { R = null; perdeu = ''; todos = outras = tudoF = galAb = trocaAb = false; }, sai: function () { FT = {}; GAL = ftM = null; if (LV) LV.sai(); }, tenta: tenta, _t: { mes: mes, qtds: qtds, partes: partes, limpa: limpa, SNV: SNV, EXT: EXT, CK: CK } };
+  return { blocos: blocos, corpo: corpo, caixa: caixa, acao: acao, campo: campo, mudei: mudei, larga: function () { R = null; perdeu = ''; todos = outras = tudoF = galAb = trocaAb = false; }, sai: function () { nv = { st: '', l: [], ab: false, grav: false, erro: '', nome: '', ini: '', t: { pl: true }, nomeSeu: false }; FT = {}; GAL = ftM = null; if (LV) LV.sai(); }, tenta: tenta, _t: { mes: mes, qtds: qtds, partes: partes, limpa: limpa, SNV: SNV, EXT: EXT, CK: CK } };
 };

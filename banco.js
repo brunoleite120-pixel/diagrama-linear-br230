@@ -231,6 +231,11 @@
     medSupReabrir: function (cred, n, motivo) { return rpc('med_sup_reabrir', { p_cred: cred, p_n: n, p_motivo: motivo }); },
     // v376 (36): a entrega trava o mês no banco; histórico das gravações
     medSupEntrega: function (cred, n, processo, data, desfazer, motivo) { return rpc('med_sup_entrega', { p_cred: cred, p_n: n, p_processo: processo || null, p_data: data || null, p_desfazer: !!desfazer, p_motivo: motivo || null }); },
+    // v460 (migração 47): o levantamento da sinalização
+    supLevLer: function (cred, lev, desde) { return rpc('sup_lev_ler', { p_cred: cred, p_lev: lev || null, p_desde: desde || null }); },
+    supLevAbrir: function (cred, nome, inicio, tipos) { return rpc('sup_lev_abrir', { p_cred: cred, p_nome: nome, p_inicio: inicio, p_tipos: tipos }); },
+    supLevFechar: function (cred, lev, reabrir) { return rpc('sup_lev_fechar', { p_cred: cred, p_lev: lev, p_reabrir: !!reabrir }); },
+    supLevGravar: function (cred, lev, id, dados) { return rpc('sup_lev_gravar', { p_cred: cred, p_lev: lev, p_id: id, p_dados: dados || null }); },
     supHistLer: function (cred, alvo, chave, limite) { return rpc('sup_hist_ler', { p_cred: cred, p_alvo: alvo, p_chave: chave, p_limite: limite || 20 }); },
     // v376 (migração 37): OAEs · P09 e P14A (cadastro e inspeções de cada OAE, tabela sup_oae)
     // v415 (migração 43): só os números do croqui da OAE ({ versao, dados: { croqui, ident } } ou null), para quem acompanha o contrato

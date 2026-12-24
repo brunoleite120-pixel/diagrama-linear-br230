@@ -3203,7 +3203,7 @@
   function escolheCt(o) {
     fechaEsc();
     if (!o.cs.length) { toast('Nenhum contrato liberado para você. Fale com o administrador.', 6000); return; }
-    if (o.cs.length === 1) { o.aoEscolher(o.cs[0]); return; }
+    if (o.cs.length === 1 && !(o.antes && o.antes.info())) { o.aoEscolher(o.cs[0]); return; }
     var el = document.createElement('div');
     el.className = 'esc';
     el.innerHTML = '<div class="esc-f" role="dialog" aria-modal="true" aria-labelledby="escT" tabindex="-1"></div>';
@@ -3235,6 +3235,7 @@
       var a = b.dataset.e;
       if (a === 'x') fechaEsc();
       else if (a === 'mais') { escolha.mais = !escolha.mais; escolha.mexeu = true; desenhaEsc(); }
+      else if (a === 'antes') fechaEsc(false, function () { o.antes.abre(); });
       else if (a === 'gps') { escolha.gpsOk = true; escolha.aviso = false; desenhaEsc(); }
       else if (a === 'ct') {
         var c = o.cs.filter(function (x) { return x.id === b.dataset.cid; })[0];
@@ -3263,12 +3264,14 @@
     }
     var h = '<div class="esc-top"><div><h2 id="escT">' + esc(o.titulo) + '</h2>' + (o.sub ? '<p>' + esc(o.sub) + '</p>' : '') + '</div>' +
       '<button type="button" class="esc-x" data-e="x" aria-label="Fechar">×</button></div>';
+    var an = o.antes ? o.antes.info(f && f.dist <= 500 ? f.km : null, f && f.ramal) : null;   // v460: o levantamento aberto vem antes dos contratos
+    var anH = an ? '<div class="esc-l esc-lev"><button type="button" class="esc-i" data-e="antes"><span><b>' + esc(an.nome) + '</b><small>' + esc(an.sub) + '</small></span><span class="esc-s" aria-hidden="true">›</span></button></div>' : '';
     if (sug) h += '<h3>Do item aberto</h3><div class="esc-l">' + linha(sug, o.sugerir.rot ? 'Item ' + o.sugerir.rot : 'Item aberto') + '</div>';
     var resto = cs.filter(function (c) { return c !== sug && perto.indexOf(c) < 0; }), pertoS = perto.filter(function (c) { return c !== sug; });
     var fraco = f && f.acc > 100;
     if (escolha.gpsOk && f && f.dist <= 2000) {
       h += '<div class="esc-gps' + (perto.length ? ' ok' : '') + '"><i aria-hidden="true"></i>' + (fraco ? 'Talvez perto de você' : 'Perto de você') + ' · km ' + (f.ramal ? 'local ' : '') + fmt(f.km, 1) +
-        ' <small>(GPS ' + (fraco ? 'fraco, ' : '') + '±' + Math.round(f.acc || 0) + ' m)</small></div>';
+        ' <small>(GPS ' + (fraco ? 'fraco, ' : '') + '±' + Math.round(f.acc || 0) + ' m)</small></div>' + anH;
       if (pertoS.length) {
         h += '<div class="esc-l">' + pertoS.map(function (c) { return linha(c); }).join('') + '</div>';
         if (perto.length > 1) h += '<p class="esc-n">' + perto.length + ' contratos passam neste km. Toque no do serviço que vai fotografar.</p>';
@@ -3280,7 +3283,7 @@
     } else {
       var st = escolha.err === 'bloqueado' ? 'Localização bloqueada: escolha na lista.' : f && f.dist > 2000 ? 'O GPS está fora da ' + (rod || 'rodovia') + ': escolha na lista.'
         : escolha.err === 'sem' && !f ? 'Sem GPS: escolha na lista.' : f ? 'GPS pronto.' : 'Procurando o GPS… enquanto isso, escolha na lista.';
-      h += '<div class="esc-gps"><i aria-hidden="true"></i>' + esc(st) + '</div>';
+      h += '<div class="esc-gps"><i aria-hidden="true"></i>' + esc(st) + '</div>' + anH;
       if (escolha.aviso && f && f.dist <= 2000 && fc) {
         var n = fc.contratosAqui(cs, f.km, rod, f.ramal || '').length;
         if (n) h += '<button type="button" class="esc-aviso" data-e="gps">GPS pronto: ' + n + (n === 1 ? ' contrato' : ' contratos') + ' no km ' + (f.ramal ? 'local ' : '') + fmt(f.km, 1) + ' · mostrar</button>';
@@ -6245,6 +6248,35 @@
   // escondido (active): sem a escolha, fica sem contrato
   var fotoCid = null;
   function semCtNaTela() { return visaoOn || medicoesOn; }
+  // ---- v460: o levantamento da sinalização na pista (sup-lev-campo.js), num cartão no alto de "Foto de qual contrato?".
+  // A câmera é outra tela Foto, só dele: sem Galeria, sem Drive da equipe e sem aviso; devolve uma foto já com o carimbo
+  var levCampo = null, fotoLev = null;
+  function levPode() { return banco.on && !!banco.login && ['criador', 'responsavel', 'engenheiro', 'auxiliar'].indexOf(banco.login.papel) >= 0 && !readOnly(); }
+  function lev393() { return (banco.sup || []).filter(function (x) { return x.id === 'ct-393'; })[0] || null; }
+  function levObj() {
+    if (levCampo || !window.LevCampo || !window.FotoCarimbo) return levCampo;
+    var fk = window.FotoCarimbo.km, sn = window.SNV_CONVERSAO && window.SNV_CONVERSAO.versao('202304A');
+    if (!sn) return null;
+    levCampo = window.LevCampo({
+      pode: levPode, sess: function () { return banco.login ? String(banco.login.codigo || '') + '|' + banco.login.papel : ''; }, uid: function () { return banco.login ? String(banco.login.uid || banco.login.nome || '') : ''; },
+      online: function () { return navigator.onLine !== false; },
+      ler: function (lev, desde) { return window.Banco.supLevLer(banco.login.codigo, lev, desde); }, gravar: function (lev, id, d) { return window.Banco.supLevGravar(banco.login.codigo, lev, id, d); },
+      post: function (corpo, ms) {
+        if (!driveReady() || !driveQ || !banco.login) return Promise.reject(new Error('sem acesso ao Drive'));
+        return driveQ.post(banco.cfg.driveFotos.url, Object.assign({ ambiente: window.AMBIENTE.nome, codigo: banco.login.codigo }, corpo), ms);
+      },
+      pasta: function () { var c = lev393(); return c ? ctPasta(c) : 'Supervisora - CT 02 00393-2022'; },
+      foto: function (uma) {
+        if (!fotoLev) fotoLev = window.FotoCarimbo({ snv: window.SNV_BR230, logoSrc: window.UNIFILAR_LOGO && window.UNIFILAR_LOGO.src, nomes: NOMES, getContract: lev393, getContracts: function () { var c = lev393(); return c ? [c] : []; },
+          fundo: fundoCamera, gps: true, share: false, notify: function (m, ms) { toast(m, ms); }, getTeamLogo: function () { return (banco.on && banco.cfg.fotoLogo) || null; } });
+        if (fotoLev) fotoLev.open({ uma: uma }); else toast('A câmera não abriu.');
+      },
+      fotoFecha: function () { if (fotoLev && fotoLev.aberta()) fotoLev.fechar(); }, fotoVoltar: function () { return !!(fotoLev && fotoLev.voltar()); }, ocupado: function () { return !!(fotoLev && fotoLev.aberta()) || !aba.pronto || !!aba.ro; },
+      loc: fk.localiza, paraContrato: sn.paraContrato, paraSite: sn.paraSite, toast: function (m, ms) { toast(m, ms); }, muda: function () { if (escolha && escolha.o.antes) desenhaEsc(); }
+    });
+    return levCampo;
+  }
+  function levTroca() { var l = levObj(); if (l) l.troca(); }
   function openFoto(pid, fotos) {
     if (!podeFotos()) { toast(banco.login ? 'Seu acesso não inclui fotos.' : 'Entre com o seu código para tirar fotos.'); return; }
     if (!window.FotoCarimbo) return;
@@ -6260,7 +6292,9 @@
       else it = c4 ? { c: c4, p: (p4._at ? c4.pontos.filter(function (x) { return x.id === p4._at; }) : (c4.oaesFora || []).filter(function (x) { return x.id === p4.id; }))[0] || null } : null;
     }
     if (it && l.indexOf(it.c) < 0) it = null;
-    escolheCt({ titulo: 'Foto de qual contrato?', sub: 'A foto vai para o contrato que você tocar. Dá para trocar depois, na tela da foto.', cs: l, ultimo: lsGet(FOTO_ULT_KEY),
+    var lv = !fotos && window.matchMedia && window.matchMedia('(max-width:700px),(pointer:coarse)').matches && levPode() ? levObj() : null;   // v460: só onde há câmera na mão
+    if (lv) lv.atualiza();
+    escolheCt({ antes: lv ? { info: lv.aviso, abre: lv.abrir } : null, titulo: 'Foto de qual contrato?', sub: 'A foto vai para o contrato que você tocar. Dá para trocar depois, na tela da foto.', cs: l, ultimo: lsGet(FOTO_ULT_KEY),
       sugerir: it ? { c: it.c, rot: (it.p && (it.p.nome || it.p.codigo)) || '' } : null,
       aoEscolher: function (c) { fotoCid = c.id; lsPut(FOTO_ULT_KEY, c.id); abreFoto(it && it.c === c && it.p ? it.p.id : pid, fotos); } });
   }
@@ -7024,6 +7058,10 @@
       },
       oaeVerFoto: function (ids, id, nome) { if (galeriaOn()) abrirGaleriaJa({ aba: 'todas', ids: ids, idsNome: nome, foto: id }); else toast('A Galeria não está disponível neste acesso.', 5000); },   // v398 (O17)
       supHistLer: function (alvo, chave, limite) { return window.Banco.supHistLer ? window.Banco.supHistLer(banco.login.codigo, alvo, chave, limite) : Promise.resolve([]); },
+      // v460 (migração 47): o levantamento novo da sinalização
+      levLer: function (lev, desde) { return window.Banco.supLevLer ? window.Banco.supLevLer(banco.login.codigo, lev, desde) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); },
+      levPodeAbrir: function () { return !!(banco.login && ['criador', 'responsavel', 'engenheiro'].indexOf(banco.login.papel) >= 0 && !readOnly()); },
+      levAbrir: function (nome, inicio, tipos) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supLevAbrir(banco.login.codigo, nome, inicio, tipos); },
       medSupDescartar: function (n, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupDescartar(banco.login.codigo, n, versao); }
     });
     return supv;
@@ -10475,6 +10513,7 @@
     // o aparelho ficou vazio: lê o banco já com o acesso novo (sem esperar alguém gravar algo para a versão mudar)
     if (limpou) { banco.versao = 0; setTimeout(function () { refresh(true); }, 0); }
     analiseInit();
+    setTimeout(levTroca, 0);   // v460
     aplicaPapel();
     renderLoginBtn();
     renderAprov();
@@ -11726,6 +11765,7 @@
     banco.arquivados = s && Array.isArray(s.arquivados) ? s.arquivados : [];
     banco.fotosEquipe = s && typeof s.fotosEquipe === 'boolean' ? s.fotosEquipe : null;
     setLogin(lsGet(LOGIN_KEY), true);
+    setInterval(levTroca, 20000);   // v460: o que foi fotografado sem sinal sobe mesmo sem abrir a tela do levantamento
     rascNaTela();
     fiscalEntrada = visaoOn && isFiscal();
     if (banco.conf.length) showConflicts();
@@ -11912,6 +11952,7 @@
       if ($('modal') && fotoSobre()) { modalHist = false; modalPoeHist(); if (foto && foto.voltar) foto.voltar(); return; }   // (revisão) como o Esc: a câmera pergunta antes, a folha fecha só ela   // v424 (F7): o Voltar fecha só a Foto aberta por cima da janela
       if ($('modal')) { modalHist = false; if ($('modal').dataset.ocupado) modalPoeHist(); else if (modalCancela && modalCancela() === false) modalPoeHist(); return; }   // v336: barrou (não salvo): a entrada volta
       if (folhaCt) { folhaCtFecha(true); return; }   // v277: a folha de contratos do celular
+      if (levCampo && levCampo.voltar()) return;   // v460: a câmera, o conferir ou a lista do levantamento
       if (escolha) { fechaEsc(true); return; }
       var s = sAs || e.state || {};
       if (s.glJan && glJanAberta()) return;
