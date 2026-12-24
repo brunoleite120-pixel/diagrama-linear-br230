@@ -95,7 +95,7 @@ window.SupP06Lev = function (X) {
 window.SupP06Novo = function (X) {
   'use strict';
   var N = 8, UM = { pl: 'Placa', pi: 'Pintura', de: 'Defensa' }, SIT = { ad: 'adequada', 'in': 'inadequada', fo: 'não está mais lá' };
-  var D = {}, L = null, IX = {}, Z = null, cmp = false, fil = '', pg = 0, ab = -1, alvo = '', kmT = '', conf = false, grav = false, xls = false, IM = {}, ord = [], fila = [], indo = 0, ger = 0, tm = 0;
+  var D = {}, L = null, IX = {}, Z = null, cmp = false, fil = '', pg = 0, ab = '', alvo = '', kmT = '', conf = false, grav = false, xls = false, IM = {}, ord = [], fila = [], indo = 0, ger = 0, tm = 0;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function mil(v) { return Number(v).toLocaleString('pt-BR'); }
   function kmTx(v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 3 }); }
@@ -110,13 +110,13 @@ window.SupP06Novo = function (X) {
   function dados() { return D[Z.z.lev] || (D[Z.z.lev] = { it: {}, st: '', erro: '', agora: null, r: null, em: 0 }); }
   function velho(o) { return o.st === 'ok' && Date.now() - o.em > 180000; }   // lida há mais de 3 minutos
   function le() {
-    var o = dados(), lev = Z.z.lev, g = ger; if (o.st === 'lendo') return o.p; o.st = 'lendo'; o.erro = '';
+    var o = dados(), lev = Z.z.lev, g = ger; if (o.st === 'lendo') return o.p; o.st = 'lendo'; o.erro = ''; var n = o.n = (o.n || 0) + 1;   // vale a última leitura pedida
     return o.p = Promise.all([L || X.pede(), X.ler(lev, o.agora)]).then(function (r) {
-      if (g !== ger) return; if (!r[1] || !r[1].cab) throw new Error('nao_existe');
+      if (g !== ger || o.n !== n) return; if (!r[1] || !r[1].cab) throw new Error('nao_existe');
       if (!L) { L = r[0]; L.t.forEach(function (t) { var m = IX[t.k] = {}; t.l.forEach(function (x, i) { m[num(x[0])] = i; }); }); }
       var ha = {}; (r[1].ids || []).forEach(function (i) { ha[i] = 1; }); (r[1].itens || []).forEach(function (x) { o.it[x.id] = x; });
-      Object.keys(o.it).forEach(function (i) { if (!ha[i]) delete o.it[i]; }); o.agora = r[1].agora; o.r = null; o.em = Date.now(); o.st = 'ok';
-    }).catch(function (e) { if (g === ger) { o.st = 'erro'; o.erro = erTx(e); } }).then(function () { if (g === ger && Z && Z.z.lev === lev) pinta(); });
+      Object.keys(o.it).forEach(function (i) { if (!ha[i]) delete o.it[i]; }); o.agora = r[1].agora; o.r = null; o.em = Date.now(); o.st = 'ok'; if (Z && Z.z.lev === lev) { Z.z.cab = r[1].cab; if (conf && !grav && (conf === 're') !== !!Z.z.cab.fim) { conf = false; X.toast('Outra pessoa já ' + (Z.z.cab.fim ? 'encerrou' : 'reabriu') + ' este levantamento.', 6000); } }   // a pergunta aberta não troca de sentido
+    }).catch(function (e) { if (g === ger && o.n === n) { o.st = 'erro'; o.erro = erTx(e); } }).then(function () { if (g === ger && o.n === n && Z && Z.z.lev === lev) pinta(); });
   }
   // as vistas em ordem de km, com a linha da lista de 2023 (x) quando há
   function vistas() {
@@ -127,6 +127,7 @@ window.SupP06Novo = function (X) {
     }).filter(function (v) { return v.nova || v.x; }).sort(function (a, b) { return a.km - b.km || (a.id < b.id ? -1 : 1); });
   }
   function conta() { var c = {}; vistas().forEach(function (v) { var k = v.nova ? 'nova' : v.t + '-' + v.d.sit; c[k] = (c[k] || 0) + 1; if (v.nova && v.d.sit === 'in') c['nova-in'] = (c['nova-in'] || 0) + 1; }); return c; }
+  function aberta() { var l = filtra(fil), i; for (i = 0; ab && i < l.length; i++) if (l[i].id === ab) return i; return -1; }
   function filtra(f) { return vistas().filter(function (v) { return !f || (f === 'nova' ? v.nova : v.d.sit === f); }); }
   function trecho(km) { var S = X.SNV, i; for (i = 0; i < S.length; i++) if (km >= S[i][1] - 1e-9 && km < S[i][2] - 1e-9) return i; return km < S[0][1] ? 0 : S.length - 1; }
   function porTrecho() {
@@ -179,8 +180,8 @@ window.SupP06Novo = function (X) {
   function gradeHtml() {
     var l = filtra(fil); if (!l.length) return '<p class="sup-nota" role="status">' + ({ '': 'Nenhuma foto subiu ainda.', 'in': 'Nenhuma inadequada até agora.', fo: 'Nenhuma sumiu até agora.', nova: 'Nenhuma fora da lista até agora.' })[fil] + '</p>';
     pg = Math.max(0, Math.min(pg, Math.ceil(l.length / N) - 1)); var i0 = pg * N, p = l.slice(i0, i0 + N), h = '';
-    if (ab >= 0 && l[ab]) {
-      var a = l[ab], b = function (d, tx) { return '<button type="button" class="btn small" data-s="p6-nland" data-v="' + d + '"' + (l[ab + d] ? '' : ' disabled') + '>' + tx + '</button>'; };
+    var ia = aberta(); if (ia >= 0) {
+      var a = l[ia], b = function (d, tx) { return '<button type="button" class="btn small" data-s="p6-nland" data-v="' + d + '"' + (l[ia + d] ? '' : ' disabled') + '>' + tx + '</button>'; };
       h += '<figure class="sup-p6-nla"><div class="par"><div>' + quadro(a, 'i') + '<small>' + L.ano + '</small></div><div>' + quadro(a, 'n') + '<small>Agora</small></div></div><figcaption><b>' + esc(rot(a)) + '</b> ' + selo(a) + ' ' + esc(texto(a)) + ' <span class="sup-nota">' + esc(quem(a)) + '.</span></figcaption><div class="sup-ms-lb">' + b(-1, 'Anterior') + b(1, 'Próxima') + '<button type="button" class="btn small" data-s="p6-nlfecha">Fechar as fotos</button></div></figure>';
     }
     h += p.map(function (v, k) {
@@ -221,21 +222,21 @@ window.SupP06Novo = function (X) {
       (pode && tem && !(fim && Z.outro) ? '<button type="button" class="btn small" data-s="p6-nlconf">' + (fim ? 'Reabrir' : 'Encerrar o levantamento') + '</button>' : '') + '<button type="button" class="btn small" data-s="p6-nlrele">' + (tem && o.st === 'lendo' ? 'Atualizando…' : 'Atualizar') + '</button></div>' + Z.pe;
   }
   function html(z, topo, pe, outro) {
-    if (!Z || Z.z.lev !== z.lev) { cmp = conf = false; fil = alvo = kmT = ''; pg = 0; ab = -1; }
+    if (!Z || Z.z.lev !== z.lev) { cmp = conf = false; fil = alvo = kmT = ''; pg = 0; ab = ''; }
     Z = { z: z, topo: topo, pe: pe || '', outro: !!outro }; km(); return '<div class="sup-p6-nv sup-p6-nl">' + dentro() + '</div>';
   }
   function cx() { return document.querySelector('.sup-p6-nl'); }
   function km() { var e = document.querySelector('.sup-p6-nl [data-p6="nlkm"]'); if (e) kmT = e.value; }
   function guardaFoco(c) { var ae = document.activeElement; return ae && c.contains(ae) && ae.getAttribute('data-s') ? '[data-s="' + ae.getAttribute('data-s') + '"]' + (ae.hasAttribute('data-v') ? '[data-v="' + ae.getAttribute('data-v') + '"]' : '') : ''; }
   function volta(c, q) { var x = q && c.querySelector(q); if (x && x.disabled) x = c.querySelector('.sup-p6-nlg button:not([disabled]),button:not([disabled])'); if (x && x !== document.activeElement) x.focus({ preventScroll: true }); }
-  function pinta(foco) { var c = cx(); if (!c || !Z) return; var q = foco || guardaFoco(c), no = !foco && document.activeElement && document.activeElement.getAttribute('data-p6') === 'nlkm'; km(); c.innerHTML = dentro(); volta(c, no ? '[data-p6="nlkm"]' : q); }
+  function pinta(foco) { var c = cx(); if (!c || !Z) return; var q = foco || guardaFoco(c), ae = document.activeElement, no = !foco && ae && ae.getAttribute('data-p6') === 'nlkm', cur = no ? [ae.selectionStart, ae.selectionEnd] : null; km(); c.innerHTML = dentro(); volta(c, no ? '[data-p6="nlkm"]' : q); if (no) { ae = c.querySelector('[data-p6="nlkm"]'); if (ae) ae.setSelectionRange(cur[0], cur[1]); } }
   function grade() { var c = cx(), g = c && c.querySelector('.sup-p6-nlg'); if (!g) return; var q = g.contains(document.activeElement) ? guardaFoco(c) : ''; g.innerHTML = gradeHtml(); volta(c, q); }   // chegou uma foto: só a grade; o campo do km fica como está
   function mostra(q) { var c = cx(), x = c && (q ? c.querySelector(q) : c); if (x && x.scrollIntoView) x.scrollIntoView({ block: 'nearest' }); }
 
   function irKm() {
     var v = kmT.trim() ? X.kmN(kmT) : null, l = filtra(fil), m = 0; if (v == null || isNaN(v)) { if (kmT.trim()) X.toast('Escreva só o km, por exemplo 353,45.', 4000); alvo = ''; return; }
     if (!l.length) return X.toast('Não há nenhuma nesta lista.', 4000);
-    l.forEach(function (x, i) { if (Math.abs(x.km - v) < Math.abs(l[m].km - v) - 1e-9) m = i; }); larga(); ab = -1; alvo = l[m].id; pg = Math.floor(m / N);
+    l.forEach(function (x, i) { if (Math.abs(x.km - v) < Math.abs(l[m].km - v) - 1e-9) m = i; }); larga(); ab = ''; alvo = l[m].id; pg = Math.floor(m / N);
     if (Math.abs(l[m].km - v) > 1) X.toast('A mais perto do km ' + kmTx(v) + ' é a do km ' + kmTx(l[m].km) + '.', 5000);
   }
   function campo(t) { kmT = t.value; clearTimeout(tm); tm = setTimeout(function () { if (!cmp || !L) return; irKm(); grade(); mostra('.on'); }, 220); }   // espera um instante, para o toque num filtro logo depois não se perder
@@ -244,7 +245,7 @@ window.SupP06Novo = function (X) {
   function excel() {
     xls = true; var g = ger, z = Z.z, o = dados(), jl = le(); pinta('[data-s="p6-nlrele"]');   // lê de novo antes: a planilha diz a hora em que saiu
     Promise.all([X.planilha(), jl]).then(function (r) {
-      var P = r[0]; if (g !== ger || !Z || Z.z.lev !== z.lev) return; if (o.st !== 'ok') throw new Error(o.erro || 'não deu para ler o levantamento agora'); var E = P.E, c = function (v) { return v === '' || v == null ? { v: '', e: E.txt } : { v: v, e: E.txt }; }, m = function (v) { return { v: v == null ? '' : v, e: E.centro }; }, cb = function (l) { return l.map(function (t) { return { v: t, e: E.cab }; }); }, nome = z.cab.nome, V = {}, ln = [], tq = quando(new Date().toISOString(), true);
+      var P = r[0]; if (g !== ger || !Z || Z.z.lev !== z.lev) return; if (o.st === 'erro' || !o.agora) throw new Error(o.erro || 'não deu para ler o levantamento agora'); var E = P.E, c = function (v) { return v === '' || v == null ? { v: '', e: E.txt } : { v: v, e: E.txt }; }, m = function (v) { return { v: v == null ? '' : v, e: E.centro }; }, cb = function (l) { return l.map(function (t) { return { v: t, e: E.cab }; }); }, nome = z.cab.nome, V = {}, ln = [], tq = quando(new Date().toISOString(), true);
       vistas().forEach(function (v) { V[v.id] = v; });
       var li = function (t, n, km, lado, s23, o23, v) { var d = v ? v.d : {}, tem = typeof d.lat === 'number' && typeof d.lng === 'number'; return [m(n), c(UM[t]), m('230BPA' + X.SNV[trecho(km)][0]), { v: km, e: E.qtd }, m(lado), m(tem ? d.lat.toFixed(6).replace('.', ',') : ''), m(tem ? d.lng.toFixed(6).replace('.', ',') : ''), c(s23), c(o23), c(v ? (v.nova ? 'nova, ' : '') + SIT[d.sit] : 'falta ver'), c((d.mot || []).join(', ')), c(d.retro), c([d.tp, d.obs].filter(Boolean).join('. ')), m(v ? quando(d.em, true) : ''), c(v ? v.por : ''), c(d.nome)]; };
       tipos().forEach(function (k) {
@@ -261,7 +262,7 @@ window.SupP06Novo = function (X) {
     }).catch(function (e) { if (g === ger) X.toast('Não deu para montar o Excel: ' + erTx(e) + '.', 6000); }).then(function () { if (g !== ger) return; xls = false; pinta(); });
   }
   function encerra() {
-    var z = Z.z, re = !!z.cab.fim, g = ger; if (grav) return; grav = true; pinta();
+    var z = Z.z, re = conf === 're', g = ger; if (grav || !conf) return; grav = true; pinta();
     X.fechar(z.lev, re).then(function (r) { if (g !== ger) return; if (r && r.cab) z.cab = r.cab; X.toast(z.cab.nome + (re ? ' foi reaberto.' : ' foi encerrado.'), 5000); }, function (e) { if (g === ger) X.toast('Não deu para ' + (re ? 'reabrir' : 'encerrar') + ': ' + erTx(e) + '.', 6000); })
       .then(function () { if (g !== ger) return; grav = conf = false; if (D[z.lev]) D[z.lev].st = ''; X.mudou('[data-s="p6-nlconf"]'); });
   }
@@ -269,19 +270,19 @@ window.SupP06Novo = function (X) {
     if (!Z) return; clearTimeout(tm); km(); var o = dados();
     if (a === 'p6-nlrele') { if (o.st !== 'lendo') { le(); X.mudou('[data-s="p6-nlrele"]'); } return; }
     if (grav) return;
-    if (a === 'p6-nlconf') { conf = true; le(); pinta('[data-s="p6-nlnao"]'); return mostra('.sup-p6-nlc'); }
+    if (a === 'p6-nlconf') { conf = Z.z.cab.fim ? 're' : 'enc'; le(); pinta('[data-s="p6-nlnao"]'); return mostra('.sup-p6-nlc'); }
     if (a === 'p6-nlnao') { conf = false; return pinta('[data-s="p6-nlconf"]'); }
     if (a === 'p6-nlfim') return encerra();
     if (!L || !o.agora) return;
     if (a === 'p6-nlxls') { if (!xls) excel(); return; }
     if (a === 'p6-nlver') { cmp = true; conf = false; X.redesenha('.sup-p6-nl [data-s="p6-nlfil"][aria-pressed="true"]'); return; }
     if (a === 'p6-nlvolta') { cmp = false; larga(); X.redesenha('.sup-p6-nl [data-s="p6-nlver"]'); return; }
-    if (a === 'p6-nlfil') { larga(); fil = v; pg = 0; ab = -1; alvo = ''; return pinta('[data-s="p6-nlfil"][data-v="' + v + '"]'); }
-    if (a === 'p6-nlpg') { larga(); pg += Number(v); ab = -1; alvo = ''; pinta('[data-s="p6-nlpg"][data-v="' + v + '"]'); return mostra('.sup-p6-lvb'); }
-    if (a === 'p6-nlfoto') { ab = Number(v); alvo = ''; pinta('[data-s="p6-nlfecha"]'); return mostra('.sup-p6-nla'); }
-    if (a === 'p6-nland') { if (!filtra(fil)[ab + Number(v)]) return; ab += Number(v); pg = Math.floor(ab / N); return pinta('[data-s="p6-nland"][data-v="' + v + '"]'); }
-    if (a === 'p6-nlfecha') { var f = ab; ab = -1; pinta('[data-s="p6-nlfoto"][data-v="' + f + '"]'); return mostra('[data-s="p6-nlfoto"][data-v="' + f + '"]'); }
+    if (a === 'p6-nlfil') { larga(); fil = v; pg = 0; ab = ''; alvo = ''; return pinta('[data-s="p6-nlfil"][data-v="' + v + '"]'); }
+    if (a === 'p6-nlpg') { larga(); pg += Number(v); ab = ''; alvo = ''; pinta('[data-s="p6-nlpg"][data-v="' + v + '"]'); return mostra('.sup-p6-lvb'); }
+    if (a === 'p6-nlfoto') { ab = (filtra(fil)[Number(v)] || {}).id || ''; alvo = ''; pinta('[data-s="p6-nlfecha"]'); return mostra('.sup-p6-nla'); }
+    if (a === 'p6-nland') { var q = aberta() + Number(v), w = filtra(fil)[q]; if (!w) return; ab = w.id; pg = Math.floor(q / N); return pinta('[data-s="p6-nland"][data-v="' + v + '"]'); }
+    if (a === 'p6-nlfecha') { var f = aberta(); ab = ''; pinta('[data-s="p6-nlfoto"][data-v="' + f + '"]'); return mostra('[data-s="p6-nlfoto"][data-v="' + f + '"]'); }
     if (a === 'p6-nlimg') { Object.keys(IM).forEach(function (k) { if (IM[k].erro) { delete IM[k]; ord.splice(ord.indexOf(k), 1); } }); return pinta('[data-s="p6-nlfil"][aria-pressed="true"]'); }
   }
-  return { html: html, acao: acao, campo: campo, cmp: function () { return cmp; }, sai: function () { ger++; clearTimeout(tm); Object.keys(IM).forEach(function (k) { if (IM[k].url) URL.revokeObjectURL(IM[k].url); }); IM = {}; ord = []; fila = []; indo = 0; D = {}; L = Z = null; IX = {}; cmp = conf = grav = xls = false; fil = alvo = kmT = ''; pg = 0; ab = -1; } };
+  return { html: html, acao: acao, campo: campo, cmp: function () { return cmp; }, sai: function () { ger++; clearTimeout(tm); Object.keys(IM).forEach(function (k) { if (IM[k].url) URL.revokeObjectURL(IM[k].url); }); IM = {}; ord = []; fila = []; indo = 0; D = {}; L = Z = null; IX = {}; cmp = conf = grav = xls = false; fil = alvo = kmT = ''; pg = 0; ab = ''; } };
 };
