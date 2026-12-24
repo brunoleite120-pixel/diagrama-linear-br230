@@ -244,7 +244,7 @@
     return d;
   }
   // false: o navegador não deixou guardar (aba anônima, armazenamento cheio)
-  var setVer = 0;   // v460: há duas telas Foto (a de sempre e a do levantamento): quem abre relê as opções que a outra mudou
+  var logoVer = 0, setVer = 0;   // v460: há duas telas Foto (a de sempre e a do levantamento): quem abre relê as opções que a outra mudou
   function saveSet(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); setVer++; return true; } catch (e) { return false; } }
   // nome curto da logo, para o botão "Logo" ("DNIT", "Consórcio")
   function logoCurto(l) {
@@ -3629,10 +3629,11 @@
 
     // ---------------- logos: DNIT e consórcio (embutidas), padrão da equipe (banco, definida pelo responsável) e as adicionadas neste aparelho
     function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
-    function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
+    function lsSet(k, v) { try { localStorage.setItem(k, v); if (k === LOGOS_KEY || k === LOGO_SEL_KEY) logoMeu = ++logoVer; return true; } catch (e) { return false; } }
     // escolha "Enviar ao Drive" das fotos novas: vale a última que a pessoa usou
     function padraoDrive(v) { if (v != null) lsSet(DRIVE_KEY, v ? '1' : '0'); return lsGet(DRIVE_KEY) !== '0'; }
-    var deviceLogos = (function () {
+    var logoMeu = logoVer, deviceLogos = leLogos();
+    function leLogos() {
       var list = [];
       try { list = JSON.parse(lsGet(LOGOS_KEY) || '[]') || []; } catch (e) { list = []; }
       list = list.filter(function (l) { return l && typeof l.src === 'string' && /^data:image\//.test(l.src); });
@@ -3644,7 +3645,7 @@
       }
       try { localStorage.removeItem(OLD_LOGO_KEY); } catch (e) { /* nada */ }
       return list;
-    })();
+    }
     // a logo do DNIT passa a ser a padrão: marcada uma vez em cada aparelho (depois a pessoa troca se quiser)
     if (window.FOTO_LOGO_DNIT && lsGet(DNIT_KEY) !== '1') { lsSet(LOGO_SEL_KEY, 'dnit'); lsSet(DNIT_KEY, '1'); }
     var selId = lsGet(LOGO_SEL_KEY) || '', curImg = null, curKey = '';
@@ -3748,6 +3749,7 @@
       opts.nc = o.nc || null;
       opts.uma = o.uma || null;   // v460
       if (setMeu !== setVer) { setMeu = setVer; set = loadSet(); }
+      if (logoMeu !== logoVer) { deviceLogos = leLogos(); selId = lsGet(LOGO_SEL_KEY) || ''; logoMeu = logoVer; }
       opts.aoFechar = typeof o.aoFechar === 'function' ? o.aoFechar : null;   // v424 (F7): quem abriu (a inspeção da OAE) sabe que fechou
       if (!root) build();
       root.classList.toggle('ft-sobre', !!document.querySelector('.modal'));   // v424 (F7): aberta de dentro de uma janela (a inspeção da OAE), fica por cima dela
