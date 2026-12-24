@@ -9488,6 +9488,7 @@
           mpOrdena(); desenha('manter');
         }
       });
+      f.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.getAttribute && e.target.getAttribute('data-p6') === 'levkm') P6().campo(e.target, true); });   // v459: Enter no mesmo km volta à foto
       f.addEventListener('change', function (e) {
         if (e.target.getAttribute && e.target.getAttribute('data-p6') === 'levkm') { P6().campo(e.target, true); return; }   // v459: o km só vale ao terminar de escrever
         var t = e.target;

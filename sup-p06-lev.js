@@ -7,7 +7,7 @@
    Uso: window.SupP06Lev(X), X = { baixa(id, nome) -> promessa de bytes, erroTxt, toast, kmN }. */
 window.SupP06Lev = function (X) {
   'use strict';
-  var LISTA = 'LISTA-TESTE', NOMES = { pl: ['placa', 'placas'], pi: ['pintura', 'pintura'], de: ['defensa', 'defensas'] };
+  var LISTA = '1KAtvUWaqOyjLq59tHLNjdKC2E_JDFdxC', NOMES = { pl: ['placa', 'placas'], pi: ['pintura', 'pintura'], de: ['defensa', 'defensas'] };
   var L = null, erro = '', vai = false, tp = 'pl', pg = 0, alvo = -1, ab = -1, kmT = '', IM = {}, ord = [], ger = 0, tm = 0;
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function erTx(e) { var m = String((e && e.message) || ''); return /failed to fetch|networkerror|load failed|sem_rede/i.test(m) ? 'sem sinal de internet' : /sem_permissao/.test(m) ? 'este acesso não vê os documentos do contrato 393' : X.erroTxt(e); }
@@ -18,7 +18,7 @@ window.SupP06Lev = function (X) {
   function cx() { return document.querySelector('.sup-p6-lv'); }
   function lista() {
     if (L || vai) return; vai = true; erro = ''; var g = ger;
-    X.baixa(LISTA, 'lista das fotos').then(function (b) { var o = JSON.parse(new TextDecoder('utf-8').decode(b)); if (!o || !o.t || !o.t.length) throw new Error('a lista das fotos veio vazia'); if (g === ger) L = o; })
+    X.baixa(LISTA, 'lista das fotos').then(function (b) { var o = JSON.parse(new TextDecoder('utf-8').decode(b)); if (!o || !o.t || !o.t.length) throw new Error('a lista das fotos veio vazia'); if (g === ger) { L = o; if (kmT.trim()) irKm(true); } })
       .catch(function (e) { if (g === ger) erro = erTx(e); }).then(function () { if (g !== ger) return; vai = false; pinta(); });
   }
   // uma imagem do Drive (folha ou foto): fica na memória; as mais antigas saem
@@ -46,7 +46,7 @@ window.SupP06Lev = function (X) {
     if (z.erro) h += falha('Não deu para trazer as miniaturas: ' + z.erro);
     h += '<div class="sup-p6-lvf" aria-busy="' + !(z.url || z.erro) + '">' + l.map(function (x, k) {
       var c = k % L.c, r = Math.floor(k / L.c), st = z.url ? ' style="background-image:url(' + z.url + ');background-size:' + L.c * 100 + '% ' + ln * 100 + '%;background-position:' + (c * 100 / (L.c - 1)) + '% ' + (ln > 1 ? r * 100 / (ln - 1) : 0) + '%"' : '';
-      return '<button type="button" data-s="p6-lvfoto" data-v="' + (i0 + k) + '" aria-label="Abrir a foto ' + esc(rot(x)) + '"' + (i0 + k === alvo || i0 + k === ab ? ' class="on"' : '') + '><i' + st + '></i><small>' + esc(rot(x)) + '</small></button>';
+      return '<button type="button" data-s="p6-lvfoto" data-v="' + (i0 + k) + '" aria-label="Abrir a foto ' + esc(rot(x)) + '"' + (i0 + k === alvo || i0 + k === ab ? ' class="on" aria-current="true"' : '') + '><i' + st + '></i><small>' + esc(rot(x)) + '</small></button>';
     }).join('') + '</div>';
     return h + '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-lvpg" data-v="-1"' + (pg ? '' : ' disabled') + '>Fotos anteriores</button><button type="button" class="btn small" data-s="p6-lvpg" data-v="1"' + (pg < t.s.length - 1 ? '' : ' disabled') + '>Próximas fotos</button></div>';
   }
@@ -64,14 +64,14 @@ window.SupP06Lev = function (X) {
   }
   function perto(v) { var l = tipo().l, m = 0; l.forEach(function (x, i) { if (Math.abs(x[1] - v) < Math.abs(l[m][1] - v) - 1e-9) m = i; }); return m; }
   function irKm(diz) {   // a foto mais perto do km escrito, no tipo escolhido
-    ab = alvo = -1; var v = kmT.trim() ? X.kmN(kmT) : null; if (v == null || isNaN(v)) { if (kmT.trim() && diz) X.toast('Escreva só o km, por exemplo 353,45.', 4000); return false; }
-    if (!L) return false; alvo = perto(v); pg = Math.floor(alvo / L.n); var d = tipo().l[alvo][1]; if (diz && Math.abs(d - v) > 1) X.toast('A foto de ' + NOMES[tp][0] + ' mais perto do km ' + kmTx(v) + ' é a do km ' + kmTx(d) + '.', 5000); return true;
+    var v = kmT.trim() ? X.kmN(kmT) : null; if (v == null || isNaN(v)) { if (kmT.trim() && diz) X.toast('Escreva só o km, por exemplo 353,45.', 4000); return false; }
+    if (!L) return false; ab = -1; alvo = perto(v); pg = Math.floor(alvo / L.n); var d = tipo().l[alvo][1]; if (diz && Math.abs(d - v) > 1) X.toast('A foto de ' + NOMES[tp][0] + ' mais perto do km ' + kmTx(v) + ' é a do km ' + kmTx(d) + '.', 5000); return true;
   }
   function mostra(q) { var x = cx(); x = x && x.querySelector(q); if (x && x.scrollIntoView) x.scrollIntoView({ block: 'nearest' }); }
   function acao(a, v) {
     clearTimeout(tm); var e = document.querySelector('.sup-p6-lv [data-p6="levkm"]'); if (e) kmT = e.value;
     if (a === 'p6-lvde-novo') { erro = ''; Object.keys(IM).forEach(function (k) { if (IM[k].erro) { delete IM[k]; ord.splice(ord.indexOf(k), 1); } }); return pinta('[data-s="p6-lvtp"][aria-pressed="true"]'); }
-    if (a === 'p6-lvtp') { tp = v; pg = 0; irKm(false); return pinta('[data-s="p6-lvtp"][data-v="' + v + '"]'); }
+    if (a === 'p6-lvtp') { tp = v; pg = 0; ab = alvo = -1; irKm(false); return pinta('[data-s="p6-lvtp"][data-v="' + v + '"]'); }
     if (!L) return;
     if (a === 'p6-lvpg') { pg = Math.max(0, Math.min(tipo().s.length - 1, pg + Number(v))); ab = alvo = -1; pinta('[data-s="p6-lvpg"][data-v="' + v + '"]'); return mostra('.sup-p6-lvb'); }
     if (a === 'p6-lvfoto') { ab = Number(v); alvo = -1; pinta('[data-s="p6-lvfecha"]'); return mostra('.sup-p6-lva'); }
