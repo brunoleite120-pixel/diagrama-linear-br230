@@ -6843,6 +6843,11 @@
       libsPdf: ensureLibs,   // v338: o PDF dos mapas de situação
       docs: docsApi(),   // v370: página Anexos (documentos das construtoras e anexos da supervisão no Drive)
       medLer: function (cid) { return window.Banco.medicoes(banco.login.codigo, cid); },   // v314: executado e reajuste do SIAC para o previsto e realizado
+      // v457: as ocorrências km a km das medições num trecho (só para saber em que SNV caiu o serviço de um segmento que pega dois)
+      medOcorr: function (cid, ki, kf) {
+        if (!banco.on || !banco.login || !window.Banco || !window.Banco.medicoesOcorr) return Promise.reject(new Error('sem sinal'));
+        return window.Banco.medicoesOcorr(banco.login.codigo, cid, ki, kf);
+      },
       siacFicha: function (c) { var m = medObj(); return m && m.siacFicha ? m.siacFicha(c) : null; },   // v368: término do SIAC para a ficha da Supervisão
       medicoes: function () {
         var c = (banco.sup || []).filter(function (x) { return parte(x, 'med'); })[0];
