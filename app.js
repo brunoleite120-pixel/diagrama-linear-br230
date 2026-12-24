@@ -6258,7 +6258,7 @@
     var fk = window.FotoCarimbo.km, sn = window.SNV_CONVERSAO && window.SNV_CONVERSAO.versao('202304A');
     if (!sn) return null;
     levCampo = window.LevCampo({
-      pode: levPode, sess: function () { return banco.login ? String(banco.login.codigo || '') + '|' + banco.login.papel : ''; }, uid: function () { return banco.login ? String(banco.login.uid || banco.login.nome || '') : ''; },
+      pode: levPode, sess: function () { return banco.login ? String(banco.login.codigo || '') + '|' + banco.login.papel + '|' + (banco.login.uid || '') : ''; }, uid: function () { return banco.login ? String(banco.login.uid || banco.login.nome || '') : ''; },
       online: function () { return navigator.onLine !== false; },
       ler: function (lev, desde) { return window.Banco.supLevLer(banco.login.codigo, lev, desde); }, gravar: function (lev, id, d) { return window.Banco.supLevGravar(banco.login.codigo, lev, id, d); },
       post: function (corpo, ms) {
@@ -6269,7 +6269,7 @@
       foto: function (uma) {
         if (!fotoLev) fotoLev = window.FotoCarimbo({ snv: window.SNV_BR230, logoSrc: window.UNIFILAR_LOGO && window.UNIFILAR_LOGO.src, nomes: NOMES, getContract: lev393, getContracts: function () { var c = lev393(); return c ? [c] : []; },
           fundo: fundoCamera, gps: true, share: false, notify: function (m, ms) { toast(m, ms); }, getTeamLogo: function () { return (banco.on && banco.cfg.fotoLogo) || null; } });
-        if (fotoLev) fotoLev.open({ uma: uma }); else toast('A câmera não abriu.');
+        if (fotoLev) fotoLev.open({ uma: uma, fotos: uma.fotos }); else toast('A câmera não abriu.');
       },
       fotoFecha: function () { if (fotoLev && fotoLev.aberta()) fotoLev.fechar(); }, fotoVoltar: function () { return !!(fotoLev && fotoLev.voltar()); }, ocupado: function () { return !!(fotoLev && fotoLev.aberta()) || !aba.pronto || !!aba.ro; },
       loc: fk.localiza, paraContrato: sn.paraContrato, paraSite: sn.paraSite, toast: function (m, ms) { toast(m, ms); }, muda: function () { if (escolha && escolha.o.antes) desenhaEsc(); }

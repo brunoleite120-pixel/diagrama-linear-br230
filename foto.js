@@ -244,7 +244,8 @@
     return d;
   }
   // false: o navegador não deixou guardar (aba anônima, armazenamento cheio)
-  function saveSet(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); return true; } catch (e) { return false; } }
+  var setVer = 0;   // v460: há duas telas Foto (a de sempre e a do levantamento): quem abre relê as opções que a outra mudou
+  function saveSet(s) { try { localStorage.setItem(KEY, JSON.stringify(s)); setVer++; return true; } catch (e) { return false; } }
   // nome curto da logo, para o botão "Logo" ("DNIT", "Consórcio")
   function logoCurto(l) {
     if (!l) return '';
@@ -904,7 +905,7 @@
     var snv = opts.snv, Ref = window.MapaSNV && window.MapaSNV.Ref;
     if (!snv || !Ref) return null;
     injectStyle();
-    var ref = Ref(snv), set = loadSet(), notify = opts.notify || function () {}, nomes = opts.nomes || nomesPadrao();
+    var setMeu = setVer, ref = Ref(snv), set = loadSet(), notify = opts.notify || function () {}, nomes = opts.nomes || nomesPadrao();
     var root = null, st = null, gpsWatch = null, lastFix = null, drawTimer = null, origin = 'camera';
 
     function q(sel) { return root.querySelector(sel); }
@@ -1950,12 +1951,12 @@
     function lines() {
       var c = contract(), out = [], C = set.campos, p = findPoint(st.pid);
       var ll = st.ll || (st.km != null && !st.soGps ? refR(st.ramal).at(st.km) : null);
-      if (C.rodkm) out.push(st.km != null ? kmLine(st.km, st.side, st.dist, C.lado, st.ramal) : rodovia().replace(/^BR-/, 'BR '));
+      if (C.rodkm || st.soGps) out.push(st.km != null ? kmLine(st.km, st.side, st.dist, C.lado, st.ramal) : rodovia().replace(/^BR-/, 'BR '));
       // altitude só com a posição do GPS (a do km informado à mão não tem altura); com as coordenadas desligadas, vai sozinha
       var alt = C.alt && st.ll && st.alt != null ? altTxt(st.alt) : '';
       if (C.coord && ll) out.push(coordTxt(ll) + (alt ? ' - ' + alt : ''));
       else if (alt) out.push(alt);
-      if (C.data && st.date) out.push(dateTxt(st.date));
+      if ((C.data || st.soGps) && st.date) out.push(dateTxt(st.date));
       // OAE não atendida pelo Proarte: a legenda sai sem o contrato e sem a executora (nenhuma empresa atende a ponte), e a
       // linha da OAE é só o nome dela ("Ponte sobre o Rio Pacajá - km 406,91"; pedido do dono, 29/10/2026)
       var na = !!(p && p._na) || !!(c && c.semProarte);   // o item "OAEs sem Proarte" (sem contrato) também
@@ -1968,7 +1969,7 @@
       if (C.supervisora && c && c.supervisora) out.push((sup ? 'Supervisora: ' : 'Supervisão: ') + c.supervisora);
       var desc = (st.desc || '').trim() || (st.bi != null && batch ? batch.common.trim() : '');
       if (C.desc && desc) out.push({ wrap: desc });
-      if (C.snv) out.push(snvTxt(st.snvV || snv.versao));
+      if (C.snv || st.soGps) out.push(snvTxt(st.snvV || snv.versao));
       return out;
     }
     // sem logo e sem nenhuma linha na legenda: a foto sairia sem carimbo; fica no aparelho, não vai ao Drive
@@ -3264,6 +3265,7 @@
         var sh = { uid: uid, file: new File([blob], name, { type: 'image/jpeg', lastModified: when.getTime() }), meta: { live: true, date: when, ll: pf ? pf.ll : null, acc: pf ? pf.acc : null, alt: pf ? pf.alt : null, uid: uid,
           prov: !fix && !!pv, espera: !fix && !gpsBloq && document.visibilityState !== 'hidden', t0: when.getTime() } };
         c.shots.push(sh);
+        if (opts.uma && opts.uma.onTirou) opts.uma.onTirou({ blob: blob, nome: name, meta: sh.meta });   // v460: guardada antes de esperar o GPS
         sh.guarda = guardarCaptura(sh, blob, name);
         if (c.lastUrl) URL.revokeObjectURL(c.lastUrl);
         c.lastUrl = URL.createObjectURL(blob);
@@ -3345,7 +3347,7 @@
     // com fotos tiradas, fechar pergunta antes: elas já estão guardadas no aparelho, sem carimbo
     function camCancel() {
       if (!cam) return;
-      if (opts.uma) { close(); return; }
+      if (opts.uma) { if (cam.shots.length) camDone(true); else close(); return; }   // v460: já tirou: sai com o que o GPS deu
       // (Neon, 1ª) Fechar durante a espera do Concluir: a espera para (a pergunta de sair não é atropelada pela tela do carimbo)
       if (cam.aguarda) { cam.aguarda = false; renderCam(); }
       if (cam.shots.length) { camAsk(); return; }
@@ -3745,6 +3747,7 @@
       // foto da não conformidade: { cid, pid, svc, nome, ponto, desc } (a foto fica no contrato e no ponto da NC e entra na lista dela)
       opts.nc = o.nc || null;
       opts.uma = o.uma || null;   // v460
+      if (setMeu !== setVer) { setMeu = setVer; set = loadSet(); }
       opts.aoFechar = typeof o.aoFechar === 'function' ? o.aoFechar : null;   // v424 (F7): quem abriu (a inspeção da OAE) sabe que fechou
       if (!root) build();
       root.classList.toggle('ft-sobre', !!document.querySelector('.modal'));   // v424 (F7): aberta de dentro de uma janela (a inspeção da OAE), fica por cima dela
@@ -3753,7 +3756,7 @@
       refreshLogo();
       startGps();
       startView();
-      if (opts.uma) { q('#ftTitle').textContent = opts.uma.titulo || 'Foto'; if (camSupported()) openCam(); }
+      if (opts.uma) { q('#ftTitle').textContent = opts.uma.titulo || 'Foto'; if (camSupported() && !(o.fotos && o.fotos.length)) openCam(); }
       refreshDrive();
       if (o.fotos && o.fotos.length) onFiles(o.fotos.map(function (x) { return x.file; }), 'camapp', o.fotos.map(function (x) { return x.meta; }));
       setTimeout(function () { var x = q('.ft-x'); if (x) x.focus(); }, 30);

@@ -38,6 +38,14 @@ window.LevCampo = function (X) {
   function poe(n, k, v) { return tx(n, 'readwrite', function (s) { s.put(v, k); }); }
   function tira(n, k) { return tx(n, 'readwrite', function (s) { s.delete(k); }); }
   function pega(n, k) { return tx(n, 'readonly', function (s) { return s.get(k); }); }
+  function kf(z) { return z.lev + '|' + z.id + '|' + z.uid; }
+  function leve(z) { return { uid: z.uid, lev: z.lev, id: z.id, d: z.d, desc: z.desc, tent: z.tent || 0, prox: z.prox || 0, erro: z.erro || '', temBuf: !!(z.buf || z.temBuf) }; }
+  // a fila, uma por vez e sem as fotos: num dia inteiro sem sinal elas não cabem na memória de um celular simples
+  function filaLe() {
+    return abreDb().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction('fila', 'readonly'), l = [], c = t.objectStore('fila').openCursor(); c.onsuccess = function () { var k = c.result; if (!k) return; l.push(leve(k.value)); k.continue(); }; t.oncomplete = function () { ok(l); }; t.onerror = t.onabort = function () { no(t.error || new Error('aparelho')); }; }); });
+  }
+  // muda o que está na fila só se ainda for a mesma vista (a pessoa pode ter visto a placa de novo enquanto a anterior subia)
+  function filaMuda(z, fn) { return tx('fila', 'readwrite', function (s) { var q = s.get(kf(z)); q.onsuccess = function () { var r = q.result; if (!r || r.d.em !== z.d.em) return; if (fn(r) === false) s.delete(kf(z)); else s.put(r, kf(z)); }; }); }
   function lsPoe() { try { if (cab) localStorage.setItem(LS, JSON.stringify({ lev: cab.lev, cab: cab.cab, tot: total(), n: vistas(), uid: X.uid(), fila: Object.keys(F).length })); else localStorage.removeItem(LS); } catch (e) { /* sem armazenamento */ } }
 
   // ---------------------------------------------------------------- a conta
@@ -45,8 +53,8 @@ window.LevCampo = function (X) {
   function idDe(t, x) { return t + '-' + num(x[0]); }
   function tipos() { return ['pl', 'de', 'pi'].filter(function (k) { return ((cab && cab.cab.tipos) || []).indexOf(k) >= 0; }); }
   function fk(id) { return cab.lev + '|' + id; }   // a fila guarda também o que ficou de um levantamento anterior
-  function presas() { return cab ? Object.keys(F).filter(function (k) { return F[k].lev === cab.lev; }).length : 0; }
-  function visto(id) { return F[fk(id)] ? F[fk(id)].d : M[id] ? M[id].d : null; }
+  function presas() { return cab ? Object.keys(F).filter(function (k) { return F[k].lev === cab.lev; }).length + (rascP && rascP.lev === cab.lev ? 1 : 0) : 0; }
+  function visto(id) { var z = F[fk(id)]; return z ? (z.d.tira ? null : z.d) : M[id] ? M[id].d : null; }
   function total(t) { return (t ? [t] : tipos()).reduce(function (a, k) { return a + lista(k).length; }, 0); }
   function vistas(t) { var n = 0; (t ? [t] : tipos()).forEach(function (k) { lista(k).forEach(function (x) { if (visto(idDe(k, x))) n++; }); }); return n; }
   function acha(id) { var t = id.slice(0, 2), n = Number(id.slice(3)); return lista(t).filter(function (x) { return x[0] === n; })[0] || null; }
@@ -58,7 +66,12 @@ window.LevCampo = function (X) {
     if (ultima != null) { for (i = 0; i < l.length && l[i][1] < ultima - 1e-9; i++) { /* até a última */ } return l.slice(i).concat(l.slice(0, i)); }
     return l;
   }
-  var ultima = null;
+  var ultima = null, ult = null;   // ult: a última guardada nesta tela, para o Desfazer
+  function desfTx() { return ult && cab && ult.lev === cab.lev ? '<p class="lvc-ult">Última: ' + esc(ult.tx) + ' <button type="button" data-l="desf">Desfazer</button></p>' : ''; }
+  function desfaz() {   // a placa volta à lista; o que já subiu é tirado do banco (fica no histórico; a foto continua no Drive)
+    var u = ult, z = u && { uid: X.uid(), lev: u.lev, id: u.id, d: { tira: true, de: u.em, em: new Date().toISOString() }, tent: 0 }; if (!u || guardando) return; guardando = true; var g = ger;
+    tx2(z).then(function () { guardando = false; F[u.lev + '|' + u.id] = leve(z); lsPoe(); if (g !== ger) return; ult = null; if (acha(u.id)) { alvo = u.id; fixo = true; } desenha(true); X.toast('Desfeito.', 2500); bomba(); }, function () { guardando = false; X.toast('O celular não deixou desfazer agora.', 5000); });
+  }
   function dist(x) { var k = aqui(); if (k == null) return ''; var m = Math.abs(x[1] - k) * 1000; return m < 25 ? 'aqui' : m < 1000 ? 'a ' + Math.round(m / 10) * 10 + ' m' : 'a ' + (m / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km'; }
   function rot(x) { return num(x[0]) + ' · km ' + km2(x[1]) + (x[2] ? ' ' + x[2] : ''); }
 
@@ -82,7 +95,7 @@ window.LevCampo = function (X) {
   }
   function doAparelho() {   // o que este aparelho já sabe, para abrir sem sinal
     var g = gp;
-    return Promise.all([pega('kv', 'cab'), tx('fila', 'readonly', function (s) { return s.getAll(); })]).then(function (r) {
+    return Promise.all([pega('kv', 'cab'), filaLe()]).then(function (r) {
       if (g !== gp) return; if (r[0] && !cab) cab = r[0]; F = {}; (r[1] || []).forEach(function (z) { if (z.uid === X.uid()) F[z.lev + '|' + z.id] = z; });
       return cab ? pega('kv', 'itens|' + cab.lev) : null;
     }).then(function (m) { if (g === gp && m && !agora) { M = m.m || {}; agora = m.agora || null; } }, function () { falhaDb = true; });
@@ -94,7 +107,7 @@ window.LevCampo = function (X) {
       if (g !== gp) return false;
       var a = (l || []).filter(function (z) { return z.cab && !z.cab.fim; })[0] || null;
       // encerrado com vista ainda neste celular: o cartão continua, para ela não ficar presa sem ninguém ver
-      if (!a && cab && presas()) { cab.cab.fim = cab.cab.fim || 1; poe('kv', 'cab', cab).catch(function () { }); return true; }
+      if (!a && cab && (el || presas())) { cab.cab.fim = cab.cab.fim || 1; poe('kv', 'cab', cab).catch(function () { }); return true; }
       if (!a) { cab = null; M = {}; agora = null; lsPoe(); tira('kv', 'cab').catch(function () { }); return false; }
       if (!cab || cab.lev !== a.lev) { M = {}; agora = null; }
       cab = { lev: a.lev, cab: a.cab }; if (tipos().indexOf(tp) < 0) tp = tipos()[0]; poe('kv', 'cab', cab).catch(function () { });
@@ -146,24 +159,29 @@ window.LevCampo = function (X) {
   function erroCod(e) { return String((e && (e.erro || e.code)) || (e && e.message) || e || ''); }
   var DEFINITIVO = { sem_permissao: 'este acesso não pode fotografar o levantamento', encerrado: 'o levantamento já foi encerrado', nao_existe: 'o levantamento não existe mais', dados_invalidos: 'o banco recusou os dados', id_invalido: 'o banco recusou os dados', faltam_dados: 'o banco recusou os dados', nao_e_foto: 'o arquivo não é uma foto', falta_foto: 'a foto não chegou ao Drive' };
   function manda(z) {
-    var p = z.d.foto || !z.buf ? Promise.resolve() : X.post({ acao: 'lev_enviar', lev: z.lev, t: z.d.t, nome: z.d.nome, descricao: z.desc, dados: paraB64(z.buf) }, 180000).then(function (r) {
+    // cada passo confere se quem está no app ainda é quem fotografou: o envio usa o acesso de agora
+    var g = gp, meu = function () { if (g !== gp || z.uid !== X.uid()) throw new Error('trocou_pessoa'); };
+    var p = z.d.foto || !z.temBuf ? Promise.resolve() : pega('fila', kf(z)).then(function (r0) {
+      meu(); if (!r0 || !r0.buf || r0.d.em !== z.d.em) throw new Error('mudou');
+      return X.post({ acao: 'lev_enviar', lev: z.lev, t: z.d.t, nome: z.d.nome, descricao: z.desc, dados: paraB64(r0.buf) }, 180000);
+    }).then(function (r) {
       if (!r || !r.ok || !r.id) { var e = new Error((r && r.erro) || 'drive'); e.erro = (r && r.erro) || 'drive'; throw e; }
-      z.d.foto = r.id; return poe('fila', z.lev + '|' + z.id + '|' + z.uid, z);   // se cair aqui, a próxima tentativa não manda a foto de novo
+      z.d.foto = r.id; return filaMuda(z, function (q) { q.d.foto = r.id; });   // se cair aqui, a próxima tentativa não manda a foto de novo
     });
-    return p.then(function () { return X.gravar(z.lev, z.id, z.d); });
+    return p.then(function () { meu(); return X.gravar(z.lev, z.id, z.d); });
   }
   function bomba(ja) {
     clearTimeout(tb); if (bombando || !X.pode()) return; var ks = Object.keys(F).filter(function (k) { return !F[k].erro && (ja || !(F[k].prox > Date.now())); }).sort(function (a, b) { return F[a].d.em < F[b].d.em ? -1 : 1; });
     if (!ks.length || !X.online() || X.ocupado()) { if (Object.keys(F).some(function (k) { return !F[k].erro; })) tb = setTimeout(bomba, 30000); return; }
-    var z = F[ks[0]], g = gp, em0 = z.d.em; bombando = true;
+    var z = F[ks[0]], g = gp; bombando = true;
     manda(z).then(function (r) {
-      return tx('fila', 'readwrite', function (s) { var q = s.get(z.lev + '|' + z.id + '|' + z.uid); q.onsuccess = function () { if (q.result && q.result.d.em === em0) s.delete(z.lev + '|' + z.id + '|' + z.uid); }; }).then(function () {
-        if (g !== gp) return; if (F[ks[0]] === z) { delete F[ks[0]]; if (cab && cab.lev === z.lev) M[z.id] = { d: (r && r.d) || z.d }; }
+      return filaMuda(z, function () { return false; }).then(function () {
+        if (g !== gp) return; if (F[ks[0]] === z) { delete F[ks[0]]; if (cab && cab.lev === z.lev) { if (r && r.d) M[z.id] = { d: r.d }; else if (z.d.tira) delete M[z.id]; else M[z.id] = { d: z.d }; } }
         return cab ? poe('kv', 'itens|' + cab.lev, { m: M, agora: agora }).catch(function () { }) : null;
       });
     }).then(function () { bombando = false; if (g !== gp) return; lsPoe(); espera(); bomba(); }, function (e) {
       bombando = false; if (g !== gp) return; var c = erroCod(e);
-      if (F[ks[0]] === z) { z.tent = (z.tent || 0) + 1; if (DEFINITIVO[c]) z.erro = DEFINITIVO[c]; else z.prox = Date.now() + Math.min(900000, 15000 * Math.pow(2, Math.min(6, z.tent))); poe('fila', z.lev + '|' + z.id + '|' + z.uid, z).catch(function () { }); }
+      if (F[ks[0]] === z) { z.tent = (z.tent || 0) + 1; if (DEFINITIVO[c]) z.erro = DEFINITIVO[c]; else z.prox = Date.now() + Math.min(900000, 15000 * Math.pow(2, Math.min(6, z.tent))); filaMuda(z, function (q) { q.tent = z.tent; q.prox = z.prox; q.erro = z.erro; }).catch(function () { }); }
       lsPoe(); espera(); if (c !== 'codigo_invalido') tb = setTimeout(bomba, 5000);
     });
   }
@@ -180,15 +198,16 @@ window.LevCampo = function (X) {
   function chips(a, l, on) { return '<div class="lvc-ch">' + l.map(function (x) { return '<button type="button" data-l="' + a + '" data-v="' + esc(x) + '" aria-pressed="' + ([].concat(on || []).indexOf(x) >= 0) + '">' + esc(x) + '</button>'; }).join('') + '</div>'; }
   function fim_() {
     var n = presas();
-    return cabH(cab.cab.nome, 'Encerrado') + '<div class="lvc-c"><div class="lvc-in"><div class="lvc-cx"><b>Este levantamento foi encerrado.</b><p>' + (n ? (n === 1 ? '1 vista sua ainda está guardada neste celular. ' : n + ' vistas suas ainda estão guardadas neste celular. ') + 'As de antes do encerramento sobem sozinhas; para as outras, peça ao engenheiro para reabrir.' : 'Tudo o que você fotografou já subiu.') + '</p></div><div class="lvc-espx">' + espTx() + '</div></div></div>';
+    return cabH(cab.cab.nome, 'Encerrado') + '<div class="lvc-c"><div class="lvc-in"><div class="lvc-cx"><b>Este levantamento foi encerrado.</b><p>' + (n ? (n === 1 ? '1 vista sua ainda está guardada neste celular. ' : n + ' vistas suas ainda estão guardadas neste celular. ') + 'As de antes do encerramento sobem sozinhas; para as outras, peça ao engenheiro para reabrir.' : 'Tudo o que você fotografou já subiu.') + '</p></div>' + rascTx() + '<div class="lvc-espx">' + espTx() + '</div></div></div>';
   }
+  function rascTx() { return rascP ? '<div class="lvc-cx"><b>Uma foto ficou sem terminar</b><p>' + esc(rascP.id ? num(Number(rascP.id.slice(3))) + ', tirada ' : 'Tirada ') + 'às ' + new Date(rascP.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '. Ela está guardada no app.</p>' + b('rasc', 'Continuar', 'p') + b('rascx', 'Descartar a foto', 'l') + '</div>' : ''; }
   function lista_() {
     var t = T[tp], tot = total(tp), n = vistas(tp), l = faltam(), k = aqui(), x = null, nm = cab.cab.nome;
     if (alvo) x = l.filter(function (y) { return idDe(tp, y) === alvo; })[0] || null; if (!x) { x = l[0] || null; fixo = false; } alvo = x ? idDe(tp, x) : '';
     var i = x ? l.indexOf(x) : -1, dep = l.filter(function (y) { return y !== x; }).slice(0, 4);
     return cabH(nm, 'Sinalização · BR-230/PA') + '<div class="lvc-c"><div class="lvc-in"><div class="lvc-top"><b>' + mil(n) + ' de ' + mil(tot) + ' ' + t.n + '</b><span class="lvc-voce">' + voce() + '</span></div>' +
       '<div class="lvc-bar" role="img" aria-label="' + mil(n) + ' de ' + mil(tot) + '"><i style="width:' + (tot ? n / tot * 100 : 0) + '%"></i></div>' + (tipos().length > 1 ? '<div class="lvc-ch" role="group" aria-label="O que fotografar">' + tipos().map(function (y) { return '<button type="button" data-l="tp" data-v="' + y + '" aria-pressed="' + (y === tp) + '">' + T[y].nome + '</button>'; }).join('') + '</div>' : '') +
-      '<div class="lvc-espx">' + espTx() + '</div>' + (rascP ? '<div class="lvc-cx"><b>Uma foto ficou sem terminar</b><p>' + esc(rascP.id ? num(Number(rascP.id.slice(3))) + ', tirada ' : 'Tirada ') + 'às ' + new Date(rascP.em).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) + '. Ela está guardada no app.</p>' + b('rasc', 'Continuar', 'p') + b('rascx', 'Descartar a foto', 'l') + '</div>' : '') +
+      '<div class="lvc-espx">' + espTx() + '</div>' + rascTx() + desfTx() +
       (x ? '<div class="lvc-cx"><div class="lvc-l1"><b>' + esc(rot(x)) + '</b><span class="lvc-d">' + dist(x) + '</span></div>' + ft23(tp, x, true) + '<p>Como estava em ' + L.ano + ': ' + esc((x[3] || 'sem anotação').toLowerCase()) + '</p>' + b('foto', 'Tirar a foto ' + t.na, 'p') + (tp === 'pi' ? '' : b('fora', 'Não está mais aqui')) + (fixo && k != null && i > 0 ? b('perto', 'Voltar à mais perto', 'l') : '') + '</div>'
         : '<div class="lvc-cx"><b>Tudo visto.</b><p>As ' + mil(tot) + ' ' + t.n + ' da lista já têm foto neste levantamento.</p></div>') +
       (dep.length ? '<h3>Depois desta</h3>' + dep.map(function (y) { return '<button type="button" class="lvc-it" data-l="ir" data-v="' + idDe(tp, y) + '"><span class="lvc-mi">' + ft23(tp, y) + '</span><span><b>' + num(y[0]) + '</b> · km ' + km2(y[1]) + (y[2] ? ' ' + y[2] : '') + '<small>' + dist(y) + '</small></span></button>'; }).join('') : '') +
@@ -236,7 +255,7 @@ window.LevCampo = function (X) {
     if (gps != null || !navigator.geolocation) { if (!navigator.geolocation) erroG = 'sem GPS'; return; }
     gps = navigator.geolocation.watchPosition(function (p) {
       var l = X.loc(p.coords.latitude, p.coords.longitude), k = l && l.dist <= 500 && !l.ramal ? X.paraContrato(l.km) : null, antes = fix; erroG = ''; if (p.coords.accuracy > 500) return;
-      fix = { km: k, acc: p.coords.accuracy, t: Date.now() }; if (k != null) kmMao = null; if (!el || tela !== 'lista' || !L || !cab) return;
+      fix = { km: k, acc: p.coords.accuracy, t: Date.now(), ll: [p.coords.latitude, p.coords.longitude] }; if (k != null) kmMao = null; if (!el || tela !== 'lista' || !L || !cab) return;
       if (!antes || (antes.km == null) !== (k == null)) { if (!fixo) alvo = ''; return desenha(); } mexeGps();
     }, function (e) { var a = erroG; erroG = e && e.code === 1 ? 'localização bloqueada' : 'sem GPS'; if (fix && Date.now() - fix.t > 60000) fix = null; if (el && tela === 'lista' && L && !fix && a !== erroG) desenha(); }, { enableHighAccuracy: true, maximumAge: 3000, timeout: 30000 });
   }
@@ -251,26 +270,36 @@ window.LevCampo = function (X) {
 
   // ---------------------------------------------------------------- tirar, conferir e guardar
   function uid9() { var s = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); return s.replace(/[^a-z0-9]/g, '').slice(0, 20); }
-  function tiraFoto(id, sit) {
-    var x = id ? acha(id) : null, t = id ? id.slice(0, 2) : tp, de = V, g = ger;
+  function novaV(id, t, sit) { return { lev: cab.lev, uid: X.uid(), rk: rk(cab.lev), id: id || '', t: t, sit: sit || '', mot: [], obs: '', retro: '', tp: '', lado: '', km: '', nid: uid9() }; }
+  // cru: a foto que ficou sem carimbo porque o app fechou à espera do GPS
+  function tiraFoto(id, sit, cru) {
+    var x = id ? acha(id) : null, t = id ? id.slice(0, 2) : tp, de = V, g = ger, base = de && de.id === (id || '') && de.t === t ? de : novaV(id, t, sit);
     paraGps();
     X.foto({ titulo: x ? rot(x) : T[t].nova, desc: (x ? T[t].nome.replace(/s$/, '') + ' ' + num(x[0]) : T[t].nome.replace(/s$/, '')) + ' · ' + cab.cab.nome, km: x ? x[1] : null, lado: x ? x[2] : '', kmDe: X.paraContrato, snv: '202304A',
+      fotos: cru ? [{ file: new File([cru.buf], cru.nome || 'Foto.jpg', { type: 'image/jpeg', lastModified: Date.parse(cru.em) }), meta: { live: true, date: new Date(cru.em), ll: cru.ll || null, acc: cru.acc } }] : null,
+      // no disparo, antes de esperar o GPS e pôr o carimbo: se o app cair, a foto está no aparelho
+      onTirou: function (r) {
+        new Response(r.blob).arrayBuffer().then(function (buf) { if (base.pronta) return; return poe('kv', base.rk, { cru: true, lev: base.lev, uid: base.uid, id: base.id, t: t, sit: base.sit, buf: buf, nome: r.nome, ll: r.meta.ll, acc: r.meta.acc, em: r.meta.date.toISOString() }); }).catch(function () { /* a tela seguinte avisa */ });
+      },
       onFoto: function (r) {
-        if (g !== ger) return; ligaGps();
+        base.pronta = true; if (g !== ger) return; ligaGps();
         new Response(r.blob).arrayBuffer().then(function (buf) {
-          if (g !== ger) return; var k = r.kmSite != null ? X.paraContrato(r.kmSite) : null;
-          var n = de && de.id === (id || '') && de.t === t ? de : { id: id || '', t: t, sit: sit || '', mot: [], obs: '', retro: '', tp: '', lado: '', km: '', nid: uid9() };
+          if (g !== ger) return; var k = r.kmSite != null ? X.paraContrato(r.kmSite) : null, n = base;
           if (!x && !n.kmMao) { n.km = k != null ? km2(k) : aqui() != null ? km2(aqui()) : n.km || ''; n.gpsKm = k != null; }
-          if (n.url) URL.revokeObjectURL(n.url); n.buf = buf; n.url = URL.createObjectURL(r.blob); n.ll = r.ll; n.acc = r.acc; n.em = (r.em || new Date()).toISOString(); n.ok = false; n.erroG = false;
-          V = n; tela = 'vista'; desenha(true); rascGuarda();
+          if (n.url) URL.revokeObjectURL(n.url); n.buf = buf; n.url = URL.createObjectURL(r.blob); n.ll = r.ll; n.acc = r.acc; n.em = (r.em || new Date()).toISOString(); n.ok = false; n.erroG = false; n.avisou = false;
+          V = n; rascP = null; tela = 'vista'; desenha(true); rascGuarda();
         });
       },
-      onSai: function () { if (g !== ger) return; ligaGps(); if (el) desenha('[data-l="foto"], [data-l="outra"]'); } });
+      onSai: function () { if (g !== ger) return; ligaGps(); if (V && V.buf) rascGuarda(); (V ? Promise.resolve() : rascLe()).then(function () { if (g === ger && el) desenha('[data-l="rasc"], [data-l="foto"], [data-l="outra"]'); }); } });
   }
-  function rascObj() { return V && { lev: cab.lev, uid: X.uid(), id: V.id, t: V.t, sit: V.sit, mot: V.mot, obs: V.obs, retro: V.retro, tp: V.tp, lado: V.lado, km: V.km, gpsKm: V.gpsKm, kmMao: V.kmMao, nid: V.nid, buf: V.buf, ll: V.ll, acc: V.acc, em: V.em }; }
-  function rascGuarda() { var v = V; if (!v || !v.buf) return; poe('kv', 'rasc', rascObj()).then(function () { v.ok = true; }, function () { v.erroG = true; }).then(function () { if (V === v && el && tela === 'vista') { var p = el.querySelector('.lvc-ok'); if (p) { p.hidden = false; p.innerHTML = v.erroG ? '<b>O celular não deixou guardar.</b> Libere espaço antes de sair desta tela.' : '<b>Foto guardada no app.</b> Sem sinal, ela espera aqui e sobe depois.'; } } }); }
-  function rascLe() { return pega('kv', 'rasc').then(function (r) { rascP = r && cab && r.lev === cab.lev && r.uid === X.uid() && r.buf ? r : null; }, function () { rascP = null; }); }
-  function abreRasc() { V = Object.assign({}, rascP, { url: URL.createObjectURL(new Blob([rascP.buf], { type: 'image/jpeg' })), ok: true }); tp = V.t; rascP = null; tela = 'vista'; desenha(true); }
+  function rk(lev) { return 'rasc|' + X.uid() + '|' + lev; }
+  function rascObj() { return V && { lev: V.lev, uid: V.uid, id: V.id, t: V.t, sit: V.sit, mot: V.mot, obs: V.obs, retro: V.retro, tp: V.tp, lado: V.lado, km: V.km, gpsKm: V.gpsKm, kmMao: V.kmMao, nid: V.nid, buf: V.buf, ll: V.ll, acc: V.acc, em: V.em }; }
+  function rascGuarda() { var v = V; if (!v || !v.buf) return; poe('kv', v.rk, rascObj()).then(function () { v.ok = true; v.erroG = false; }, function () { v.erroG = true; }).then(function () { if (V === v && el && tela === 'vista') { var p = el.querySelector('.lvc-ok'); if (p) { p.hidden = false; p.innerHTML = v.erroG ? '<b>O celular não deixou guardar.</b> Libere espaço antes de sair desta tela.' : '<b>Foto guardada no app.</b> Sem sinal, ela espera aqui e sobe depois.'; } } }); }
+  function rascLe() { return (cab ? pega('kv', rk(cab.lev)) : Promise.resolve(null)).then(function (r) { rascP = r && cab && r.lev === cab.lev && r.uid === X.uid() && r.buf ? r : null; }, function () { rascP = null; }); }
+  function abreRasc() {
+    if (rascP.cru) { var c = rascP; tp = c.t; return tiraFoto(c.id, c.sit, c); }   // o app fechou antes do carimbo: ele é posto agora
+    V = Object.assign({}, rascP, { rk: rk(rascP.lev), url: URL.createObjectURL(new Blob([rascP.buf], { type: 'image/jpeg' })), ok: true }); tp = V.t; rascP = null; tela = 'vista'; desenha(true);
+  }
   function larga() { if (V && V.url) URL.revokeObjectURL(V.url); V = null; tela = 'lista'; }
   function guarda() {
     if (falta() || guardando) return; guardando = true; pinta1(); var v = V, g = ger, x = v.id ? acha(v.id) : null, id = v.id || 'n-' + v.nid, kmV = x ? x[1] : kmN(v.km), em = v.em || new Date().toISOString(), dt = new Date(em);
@@ -278,13 +307,13 @@ window.LevCampo = function (X) {
     if (v.ll) { d.lat = Math.round(v.ll[0] * 1e7) / 1e7; d.lng = Math.round(v.ll[1] * 1e7) / 1e7; if (v.acc != null) d.acc = Math.round(v.acc); }
     var p2 = function (n) { return ('0' + n).slice(-2); };
     if (v.buf) d.nome = 'FOTO ' + (x ? num(x[0]) : 'NOVA ' + v.nid) + ' - KM ' + km2(kmV) + (d.lado ? ' ' + d.lado : '') + ' - ' + dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate()) + ' ' + p2(dt.getHours()) + 'h' + p2(dt.getMinutes()) + 'm' + p2(dt.getSeconds()) + '.jpg';
-    var z = { uid: X.uid(), lev: cab.lev, id: id, d: d, buf: v.buf || null, desc: T[v.t].nome + ' · ' + (x ? num(x[0]) : 'fora da lista de 2023') + ' · km ' + km2(kmV) + ' ' + (d.lado || '') + ' · ' + ({ ad: 'adequada', 'in': 'inadequada: ' + (d.mot || []).join(', ').toLowerCase(), fo: 'não está mais lá' })[d.sit], tent: 0 };
+    var z = { uid: v.uid, lev: v.lev, rk: v.rk, id: id, d: d, buf: v.buf || null, desc: T[v.t].nome + ' · ' + (x ? num(x[0]) : 'fora da lista de 2023') + ' · km ' + km2(kmV) + ' ' + (d.lado || '') + ' · ' + ({ ad: 'adequada', 'in': 'inadequada: ' + (d.mot || []).join(', ').toLowerCase(), fo: 'não está mais lá' })[d.sit], tent: 0 };
     tx2(z).then(function () {
-      guardando = false; if (z.uid === X.uid()) F[z.lev + '|' + id] = z; if (g !== ger) return; ultima = kmV; lsPoe(); larga(); alvo = ''; fixo = false; desenha(true); X.toast(x ? num(x[0]) + ' guardada.' : 'Guardada como nova.', 2500); X.muda(); bomba();
+      guardando = false; if (z.uid === X.uid()) F[z.lev + '|' + id] = leve(z); if (g !== ger) return; ultima = kmV; lsPoe(); ult = { lev: v.lev, id: id, em: em, tx: (x ? num(x[0]) : 'a nova, km ' + km2(kmV)) + ': ' + { ad: 'adequada', 'in': 'inadequada', fo: 'não está mais lá' }[d.sit] }; larga(); alvo = ''; fixo = false; desenha(true); X.toast(x ? num(x[0]) + ' guardada.' : 'Guardada como nova.', 2500); X.muda(); bomba();
     }, function () { guardando = false; if (g !== ger) return; v.erroG = true; desenha(); X.toast('O celular não deixou guardar (sem espaço?). Nada foi perdido: libere espaço e toque de novo.', 8000); });
   }
   // a vista entra na fila e o rascunho sai, juntos: ou os dois, ou nenhum
-  function tx2(z) { return abreDb().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction(['fila', 'kv'], 'readwrite'); t.objectStore('fila').put(z, z.lev + '|' + z.id + '|' + z.uid); t.objectStore('kv').delete('rasc'); t.oncomplete = function () { ok(); }; t.onerror = t.onabort = function () { no(t.error || new Error('aparelho')); }; }); }); }
+  function tx2(z) { return abreDb().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction(['fila', 'kv'], 'readwrite'); t.objectStore('fila').put(z, kf(z)); if (z.rk) t.objectStore('kv').delete(z.rk); t.oncomplete = function () { ok(); }; t.onerror = t.onabort = function () { no(t.error || new Error('aparelho')); }; }); }); }
 
   // ---------------------------------------------------------------- eventos, abrir e fechar
   function clique(ev) {
@@ -295,11 +324,12 @@ window.LevCampo = function (X) {
     if (a === 'traz') return traz(50, true);
     if (a === 'tp') { tp = v; alvo = ''; fixo = false; return desenha(); }
     if (a === 'ir') { alvo = v; fixo = true; return desenha(true); }
+    if (a === 'desf') return desfaz();
     if (a === 'perto') { alvo = ''; fixo = false; return desenha(true); }
     if (rascP && (a === 'foto' || a === 'nova' || a === 'fora')) { X.toast('Antes, continue ou descarte a foto que ficou sem terminar.', 5000); return desenha('[data-l="rasc"]'); }
     if (a === 'foto') return tiraFoto(alvo); if (a === 'nova') return tiraFoto('');
-    if (a === 'fora') { V = { id: alvo, t: tp, sit: 'fo', mot: [], obs: '', retro: '', tp: '', lado: '', km: '', nid: uid9() }; tela = 'vista'; return desenha(true); }
-    if (a === 'rasc') return abreRasc(); if (a === 'rascx') { rascP = null; tira('kv', 'rasc').catch(function () { }); return desenha(true); }
+    if (a === 'fora') { V = novaV(alvo, tp, 'fo'); if (fix && Date.now() - fix.t < 120000) { V.ll = fix.ll; V.acc = fix.acc; } tela = 'vista'; return desenha(true); }
+    if (a === 'rasc') return abreRasc(); if (a === 'rascx') { rascP = null; tira('kv', rk(cab.lev)).catch(function () { }); return desenha(true); }
     if (!V) return;
     if (a === 'outra') return tiraFoto(V.id, V.sit);
     if (a === 'sit') { V.sit = v; if (v === 'ad') V.mot = []; } else if (a === 'mot') { var i = V.mot.indexOf(v); if (i >= 0) V.mot.splice(i, 1); else V.mot.push(v); } else if (a === 'qtp') V.tp = v;
@@ -312,7 +342,10 @@ window.LevCampo = function (X) {
     if (a !== 'c' || !V) return; var c = q.getAttribute('data-v'); V[c] = q.value; if (c === 'km') { V.kmMao = true; V.gpsKm = false; } pinta1(); if (ev.type === 'change') { rascGuarda(); if (c === 'km') setTimeout(function () { if (V && !V.id) desenha(); }, 250); }
   }
   function volta1() {   // do conferir para a lista: a foto não some, fica como "sem terminar"
-    if (V && V.buf && !guardando) { var r = rascObj(); r.buf = V.buf; larga(); rascP = r; desenha(true); poe('kv', 'rasc', r).catch(function () { }); return; }
+    if (guardando) return;
+    if (V && V.buf && V.erroG && !V.avisou) { V.avisou = true; X.toast('Esta foto não ficou guardada: falta espaço no celular. Libere espaço e toque em Guardar, ou toque de novo para sair sem ela.', 9000); return; }
+    if (V && V.buf && V.erroG) { larga(); desenha(true); return; }
+    if (V && V.buf) { var r = rascObj(), k0 = V.rk; r.buf = V.buf; larga(); rascP = r; desenha(true); poe('kv', k0, r).catch(function () { rascP = null; if (el) desenha(); X.toast('O celular não deixou guardar a foto que ficou sem terminar (sem espaço?).', 8000); }); return; }
     larga(); desenha(true);
   }
   function tecla(e) {
@@ -323,7 +356,7 @@ window.LevCampo = function (X) {
   }
   function entra() { var g = ger; return lerLista().then(function () { if (g !== ger) return; erroL = ''; return rascLe(); }, function (e) { if (g === ger) erroL = String((e && e.message) || 'erro'); }).then(function () { if (g !== ger || !el) return; if (tela === 'lista') desenha(); atualiza().then(function () { if (el && g === ger && tela === 'lista' && Date.now() - toque > 1500) desenha(); if (g === ger) traz(8, false); }); bomba(true); }); }
   function abrir() {
-    if (el || !cab) return; ger++; IM = {}; ordI = []; volta = document.activeElement; tela = 'lista'; V = null; if (tipos().indexOf(tp) < 0) tp = tipos()[0];
+    if (el || !cab) return; ger++; IM = {}; ordI = []; volta = document.activeElement; tela = 'lista'; V = null; ult = null; alvo = ''; fixo = false; if (tipos().indexOf(tp) < 0) tp = tipos()[0];
     el = document.createElement('div'); el.className = 'lvc'; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-labelledby', 'lvcT');
     el.addEventListener('click', clique); el.addEventListener('input', muda); el.addEventListener('change', muda); el.addEventListener('keydown', tecla); el.addEventListener('pointerdown', function () { toque = Date.now(); }); el.addEventListener('scroll', function () { toque = Date.now(); }, true);
     document.body.appendChild(el); document.documentElement.style.overflow = 'hidden';
@@ -340,9 +373,9 @@ window.LevCampo = function (X) {
   }
   function troca() {   // entrou, saiu ou trocou a pessoa: nada de uma fica na tela da outra
     var s = X.sess();
-    if (s !== ses) { ses = s; pronta = false; if (el) { X.fotoFecha(); fecha(); } gp++; cab = null; M = {}; F = {}; agora = null; L = null; rascP = null; ultima = kmMao = null; clearTimeout(tb); bombando = lendo = false; }
+    if (s !== ses) { ses = s; pronta = false; if (el) { X.fotoFecha(); fecha(); } gp++; cab = null; M = {}; F = {}; agora = null; L = null; rascP = null; ult = null; ultima = kmMao = null; clearTimeout(tb); bombando = lendo = false; }
     if (pronta || !s || !X.pode()) return; pronta = true;   // só consulta (outra aba editando) não fecha nada: só espera a vez
-    var g = gp; doAparelho().then(lerSeTem).then(function () { if (g !== gp) return; X.muda(); bomba(); });
+    var g = gp; doAparelho().then(lerSeTem).then(rascLe).then(function () { if (g !== gp) return; X.muda(); bomba(); return atualiza(); });   // já lê o levantamento aberto, para o cartão estar lá no primeiro toque
   }
   function lerSeTem() { return pega('kv', 'lista').then(function (o) { if (o && o.t && !L) L = o; }, function () { }); }
   // o cartão no alto de "Foto de qual contrato?"
