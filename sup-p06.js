@@ -28,7 +28,7 @@ window.SupP06 = function (X) {
     ['Acompanhamento da Manutenção', [['m1', 'A capina foi realizada de forma adequada?'], ['m2', 'As defensas metálicas estão limpas?'], ['m3', 'A manutenção e a limpeza da sinalização horizontal está adequada?'], ['m4', 'A manutenção e a limpeza da sinalização vertical está adequada?'], ['m5', 'A manutenção das tachas e tachões está adequada?']]]];
   var RUIM_SIM = { d6: 1, d7: 1 };   // nestas duas, "sim" é que é o problema
   var esc = X.esc;
-  var R = null, oc = {}, grav = false, perdeu = false, todos = false, outras = false;   // R: o que a pessoa mudou e ainda não guardou { iso, mp, marcas, check, em: a conferência que valia quando ela começou }
+  var R = null, oc = {}, grav = false, perdeu = '', todos = false, outras = false;   // R: o que a pessoa mudou e ainda não guardou { iso, mp, marcas, check, em: a conferência que valia quando ela começou }
 
   function br(v, c) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }); }
   function qtx(q) { var v = Math.round(q * 1000) / 1000; return br(v, Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? 3 : 2); }
@@ -171,7 +171,7 @@ window.SupP06 = function (X) {
     CK.forEach(function (g) {
       g[1].forEach(function (p, i) {
         var y = l[p[0]] || {}, z = q[p[0]] || {}, nc = typeof y.nc === 'number' ? y.nc : null;
-        var cs = [{ c: 1, t: p[1], al: 'l' }, { c: 2, t: z.q ? qtx(z.q) + (z.mais ? '\n' + qtx(z.mais.q) : '') : '' }, { c: 3, t: z.q ? un(z.un) + (z.mais ? '\n' + un(z.mais.un) : '') : '' }, { c: 4, t: y.st === 'sim' ? 'X' : '' }, { c: 5, t: y.st === 'nao' ? 'X' : '' }, { c: 6, t: nc == null ? '' : qtx(nc) }, { c: 7, t: nc != null && z.q && !z.mais ? br(nc / z.q * 100, 2) + '%' : '' }, { c: 8, t: y.obs || '', al: 'l' }];
+        var cs = [{ c: 1, t: p[1], al: 'l' }, { c: 2, t: z.q ? qtx(z.q) + (z.mais ? '\n' + qtx(z.mais.q) : '') : '' }, { c: 3, t: z.q ? un(z.un) + (z.mais ? '\n' + un(z.mais.un) : '') : '' }, { c: 4, t: y.st === 'sim' ? 'X' : '' }, { c: 5, t: y.st === 'nao' ? 'X' : '' }, { c: 6, t: nc == null ? '' : qtx(nc) + (z.mais ? ' ' + un(z.un) : '') }, { c: 7, t: nc != null && z.q ? br(nc / z.q * 100, 2) + '%' : '' }, { c: 8, t: y.obs || '', al: 'l' }];
         if (!i) cs.unshift({ c: 0, rs: g[1].length, t: g[0], b: 1 }); L.push({ cels: cs });
       });
     });
@@ -242,10 +242,10 @@ window.SupP06 = function (X) {
     var c = X.ctX(CT), s = X.ctX('ct-393'), M = X.mesNome(iso), M2 = X.mesNome(iso, true), out = [];
     if (!c || !s) return [{ c: c || s || { id: CT, numero: '709' }, k3: c ? '709' : '393', falta: true, cd: { blocos: {} }, bl: [{ k: 'cad', nome: 'Contrato no site', st: 'falta', det: 'o contrato ' + (c ? '393' : '709') + ' não está no cadastro do site' }] }];
     if (R && R.iso !== iso) R = null;
-    if (R) { var mR = mes(iso); if (mR.ns && mR.mp !== R.mp) { R = null; perdeu = true; X.mudou(false); } }   // a medição do 709 mudou no meio: o rascunho não vale mais, e a tela diz isso
+    if (R) { var mR = mes(iso); if (mR.ns && mR.mp !== R.mp) { R = null; perdeu = iso; X.mudou(false); } }   // a medição do 709 mudou no meio: o rascunho não vale mais, e a tela diz isso
     X.carrega(CT); X.carrega('ct-393');
     var r = X.dados(CT), r3 = X.dados('ct-393'), er = X.erro(CT), er3 = X.erro('ct-393'), m = mes(iso), t = m.ns ? m.ns.map(function (n) { return n + 'ª'; }).join(' e ') : '';
-    var lei = function (e, o) { o = o || {}; o.lendo = !e; o.naoLeu = !!e; return o; }, L3 = !r3 && !X.fichaSiac(s), L7 = !r && !X.fichaSiac(c);
+    var lei = function (e, o) { o = o || {}; o.lendo = !e; o.naoLeu = !!e; return o; }, L3 = !r3 && (X.passado() || !X.fichaSiac(s)), L7 = !r && !X.fichaSiac(c);
     // 1) a supervisora
     var b1 = [], d1 = { blocos: {} }, kv1 = dadosSup(s, X.fichaSiac(s) || {}), f1 = vazios(kv1);
     d1.sup = X.relModKv(kv1);
@@ -283,7 +283,7 @@ window.SupP06 = function (X) {
         d3.naoBate = bate ? '' : 'a soma dos serviços do SIAC (' + X.dinheiro(rs.tot) + ') não bate com o valor da medição (' + X.dinheiro(rs.pi) + ')';
         b3.push({ k: 'p6res', nome: 'Resumo da medição', st: !rs.serv || rs.falta.length ? 'mao' : bate ? 'auto' : 'copia', rot: rs.serv && !rs.falta.length && !bate ? 'a conferir' : null, det: t + ' MP, ' + X.dinheiro(rs.pi || m.ms.reduce(function (a, x) { return a + (Number(((x.dados || {}).med || {}).total) || 0); }, 0)) + (rs.falta.length ? ' · falta: ' + rs.falta.join(', ') : '') + (rs.serv ? ' · ' + rs.nServ + ' serviços' + (bate ? '' : ' · ' + d3.naoBate) : ' · os serviços desta medição ainda não foram lidos do SIAC: ficam para preencher no Word'), m: rs.serv || rs.kv });
       }
-      var pF = Number(fx.pi_vigente) || 0, piDif = pF && p.pi && Math.abs(p.pi - pF) > 1 ? 'o previsto usa o PI de ' + X.dinheiro(p.pi) + ' e o SIAC informa ' + X.dinheiro(pF) + ': confira o PI do 709' : ''; d3.piDif = piDif;
+      var pF = Number(fx.pi_vigente) || 0, piDif = pF && p.pi && Math.abs(p.pi - pF) > 1 ? 'o previsto usa o PI de ' + X.dinheiro(p.pi) + ' e o SIAC informa ' + X.dinheiro(pF) + ': confira o PI do 709' : ''; d3.piDif = piDif; d3.piTx = piDif ? 'O previsto usa o PI de ' + X.dinheiro(p.pi) + '; o SIAC informa o PI de ' + X.dinheiro(pF) + '.' : '';
       if (ls.length) { d3.curva = X.pvCurva(c, p, ls); b3.push({ k: 'p6curva', nome: 'Curva S', st: piDif ? 'copia' : 'auto', rot: piDif ? 'a conferir' : null, det: piDif || 'previsto (PI ÷ prazo) e executado do SIAC, até a ' + ls[ls.length - 1].n + 'ª', svg: d3.curva }); }
       else b3.push({ k: 'p6curva', nome: 'Curva S', st: 'mao', det: 'nenhuma medição do SIAC até ' + M2 });
       if (m.sem) b3.push({ k: 'p6ck', nome: 'Check list dos serviços', st: 'falta', det: nao });
@@ -334,7 +334,7 @@ window.SupP06 = function (X) {
     H(3, 'Resumo da Medição');
     if (d.res) { C.push({ t: 'tab', m: d.res.kv, larg: 9000 }); if (d.res.falta.length) MAO('no resumo da medição: ' + d.res.falta.join(', ')); if (d.naoBate) CF(d.naoBate); if (d.res.serv) TB('Serviços da ' + mp + ' medição – ' + num, d.res.serv, 1); else MAO('serviços da ' + mp + ' medição do 709 (os desta medição ainda não foram lidos do SIAC)'); } else MAO('resumo da medição (' + sem + ')');
     OBS();
-    H(3, 'Curva "S"'); if (d.piDif && d.curva) CF(d.piDif);
+    H(3, 'Curva "S"'); if (d.piDif && d.curva) P(d.piTx);
     if (d.curva) C.push({ t: 'leg', tipo: 'Figura', x: 'Curva "S" – ' + num }, { t: 'img', png: (function (g) { return function () { return X.relPng(g); }; })({ svg: d.curva }), nome: 'Curva S do ' + num }); else MAO('Curva S do ' + num);
     OBS();
     H(3, 'Checklist dos Serviços Verificados');
@@ -357,15 +357,15 @@ window.SupP06 = function (X) {
   function bt(a, t, x, cls, dis) { return '<button type="button" class="btn small' + (cls ? ' ' + cls : '') + '" data-s="p6-' + a + '"' + (x || '') + (dis || grav ? ' disabled' : '') + '>' + t + '</button>'; }
   function caixa(k, iso) { var m = mes(iso); return m.ns ? k === 'p6insp' ? cxMarcas(iso, m) : cxCheck(iso, m) : ''; }
   // outra pessoa conferiu enquanto esta respondia: mostra quem foi e só troca com um toque dito
-  function outro(iso, m, qual) { var g = guardado(iso)[qual]; return R && R.iso === iso && R.mp === m.mp && R[qual] && g && g.mp === m.mp && String(g.em || '') !== String((R.em || {})[qual] || '') ? g : null; }
-  function cxOutro(o) { return o ? '<p class="sup-nota sup-falta" role="alert">' + esc(o.por || 'Outra pessoa') + ' conferiu enquanto você respondia' + (o.em ? ' (' + esc(dia(o.em)) + ')' : '') + '. O que você marcou ainda não foi guardado.</p>' : ''; }
-  function btGuarda(qual, o, dis) { return o ? bt('volta', 'Ficar com a de ' + esc(o.por || 'outra pessoa'), ' data-v="' + qual + '"', 'primary') + bt('ok-' + qual, grav ? 'Gravando…' : 'Trocar pela minha', ' data-t="troca"', '', dis) : bt('ok-' + qual, grav ? 'Gravando…' : 'Está certo', '', 'primary', dis); }
-  function cxPerdeu() { return perdeu ? '<p class="sup-nota sup-falta" role="alert">A medição do 709 mudou enquanto você respondia: o que ainda não tinha sido guardado saiu. Confira de novo.</p>' : ''; }
+  function outro(iso, m, qual) { var g = guardado(iso)[qual]; return R && R.iso === iso && R.mp === m.mp && R[qual] && g && String(g.em || '') !== String((R.em || {})[qual] || '') ? g : null; }
+  function cxOutro(o, m) { return o ? '<p class="sup-nota sup-falta" role="alert">' + esc(o.por || 'Outra pessoa') + ' conferiu enquanto você respondia' + (o.em ? ' (' + esc(dia(o.em)) + ')' : '') + '. ' + (o.mp !== m.mp ? 'Foi por outra versão da medição do 709: leia a medição de novo antes de conferir.' : 'O que você marcou ainda não foi guardado.') + '</p>' : ''; }
+  function btGuarda(qual, o, dis, m) { return o && o.mp !== m.mp ? bt('rele', 'Ler a medição de novo', '', 'primary') : o ? bt('volta', 'Ficar com a de ' + esc(o.por || 'outra pessoa'), ' data-v="' + qual + '"', 'primary') + bt('ok-' + qual, grav ? 'Gravando…' : 'Trocar pela minha', ' data-t="troca"', '', dis) : bt('ok-' + qual, grav ? 'Gravando…' : 'Está certo', '', 'primary', dis); }
+  function cxPerdeu(iso) { return perdeu && perdeu === iso ? '<p class="sup-nota sup-falta" role="alert">A medição do 709 mudou enquanto você respondia: o que ainda não tinha sido guardado saiu. Confira de novo.</p>' : ''; }
   function txVolta(iso, m, qual) { var g = guardado(iso)[qual]; return g && g.mp === m.mp ? 'Voltar ao que estava conferido' : qual === 'marcas' ? 'Voltar às da medição' : 'Desfazer as respostas'; }
   function quem(o) { return '<p class="sup-nota sup-ok">✓ Conferido por ' + esc(o.por || '?') + (o.em ? ' em ' + esc(dia(o.em)) : '') + '. O relatório sai com estas respostas.</p>'; }
   function cxMarcas(iso, m) {
     var mk = marcas(iso, m), o9 = outro(iso, m, 'marcas'), ed = pode(iso) && !mk.ok, t = m.ns.map(function (n) { return n + 'ª'; }).join(' e '), tem = SNV.filter(function (s) { return todos || mk.x[s[0]] || m.x[s[0]]; }), n0 = SNV.length - tem.length;
-    return '<div class="sup-p6">' + cxPerdeu() + cxOutro(o9) + '<p class="sup-nota">O site marca sozinho onde a ' + esc(t) + ' medição da Sinalisa teve serviço.' + (ed ? ' Toque numa marca para tirar ou pôr.' : '') + '</p>' + (mk.mudou ? '<p class="sup-nota sup-falta">A medição mudou depois da última conferência: confira de novo.</p>' : '') +
+    return '<div class="sup-p6">' + cxPerdeu(iso) + cxOutro(o9, m) + '<p class="sup-nota">O site marca sozinho onde a ' + esc(t) + ' medição da Sinalisa teve serviço.' + (ed ? ' Toque numa marca para tirar ou pôr.' : '') + '</p>' + (mk.mudou ? '<p class="sup-nota sup-falta">A medição mudou depois da última conferência: confira de novo.</p>' : '') +
       '<div class="sup-tab"><table class="sup-p6-m"><thead><tr><th scope="col">SNV</th><th scope="col">km</th>' + COL.map(function (c) { return '<th scope="col">' + c[1] + '</th>'; }).join('') + '</tr></thead><tbody>' + tem.map(function (s) {
         var v = mk.x[s[0]] || '', o = m.x[s[0]] || '';
         return '<tr><th scope="row">230BPA' + s[0] + '</th><td>' + br(s[1], 1) + ' a ' + br(s[2], 1) + '</td>' + COL.map(function (c) {
@@ -373,7 +373,7 @@ window.SupP06 = function (X) {
           return '<td data-l="' + (c[0] === 'm' ? 'Manut.' : c[1]) + '">' + (ed ? '<button type="button" class="sup-p6-x' + (on ? ' on' : '') + (dif ? ' dif' : '') + '" data-s="p6-marca" data-v="' + s[0] + c[0] + '" aria-pressed="' + on + '" aria-label="' + r + '"' + (grav ? ' disabled' : '') + '>' + (on ? '×' : '') + '</button>' : '<span role="img" aria-label="' + r + ': ' + (on ? 'marcado' : 'sem marca') + (dif ? ', mudado pela pessoa' : '') + '"' + (dif ? ' class="dif" title="mudado pela pessoa: diferente da medição"' : '') + '>' + (on ? '×' : dif ? '–' : '') + '</span>') + '</td>';
         }).join('') + '</tr>';
       }).join('') + '</tbody></table></div><p class="sup-nota">' + (n0 ? (n0 === 1 ? 'O outro trecho fica' : 'Os outros ' + n0 + ' trechos ficam') + ' sem marca no mês. ' : '') + 'No relatório, a tabela sai completa, com os 19. <button type="button" class="sup-lnk" data-s="p6-todos" aria-expanded="' + todos + '">' + (todos ? 'Mostrar só os que têm serviço' : 'Ver os 19') + '</button></p>' +
-      (mk.ok ? quem(mk) + (pode(iso) ? '<div class="sup-ms-lb">' + bt('mudar', 'Mudar', ' data-v="marcas"') + '</div>' : '') : pode(iso) ? '<div class="sup-ms-lb">' + btGuarda('marcas', o9) + (mk.edita && !o9 ? bt('volta', txVolta(iso, m, 'marcas'), ' data-v="marcas"') : '') + '</div>' : '') + '</div>';
+      (mk.ok ? quem(mk) + (pode(iso) ? '<div class="sup-ms-lb">' + bt('mudar', 'Mudar', ' data-v="marcas"') + '</div>' : '') : pode(iso) ? '<div class="sup-ms-lb">' + btGuarda('marcas', o9, false, m) + (mk.edita && !o9 ? bt('volta', txVolta(iso, m, 'marcas'), ' data-v="marcas"') : '') + '</div>' : '') + '</div>';
   }
   function cxCheck(iso, m) {
     var ck = check(iso, m), o9 = outro(iso, m, 'check'), q = qtds(m), ed = pode(iso) && !ck.ok, fq = faltam(q, ck.l), nO = 0, h = '';
@@ -386,16 +386,16 @@ window.SupP06 = function (X) {
       var l = g[1].filter(function (p) { var ap = q[p[0]] || (ck.l[p[0]] && ck.l[p[0]].st); if (!ap) nO++; return ap || outras; });
       if (l.length) h += '<tr class="g"><th colspan="4" scope="colgroup">' + esc(g[0]) + '</th></tr>' + l.map(lin).join('');
     });
-    return '<div class="sup-p6">' + cxPerdeu() + cxOutro(o9) + '<p class="sup-nota">As quantidades vêm da ' + esc(m.ns.map(function (n) { return n + 'ª'; }).join(' e ')) + ' medição.' + (ed ? ' Responda pelo que a equipe viu no trecho.' : '') + '</p>' + (ck.mudou ? '<p class="sup-nota sup-falta">A medição mudou depois da última conferência: confira de novo.</p>' : '') +
+    return '<div class="sup-p6">' + cxPerdeu(iso) + cxOutro(o9, m) + '<p class="sup-nota">As quantidades vêm da ' + esc(m.ns.map(function (n) { return n + 'ª'; }).join(' e ')) + ' medição.' + (ed ? ' Responda pelo que a equipe viu no trecho.' : '') + '</p>' + (ck.mudou ? '<p class="sup-nota sup-falta">A medição mudou depois da última conferência: confira de novo.</p>' : '') +
       '<div class="sup-tab"><table class="sup-p6-c"><thead><tr><th scope="col">Pergunta</th><th scope="col" class="n">Quantidade</th><th scope="col">Resposta</th><th scope="col">Observação</th></tr></thead><tbody>' + (h || '<tr><td colspan="4">A medição do mês não tem serviço que peça resposta.</td></tr>') + '</tbody></table></div>' +
       (nO || outras ? '<p class="sup-nota">' + (outras ? '' : (nO === 1 ? '1 pergunta é' : nO + ' perguntas são') + ' de serviço que não houve no mês: ' + (nO === 1 ? 'sai' : 'saem') + ' em branco no relatório. ') + '<button type="button" class="sup-lnk" data-s="p6-outras" aria-expanded="' + outras + '">' + (outras ? 'Mostrar só as do mês' : 'Ver todas') + '</button></p>' : '') +
-      (ck.ok ? quem(ck) + (pode(iso) ? '<div class="sup-ms-lb">' + bt('mudar', 'Mudar', ' data-v="check"') + '</div>' : '') : pode(iso) ? '<div class="sup-ms-lb">' + btGuarda('check', o9, fq.length) + (fq.some(function (k) { return !RUIM_SIM[k]; }) ? bt('sim', 'Sim nas que faltam') : '') + (ck.edita && !o9 ? bt('volta', txVolta(iso, m, 'check'), ' data-v="check"') : '') +
+      (ck.ok ? quem(ck) + (pode(iso) ? '<div class="sup-ms-lb">' + bt('mudar', 'Mudar', ' data-v="check"') + '</div>' : '') : pode(iso) ? '<div class="sup-ms-lb">' + btGuarda('check', o9, fq.length, m) + (fq.some(function (k) { return !RUIM_SIM[k]; }) ? bt('sim', 'Sim nas que faltam') : '') + (ck.edita && !o9 ? bt('volta', txVolta(iso, m, 'check'), ' data-v="check"') : '') +
         (fq.length ? '<span class="sup-nota">' + (fq.length === 1 ? 'Falta 1 resposta' : 'Faltam ' + fq.length + ' respostas') + '</span>' : '') + '</div>' : '') + '</div>';
   }
   function copia(o) { return JSON.parse(JSON.stringify(o || {})); }
   function rasc(iso, m, qual) {   // abre o rascunho do que vai mudar, a partir do que vale agora
     if (!R || R.iso !== iso || R.mp !== m.mp) R = { iso: iso, mp: m.mp, em: {} };
-    perdeu = false; if (!R[qual]) R.em[qual] = (guardado(iso)[qual] || {}).em || '';
+    perdeu = ''; if (!R[qual]) R.em[qual] = (guardado(iso)[qual] || {}).em || '';
     if (!R[qual]) R[qual] = copia(qual === 'marcas' ? marcas(iso, m).x : check(iso, m).l);
     return R[qual];
   }
@@ -410,8 +410,9 @@ window.SupP06 = function (X) {
     else if (a === 'p6-sim') { var w = rasc(iso, m, 'check'); faltam(qtds(m), w).forEach(function (j) { if (!RUIM_SIM[j]) (w[j] = w[j] || {}).st = 'sim'; }); }
     else if (a === 'p6-mudar') rasc(iso, m, v);
     else if (a === 'p6-volta') larga(v);
-    else if (a === 'p6-ok-marcas' || a === 'p6-ok-check') { var ql = a.slice(6); if (outro(iso, m, ql) && b.getAttribute('data-t') !== 'troca') return X.desenha(); return guarda(iso, m, ql); }
-    X.mudou(mudei()); X.desenha();
+    else if (a === 'p6-rele') { larga(); X.rele(CT); }
+    else if (a === 'p6-ok-marcas' || a === 'p6-ok-check') { var ql = a.slice(6), oq = outro(iso, m, ql); if (oq && (oq.mp !== m.mp || b.getAttribute('data-t') !== 'troca')) return X.desenha(); return guarda(iso, m, ql); }
+    X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s^="p6-ok-"]:not([disabled]), .sup-p6 [data-s="p6-mudar"], .sup-p6 .sup-seg button, .sup-p6 button');
   }
   function campo(t) {
     var iso = X.iso(), m = iso ? mes(iso) : {}, k = t.getAttribute('data-k'); if (!m.ns || !pode(iso)) return;
@@ -426,7 +427,7 @@ window.SupP06 = function (X) {
     if (qual === 'marcas') v = copia(marcas(iso, m).x);
     else {
       v = copia(check(iso, m).l); if (faltam(q, v).length) return;
-      CK.forEach(function (g) { g[1].forEach(function (p) { var y = v[p[0]]; if (!y) return; if (y.nct != null && (typeof y.nc !== 'number' || !isFinite(y.nc) || y.nc < 0)) er = er || 'escreva só o número em "Não conforme": ' + p[1]; else if (y.nc != null && q[p[0]] && q[p[0]].q && !q[p[0]].mais && y.nc > q[p[0]].q + TOL) er = er || 'o não conforme passa da quantidade medida: ' + p[1]; else if (y.st && (y.st === 'sim') === !!RUIM_SIM[p[0]] && y.nc == null && !String(y.obs || '').trim()) er = er || 'diga quanto não está conforme ou escreva uma observação: ' + p[1]; delete y.nct; if (y.obs) y.obs = y.obs.trim(); }); });
+      CK.forEach(function (g) { g[1].forEach(function (p) { var y = v[p[0]]; if (!y) return; if (y.nct != null && (typeof y.nc !== 'number' || !isFinite(y.nc) || y.nc < 0)) er = er || 'escreva só o número em "Não conforme": ' + p[1]; else if (y.nc != null && q[p[0]] && q[p[0]].q && y.nc > q[p[0]].q + TOL) er = er || 'o não conforme passa da quantidade medida: ' + p[1]; else if (y.st && (y.st === 'sim') === !!RUIM_SIM[p[0]] && y.nc == null && !String(y.obs || '').trim()) er = er || 'diga quanto não está conforme ou escreva uma observação: ' + p[1]; delete y.nct; if (y.obs) y.obs = y.obs.trim(); }); });
       if (er) { X.toast(er, 7000); return; }
     }
     grav = true; X.desenha();
@@ -434,5 +435,5 @@ window.SupP06 = function (X) {
       .then(function () { larga(qual); X.toast(qual === 'marcas' ? 'Serviços inspecionados conferidos.' : 'Check list conferido.', 4000); }, function (e) { X.toast('Não deu para gravar: ' + X.erroTxt(e) + '.', 6000); })
       .then(function () { grav = false; X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s="p6-mudar"], .sup-p6 [data-s="p6-ok-' + qual + '"]'); });
   }
-  return { blocos: blocos, corpo: corpo, caixa: caixa, acao: acao, campo: campo, mudei: mudei, larga: function () { R = null; perdeu = false; todos = outras = false; }, tenta: tenta, _t: { mes: mes, qtds: qtds, partes: partes, limpa: limpa, SNV: SNV, EXT: EXT, CK: CK } };
+  return { blocos: blocos, corpo: corpo, caixa: caixa, acao: acao, campo: campo, mudei: mudei, larga: function () { R = null; perdeu = ''; todos = outras = false; }, tenta: tenta, _t: { mes: mes, qtds: qtds, partes: partes, limpa: limpa, SNV: SNV, EXT: EXT, CK: CK } };
 };
