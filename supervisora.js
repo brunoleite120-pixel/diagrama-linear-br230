@@ -4565,7 +4565,7 @@
               if (vale) { var fimA = anxPdf[k].fim; anxPdf[k] = { fase: 'erro', erro: 'um anexo deste relatório (' + nomeSl + ') foi enviado ou trocado depois: baixe o Word de novo e refaça o PDF' }; guardaApagaPdf(k); fimTira(k, fimA); }
             });
           }
-          if (anxNaTela() || ((pg === 'textos' || pg.indexOf('mes:') === 0) && !mesR && !sujo)) desenha('manter'); else semSolta();   // (Neon, 6ª) o PDF do evento aparece depois do envio
+          if (anxNaTela() || pg === 'rel:06' || ((pg === 'textos' || pg.indexOf('mes:') === 0) && !mesR && !sujo)) desenha('manter'); else semSolta();   // (Neon, 6ª) o PDF do evento aparece depois do envio
           return feitos === l.length;
         });
     }
