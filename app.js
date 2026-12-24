@@ -7063,6 +7063,7 @@
       levLer: function (lev, desde) { return window.Banco.supLevLer ? window.Banco.supLevLer(banco.login.codigo, lev, desde) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); },
       levPodeAbrir: function () { return !!(banco.login && ['criador', 'responsavel', 'engenheiro'].indexOf(banco.login.papel) >= 0 && !readOnly()); },
       levAbrir: function (nome, inicio, tipos) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supLevAbrir(banco.login.codigo, nome, inicio, tipos); },
+      levFechar: function (lev, re) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supLevFechar(banco.login.codigo, lev, re); },   // v461
       medSupDescartar: function (n, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.medSupDescartar(banco.login.codigo, n, versao); }
     });
     return supv;

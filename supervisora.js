@@ -2184,7 +2184,7 @@
         fotLib: function () { return Promise.all([comScript('sup-p06-fotos.js', 'SupP06Fotos'), comPdfLeitor()]).then(function (r) { return { S: r[0], L: r[1] }; }); },
         fotBaixa: function (dono, f9) { return anxBaixa(ctX(dono.id) || dono, f9, '', anxSess(), false, true); }, fotTenta: function () { Object.keys(anxDocs).forEach(function (k) { if (anxDocs[k].estado === 'erro') delete anxDocs[k]; }); },
         // v459: as fotos do levantamento de 2023, na pasta do 393 no Drive (só leitura)
-        levNovo: { ler: function (l, d) { return api.levLer(l, d); }, podeAbrir: function () { return !!(api.levPodeAbrir && api.levPodeAbrir()); }, abrir: function (n, i, t) { return api.levAbrir(n, i, t); } },   // v460
+        levNovo: { ler: function (l, d) { return api.levLer(l, d); }, podeAbrir: function () { return !!(api.levPodeAbrir && api.levPodeAbrir()); }, abrir: function (n, i, t) { return api.levAbrir(n, i, t); }, fechar: function (l, re) { return api.levFechar(l, re); }, planilha: function () { return comScript('planilha.js', 'Planilha'); }, salvar: function (n, b, m) { return api.salvarArq(n, b, m); } },   // v460 e v461
         levPode: anxPode, levLib: function () { return comScript('sup-p06-lev.js', 'SupP06Lev'); }, levBaixa: function (id, nome) { return anxBaixa(ctX('ct-393'), { id: id, nome: nome }, '', anxSess(), true, true); },
         galeria: function (cid) { return api.ctFotos ? api.ctFotos(cid) : Promise.resolve(null); }, minis: function () { if (api.minis) api.minis(); },
         fotGal: function (id) { return api.ctFotos(CT709).then(function () { return api.oaeFotoArquivo(id); }).then(fotoP6); },
@@ -9489,9 +9489,9 @@
           mpOrdena(); desenha('manter');
         }
       });
-      f.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.getAttribute && e.target.getAttribute('data-p6') === 'levkm') P6().campo(e.target, true); });   // v459: Enter no mesmo km volta à foto
+      f.addEventListener('keydown', function (e) { if (e.key === 'Enter' && e.target.getAttribute && /^(levkm|nlkm)$/.test(e.target.getAttribute('data-p6') || '')) P6().campo(e.target, true); });   // v459: Enter no mesmo km volta à foto
       f.addEventListener('change', function (e) {
-        if (e.target.getAttribute && /^(levkm|nvini)$/.test(e.target.getAttribute('data-p6') || '')) { P6().campo(e.target, true); return; }   // v459: o km só vale ao terminar de escrever
+        if (e.target.getAttribute && /^(levkm|nlkm|nvini)$/.test(e.target.getAttribute('data-p6') || '')) { P6().campo(e.target, true); return; }   // v459: o km só vale ao terminar de escrever
         var t = e.target;
         if (pg === 'semanais' && window.SupSemanais && window.SupSemanais.campo(semCtx(), t, true)) return;   // v445
         if (pg === 'perg' && window.SupDadosMes && window.SupDadosMes.pqCampo(dmCtx(), t, true)) return;   // v449
