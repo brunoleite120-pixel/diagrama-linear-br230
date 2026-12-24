@@ -115,7 +115,7 @@ window.SupP06Novo = function (X) {
       if (g !== ger || o.n !== n) return; if (!r[1] || !r[1].cab) throw new Error('nao_existe');
       if (!L) { L = r[0]; L.t.forEach(function (t) { var m = IX[t.k] = {}; t.l.forEach(function (x, i) { m[num(x[0])] = i; }); }); }
       var ha = {}; (r[1].ids || []).forEach(function (i) { ha[i] = 1; }); (r[1].itens || []).forEach(function (x) { o.it[x.id] = x; });
-      Object.keys(o.it).forEach(function (i) { if (!ha[i]) delete o.it[i]; }); o.agora = r[1].agora; o.r = null; o.em = Date.now(); o.st = 'ok'; if (Z && Z.z.lev === lev) { Z.z.cab = r[1].cab; if (conf && !grav && (conf === 're') !== !!Z.z.cab.fim) { conf = false; X.toast('Outra pessoa já ' + (Z.z.cab.fim ? 'encerrou' : 'reabriu') + ' este levantamento.', 6000); } }   // a pergunta aberta não troca de sentido
+      Object.keys(o.it).forEach(function (i) { if (!ha[i]) delete o.it[i]; }); o.agora = r[1].agora; o.r = null; o.em = Date.now(); o.st = 'ok'; if (Z && Z.z.lev === lev) { Z.z.cab = r[1].cab; sentido(); }
     }).catch(function (e) { if (g === ger && o.n === n) { o.st = 'erro'; o.erro = erTx(e); } }).then(function () { if (g === ger && o.n === n && Z && Z.z.lev === lev) pinta(); });
   }
   // as vistas em ordem de km, com a linha da lista de 2023 (x) quando há
@@ -221,9 +221,11 @@ window.SupP06Novo = function (X) {
     return h + '<div class="sup-ms-lb">' + (tem ? '<button type="button" class="btn small" data-s="p6-nlver">Ver as fotos</button><button type="button" class="btn small" data-s="p6-nlxls"' + (xls ? ' disabled' : '') + '>' + (xls ? 'Montando o Excel…' : 'Baixar Excel') + '</button>' : '') +
       (pode && tem && !(fim && Z.outro) ? '<button type="button" class="btn small" data-s="p6-nlconf">' + (fim ? 'Reabrir' : 'Encerrar o levantamento') + '</button>' : '') + '<button type="button" class="btn small" data-s="p6-nlrele">' + (tem && o.st === 'lendo' ? 'Atualizando…' : 'Atualizar') + '</button></div>' + Z.pe;
   }
+  // a pergunta aberta não troca de sentido: se outra pessoa já encerrou ou reabriu, ela se fecha e avisa
+  function sentido() { if (!conf || grav || (conf === 're') === !!Z.z.cab.fim) return; conf = false; X.toast('Outra pessoa já ' + (Z.z.cab.fim ? 'encerrou' : 'reabriu') + ' este levantamento.', 6000); }
   function html(z, topo, pe, outro) {
     if (!Z || Z.z.lev !== z.lev) { cmp = conf = false; fil = alvo = kmT = ''; pg = 0; ab = ''; }
-    Z = { z: z, topo: topo, pe: pe || '', outro: !!outro }; km(); return '<div class="sup-p6-nv sup-p6-nl">' + dentro() + '</div>';
+    Z = { z: z, topo: topo, pe: pe || '', outro: !!outro }; sentido(); km(); return '<div class="sup-p6-nv sup-p6-nl">' + dentro() + '</div>';
   }
   function cx() { return document.querySelector('.sup-p6-nl'); }
   function km() { var e = document.querySelector('.sup-p6-nl [data-p6="nlkm"]'); if (e) kmT = e.value; }
@@ -281,7 +283,7 @@ window.SupP06Novo = function (X) {
     if (a === 'p6-nlpg') { larga(); pg += Number(v); ab = ''; alvo = ''; pinta('[data-s="p6-nlpg"][data-v="' + v + '"]'); return mostra('.sup-p6-lvb'); }
     if (a === 'p6-nlfoto') { ab = (filtra(fil)[Number(v)] || {}).id || ''; alvo = ''; pinta('[data-s="p6-nlfecha"]'); return mostra('.sup-p6-nla'); }
     if (a === 'p6-nland') { var q = aberta() + Number(v), w = filtra(fil)[q]; if (!w) return; ab = w.id; pg = Math.floor(q / N); return pinta('[data-s="p6-nland"][data-v="' + v + '"]'); }
-    if (a === 'p6-nlfecha') { var f = aberta(); ab = ''; pinta('[data-s="p6-nlfoto"][data-v="' + f + '"]'); return mostra('[data-s="p6-nlfoto"][data-v="' + f + '"]'); }
+    if (a === 'p6-nlfecha') { var f = aberta(); ab = ''; if (f >= 0) pg = Math.floor(f / N); pinta('[data-s="p6-nlfoto"][data-v="' + f + '"]'); return mostra('[data-s="p6-nlfoto"][data-v="' + f + '"]'); }
     if (a === 'p6-nlimg') { Object.keys(IM).forEach(function (k) { if (IM[k].erro) { delete IM[k]; ord.splice(ord.indexOf(k), 1); } }); return pinta('[data-s="p6-nlfil"][aria-pressed="true"]'); }
   }
   return { html: html, acao: acao, campo: campo, cmp: function () { return cmp; }, sai: function () { ger++; clearTimeout(tm); Object.keys(IM).forEach(function (k) { if (IM[k].url) URL.revokeObjectURL(IM[k].url); }); IM = {}; ord = []; fila = []; indo = 0; D = {}; L = Z = null; IX = {}; cmp = conf = grav = xls = false; fil = alvo = kmT = ''; pg = 0; ab = ''; } };
