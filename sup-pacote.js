@@ -301,8 +301,8 @@
 
     // v429 (A2): um produto de fora está ok se não se aplica, ou se se aplica e tem o PDF de fora (P06 da equipe; P09/P14A de um mês antigo) ou,
     // no P06, no P09 e no P14A, o PDF final de todas as linhas do passo 3 no banco, nenhum velho
-    function extOk(x) { return x.ap === false || (x.ap === true && (!!x.d.arqs || !!(x.site && x.site.ok))); }
-    function siteFalta(x, n) { var s0 = x.site; return !s0 ? 'PDF' : x.id === '06' ? s0.falta.join(', ') : !s0.n ? 'nenhuma OAE escolhida na ' + ordinal(n) + ': escolha em Nossa medição' : s0.erro ? s0.erro : 'PDF final de ' + s0.falta.join(', '); }
+    function extOk(x) { return x.ap === false || (x.ap === true && (!!x.d.arqs || !!(x.site && x.site.ok && !(x.id === '06' && (x.d.erro || x.d.lendo))))); }
+    function siteFalta(x, n) { var s0 = x.site; return !s0 ? 'PDF' : x.id === '06' ? (x.d.erro || s0.falta.join(', ') || 'conferindo o Drive') : !s0.n ? 'nenhuma OAE escolhida na ' + ordinal(n) + ': escolha em Nossa medição' : s0.erro ? s0.erro : 'PDF final de ' + s0.falta.join(', '); }
     // v391 (N17): a lista do que falta para o .zip completo, a mesma na página do Pacote e no Painel
     function faltaDe(m, E) {
       var faltaZip = [];
@@ -363,9 +363,9 @@
       l += linha(EX.ok ? 'ok' : EX.lendo ? 'lendo' : 'falta', 'P06 (sinalização), P13, P15E e P17 (feitos fora do site), P09 e P14A (OAEs)', 'P06: o PDF final feito pelo site em Relatórios e anexos ou o PDF pronto da equipe (enviado aqui, é ele que vai). P13, P15E e P17: o PDF pronto, no Drive da medição do 393 (P13, P15E e P17 só entram quando têm quantidade no boletim; se forem vários arquivos, escolha todos de uma vez). P09 e P14A: o PDF final de cada OAE, montado pelo site em Relatórios e anexos. O que não se aplica no mês fica de fora do pacote.' + (EX.drvErr ? ' O Drive da medição não respondeu (' + esc(EX.drvErr) + ').' : '') + (EX.evErr.length ? ' Envio de PDF de evento com problema: ' + esc(EX.evErr.map(function (x) { return (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'; }).join('; ')) + '.' : '') + (EX.ev.filter(function (x) { return x.d.arqs; }).length ? ' Eventos do mês com PDF: ' + esc(EX.ev.filter(function (x) { return x.d.arqs; }).map(function (x) { return X.relRot ? X.relRot(x.c) : x.c.id; }).join(', ')) + '.' : ''),
         !EX.lido ? [EX.erro ? 'não leu o mês' : 'lendo', EX.erro ? 'lar' : 'cin'] : [exOk + ' de ' + exN + (exN === 1 ? ' que se aplica' : ' que se aplicam'), EX.ok ? 'ok' : 'lar'], EX.erro ? bt('Tentar de novo', 'pac-mes-rele') : '',
         !EX.lido ? '' : '<ul class="pac-sub">' + EX.l.map(function (x) {
-          var envia = x.d.envia && api.pode() && !X.anxEnv() && !ocupa, s9 = x.site, sel = x.ap === false ? ['não se aplica', 'cz'] : x.ap == null ? ['decidir', 'az'] : x.d.arqs ? ['PDF enviado', 'ok'] : !s9 ? (x.d.lendo ? ['procurando', 'cz'] : ['falta o PDF', 'lar']) : s9.ok ? ['PDF final pronto', 'ok'] : s9.lendo ? ['procurando', 'cz'] : ['falta PDF final', 'lar'];
+          var envia = x.d.envia && api.pode() && !X.anxEnv() && !ocupa, s9 = x.site, sel = x.ap === false ? ['não se aplica', 'cz'] : x.ap == null ? ['decidir', 'az'] : x.d.arqs ? ['PDF enviado', 'ok'] : !s9 ? (x.d.lendo ? ['procurando', 'cz'] : ['falta o PDF', 'lar']) : x.id === '06' && x.d.erro ? ['conferir', 'lar'] : s9.ok ? ['PDF final pronto', 'ok'] : s9.lendo ? ['procurando', 'cz'] : ['falta PDF final', 'lar'];
           // v429 (A2): P09 e P14A dizem quantas linhas do passo 3 têm o PDF final e quais faltam
-          var sTx = !s9 || x.ap !== true ? '' : x.id === '06' ? (x.d.arqs ? 'PDF pronto da equipe: é ele que vai no pacote' : s9.ok ? 'PDF final feito pelo site (Relatórios e anexos)' : 'falta: ' + s9.falta.join(', ') + ' (pelo site), ou envie o PDF pronto da equipe') : x.d.arqs ? 'PDF feito fora do site, enviado antes (continua valendo)' : !s9.n ? 'nenhuma OAE escolhida na ' + ordinal(m.n) + ' (escolha em Nossa medição)' : s9.prontos + ' de ' + s9.n + ' com PDF final (Relatórios e anexos)' + (s9.falta.length ? '; falta: ' + s9.falta.join(', ') : '');
+          var sTx = !s9 || x.ap !== true ? '' : x.id === '06' ? (x.d.arqs ? 'PDF pronto da equipe: é ele que vai no pacote' : x.d.erro ? 'PDF da equipe: ' + x.d.erro : s9.ok ? 'PDF final feito pelo site (Relatórios e anexos)' : 'falta: ' + s9.falta.join(', ') + ' (pelo site), ou envie o PDF pronto da equipe') : x.d.arqs ? 'PDF feito fora do site, enviado antes (continua valendo)' : !s9.n ? 'nenhuma OAE escolhida na ' + ordinal(m.n) + ' (escolha em Nossa medição)' : s9.prontos + ' de ' + s9.n + ' com PDF final (Relatórios e anexos)' + (s9.falta.length ? '; falta: ' + s9.falta.join(', ') : '');
           var quem = x.de && x.de.por ? ' · ' + (x.de.aplica ? 'se aplica' : 'não se aplica') + ' por ' + x.de.por : '';
           var e9 = x.id === '09', eA = x.id === '14A', nb = e9 ? m.oae.p09 : eA ? m.oae.p14 : null, qb = e9 ? m.oae.q09 : eA ? m.oae.q14 : 0, bol = x.qb != null;   // v443: bol = P13, P15E ou P17 com o boletim lido
           if (bol) qb = x.qb;
@@ -690,7 +690,7 @@
         };
         E.ext.l.forEach(function (x) {
           if (x.ap && x.d.arqs) baixa(x.d, '03 Relatórios/' + X.extPasta(x.id) + '/', '');
-          else if (x.id === '06' && x.ap) { if (!(x.site && x.site.ok)) falta.push('P06 (' + siteFalta(x, m.n) + ')'); }   // v457: o do site já entrou com os outros relatórios
+          else if (x.id === '06' && x.ap) { if (!extOk(x)) falta.push('P06 (' + siteFalta(x, m.n) + ')'); }   // v457: o do site já entrou com os outros relatórios
           else if (x.ap && x.site) { if (!x.site.n) falta.push('P' + x.id + ' (' + siteFalta(x, m.n) + ')'); x.site.l.forEach(function (z) { if (z.st === 'pronto' && z.reg) umOae(x, z); else falta.push('P' + x.id + ' ' + z.rot + (z.st === 'velho' ? ' (PDF final velho: a OAE mudou depois)' : z.st === 'erro' || z.st === 'lendo' ? ' (não deu para conferir no banco agora)' : ' (sem PDF final)')); }); }
           else if (x.ap !== false) falta.push('P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : ''));
         });
