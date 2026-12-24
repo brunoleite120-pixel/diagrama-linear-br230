@@ -107,14 +107,15 @@ window.SupP06Novo = function (X) {
   function lista(k) { return (L.t.filter(function (t) { return t.k === k; })[0] || { l: [], s: [] }); }
 
   // ---- os dados: a lista de 2023 e as vistas deste levantamento (depois da primeira leitura, só o que mudou)
-  function dados() { return D[Z.z.lev] || (D[Z.z.lev] = { it: {}, st: '', erro: '', agora: null, r: null }); }
+  function dados() { return D[Z.z.lev] || (D[Z.z.lev] = { it: {}, st: '', erro: '', agora: null, r: null, em: 0 }); }
+  function velho(o) { return o.st === 'ok' && Date.now() - o.em > 180000; }   // lida há mais de 3 minutos
   function le() {
-    var o = dados(), lev = Z.z.lev, g = ger; if (o.st === 'lendo') return; o.st = 'lendo'; o.erro = '';
-    Promise.all([L || X.pede(), X.ler(lev, o.agora)]).then(function (r) {
+    var o = dados(), lev = Z.z.lev, g = ger; if (o.st === 'lendo') return o.p; o.st = 'lendo'; o.erro = '';
+    return o.p = Promise.all([L || X.pede(), X.ler(lev, o.agora)]).then(function (r) {
       if (g !== ger) return; if (!r[1] || !r[1].cab) throw new Error('nao_existe');
       if (!L) { L = r[0]; L.t.forEach(function (t) { var m = IX[t.k] = {}; t.l.forEach(function (x, i) { m[num(x[0])] = i; }); }); }
       var ha = {}; (r[1].ids || []).forEach(function (i) { ha[i] = 1; }); (r[1].itens || []).forEach(function (x) { o.it[x.id] = x; });
-      Object.keys(o.it).forEach(function (i) { if (!ha[i]) delete o.it[i]; }); o.agora = r[1].agora; o.r = null; o.st = 'ok';
+      Object.keys(o.it).forEach(function (i) { if (!ha[i]) delete o.it[i]; }); o.agora = r[1].agora; o.r = null; o.em = Date.now(); o.st = 'ok';
     }).catch(function (e) { if (g === ger) { o.st = 'erro'; o.erro = erTx(e); } }).then(function () { if (g === ger && Z && Z.z.lev === lev) pinta(); });
   }
   // as vistas em ordem de km, com a linha da lista de 2023 (x) quando há
@@ -146,9 +147,15 @@ window.SupP06Novo = function (X) {
     while (indo < 3 && fila.length) (function (id) {
       var z = IM[id], g = ger; if (!z) return; indo++; z.indo = true;
       X.baixa(id, z.nome).then(function (b) { if (g === ger && IM[id] === z) z.url = URL.createObjectURL(new Blob([b], { type: 'image/jpeg' })); }).catch(function (e) { z.erro = erTx(e); })
-        .then(function () { if (g !== ger) return; indo--; puxa(); if (IM[id] === z) grade(); });
+        .then(function () { if (g !== ger) return; indo--; puxa(); if (IM[id] === z) chegou(id, z); });
     })(fila.shift());
   }
+  // a foto que chegou entra só no quadro dela: o resto da lista fica parado, e o toque dado nessa hora não se perde
+  function chegou(id, z) {
+    var c = cx(), g = c && c.querySelector('.sup-p6-nlg'); if (!g) return; if (z.erro) return grade();
+    [].forEach.call(g.querySelectorAll('[data-im="' + id + '"]'), function (e) { var v = vistas().filter(function (x) { return x.id === e.getAttribute('data-id'); })[0], q = e.getAttribute('data-q'); if (v) e.innerHTML = q === 'n' ? agora(v) : antes(v, q === 'i'); });
+  }
+  function quadro(v, q) { var id = q === 'n' ? v.d.foto : v.nova ? '' : q === 'i' ? v.x[4] : lista(v.t).s[Math.floor(v.i / L.n)]; return '<span class="q" data-q="' + q + '" data-id="' + esc(v.id) + '" data-im="' + esc(id || '') + '">' + (q === 'n' ? agora(v) : antes(v, q === 'i')) + '</span>'; }
   function larga() { fila.forEach(function (id) { delete IM[id]; ord.splice(ord.indexOf(id), 1); }); fila = []; }   // mudou de página: o que nem começou a vir não vem mais
 
   function rot(v) { return (v.nova ? UM[v.t] + ' nova' : num(v.x[0])) + ' · km ' + kmTx(v.km) + (v.lado ? ' ' + v.lado : ''); }
@@ -174,11 +181,11 @@ window.SupP06Novo = function (X) {
     pg = Math.max(0, Math.min(pg, Math.ceil(l.length / N) - 1)); var i0 = pg * N, p = l.slice(i0, i0 + N), h = '';
     if (ab >= 0 && l[ab]) {
       var a = l[ab], b = function (d, tx) { return '<button type="button" class="btn small" data-s="p6-nland" data-v="' + d + '"' + (l[ab + d] ? '' : ' disabled') + '>' + tx + '</button>'; };
-      h += '<figure class="sup-p6-nla"><div class="par"><div>' + antes(a, true) + '<small>' + L.ano + '</small></div><div>' + agora(a) + '<small>Agora</small></div></div><figcaption><b>' + esc(rot(a)) + '</b> ' + selo(a) + ' ' + esc(texto(a)) + ' <span class="sup-nota">' + esc(quem(a)) + '.</span></figcaption><div class="sup-ms-lb">' + b(-1, 'Anterior') + b(1, 'Próxima') + '<button type="button" class="btn small" data-s="p6-nlfecha">Fechar as fotos</button></div></figure>';
+      h += '<figure class="sup-p6-nla"><div class="par"><div>' + quadro(a, 'i') + '<small>' + L.ano + '</small></div><div>' + quadro(a, 'n') + '<small>Agora</small></div></div><figcaption><b>' + esc(rot(a)) + '</b> ' + selo(a) + ' ' + esc(texto(a)) + ' <span class="sup-nota">' + esc(quem(a)) + '.</span></figcaption><div class="sup-ms-lb">' + b(-1, 'Anterior') + b(1, 'Próxima') + '<button type="button" class="btn small" data-s="p6-nlfecha">Fechar as fotos</button></div></figure>';
     }
     h += p.map(function (v, k) {
       var tx = texto(v);
-      return '<div class="sup-p6-nll' + (v.id === alvo ? ' on' : '') + '" data-id="' + esc(v.id) + '"><button type="button" class="par" data-s="p6-nlfoto" data-v="' + (i0 + k) + '" aria-label="Abrir as fotos: ' + esc(rot(v)) + '"><span>' + antes(v) + '<small>' + L.ano + '</small></span><span>' + agora(v) + '<small>Agora</small></span></button><div class="tx"><b>' + esc(rot(v)) + '</b>' + (tx ? '<p>' + esc(tx) + '</p>' : '') + '<p>' + selo(v) + '</p><small>' + esc(quem(v)) + '</small></div></div>';
+      return '<div class="sup-p6-nll' + (v.id === alvo ? ' on' : '') + '" data-id="' + esc(v.id) + '"><button type="button" class="par" data-s="p6-nlfoto" data-v="' + (i0 + k) + '" aria-label="Abrir as fotos: ' + esc(rot(v)) + '"><span>' + quadro(v, 'a') + '<small>' + L.ano + '</small></span><span>' + quadro(v, 'n') + '<small>Agora</small></span></button><div class="tx"><b>' + esc(rot(v)) + '</b>' + (tx ? '<p>' + esc(tx) + '</p>' : '') + '<p>' + selo(v) + '</p><small>' + esc(quem(v)) + '</small></div></div>';
     }).join('');
     if (Object.keys(IM).some(function (k) { return IM[k].erro; })) h += '<p class="sup-falta" role="status">Alguma foto não veio do Drive. <button type="button" class="btn small" data-s="p6-nlimg">Tentar de novo</button></p>';
     if (l.length > N) h += '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-nlpg" data-v="-1"' + (pg ? '' : ' disabled') + '>Anteriores</button><button type="button" class="btn small" data-s="p6-nlpg" data-v="1"' + (i0 + N < l.length ? '' : ' disabled') + '>Próximas</button><span class="sup-nota" role="status">' + mil(i0 + 1) + ' a ' + mil(i0 + p.length) + ' de ' + mil(l.length) + '</span></div>';
@@ -200,7 +207,7 @@ window.SupP06Novo = function (X) {
   }
   function dentro() {
     var o = dados(), fim = Z.z.cab.fim, pode = X.podeAbrir(), dis = grav ? ' disabled' : '';
-    if (!o.st) le();
+    if (!o.st || velho(o)) le();
     var tem = !!L && !!o.agora;   // já leu uma vez: a releitura não apaga o que está na tela
     if (cmp && tem) return cmpHtml();
     var h = Z.topo(tem ? conta() : Z.z.conta || {});
@@ -211,7 +218,7 @@ window.SupP06Novo = function (X) {
       return h + '<div class="sup-ms-lcx sup-p6-nlc"><p><b>' + (fim ? 'Reabrir' : 'Encerrar') + ' "' + esc(Z.z.cab.nome) + '"?</b> ' + (fim ? 'Ele volta a aparecer no celular, no botão Foto.' : (q ? 'Ainda ' + (q === 1 ? 'falta 1' : 'faltam ' + mil(q)) + ' da lista. ' : '') + 'Ninguém fotografa mais nele. As fotos tiradas antes, que ainda esperam sinal num celular, sobem mesmo assim. Dá para reabrir depois.') + '</p><div class="sup-ms-lb"><button type="button" class="btn primary" data-s="p6-nlfim"' + dis + '>' + (grav ? 'Gravando…' : fim ? 'Reabrir' : 'Encerrar') + '</button><button type="button" class="btn" data-s="p6-nlnao"' + dis + '>Cancelar</button></div></div>';
     }
     return h + '<div class="sup-ms-lb">' + (tem ? '<button type="button" class="btn small" data-s="p6-nlver">Ver as fotos</button><button type="button" class="btn small" data-s="p6-nlxls"' + (xls ? ' disabled' : '') + '>' + (xls ? 'Montando o Excel…' : 'Baixar Excel') + '</button>' : '') +
-      (pode && tem && !(fim && Z.outro) ? '<button type="button" class="btn small" data-s="p6-nlconf">' + (fim ? 'Reabrir' : 'Encerrar o levantamento') + '</button>' : '') + '<button type="button" class="btn small" data-s="p6-nlrele">Atualizar</button></div>' + Z.pe;
+      (pode && tem && !(fim && Z.outro) ? '<button type="button" class="btn small" data-s="p6-nlconf">' + (fim ? 'Reabrir' : 'Encerrar o levantamento') + '</button>' : '') + '<button type="button" class="btn small" data-s="p6-nlrele">' + (tem && o.st === 'lendo' ? 'Atualizando…' : 'Atualizar') + '</button></div>' + Z.pe;
   }
   function html(z, topo, pe, outro) {
     if (!Z || Z.z.lev !== z.lev) { cmp = conf = false; fil = alvo = kmT = ''; pg = 0; ab = -1; }
@@ -235,9 +242,9 @@ window.SupP06Novo = function (X) {
 
   // ---- o Excel: a lista inteira, com o que falta ver, e o andamento
   function excel() {
-    xls = true; pinta('[data-s="p6-nlrele"]'); var g = ger, z = Z.z;
-    X.planilha().then(function (P) {
-      if (g !== ger) return; var E = P.E, c = function (v) { return v === '' || v == null ? { v: '', e: E.txt } : { v: v, e: E.txt }; }, m = function (v) { return { v: v == null ? '' : v, e: E.centro }; }, cb = function (l) { return l.map(function (t) { return { v: t, e: E.cab }; }); }, nome = z.cab.nome, V = {}, ln = [], tq = quando(new Date().toISOString(), true);
+    xls = true; var g = ger, z = Z.z, o = dados(), jl = le(); pinta('[data-s="p6-nlrele"]');   // lê de novo antes: a planilha diz a hora em que saiu
+    Promise.all([X.planilha(), jl]).then(function (r) {
+      var P = r[0]; if (g !== ger || !Z || Z.z.lev !== z.lev) return; if (o.st !== 'ok') throw new Error(o.erro || 'não deu para ler o levantamento agora'); var E = P.E, c = function (v) { return v === '' || v == null ? { v: '', e: E.txt } : { v: v, e: E.txt }; }, m = function (v) { return { v: v == null ? '' : v, e: E.centro }; }, cb = function (l) { return l.map(function (t) { return { v: t, e: E.cab }; }); }, nome = z.cab.nome, V = {}, ln = [], tq = quando(new Date().toISOString(), true);
       vistas().forEach(function (v) { V[v.id] = v; });
       var li = function (t, n, km, lado, s23, o23, v) { var d = v ? v.d : {}, tem = typeof d.lat === 'number' && typeof d.lng === 'number'; return [m(n), c(UM[t]), m('230BPA' + X.SNV[trecho(km)][0]), { v: km, e: E.qtd }, m(lado), m(tem ? d.lat.toFixed(6).replace('.', ',') : ''), m(tem ? d.lng.toFixed(6).replace('.', ',') : ''), c(s23), c(o23), c(v ? (v.nova ? 'nova, ' : '') + SIT[d.sit] : 'falta ver'), c((d.mot || []).join(', ')), c(d.retro), c([d.tp, d.obs].filter(Boolean).join('. ')), m(v ? quando(d.em, true) : ''), c(v ? v.por : ''), c(d.nome)]; };
       tipos().forEach(function (k) {
@@ -251,18 +258,18 @@ window.SupP06Novo = function (X) {
       var B = P.xlsx([{ nome: 'Levantamento', cols: [10, 10, 14, 14, 7, 12, 12, 12, 24, 22, 26, 16, 36, 17, 24, 44], paisagem: true, filtro: 'A4:P' + (4 + ln.length), linhas: [[{ v: nome + ' · sinalização da BR-230/PA', e: E.titulo }], [{ v: sub, e: E.sub }], [], cb(cab)].concat(ln) },
         { nome: 'Andamento por trecho', cols: [14, 20, 10, 10, 10, 12, 18, 10], linhas: [[{ v: nome + ' · andamento por trecho', e: E.titulo }], [{ v: sub, e: E.sub }], [], cb(['Trecho', 'km (SNV abr./23)', 'Na lista', 'Vistas', 'Faltam', 'Inadequadas', 'Não estão mais lá', 'Novas'])].concat(and) }]);
       X.salvar(nome.replace(/[\\\/:*?"<>|]+/g, '-') + ' - BR-230.xlsx', B, 'Excel salvo: ' + nome);
-    }).catch(function (e) { if (g === ger) X.toast('Não deu para montar o Excel: ' + erTx(e) + '.', 6000); }).then(function () { if (g !== ger) return; xls = false; pinta('[data-s="p6-nlxls"]'); });
+    }).catch(function (e) { if (g === ger) X.toast('Não deu para montar o Excel: ' + erTx(e) + '.', 6000); }).then(function () { if (g !== ger) return; xls = false; pinta(); });
   }
   function encerra() {
     var z = Z.z, re = !!z.cab.fim, g = ger; if (grav) return; grav = true; pinta();
     X.fechar(z.lev, re).then(function (r) { if (g !== ger) return; if (r && r.cab) z.cab = r.cab; X.toast(z.cab.nome + (re ? ' foi reaberto.' : ' foi encerrado.'), 5000); }, function (e) { if (g === ger) X.toast('Não deu para ' + (re ? 'reabrir' : 'encerrar') + ': ' + erTx(e) + '.', 6000); })
-      .then(function () { if (g !== ger) return; grav = conf = false; X.mudou('[data-s="p6-nlconf"]'); });
+      .then(function () { if (g !== ger) return; grav = conf = false; if (D[z.lev]) D[z.lev].st = ''; X.mudou('[data-s="p6-nlconf"]'); });
   }
   function acao(a, v) {
     if (!Z) return; clearTimeout(tm); km(); var o = dados();
     if (a === 'p6-nlrele') { if (o.st !== 'lendo') { le(); X.mudou('[data-s="p6-nlrele"]'); } return; }
     if (grav) return;
-    if (a === 'p6-nlconf') { conf = true; pinta('[data-s="p6-nlnao"]'); return mostra('.sup-p6-nlc'); }
+    if (a === 'p6-nlconf') { conf = true; le(); pinta('[data-s="p6-nlnao"]'); return mostra('.sup-p6-nlc'); }
     if (a === 'p6-nlnao') { conf = false; return pinta('[data-s="p6-nlconf"]'); }
     if (a === 'p6-nlfim') return encerra();
     if (!L || !o.agora) return;

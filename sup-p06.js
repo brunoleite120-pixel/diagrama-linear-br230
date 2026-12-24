@@ -504,8 +504,8 @@ window.SupP06 = function (X) {
   // v460 (prancha P06 · Levantamento novo · 2): começar um levantamento novo, aqui; fotografar é no celular (sup-lev-campo.js)
   var nv = { st: '', l: [], ab: false, grav: false, erro: '', nome: '', ini: '', t: { pl: true }, nomeSeu: false };
   function nvLe() {
-    if (nv.st || !X.levNovo) return; var z = nv; z.st = 'lendo';
-    X.levNovo.ler(null, null).then(function (l) { z.l = Array.isArray(l) ? l : []; z.st = 'ok'; }, function (e) { z.st = 'erro'; z.erro = X.erroTxt(e); }).then(function () { if (z === nv) X.redes(); });
+    if (!X.levNovo || (nv.st && !(nv.st === 'ok' && Date.now() - nv.em > 180000))) return; var z = nv, n = z.n = (z.n || 0) + 1; z.st = 'lendo';   // v461: a leitura de mais de 3 minutos se renova; vale a última pedida
+    X.levNovo.ler(null, null).then(function (l) { if (z.n !== n) return; z.l = Array.isArray(l) ? l : []; z.st = 'ok'; z.em = Date.now(); }, function (e) { if (z.n !== n) return; z.st = 'erro'; z.erro = X.erroTxt(e); }).then(function () { if (z === nv && z.n === n) X.redes(); });
   }
   function nvAberto() { return nv.l.filter(function (z) { return z.cab && !z.cab.fim; })[0] || null; }
   function nvHoje() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -553,7 +553,7 @@ window.SupP06 = function (X) {
     if (a !== 'p6-nvcria') return; var ts = ['pl', 'de', 'pi'].filter(function (k) { return nv.t[k]; }), z = nv;
     if (!nv.nome.trim()) return X.toast('Dê um nome ao levantamento.', 4000); if (!/^\d{4}-\d{2}-\d{2}$/.test(nv.ini)) return X.toast('Escolha o dia em que começa.', 4000); if (!ts.length) return X.toast('Marque o que entra: placas, defensas ou pintura.', 4000);
     nv.grav = true; X.desenha();
-    X.levNovo.abrir(nv.nome.trim(), nv.ini, ts).then(function () { z.ab = false; X.toast(z.nome.trim() + ' começou. No celular, ele aparece no botão Foto.', 6000); }, function (e) {
+    X.levNovo.abrir(nv.nome.trim(), nv.ini, ts).then(function (r) { z.ab = false; if (r && r.lev && r.cab) z.l = [{ lev: r.lev, cab: r.cab, conta: {} }].concat(z.l); X.toast(z.nome.trim() + ' começou. No celular, ele aparece no botão Foto.', 6000); }, function (e) {
       var m = String((e && (e.code || e.message)) || ''); X.toast(m === 'ja_aberto' ? 'Já há um levantamento em andamento.' : m === 'data_invalida' ? 'Confira o dia em que começa.' : 'Não deu para começar: ' + X.erroTxt(e) + '.', 6000); if (m === 'ja_aberto') z.ab = false;
     }).then(function () { z.grav = false; z.st = ''; if (z === nv) { X.desenha(); X.foco('.sup-p6 [data-s="p6-nlrele"], .sup-p6 [data-s="p6-nvrele"], .sup-p6 [data-s="p6-nvcria"]', true); } });
   }
