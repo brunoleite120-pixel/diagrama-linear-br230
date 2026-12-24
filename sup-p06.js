@@ -1,8 +1,10 @@
 /* v457 (23/12/2026): Produto 06 (sinalização, contrato 709) pelo site, primeira parte.
    Os blocos da tela, o miolo do Word e as duas conferências da pessoa (as marcas por trecho do SNV e o check list dos serviços).
-   Sai do que o site já guarda: fichas do 393 e do 709, SIAC, a medição da Sinalisa por trecho e a chuva. A tabela das placas e as fotos do
-   levantamento seguem como anexo, do jeito que a equipe faz hoje (o que fazer com elas ainda não foi decidido).
-   As conferências ficam no mês do 709: sup_mes.dados.p06 = { marcas: { mp, x: { '1400': 'vdm' }, por, em }, check: { mp, l: { chave: { st, nc, obs } }, por, em } }.
+   Sai do que o site já guarda: fichas do 393 e do 709, SIAC, a medição da Sinalisa por trecho e a chuva.
+   v458 (23/12/2026, pranchas P06 · Fotos): as fotos do mês saem do relatório fotográfico da Sinalisa (sup-p06-fotos.js lê o PDF da aba Arquivos) e
+   o levantamento de 2023 fica citado; as folhas dele só entram, como anexo, se alguém pedir.
+   As conferências ficam no mês do 709: sup_mes.dados.p06 = { marcas: { mp, x: { '1400': 'vdm' }, por, em }, check: { mp, l: { chave: { st, nc, obs } }, por, em },
+     fotos: { mp, arq, sei, l: [{ a: arquivo, i: posição no PDF, s: serviço, km, f: ['Antes'…] }], fora: [{ s, km }], gal: [{ id, km, d, t }], por, em }, lev: { folhas, por, em } }.
    mp = as medições usadas (número.versão): se a medição mudar, a conferência deixa de valer e o bloco volta a pedir.
    Uso: window.SupP06(X), com as funções da supervisora.js. */
 window.SupP06 = function (X) {
@@ -28,7 +30,7 @@ window.SupP06 = function (X) {
     ['Acompanhamento da Manutenção', [['m1', 'A capina foi realizada de forma adequada?'], ['m2', 'As defensas metálicas estão limpas?'], ['m3', 'A manutenção e a limpeza da sinalização horizontal está adequada?'], ['m4', 'A manutenção e a limpeza da sinalização vertical está adequada?'], ['m5', 'A manutenção das tachas e tachões está adequada?']]]];
   var RUIM_SIM = { d6: 1, d7: 1 };   // nestas duas, "sim" é que é o problema
   var esc = X.esc;
-  var R = null, oc = {}, grav = false, perdeu = '', todos = false, outras = false;   // R: o que a pessoa mudou e ainda não guardou { iso, mp, marcas, check, em: a conferência que valia quando ela começou }
+  var R = null, oc = {}, grav = false, perdeu = '', todos = false, outras = false, tudoF = false, galAb = false, FT = {}, GAL = null, ftM = null;   // R: o que a pessoa mudou e ainda não guardou { iso, mp, marcas, check, em: a conferência que valia quando ela começou }
 
   function br(v, c) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }); }
   function qtx(q) { var v = Math.round(q * 1000) / 1000; return br(v, Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? 3 : 2); }
@@ -56,7 +58,7 @@ window.SupP06 = function (X) {
     X.ocorr(CT, ini, fim).then(function (l) { clearTimeout(prazo); oc[k] = { l: Array.isArray(l) ? l : [] }; }, function (e) { clearTimeout(prazo); oc[k] = { erro: (e && e.message) || 'erro' }; }).then(function () { X.redes(); });
     return o;
   }
-  function tenta() { Object.keys(oc).forEach(function (k) { if (oc[k].erro) delete oc[k]; }); }
+  function tenta() { Object.keys(oc).forEach(function (k) { if (oc[k].erro) delete oc[k]; }); Object.keys(FT).forEach(function (k) { if (FT[k].erro) delete FT[k]; }); if (GAL && GAL.erro) GAL = null; }
   function letra(g, nome) {
     if (g === 'sinhpint') return /setas|zebrad/i.test(nome) ? 'n' : 'a';
     return { sinhtacha: 'h', sinvplaca: 'v', defensa: 'd', faixadom: 'm', cerca: 'm' }[g] || '';
@@ -263,10 +265,8 @@ window.SupP06 = function (X) {
     }
     d1.m = m;
     out.push({ c: s, k3: '393', bl: b1, cd: d1 });
-    // 2) a sinalização: o levantamento da equipe, como hoje
-    out.push({ c: s, k3: 'sin', tit: 'SINALIZAÇÃO', sub: 'PLACAS, PINTURA E DEFENSAS', cd: { blocos: {} }, bl: [
-      { k: 'p6cond', nome: 'Condições iniciais do trecho', st: 'anexo', det: 'a tabela das placas, em PDF: envie em Relatórios e anexos' },
-      { k: 'p6fot', nome: 'Levantamento fotográfico', st: 'anexo', det: 'as folhas de fotos da equipe, em PDF: envie em Relatórios e anexos' }] });
+    // 2) a sinalização (v458): o que mudou, as fotos do mês e o levantamento completo
+    out.push(blSin(iso, s, m, M2));
     // 3) a executora
     var b3 = [], d3 = { blocos: {} }, fx = X.fichaSiac(c) || {}, kv3 = dadosEmp(c, fx), f3 = vazios(kv3);
     d3.emp = X.relModKv(kv3);
@@ -309,6 +309,194 @@ window.SupP06 = function (X) {
     return out;
   }
 
+  // ---------------------------------------------------------------- v458: o que mudou, as fotos do mês e o levantamento (pranchas P06 · Fotos)
+  // o levantamento da equipe: as 3.323 fotos são de agosto e setembro de 2023 (conferido em 23/12/2026) e foram no relatório da 46ª
+  var LEV = { ano: 2023, med: 46, l: [['Sinalização horizontal (pintura)', 389, 'da pintura'], ['Sinalização vertical (placas)', 2533, 'das placas'], ['Defensas', 401, 'das defensas']], pags: 565 };
+  var GR = ['sinhpint', 'sinhtacha', 'sinvplaca', 'defensa', 'faixadom', 'cerca'];
+  // o nome do serviço como na prancha: sem a fase do contrato e sem o que se repete em todas as placas
+  function curto(n) { return String(n).replace(/\s*\(4ª e 5ª etapas\)/i, '').replace(/ em aço\b/i, '').replace(/^Placa de marco/i, 'Marco').replace(/^(Recomposição de placa) de sinalização/i, '$1').replace(/^Suporte e travessa de madeira/i, 'Suporte de madeira').replace(/^(Ancoragem de defensa) semimaleável/i, '$1'); }
+  function mil(v) { return br(v, 0); }
+  function pl(n, um, v) { return mil(n) + ' ' + (n === 1 ? um : v); }
+  // os serviços do mês com o km do primeiro ao último trecho (km do contrato); o suporte de placa não tem km na medição
+  function mudou(m) {
+    var r = X.dados(CT), G = {}, k = {}; ((r && r.base && r.base.segmentos) || []).forEach(function (g) { G[g.id] = g; });
+    m.ms.forEach(function (x) { var pts = (x.dados && x.dados.pontes) || {}; Object.keys(pts).forEach(function (pid) { var g = G[pid]; if (g) (pts[pid].s || []).forEach(function (t) { if (Math.abs(Number(t[1]) || 0) <= TOL) return; var c = String(t[0] || '').split('|')[0], a = Number(g.kmIni), b = Number(g.kmFim), z = k[c]; if (!z) k[c] = [a, b]; else { z[0] = Math.min(z[0], a); z[1] = Math.max(z[1], b); } }); }); });
+    // administração, transporte e mobilização não são sinalização; o mesmo serviço das duas fases do contrato (códigos -1 e -2) vira uma linha
+    var o = {};
+    Object.keys(m.tot).forEach(function (c) {
+      var y = m.tot[c], q = y.q, n = y.nome || nomeSiac(r, m.ms, c) || c; if (Math.abs(q) <= TOL || (!letra(y.g, n) && /^(administra|transporte|mobiliza|desmobiliza|instala|canteiro|carga|descarga)/i.test(n))) return;
+      var t = curto(n), un = String(y.un || unSiac(r, m.ms, c) || '').replace(/^(und|unid)$/i, 'un'), z = /^suporte/i.test(n) ? null : k[c], w = o[t + '|' + un];
+      if (!w) o[t + '|' + un] = { nome: t, orig: n, g: y.g, un: un, q: q, k: z }; else { w.q += q; if (z) w.k = w.k ? [Math.min(w.k[0], z[0]), Math.max(w.k[1], z[1])] : z; }
+    });
+    return Object.keys(o).map(function (c) { var w = o[c]; w.km = w.k ? br(w.k[0] - 0.2, 1) + ' a ' + br(w.k[1] - 0.2, 1) : '—'; return w; })
+      .sort(function (a, b) { var i = GR.indexOf(a.g), j = GR.indexOf(b.g), f = function (z) { return /^(placa|defensa|pintura|tacha |ro)/i.test(z.nome) ? 0 : /^(marco|tach)/i.test(z.nome) ? 1 : /^(recomp|manut)/i.test(z.nome) ? 2 : 3; }; return (i < 0 ? 9 : i) - (j < 0 ? 9 : j) || f(a) - f(b) || b.q - a.q; });
+  }
+  function modMudou(l) { var L = [cab(['Serviço', 'Quantidade', 'km (primeiro ao último trecho)'], 22)]; l.forEach(function (z) { L.push({ h: 22, cels: [{ c: 0, t: z.nome, al: 'l' }, { c: 1, t: br(z.q, Math.abs(z.q - Math.round(z.q)) < TOL ? 0 : 2) + ' ' + un(z.un).replace(/^und$/, 'un') }, { c: 2, t: z.km }] }); }); return T([360, 110, 170], L); }
+  function resMudou(l) {
+    var s = function (g, re, u) { return l.reduce(function (a, z) { return a + (z.g === g && re.test(z.nome) && (!u || z.un === u) ? z.q : 0); }, 0); }, o = [], p = s('sinvplaca', /^(placa|marco)/i, 'un'), d = s('defensa', /^defensa/i), f = s('sinhpint', /./, 'm2'), t = s('sinhtacha', /./, 'un'), r = s('faixadom', /^roçada/i);
+    if (p) o.push(pl(Math.round(p), 'placa nova', 'placas novas')); if (d) o.push(mil(d) + ' m de defensa'); if (f) o.push(mil(f) + ' m² de pintura'); if (t) o.push(pl(Math.round(t), 'tacha', 'tachas')); if (r && o.length < 2) o.push(qtx(r) + ' ha de roçada');
+    return o.length ? o.slice(0, 3).join(', ').replace(/, ([^,]*)$/, ' e $1') : pl(l.length, 'serviço', 'serviços') + ' na medição';
+  }
+  // --- o relatório da Sinalisa: o arquivo do Drive e o que já foi lido dele (fica só na memória)
+  function arqs(iso) { return X.fotArq ? X.fotArq(iso) : { txt: 'este acesso não vê os documentos do Drive' }; }
+  function arqId(f) { return f.id + '|' + f.tamanho + '|' + (f.modificado || ''); }
+  function arqKey(a) { return a.ok ? a.arqs.map(arqId).join(';') : ''; }
+  function lePdf(dono, f) {   // -> promessa das fotos do arquivo; um arquivo só é lido uma vez
+    var k = arqId(f), z = FT[k]; if (z) return z.p;
+    z = FT[k] = {};
+    z.p = Promise.all([X.fotLib(), X.fotBaixa(dono, f)]).then(function (r) { return r[0].S.ler(r[1], r[0].L); }).then(function (o) { if (!o.serv.length) throw new Error('não achei fotos com serviço e km neste PDF'); z.o = o; return o; });
+    z.p.then(function () { X.redes(); }, function (e) { var t = X.erroTxt(e); z.erro = /failed to fetch|networkerror|load failed/i.test(t) ? 'sem sinal de internet' : t; X.redes(); });
+    return z.p;
+  }
+  // as fotos do mês comparadas com a medição: { lendo | erro | l: [{ a, i, s, nome, km, f, ok, cod }], aviso }
+  function fotosLidas(iso, m, a) {
+    var l = [], lendo = 0, erro = '', av = [], S = window.SupP06Fotos;
+    a.arqs.forEach(function (f, j) {
+      lePdf(a.dono, f); var z = FT[arqId(f)]; if (z.erro) { erro = z.erro; return; } if (!z.o) { lendo = 1; return; }
+      if (z.o.med != null && m.ns.indexOf(z.o.med) < 0) av.push('o PDF diz que é da ' + z.o.med + 'ª medição'); if (z.o.contrato && z.o.contrato !== '00709/2021') av.push('o PDF é do contrato ' + z.o.contrato); if (z.o.soltas) av.push(pl(z.o.soltas, 'serviço ficou', 'serviços ficaram') + ' sem km ou sem nome no PDF');
+      z.o.serv.forEach(function (s, i) { l.push({ a: j, i: i, s: s.serv, nome: S.nome(s.serv), km: s.km, kmDif: s.kmDif, f: s.fotos.map(function (x) { return x.rot; }) }); });
+    });
+    if (erro) return { erro: erro }; if (lendo) return { lendo: 1 };
+    var ch = m.mp + '#' + arqKey(a); if (ftM && ftM.ch === ch) return ftM;
+    // as ocorrências da medição perto de cada foto; as fotos a menos de 5 km uma da outra pedem juntas
+    var ks = l.map(function (z) { return z.km + 0.2; }).sort(function (x, y) { return x - y; }), fx = [], oc9 = [], nm = {};
+    ks.forEach(function (k) { var u = fx[fx.length - 1]; if (u && k - u[1] < 5) u[1] = k; else fx.push([k, k]); });
+    fx.forEach(function (x) { var q = ocorr(m.mp, Math.round((x[0] - 0.5) * 1000) / 1000, Math.round((x[1] + 0.5) * 1000) / 1000); if (q.lendo) lendo = 1; else if (q.erro) erro = q.erro; else oc9 = oc9.concat(q.l.filter(function (z) { return m.ns.indexOf(Number(z[0])) >= 0; })); });
+    if (erro) return { erro: 'não deu para ler o km dos serviços do 709 (' + erro + ')' }; if (lendo) return { lendo: 1 };
+    Object.keys(m.tot).forEach(function (c) { nm[c] = m.tot[c].nome; });
+    l.forEach(function (z) { var p = S.perto(z.s, z.km + 0.2, oc9, nm); z.ok = !!p && p.d <= S.PERTO && !z.kmDif; z.cod = p ? p.cod : ''; z.d = p ? p.d : null; });
+    return ftM = { ch: ch, l: l, aviso: av.join('; ') };
+  }
+  // a conferência das fotos que vale agora: { ok, g } (g: o guardado)
+  function fotosG(iso, m, a) { var g = guardado(iso).fotos, vale = g && m.ns && g.mp === m.mp && (!a.ok || arqKey(a) === (g.arq || '')); return { g: g, ok: !!vale && !(R && R.iso === iso && R.mp === m.mp && R.fotos), mudou: !!g && !vale }; }
+  function fotosBase(iso, m) { var g = guardado(iso).fotos, a = arqs(iso), o = { x: {}, gal: [] }; if (g && g.mp === m.mp && (!a.ok || arqKey(a) === (g.arq || ''))) { (g.l || []).forEach(function (z) { o.x[z.a + '.' + z.i] = 'usa'; }); (g.fora || []).forEach(function (z) { o.x[z.a + '.' + z.i] = 'fora'; }); o.gal = copia(g.gal || []); } return o; }
+  function fRasc(iso, m) { return R && R.iso === iso && R.mp === m.mp && R.fotos ? R.fotos : fotosBase(iso, m); }
+  function usada(z, x) { var v = x[z.a + '.' + z.i]; return v ? v === 'usa' : z.ok ? true : null; }   // null: falta decidir
+  function fotosGuarda(iso, m) {
+    var a = arqs(iso), y = a.ok ? fotosLidas(iso, m, a) : { l: [] }, r = fRasc(iso, m); if (!y.l || a.lendo || a.erro) return null;
+    if (y.l.some(function (z) { return usada(z, r.x) == null; })) return null;
+    var us = y.l.filter(function (z) { return usada(z, r.x); }), nn = a.ok ? a.arqs.map(function (f) { var q = /^\[\d+\]-(\d+)_/.exec(f.nome || ''); return q ? q[1] : ''; }).filter(Boolean) : []; if (!us.length && !r.gal.length) return null;
+    return { arq: arqKey(a), arqs: a.ok ? a.arqs.map(function (f) { return { id: f.id, tamanho: f.tamanho, modificado: f.modificado || '', nome: f.nome }; }) : [], dono: a.ok ? a.dono.id : '', sei: nn.join(', '), l: us.map(function (z) { return { a: z.a, i: z.i, s: z.nome, km: z.km, f: z.f }; }), fora: y.l.filter(function (z) { return !usada(z, r.x); }).map(function (z) { return { a: z.a, i: z.i, s: z.nome, km: z.km }; }), gal: copia(r.gal) };
+  }
+  // os serviços medidos sem nenhuma foto (nem da Sinalisa, nem da Galeria com o serviço dito)
+  function semFoto(m, us) {
+    var S = window.SupP06Fotos, rs = us.map(function (z) { return S.regra(z.s); }).filter(Boolean);
+    return mudou(m).filter(function (y) { return !rs.some(function (r) { return r[1].test(y.orig.toLowerCase()); }); }).map(function (y) { var t = y.nome.split(/ \(|, /)[0].replace(/^(Ancoragem de defensa) (dupla|simples)$/, '$1').replace(/^(Suporte de madeira) para placa$/, '$1'); return t.charAt(0).toLowerCase() + t.slice(1); }).filter(function (t, i, l) { return l.indexOf(t) === i; });
+  }
+  function periodo(m, iso) { var a = '', b = ''; m.ms.forEach(function (x) { var s = (x.dados && x.dados.siac) || {}; if (s.inicio && (!a || s.inicio < a)) a = s.inicio; if (s.fim && s.fim > b) b = s.fim; }); var d = new Date(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0); return [String(a || iso).slice(0, 10), String(b || iso.slice(0, 8) + String(d.getDate()).padStart(2, '0')).slice(0, 10)]; }
+  function dLoc(em) { var d = new Date(em); return isNaN(d) ? '' : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); }
+  function levFolhas(iso) { var g = guardado(iso).lev; return !!(g && g.folhas); }
+
+  function blSin(iso, s, m, M2) {
+    var d = { blocos: {}, m: m, folhas: levFolhas(iso) }, bl = [], lei = m.lendo || m.erro, a = arqs(iso), nn = m.ns ? m.ns.map(function (n) { return n + 'ª'; }).join(' e ') : '';
+    if (lei) bl.push({ k: 'p6mud', nome: 'O que mudou no mês', st: m.erro ? 'falta' : 'igual', lendo: !m.erro, naoLeu: !!m.erro, det: m.erro || 'lendo a medição do 709…' });
+    else if (m.sem) bl.push({ k: 'p6mud', nome: 'O que mudou no mês', st: 'falta', det: 'a medição de ' + M2 + ' do 709 ainda não está no site' }, { k: 'p6mes', nome: 'Fotos do mês', st: 'falta', det: 'a medição de ' + M2 + ' do 709 ainda não está no site' });
+    else {
+      d.mud = mudou(m); d.mudM = modMudou(d.mud); bl.push({ k: 'p6mud', nome: 'O que mudou no mês', st: 'auto', det: resMudou(d.mud), m: d.mudM });
+      var f = fotosG(iso, m, a), g = f.g, lid = !f.ok && a.ok && a.arqs.every(function (z) { var q = FT[arqId(z)]; return q && q.o; }) ? fotosLidas(iso, m, a).l || null : null, nb = lid ? lid.filter(function (z) { return !z.ok; }).length : 0;
+      if (f.ok) { d.fot = g; bl.push({ k: 'p6mes', nome: 'Fotos do mês', st: 'auto', rot: 'conferido', p06: 1, det: [g.l && g.l.length ? pl(g.l.length, 'serviço', 'serviços') + ', do relatório da Sinalisa' : '', g.gal && g.gal.length ? pl(g.gal.length, 'foto da Galeria', 'fotos da Galeria') : ''].filter(Boolean).join(' · ') + ' · conferido por ' + (g.por || '?') + (g.em ? ' em ' + dia(g.em) : '') }); }
+      else bl.push({ k: 'p6mes', nome: 'Fotos do mês', p06: 1, st: a.ok || a.lendo ? 'copia' : 'mao', rot: a.ok || a.lendo ? 'a conferir' : 'falta conferir', det: a.lendo ? 'procurando o relatório fotográfico da Sinalisa no Drive…' : !a.ok ? 'o relatório fotográfico da Sinalisa ' + (a.txt || 'não foi achado') : lid ? pl(lid.length, 'serviço', 'serviços') + ', do relatório da Sinalisa' + (nb ? '; ' + nb + (nb === 1 ? ' não bate' : ' não batem') : '') : 'do relatório fotográfico da ' + nn + ' medição da Sinalisa' + (f.mudou ? ' · mudou depois da conferência' : '') });
+    }
+    bl.push({ k: 'p6lev', nome: 'Levantamento completo', st: 'auto', p06: 1, det: 'de ' + LEV.ano + ': citado, ' + (d.folhas ? 'com as folhas em anexo' : 'sem repetir as folhas') });
+    if (d.folhas) bl.push({ k: 'p6cond', nome: 'Tabela das placas do levantamento', st: 'anexo', det: 'em PDF: envie em Relatórios e anexos' }, { k: 'p6fot', nome: 'Folhas de fotos do levantamento', st: 'anexo', det: 'em PDF: envie em Relatórios e anexos' });
+    return { c: s, k3: 'sin', tit: 'SINALIZAÇÃO', sub: 'PLACAS, PINTURA E DEFENSAS', cd: d, bl: bl };
+  }
+  // a foto na hora de montar o Word: lê o PDF de novo se for preciso
+  function pngFoto(g, z, rot) {
+    var f = (g.arqs || [])[z.a], fn = function () { if (!f) return Promise.reject(new Error('sem o arquivo da foto')); return lePdf({ id: g.dono }, f).then(function (o) { var s = o.serv[z.i], x = s && s.fotos.filter(function (y) { return y.rot === rot; })[0]; if (!x || !x.bytes) throw new Error((x && x.erro) || 'a foto não está no PDF'); return { bytes: x.bytes, w: x.w, h: x.h }; }); };
+    fn._rev = (f ? arqId(f) : '') + '#' + z.i + '#' + rot; return fn;
+  }
+  function pngGal(z) { var fn = function () { return X.fotGal(z.id); }; fn._rev = 'gal#' + z.id; return fn; }
+  function corpoSin(C, d, o) {
+    var P = o.P, H = o.H, m = d.m || {}, g = d.fot, M = o.M2.charAt(0).toUpperCase() + o.M2.slice(1), nP = 0;
+    H(2, 'O que mudou na sinalização em ' + o.M2);
+    if (d.mudM) {
+      o.TB('Serviços do mês, pela ' + o.mp + ' medição do contrato ' + o.num, d.mudM, 1);
+      var tem = function (k) { return d.mud.some(function (z) { return z.g === k; }); }, pi = tem('sinhpint'), ta = tem('sinhtacha');
+      if (!pi && !ta) P('Não houve serviço de pintura nem de tachas no mês.'); else if (!pi) P('Não houve serviço de pintura no mês.'); else if (!ta) P('Não houve serviço de tachas no mês.');
+    } else o.MAO('o que mudou na sinalização (' + o.sem + ')');
+    if (g && ((g.l || []).length || (g.gal || []).length)) {
+      C.push({ t: 'quebra' }); H(2, 'Registro fotográfico dos serviços do mês');
+      var ORD = ['Antes', 'Durante', 'Depois'], cb = 'RELATÓRIO FOTOGRÁFICO · SERVIÇOS DE ' + o.M2.toUpperCase(), fl = [];
+      for (var i = 0; i < (g.l || []).length; i += 2) {
+        var par = g.l.slice(i, i + 2), q = par.map(function (z) { return ORD.map(function (r) { return z.f.indexOf(r) < 0 ? null : { rot: 'FOTO ' + (++nP) + ' · ' + r.toUpperCase(), leg: z.s.toUpperCase() + ' · KM ' + br(z.km, 2), png: pngFoto(g, z, r) }; }); }), ln = [];
+        ORD.forEach(function (r, k) { if (q[0][k] || (q[1] && q[1][k])) ln.push([q[0][k], q[1] ? q[1][k] : null]); });
+        fl.push({ t: 'fotos', cab: cb, ln: ln, fonte: 'Fotos: Sinalisa Segurança Viária, relatório fotográfico da ' + o.mp + ' medição do contrato ' + o.num + (g.sei ? ' (SEI ' + g.sei + ')' : '') + '.' });
+      }
+      for (i = 0; i < (g.gal || []).length; i += 6) { var l6 = g.gal.slice(i, i + 6).map(function (z) { return { rot: 'FOTO ' + (++nP), leg: (z.t || 'Sinalização').toUpperCase() + (z.km != null ? ' · KM ' + br(z.km, 2) : '') + (z.d ? ' · ' + X.dBr(z.d) : ''), png: pngGal(z) }; }), l3 = []; for (var j = 0; j < l6.length; j += 2) l3.push([l6[j], l6[j + 1] || null]); fl.push({ t: 'fotos', cab: cb, ln: l3, fonte: 'Fotos: Consórcio Magna/Enecon.' }); }
+      fl.forEach(function (x, k) { x.quebra = k > 0; C.push(x); });
+      C.push({ t: 'quebra' });
+    } else { H(2, 'Registro fotográfico dos serviços do mês'); C.push({ t: 'mao', x: m.ns ? 'fotos dos serviços do mês (confira em Produto 06, Fotos do mês)' : 'fotos dos serviços do mês (' + o.sem + ')', bl: 1 }); }
+    H(2, 'Levantamento completo da sinalização');
+    P('O levantamento completo da sinalização da BR-230/PA foi feito em ' + LEV.ano + ', com registro fotográfico de cada placa, da pintura por quilômetro e das defensas. ' + (d.folhas ? 'As folhas vêm a seguir.' : 'As folhas constam do relatório da ' + LEV.med + 'ª medição e não se repetem aqui.'));
+    o.TB('Levantamento de ' + LEV.ano, T([420, 120], [cab(['Parte', 'Fotos'], 22)].concat(LEV.l.map(function (x) { return { h: 22, cels: [{ c: 0, t: x[0], al: 'l' }, { c: 1, t: mil(x[1]) }] }; }))), 1);
+    if (d.mudM) P('O que mudou na sinalização em ' + o.M2 + ' está no item 1.5.');
+    if (d.folhas) {
+      H(2, 'Condições iniciais do trecho BR-230'); C.push({ t: 'anexo', nome: 'Condições iniciais do trecho', ct: '393', det: 'a tabela das placas do levantamento de ' + LEV.ano });
+      H(2, 'Relatório fotográfico BR-230 sinalização horizontal e vertical'); C.push({ t: 'anexo', nome: 'Levantamento fotográfico da sinalização', ct: '393', det: 'as folhas de fotos do levantamento de ' + LEV.ano });
+    }
+  }
+
+  // --- na tela
+  function foto(x, k) { return x && x.mini ? '<img src="' + x.mini + '" alt="' + k + '">' : '<span class="sup-p6-sf">' + (x ? 'não abriu' : 'sem foto') + '</span>'; }
+  function cxFotos(iso, m) {
+    var a = arqs(iso), f = fotosG(iso, m, a), g = f.g, o9 = outro(iso, m, 'fotos'), ed = pode(iso) && !f.ok, t = m.ns.map(function (n) { return n + 'ª'; }).join(' e '), h = '<div class="sup-p6 sup-p6-f">' + cxPerdeu(iso) + cxOutro(o9, m), r = fRasc(iso, m), y = null;
+    if (f.mudou) h += '<p class="sup-nota sup-falta">A medição ou o relatório da Sinalisa mudou depois da última conferência: confira de novo.</p>';
+    if (a.lendo) return h + '<p class="sup-nota" role="status">Procurando o relatório fotográfico da Sinalisa na aba Arquivos…</p></div>';
+    if (a.ok) {
+      y = fotosLidas(iso, m, a);
+      if (y.erro) h += '<p class="sup-nota sup-falta" role="alert">Não deu para ler o relatório fotográfico da Sinalisa: ' + esc(y.erro) + '. ' + bt('ftenta', 'Tentar de novo') + '</p>';
+      else if (y.lendo) return h + '<p class="sup-nota" role="status">Lendo as fotos do relatório da ' + esc(t) + ' medição da Sinalisa…</p></div>';
+    } else h += '<p class="sup-nota sup-falta">O relatório fotográfico da ' + esc(t) + ' medição da Sinalisa ' + esc(a.txt || 'não foi achado') + '. Sem ele, use as fotos da Galeria.</p>' + (a.erro ? '<div class="sup-ms-lb">' + bt('ftenta', 'Tentar de novo') + '</div>' : '');
+    var l = (y && y.l) || [], nb = l.filter(function (z) { return !z.ok; }), us = l.filter(function (z) { return usada(z, r.x) !== false; }), falta = l.filter(function (z) { return usada(z, r.x) == null; }).length;
+    if (l.length) {
+      h += '<p class="sup-nota">O site leu o relatório fotográfico da ' + esc(t) + ' medição da Sinalisa, que já está na aba Arquivos: <b>' + pl(l.length, 'serviço', 'serviços') + ', ' + pl(l.reduce(function (n, z) { return n + z.f.length; }, 0), 'foto', 'fotos') + '</b>. ' + (nb.length ? 'Em ' + mil(l.length - nb.length) + ' o km e o serviço batem com a medição.' : 'O km e o serviço de todos batem com a medição.') + '</p>' + (y.aviso ? '<p class="sup-nota sup-falta">Confira: ' + esc(y.aviso) + '.</p>' : '');
+      var od = nb.concat(l.filter(function (z) { return z.ok; })), ve = tudoF ? od : od.slice(0, Math.max(4, nb.length + 1));
+      h += '<div class="sup-p6-fl">' + ve.map(function (z) {
+        var s = FT[arqId(a.arqs[z.a])].o.serv[z.i], u = usada(z, r.x), kk = z.a + '.' + z.i;
+        return '<div class="sup-p6-fs' + (z.ok ? '' : ' al') + '"><div class="sup-p6-ft">' + ['Antes', 'Durante', 'Depois'].map(function (k) { return '<figure>' + foto(s.fotos.filter(function (x) { return x.rot === k; })[0], k + ', ' + esc(z.nome) + ', km ' + br(z.km, 2)) + '<figcaption>' + k + '</figcaption></figure>'; }).join('') + '</div><div class="sup-p6-fd"><b>' + esc(z.nome) + '</b><small>km ' + br(z.km, 2) + '</small>' +
+          (z.ok ? '<span class="sup-sel ok">bate com a medição</span>' : '<span class="sup-sel ' + (u == null ? 'az">a conferir' : u ? 'ok">vai no relatório' : 'cin">fora do relatório') + '</span><p class="sup-nota">' + (z.kmDif ? 'O km muda de uma foto para a outra no PDF.' : 'A medição de ' + esc(X.mesNome(iso).split(' ')[0]) + ' não tem ' + esc(oque(z)) + ' perto deste km.') + '</p>' + (ed ? '<div class="sup-ms-lb">' + ['usa|Usar', 'fora|Deixar de fora'].map(function (q) { q = q.split('|'); return '<button type="button" class="btn small" data-s="p6-f' + q[0] + '" data-v="' + kk + '" aria-pressed="' + (r.x[kk] === q[0]) + '"' + (grav ? ' disabled' : '') + '>' + q[1] + '</button>'; }).join('') + '</div>' : '')) + '</div></div>';
+      }).join('') + '</div>' + (od.length > ve.length || tudoF && od.length > 4 ? '<p class="sup-nota">' + (tudoF ? '' : 'Mais ' + pl(od.length - ve.length, 'serviço', 'serviços') + '. ') + '<button type="button" class="sup-lnk" data-s="p6-ftudo" aria-expanded="' + tudoF + '">' + (tudoF ? 'Mostrar menos' : 'Ver todos') + '</button></p>' : '');
+    }
+    if (window.SupP06Fotos) { var sf = y && y.erro ? [] : semFoto(m, us); if (sf.length || r.gal.length || !l.length) h += '<div class="sup-ms-lcx sup-p6-gx">' + (sf.length ? '<p><b>Medidos em ' + esc(X.mesNome(iso).split(' ')[0]) + ' e sem foto:</b> ' + esc(sf.join(', ').replace(/, ([^,]*)$/, ' e $1')) + '.</p>' : '') + cxGal(iso, m, r, ed) + '</div>'; }
+    else if (!a.ok) { X.fotLib().then(function () { X.redes(); }, function () { }); }
+    if (f.ok) return h + quem(g) + (pode(iso) ? '<div class="sup-ms-lb">' + bt('mudar', 'Mudar', ' data-v="fotos"') + '</div>' : '') + '</div>';
+    if (!ed) return h + '</div>';
+    var nada = !us.length && !r.gal.length;
+    return h + '<div class="sup-ms-lb">' + btGuarda('fotos', o9, falta > 0 || nada || !!(y && y.erro), m) + (R && R.fotos && !o9 ? bt('volta', txVolta(iso, m, 'fotos'), ' data-v="fotos"') : '') + (falta ? '<span class="sup-nota">' + (falta === 1 ? 'Falta decidir 1 serviço' : 'Falta decidir ' + falta + ' serviços') + '</span>' : nada ? '<span class="sup-nota">Escolha ao menos uma foto</span>' : '') + '</div></div>';
+  }
+  function oque(z) { var r = window.SupP06Fotos.regra(z.s); return r ? r[2].replace(/ nov[oa]s?$/, '').toLowerCase() : 'este serviço'; }
+  function cxGal(iso, m, r, ed) {
+    var n = r.gal.length, h = n ? '<p><b>Da Galeria:</b> ' + pl(n, 'foto escolhida', 'fotos escolhidas') + '.</p>' : ''; if (!ed) return h;
+    h += '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-gal" aria-expanded="' + galAb + '"' + (grav ? ' disabled' : '') + '>' + (galAb ? 'Fechar a Galeria' : 'Escolher na Galeria') + '</button></div>'; if (!galAb) return h;
+    if (!GAL) { GAL = {}; var z9 = GAL; X.galeria(CT).then(function (l) { if (l == null) z9.sem = 1; else z9.l = l; }, function (e) { z9.erro = X.erroTxt(e); }).then(function () { X.redes(); }); }
+    if (GAL.erro) return h + '<p class="sup-falta">Não deu para ler a Galeria: ' + esc(GAL.erro) + '. ' + bt('ftenta', 'Tentar de novo') + '</p>'; if (GAL.sem) return h + '<p>Este acesso não vê a Galeria da equipe.</p>'; if (!GAL.l) return h + '<p role="status">Lendo a Galeria…</p>';
+    var pe = periodo(m, iso), l = GAL.l.filter(function (z) { var d = dLoc(z.em); return !z.del && d >= pe[0] && d <= pe[1]; }), id = r.gal.map(function (z) { return z.id; });
+    if (!l.length) return h + '<p>A Galeria não tem foto do 709 de ' + esc(X.dBr(pe[0])) + ' a ' + esc(X.dBr(pe[1])) + '.</p>';
+    return h + '<div class="sup-p6-gal">' + l.map(function (z) { var on = id.indexOf(z.id) >= 0, tx = (z.desc || z.ponto || 'Foto') + (z.km != null ? ', km ' + br(z.km, 2) : '') + ', ' + X.dBr(dLoc(z.em)); return '<button type="button" data-s="p6-galf" data-v="' + esc(z.id) + '" aria-pressed="' + on + '" aria-label="' + esc(tx) + '"' + (grav ? ' disabled' : '') + '><span class="nc-ft" data-foto="' + esc(z.id) + '"><img alt=""></span><small>' + (z.km != null ? 'km ' + br(z.km, 2) + ' · ' : '') + esc(X.dBr(dLoc(z.em)).slice(0, 5)) + '</small></button>'; }).join('') + '</div>';
+  }
+  function cxLev(iso) {
+    var fo = levFolhas(iso), g = guardado(iso).lev, ed = pode(iso), b = function (v, t, on) { return '<button type="button" data-s="p6-lev" data-v="' + v + '" aria-pressed="' + on + '"' + (grav ? ' disabled' : '') + '>' + t + '</button>'; };
+    return '<div class="sup-p6 sup-p6-f"><p class="sup-nota">Fica guardado uma vez, com a data. Todo relatório cita; só leva as folhas quando você pedir.</p><p class="sup-p6-lt"><b>Levantamento de ' + LEV.ano + '</b> <span class="sup-nota">' + LEV.l.map(function (x) { return mil(x[1]) + ' ' + x[2]; }).join(' · ') + '</span></p>' +
+      (ed ? '<div class="sup-seg" role="group" aria-label="Neste relatório">' + b('cita', 'Só citar neste relatório', !fo) + b('folhas', 'Levar as folhas (' + LEV.pags + ' páginas)', fo) + '</div>' : '<p class="sup-nota">' + (fo ? 'Este relatório leva as folhas em anexo.' : 'Este relatório só cita o levantamento.') + '</p>') +
+      (fo ? '<p class="sup-nota">Pedido por ' + esc(g.por || '?') + (g.em ? ' em ' + esc(dia(g.em)) : '') + '. Envie em Relatórios e anexos os PDFs da tabela das placas e das folhas de fotos.</p>' : '') +
+      '<div class="sup-ms-lcx sup-p6-gx"><p><b>É de ' + LEV.ano + '.</b> O Termo de Referência pede ao menos uma inspeção por placa por ano. Falta um levantamento novo.</p></div></div>';
+  }
+  function acaoFotos(a, v, iso, m) {
+    if (a === 'p6-ftudo') { tudoF = !tudoF; return X.desenha(); }
+    if (a === 'p6-ftenta') { tenta(); ftM = null; X.fotTenta(); return X.desenha(); }
+    if (a === 'p6-lev') {
+      if (grav || !iso || !pode(iso) || levFolhas(iso) === (v === 'folhas')) return; grav = true; X.desenha();
+      return X.grava(CT, iso, function (d) { d.p06 = d.p06 && typeof d.p06 === 'object' ? d.p06 : {}; d.p06.lev = { folhas: v === 'folhas', por: X.nome(), em: new Date().toISOString() }; }).then(function () { X.toast(v === 'folhas' ? 'O relatório leva as folhas do levantamento.' : 'O relatório só cita o levantamento.', 4000); }, function (e) { X.toast('Não deu para gravar: ' + X.erroTxt(e) + '.', 6000); }).then(function () { grav = false; X.desenha(); X.foco('.sup-p6 [data-s="p6-lev"][aria-pressed="true"]'); });
+    }
+    if (!m.ns || grav || !pode(iso)) return;
+    if (a === 'p6-gal') { galAb = !galAb; X.desenha(); if (galAb && X.minis) X.minis(); return; }
+    var r = rasc(iso, m, 'fotos');
+    if (a === 'p6-fusa' || a === 'p6-ffora') r.x[v] = a.slice(4);
+    else if (a === 'p6-galf') { var i = r.gal.map(function (z) { return z.id; }).indexOf(v), z = ((GAL && GAL.l) || []).filter(function (y) { return y.id === v; })[0]; if (i >= 0) r.gal.splice(i, 1); else if (z) r.gal.push({ id: z.id, km: z.km, d: dLoc(z.em), t: String(z.desc || z.ponto || '').slice(0, 80) }); }
+    X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s="' + a + '"][data-v="' + v + '"]'); if (galAb && X.minis) X.minis();
+  }
+
   // ---------------------------------------------------------------- o miolo do Word, na ordem do relatório enviado
   function corpo(bs, rf) {
     var C = [], por = {}; bs.forEach(function (x) { por[x.k3] = x; });
@@ -325,8 +513,7 @@ window.SupP06 = function (X) {
     C.push({ t: 'mapa', ct: '709' }, { t: 'leg', tipo: 'Figura', x: 'Mapa de Localização' });
     if (a.insp) C.push({ t: 'quebra' }); H(2, 'Serviços Inspecionados');
     if (a.insp) { if (!a.inspOk) CF('as marcas por trecho vieram da medição ' + mp + ' do 709 e ninguém confirmou ainda (Produto 06, Serviços inspecionados)'); TB('Serviços Inspecionados', a.insp, 3); } else MAO('serviços inspecionados por trecho (' + sem + ')');
-    H(2, 'Condições Iniciais do Trecho BR-230'); C.push({ t: 'anexo', nome: 'Condições iniciais do trecho', ct: '393', det: 'a tabela das placas do levantamento da equipe' });
-    H(2, 'Relatório Fotográfico BR-230 Sinalização Horizontal e Vertical'); C.push({ t: 'anexo', nome: 'Levantamento fotográfico da sinalização', ct: '393', det: 'as folhas de fotos da equipe' });
+    corpoSin(C, por.sin.cd, { P: P, H: H, TB: TB, MAO: MAO, M2: M2, mp: mp, num: num, iso: iso, sem: sem });
     H(1, 'EXECUTORA'); H(2, 'Lote ÚNICO');
     H(3, 'Dados da empresa (Sinalisa Segurança Viária LTDA)'); C.push({ t: 'tab', m: d.emp, larg: 8400 });
     H(3, 'Registro de Campo (RDO)'); C.push({ t: 'anexo', nome: 'Diário de obra', ct: '709' }); OBS();
@@ -355,13 +542,13 @@ window.SupP06 = function (X) {
   // ---------------------------------------------------------------- as duas conferências na tela
   function pode(iso) { return X.pode() && !X.entregue(iso); }
   function bt(a, t, x, cls, dis) { return '<button type="button" class="btn small' + (cls ? ' ' + cls : '') + '" data-s="p6-' + a + '"' + (x || '') + (dis || grav ? ' disabled' : '') + '>' + t + '</button>'; }
-  function caixa(k, iso) { var m = mes(iso); return m.ns ? k === 'p6insp' ? cxMarcas(iso, m) : cxCheck(iso, m) : ''; }
+  function caixa(k, iso) { var m = mes(iso); return m.ns ? k === 'p6insp' ? cxMarcas(iso, m) : k === 'p6mes' ? cxFotos(iso, m) : k === 'p6lev' ? cxLev(iso) : cxCheck(iso, m) : k === 'p6lev' ? cxLev(iso) : ''; }
   // outra pessoa conferiu enquanto esta respondia: mostra quem foi e só troca com um toque dito
   function outro(iso, m, qual) { var g = guardado(iso)[qual]; return R && R.iso === iso && R.mp === m.mp && R[qual] && g && String(g.em || '') !== String((R.em || {})[qual] || '') ? g : null; }
   function cxOutro(o, m) { return o ? '<p class="sup-nota sup-falta" role="alert">' + esc(o.por || 'Outra pessoa') + ' conferiu enquanto você respondia' + (o.em ? ' (' + esc(dia(o.em)) + ')' : '') + '. ' + (o.mp !== m.mp ? 'Foi por outra versão da medição do 709: leia a medição de novo antes de conferir.' : 'O que você marcou ainda não foi guardado.') + '</p>' : ''; }
   function btGuarda(qual, o, dis, m) { return o && o.mp !== m.mp ? bt('rele', 'Ler a medição de novo', '', 'primary') : o ? bt('volta', 'Ficar com a de ' + esc(o.por || 'outra pessoa'), ' data-v="' + qual + '"', 'primary') + bt('ok-' + qual, grav ? 'Gravando…' : 'Trocar pela minha', ' data-t="troca"', '', dis) : bt('ok-' + qual, grav ? 'Gravando…' : 'Está certo', '', 'primary', dis); }
   function cxPerdeu(iso) { return perdeu && perdeu === iso ? '<p class="sup-nota sup-falta" role="alert">A medição do 709 mudou enquanto você respondia: o que ainda não tinha sido guardado saiu. Confira de novo.</p>' : ''; }
-  function txVolta(iso, m, qual) { var g = guardado(iso)[qual]; return g && g.mp === m.mp ? 'Voltar ao que estava conferido' : qual === 'marcas' ? 'Voltar às da medição' : 'Desfazer as respostas'; }
+  function txVolta(iso, m, qual) { var g = guardado(iso)[qual]; return g && g.mp === m.mp ? 'Voltar ao que estava conferido' : qual === 'fotos' ? 'Desfazer as escolhas' : qual === 'marcas' ? 'Voltar às da medição' : 'Desfazer as respostas'; }
   function quem(o) { return '<p class="sup-nota sup-ok">✓ Conferido por ' + esc(o.por || '?') + (o.em ? ' em ' + esc(dia(o.em)) : '') + '. O relatório sai com estas respostas.</p>'; }
   function cxMarcas(iso, m) {
     var mk = marcas(iso, m), o9 = outro(iso, m, 'marcas'), ed = pode(iso) && !mk.ok, t = m.ns.map(function (n) { return n + 'ª'; }).join(' e '), tem = SNV.filter(function (s) { return todos || mk.x[s[0]] || m.x[s[0]]; }), n0 = SNV.length - tem.length;
@@ -396,14 +583,15 @@ window.SupP06 = function (X) {
   function rasc(iso, m, qual) {   // abre o rascunho do que vai mudar, a partir do que vale agora
     if (!R || R.iso !== iso || R.mp !== m.mp) R = { iso: iso, mp: m.mp, em: {} };
     perdeu = ''; if (!R[qual]) R.em[qual] = (guardado(iso)[qual] || {}).em || '';
-    if (!R[qual]) R[qual] = copia(qual === 'marcas' ? marcas(iso, m).x : check(iso, m).l);
+    if (!R[qual]) R[qual] = qual === 'fotos' ? fotosBase(iso, m) : copia(qual === 'marcas' ? marcas(iso, m).x : check(iso, m).l);
     return R[qual];
   }
-  function larga(qual) { if (!R) return; if (qual) delete R[qual]; if (!qual || (!R.marcas && !R.check)) R = null; }
+  function larga(qual) { if (!R) return; if (qual) delete R[qual]; if (!qual || (!R.marcas && !R.check && !R.fotos)) R = null; }
   function acao(a, b) {
     var iso = X.iso(), m = iso ? mes(iso) : {}, v = b.getAttribute('data-v') || '', k = b.getAttribute('data-k') || '';
     if (a === 'p6-todos') { todos = !todos; return X.desenha(); }
     if (a === 'p6-outras') { outras = !outras; return X.desenha(); }
+    if (/^p6-(f|gal|lev)/.test(a)) return acaoFotos(a, v, iso, m);
     if (!m.ns || grav || !pode(iso)) return;
     if (a === 'p6-marca') { var x = rasc(iso, m, 'marcas'), c = v.slice(0, 4), l = v.slice(4), t = x[c] || ''; t = t.indexOf(l) >= 0 ? t.replace(l, '') : t + l; if (t) x[c] = t; else delete x[c]; }
     else if (a === 'p6-st') { var y = rasc(iso, m, 'check'), z = y[k] = y[k] || {}; if (z.st === v) delete z.st; else z.st = v; if (!z.st || (z.st === 'sim') !== !!RUIM_SIM[k]) { delete z.nc; delete z.nct; } if (!z.st && !z.obs) delete y[k]; }
@@ -411,7 +599,7 @@ window.SupP06 = function (X) {
     else if (a === 'p6-mudar') rasc(iso, m, v);
     else if (a === 'p6-volta') larga(v);
     else if (a === 'p6-rele') { larga(); X.rele(CT); }
-    else if (a === 'p6-ok-marcas' || a === 'p6-ok-check') { var ql = a.slice(6), oq = outro(iso, m, ql); if (oq && (oq.mp !== m.mp || b.getAttribute('data-t') !== 'troca')) return X.desenha(); return guarda(iso, m, ql); }
+    else if (a === 'p6-ok-marcas' || a === 'p6-ok-check' || a === 'p6-ok-fotos') { var ql = a.slice(6), oq = outro(iso, m, ql); if (oq && (oq.mp !== m.mp || b.getAttribute('data-t') !== 'troca')) return X.desenha(); return guarda(iso, m, ql); }
     X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s^="p6-ok-"]:not([disabled]), .sup-p6 [data-s="p6-mudar"], .sup-p6 .sup-seg button, .sup-p6 button');
   }
   function campo(t) {
@@ -424,16 +612,17 @@ window.SupP06 = function (X) {
   }
   function guarda(iso, m, qual) {
     var q = qtds(m), v, er = '';
-    if (qual === 'marcas') v = copia(marcas(iso, m).x);
+    if (qual === 'fotos') { v = fotosGuarda(iso, m); if (!v) return; }
+    else if (qual === 'marcas') v = copia(marcas(iso, m).x);
     else {
       v = copia(check(iso, m).l); if (faltam(q, v).length) return;
       CK.forEach(function (g) { g[1].forEach(function (p) { var y = v[p[0]]; if (!y) return; if (y.nct != null && (typeof y.nc !== 'number' || !isFinite(y.nc) || y.nc < 0)) er = er || 'escreva só o número em "Não conforme": ' + p[1]; else if (y.nc != null && q[p[0]] && q[p[0]].q && y.nc > q[p[0]].q + TOL) er = er || 'o não conforme passa da quantidade medida: ' + p[1]; else if (y.st && (y.st === 'sim') === !!RUIM_SIM[p[0]] && y.nc == null && !String(y.obs || '').trim()) er = er || 'diga quanto não está conforme ou escreva uma observação: ' + p[1]; delete y.nct; if (y.obs) y.obs = y.obs.trim(); }); });
       if (er) { X.toast(er, 7000); return; }
     }
     grav = true; X.desenha();
-    X.grava(CT, iso, function (d) { d.p06 = d.p06 && typeof d.p06 === 'object' ? d.p06 : {}; var o = { mp: m.mp, por: X.nome(), em: new Date().toISOString() }; o[qual === 'marcas' ? 'x' : 'l'] = v; d.p06[qual] = o; })
-      .then(function () { larga(qual); X.toast(qual === 'marcas' ? 'Serviços inspecionados conferidos.' : 'Check list conferido.', 4000); }, function (e) { X.toast('Não deu para gravar: ' + X.erroTxt(e) + '.', 6000); })
+    X.grava(CT, iso, function (d) { d.p06 = d.p06 && typeof d.p06 === 'object' ? d.p06 : {}; var o = { mp: m.mp, por: X.nome(), em: new Date().toISOString() }; if (qual === 'fotos') Object.keys(v).forEach(function (y) { o[y] = v[y]; }); else o[qual === 'marcas' ? 'x' : 'l'] = v; d.p06[qual] = o; })
+      .then(function () { larga(qual); X.toast(qual === 'marcas' ? 'Serviços inspecionados conferidos.' : qual === 'fotos' ? 'Fotos do mês conferidas.' : 'Check list conferido.', 4000); }, function (e) { X.toast('Não deu para gravar: ' + X.erroTxt(e) + '.', 6000); })
       .then(function () { grav = false; X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s="p6-mudar"], .sup-p6 [data-s="p6-ok-' + qual + '"]'); });
   }
-  return { blocos: blocos, corpo: corpo, caixa: caixa, acao: acao, campo: campo, mudei: mudei, larga: function () { R = null; perdeu = ''; todos = outras = false; }, tenta: tenta, _t: { mes: mes, qtds: qtds, partes: partes, limpa: limpa, SNV: SNV, EXT: EXT, CK: CK } };
+  return { blocos: blocos, corpo: corpo, caixa: caixa, acao: acao, campo: campo, mudei: mudei, larga: function () { R = null; perdeu = ''; todos = outras = tudoF = galAb = false; }, sai: function () { FT = {}; GAL = null; }, tenta: tenta, _t: { mes: mes, qtds: qtds, partes: partes, limpa: limpa, SNV: SNV, EXT: EXT, CK: CK } };
 };

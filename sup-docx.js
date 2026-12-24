@@ -258,6 +258,19 @@
         anexos.push({ ct: it.ct, nome: it.nome, paginas: 0 });
         saida[pos] = par('<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/>', T('[Anexo · ' + it.nome + ' · CT ' + it.ct + ']', { b: true })) +
           par('<w:spacing w:after="240"/><w:jc w:val="center"/>', T(it.det || 'As páginas do mês entram aqui no PDF final (aba Arquivos do contrato).', { i: true, sz: 20 }));
+      } else if (it.t === 'fotos') {   // v458: folha de fotos (duas colunas; ln = [[foto, foto]…], cada foto { rot, leg, png } ou null)
+        var wF = Math.floor(LARG / 2), fF = 'Calibri', cF = function (t, o) { return par('<w:spacing w:before="' + (o.a || 0) + '" w:after="' + (o.d || 0) + '" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="' + (o.al || 'center') + '"/>', run(t, { f: o.f || fF, b: o.b, sz: o.sz })); };
+        var tc = function (x, w, sp, fill) { return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (sp ? '<w:gridSpan w:val="2"/>' : '') + '<w:shd w:val="clear" w:color="auto" w:fill="' + (fill || 'FFFFFF') + '"/><w:vAlign w:val="center"/></w:tcPr>' + x + '</w:tc>'; };
+        var ims = []; it.ln.forEach(function (l, li) { l.forEach(function (c, ci) { if (c) ims.push({ c: c, k: li + ',' + ci }); }); });
+        var pI = {}, fim = function () {
+          var brd = '<w:tblBorders>' + ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (b) { return '<w:' + b + ' w:val="single" w:sz="4" w:space="0" w:color="000000"/>'; }).join('') + '</w:tblBorders>', tr = function (x) { return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + x + '</w:tr>'; };
+          saida[pos] = (it.quebra ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : '') + '<w:tbl><w:tblPr><w:tblW w:w="' + wF * 2 + '" w:type="dxa"/><w:jc w:val="center"/>' + brd + '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="40" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid><w:gridCol w:w="' + wF + '"/><w:gridCol w:w="' + wF + '"/></w:tblGrid>' +
+            tr(tc(cF(it.cab, { b: true, sz: 20, a: 60, d: 60 }), wF * 2, true, 'EEEEEE')) + it.ln.map(function (l, li) {
+              return tr([0, 1].map(function (ci) { return tc(cF(l[ci] ? l[ci].rot : '', { b: true, sz: 16, a: 20, d: 20 }), wF, false, l[ci] ? 'DDDDDD' : ''); }).join('')) + tr([0, 1].map(function (ci) { return tc(l[ci] ? cF(l[ci].leg, { sz: 16, a: 20 }) + pI[li + ',' + ci] : cF('', { sz: 16 }), wF); }).join(''));
+            }).join('') + '</w:tbl>' + cF(it.fonte || '', { f: 'Times New Roman', sz: 18, a: 80, d: 0, al: 'left' });
+        };
+        ims.forEach(function (x) { fila = fila.then(function () { return x.c.png(); }).then(decodifica).then(function (png) { pI[x.k] = imagem(png, wF - 300, x.c.rot + ' · ' + x.c.leg, 1920000); }).catch(function (er) { avisos.push(x.c.rot + ', ' + x.c.leg + ': a foto não entrou (' + (er && er.message || er) + ').'); pI[x.k] = falta(x.c.rot + ', ' + x.c.leg); }); });
+        fila = fila.then(fim);
       } else if (it.t === 'img') {
         var wi = Math.min(it.larg || larg(), larg()), li = limite();
         fila = fila.then(function () { return typeof it.png === 'function' ? it.png() : it.png; }).then(decodifica).then(function (png) { saida[pos] = imagem(png, wi, it.nome, li); }).catch(function (er) {

@@ -6925,6 +6925,12 @@
       oaeApagar: function (oae, id, versao) { return readOnly() ? Promise.reject(new Error('só consulta nesta aba')) : window.Banco.supOaeApagar(banco.login.codigo, oae, id, versao); },
       oaeApaga: function () { return nivel() >= 3 && !readOnly(); },
       // v377: as fotos da Galeria tiradas nesta OAE (a leitura das fotos da equipe, que serve 5 minutos) e abrir uma delas
+      // v458: as fotos de um contrato inteiro (as do mês do P06) e as miniaturas delas na tela
+      ctFotos: function (cid) {
+        if (!fotosEqPode()) return Promise.resolve(null);
+        return Promise.resolve(fotosEq.arr && !fotosEqVelha() ? fotosEq.arr : fotosPtLer(cid, '')).then(function (l) { return (l || []).filter(function (f) { return f && f.contrato_id === cid; }).map(function (f) { return { id: f.id, em: f.tirada_em || f.enviada_em || '', km: f.km != null && isFinite(Number(f.km)) ? Number(f.km) : null, desc: f.descricao || '', ponto: f.ponto_nome || '', del: f.situacao === 'deletada' || !!f.deletada_em }; }); });
+      },
+      minis: function () { if (!ncMiniT) ncMiniT = setTimeout(ncMinis, 0); },
       oaeFotos: function (cid, pid, forca) {   // v381: forca = lê a Galeria agora (a NC não aceita foto apagada há pouco); a falha rejeita
         if (!fotosEqPode()) return Promise.resolve(null);
         // v425 (O19): a lista da equipe inteira só se já está lida e nova; senão, lê só as fotos desta OAE (no iPhone, a lista toda pesava)
@@ -11530,8 +11536,8 @@
     var k = cid + '|' + pid, o = fotosPt[k];
     if (!forca && o && o.p && (o.erro ? Date.now() - o.falhou <= 60000 : !o.arr || Date.now() - o.em < 300000)) return o.erro ? Promise.reject(o.erro) : o.p;
     var eu = fotosPt[k] = { em: Date.now(), p: null, arr: o ? o.arr : null, erro: null, falhou: 0 };
-    eu.p = window.Galeria.listarTodas(window.Banco, banco.login.codigo, 'todas', { cid: cid, pid: pid }).then(function (arr) {
-      arr = (arr || []).filter(function (f) { return f && f.contrato_id === cid && f.ponto_id === pid; });   // proteção: fica só o ponto (o banco sem a migração 45 recusa o filtro, tratado abaixo)
+    eu.p = window.Galeria.listarTodas(window.Banco, banco.login.codigo, 'todas', { cid: cid, pid: pid || null }).then(function (arr) {   // v458: sem ponto, as do contrato inteiro
+      arr = (arr || []).filter(function (f) { return f && f.contrato_id === cid && (!pid || f.ponto_id === pid); });   // proteção: fica só o ponto (o banco sem a migração 45 recusa o filtro, tratado abaixo)
       eu.arr = arr; eu.em = Date.now(); return arr;
     }, function (e) {
       if (e && (e.pg === 'PGRST202' || e.status === 404)) { delete fotosPt[k]; return fotosEqLer(); }   // função sem os parâmetros novos

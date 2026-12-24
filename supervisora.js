@@ -2148,7 +2148,18 @@
     }
     // ---------------- v457 (prancha P06 · 3 do canvas dos 17 produtos): Produto 06 pelo site, primeira parte. As regras, a tela e o miolo do Word
     // ficam em sup-p06.js; aqui só a ponte. O PDF pronto da equipe (ext-06, no Pacote) continua valendo e, quando existe, é ele que vai.
-    var p6 = null;
+    var p6 = null, CT709 = 'ct-709', scP = {}, leitorP = null;
+    function comScript(src, g) {
+      if (window[g]) return Promise.resolve(window[g]); if (scP[src]) return scP[src];
+      return scP[src] = new Promise(function (ok, no) { var sc = document.createElement('script'); sc.src = src; sc.onload = function () { if (window[g]) ok(window[g]); else no(new Error('o leitor não carregou')); }; sc.onerror = function () { sc.remove(); no(new Error('sem sinal para carregar o leitor')); }; document.head.appendChild(sc); }).catch(function (e) { delete scP[src]; throw e; });
+    }
+    function comPdfLeitor() {   // o pdf.js do site (o mesmo dos PDFs prontos)
+      if (!leitorP) leitorP = import(new URL('lib/pdf-leitor.js', document.baseURI).href).then(function (L) { L.GlobalWorkerOptions.workerSrc = new URL('lib/pdf-leitor-trab.js', document.baseURI).href; return L; }).catch(function () { leitorP = null; throw new Error('não deu para carregar o leitor de PDF: confira a internet'); });
+      return leitorP;
+    }
+    function fotoP6(blob) {   // a foto da Galeria no tamanho da folha
+      return createImageBitmap(blob).then(function (bm) { var e = Math.min(1, 1200 / Math.max(bm.width, bm.height)), c = document.createElement('canvas'); c.width = Math.round(bm.width * e); c.height = Math.round(bm.height * e); c.getContext('2d').drawImage(bm, 0, 0, c.width, c.height); if (bm.close) bm.close(); return new Promise(function (ok, no) { c.toBlob(function (b) { if (!b) return no(new Error('a foto não abriu')); b.arrayBuffer().then(function (a) { ok({ bytes: new Uint8Array(a), w: c.width, h: c.height }); }, no); }, 'image/jpeg', 0.88); }); });
+    }
     function P6() {
       if (!p6) p6 = window.SupP06({
         ctX: ctX, val: val, prazo: prazo, dias: dias, dBr: dBr, dinheiro: dinheiro, kmN: kmN, numCt: numCt, fichaSiac: fichaSiac, mesNome: mesNome, esc: esc, p14: p14, descServ: descServ,
@@ -2160,6 +2171,12 @@
         iso: function () { var rf = relRef(); return rf ? rf.iso : ''; }, pode: function () { return api.pode() && mesLido(); }, entregue: function (iso) { return !!medEntregue(chuvaN(iso)); }, nome: api.nome, toast: api.toast, erroTxt: erroTxt,
         desenha: function () { if (f && f.isConnected) desenha('manter'); }, mudou: function (v) { sujo = v || Object.keys(ajR).length > 0; },
         passado: relPassado, rele: function (cid) { delete pvDados[cid]; pvErr[cid] = ''; pvVai[cid] = false; pvCarrega(cid); },
+        // v458: as fotos do mês. O relatório fotográfico da Sinalisa é o anexo "fotos" do 709 (o da aba Arquivos, o escolhido em "Usar como" ou o enviado aqui)
+        fotArq: function (iso) { var rf = relRef(); return !anxPode() ? { txt: 'não aparece para este acesso' } : !rf || rf.iso !== iso ? { lendo: 1 } : anxSit({ nome: 'Relatório fotográfico', ct: '709' }, rf, '06'); },
+        fotLib: function () { return Promise.all([comScript('sup-p06-fotos.js', 'SupP06Fotos'), comPdfLeitor()]).then(function (r) { return { S: r[0], L: r[1] }; }); },
+        fotBaixa: function (dono, f9) { return anxBaixa(ctX(dono.id) || dono, f9, '', anxSess(), false, true); }, fotTenta: function () { Object.keys(anxDocs).forEach(function (k) { if (anxDocs[k].estado === 'erro') delete anxDocs[k]; }); },
+        galeria: function (cid) { return api.ctFotos ? api.ctFotos(cid) : Promise.resolve(null); }, minis: function () { if (api.minis) api.minis(); },
+        fotGal: function (id) { return api.ctFotos(CT709).then(function () { return api.oaeFotoArquivo(id); }).then(fotoP6); },
         foco: function (q) { var ae = document.activeElement, x = f && f.isConnected && (!ae || ae === document.body) ? f.querySelector(q) : null; if (x) x.focus({ preventScroll: true }); },
         grava: function (cid, iso, mudar) {
           var row = mesRow(cid, iso), d = JSON.parse(JSON.stringify((row && row.dados) || {})), v0 = row ? row.versao : 0; mudar(d);
