@@ -6288,7 +6288,7 @@
     var p = k == null || !s ? null : (c.pontos || []).find(function (q) { return q.serv && k >= Math.min(q.kmIni, q.kmFim) - 1e-6 && k < Math.max(q.kmIni, q.kmFim); });
     return p ? { c: c, p: p, s: s, key: key, k: k, ja: comQtd(oaeSt(p.serv[key])) } : null;
   }
-  function levNc(z) {
+  function levNcPoe(z) {
     var o = levNcOnde(z.t, z.km), fid = Date.now().toString(36) + Math.random().toString(36).slice(2, 8), cod = banco.login && banco.login.codigo;
     if (!o) return Promise.reject(new Error('o km não está nos segmentos do 709'));
     var um = { pl: 'Placa', de: 'Defensa', pi: 'Pintura' }[z.t], mot = (z.mot || []).filter(function (x) { return x !== 'Outro'; }).map(minus1);
@@ -6298,21 +6298,30 @@
     var item = { id: fid, nome: z.nome, blob: new Blob([z.buf], { type: 'image/jpeg' }), pastas: [ctPasta(o.c), o.p.nome || 'Ponto sem nome'], pastaAntiga: ctPastaAntiga(o.c), enviar: false,
       descricao: [ctNome(o.c), 'Ponto ' + (o.p.nome || ''), 'km ' + fmtKm(z.km) + (z.lado ? ' ' + z.lado : ''), z.lat != null ? z.lat + ', ' + z.lng : '', d.toLocaleString('pt-BR'), desc].filter(Boolean).join('\n'),
       meta: { cid: o.c.id, pid: o.p.id, pnome: o.p.nome || null, lote: ctNome(o.c), km: Math.round(o.k * 1000) / 1000, lat: z.lat == null ? null : z.lat, lng: z.lng == null ? null : z.lng, em: z.em, desc: desc, nc: { cid: o.c.id, pid: o.p.id, svc: o.key } } };
+    // a NC nasce já, antes da cópia da foto: se o app fechar neste instante, ela está no aparelho; a foto entra em seguida
+    var c = o.c, p = o.p, key = o.key, ch = rascChave(c.id, p.id, key), novo = !rascLer()[ch], antes = p.serv[key] ? clone(p.serv[key]) : null, sv = o.ja ? clone(p.serv[key]) : { st: 'DN', desde: hojeDia(), nid: ncNovoId() };
+    var n = String(sv.n || '').trim(), so = z.num || 'km ' + fmtKm(z.km) + (z.lado ? ' ' + z.lado : ''), nums = levNcNums(n, um), curto = false;
+    // 140: o tamanho do campo "O que é e onde". Enquanto cabe, o km e o defeito de cada uma; cheio, só os números (o resto está em cada foto)
+    var tenta = n ? [/^\S+s /.test(n) && nums ? '' : n + '; ' + oque, nums ? um + 's ' + nums.concat([so]).join(', ') : '', n + '; ' + so] : [um + ' ' + oque, um + ' ' + cab], cabe = tenta.filter(function (x) { return x && x.length <= 140; })[0];
+    if (cabe) sv.n = cabe; else if (n) curto = true; else sv.n = tenta[0].slice(0, 140);
+    if (z.t === 'pl' && (!o.ja || sv.q != null)) sv.q = (Number(sv.q) || 0) + 1;   // a quantidade é em placas; na defensa (m) e na pintura (m²), quem salva escreve
+    function poe() { p.serv[key] = sv; rascAbreJa(c, p, key); afterEdit('set-st', c, true); flushSave(); if (c === active() && !visaoOn && !medicoesOn) rerenderPoint(p); }
+    poe();
     return (driveQ && z.buf ? driveQ.add([item]).then(function () { return true; }, function () { return false; }) : Promise.resolve(false)).then(function (temFoto) {
-      if (!banco.login || banco.login.codigo !== cod || !(o = levNcOnde(z.t, z.km))) throw new Error('o acesso mudou no meio');   // o estado pode ter sido relido do banco: acha de novo
-      var c = o.c, p = o.p, key = o.key, antes = p.serv[key] ? clone(p.serv[key]) : null, sv = o.ja ? clone(p.serv[key]) : { st: 'DN', desde: hojeDia(), nid: ncNovoId() }, n = String(sv.n || '').trim(), so = z.num || 'km ' + fmtKm(z.km) + (z.lado ? ' ' + z.lado : ''), nums = levNcNums(n, um), curto = false;
-      // 140: o tamanho do campo "O que é e onde". Enquanto cabe, o km e o defeito de cada uma; cheio, só os números (o resto está em cada foto)
-      var tenta = n ? [/^\S+s /.test(n) && nums ? '' : n + '; ' + oque, nums ? um + 's ' + nums.concat([so]).join(', ') : '', n + '; ' + so] : [um + ' ' + oque, um + ' ' + cab], cabe = tenta.filter(function (x) { return x && x.length <= 140; })[0];
-      if (cabe) sv.n = cabe; else if (n) curto = true; else sv.n = tenta[0].slice(0, 140);
-      if (z.t === 'pl' && (!o.ja || sv.q != null)) sv.q = (Number(sv.q) || 0) + 1;   // a quantidade é em placas; na defensa (m) e na pintura (m²), quem salva escreve
-      if (temFoto) sv.fotos = (Array.isArray(sv.fotos) ? sv.fotos : []).concat([fid]);
-      p.serv[key] = sv;
-      rascAbreJa(c, p, key);
-      afterEdit('set-st', c, true);
-      if (c === active() && !visaoOn && !medicoesOn) rerenderPoint(p);
-      return { seg: p.nome || '', ja: o.ja, foto: temFoto, curto: curto, volta: { cid: c.id, pid: p.id, key: key, antes: antes, depois: clone(sv), foto: temFoto ? fid : '' } };
+      if (temFoto) {
+        // o estado pode ter sido relido do banco no meio: acha de novo, e só põe a foto se ainda é a mesma NC
+        c = contractById(c.id); p = c && c.pontos.find(function (q) { return q.id === o.p.id; });
+        var at = p && p.serv[key];
+        if (!banco.login || banco.login.codigo !== cod || !at || !comQtd(oaeSt(at)) || at.nid !== sv.nid || !rascDono()) { temFoto = false; driveQ.apagar([fid]).catch(function () { /* fica no aparelho */ }); }
+        else { sv = clone(at); sv.fotos = (Array.isArray(sv.fotos) ? sv.fotos : []).concat([fid]); poe(); }
+      }
+      var rd = rascLer()[ch];
+      return { seg: o.p.nome || '', ja: o.ja, foto: temFoto, curto: curto, nada: !rd, volta: { cid: o.c.id, pid: o.p.id, key: key, novo: novo, base: rd && rd.a ? clone(rd.a) : null, antes: antes, depois: clone(sv), foto: temFoto ? fid : '' } };
     });
   }
+  // uma por vez: a segunda placa espera a foto da primeira entrar (o Desfazer de uma não leva a foto da outra)
+  var levNcFila = Promise.resolve();
+  function levNc(z) { var r = levNcFila.then(function () { return levNcPoe(z); }); levNcFila = r.catch(function () { }); return r; }
   // os números que já estão no texto, se ele foi escrito por aqui; texto mexido por alguém devolve null (e não é reescrito)
   function levNcNums(n, um) {
     if (n.indexOf(um + 's ') === 0) { var l = n.slice(um.length + 2).split(', '), ok = true, r = []; l.forEach(function (x) { if (/^\d{4}$/.test(x) || /^km [\d.]+,\d\d( L[ED])?$/.test(x)) r.push(x); else ok = false; }); return ok ? r : null; }
@@ -6322,10 +6331,12 @@
   }
   // o Desfazer da placa: se o rascunho ainda é o que ela deixou, volta ao que era; se já foi salvo ou mudado, a tela só avisa
   function levNcVolta(v) {
-    var c = contractById(v.cid), p = c && c.pontos.find(function (q) { return q.id === v.pid; }), ch = rascChave(v.cid, v.pid, v.key);
-    if (!p || !rascLer()[ch] || !ncIgual(p.serv[v.key], v.depois)) return 'mudou';
-    p.serv[v.key] = v.antes ? clone(v.antes) : { st: 'NV' };
-    afterEdit('set-st', c, true);
+    var c = contractById(v.cid), p = c && c.pontos.find(function (q) { return q.id === v.pid; }), ch = rascChave(v.cid, v.pid, v.key), m = rascLer(), d = m[ch];
+    // (revisão) outra pessoa mexeu nesta NC no banco: devolver o texto de antes passaria por cima da dela
+    if (!p || !d || 'a0' in d || !ncIgual(p.serv[v.key], v.depois) || !ncIgual(d.a, v.base)) return 'mudou';
+    if (v.novo) { p.serv[v.key] = d.a ? clone(d.a) : { st: 'NV' }; delete m[ch]; rascGravar(m); }   // o rascunho nasceu desta placa: sai inteiro
+    else p.serv[v.key] = v.antes ? clone(v.antes) : { st: 'NV' };
+    afterEdit('set-st', c, true); flushSave();
     if (c === active() && !visaoOn && !medicoesOn) rerenderPoint(p);
     if (v.foto && driveQ) driveQ.apagar([v.foto]).catch(function () { /* fica no aparelho */ });   // a cópia feita só para esta NC
     return 'ok';

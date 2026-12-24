@@ -333,7 +333,7 @@ window.LevCampo = function (X) {
     var nc = d.sit === 'in' && v.nc && X.ncOnde && X.ncOnde(v.t, kmV) ? { t: v.t, num: x ? num(x[0]) : '', km: kmV, lado: d.lado, mot: d.mot, obs: d.obs || '', buf: v.buf, nome: d.nome, em: em, lat: d.lat, lng: d.lng } : null;
     tx2(z).then(function () {
       if (nc && z.uid === X.uid()) ncAbre(nc, z);
-      guardando = false; if (z.uid === X.uid()) F[z.lev + '|' + id] = leve(z); if (g !== ger) return; ultima = kmV; lsPoe(); ult = { lev: v.lev, id: id, em: em, tx: (x ? num(x[0]) : 'a nova, km ' + km2(kmV)) + ': ' + { ad: 'adequada', 'in': 'inadequada', fo: 'não está mais lá' }[d.sit] }; larga(); alvo = ''; fixo = false; desenha(true); X.toast(x ? num(x[0]) + ' guardada.' : 'Guardada como nova.', 2500); X.muda(); bomba();
+      guardando = false; if (z.uid === X.uid()) F[z.lev + '|' + id] = leve(z); if (g !== ger) return; ultima = kmV; lsPoe(); ult = { lev: v.lev, id: id, em: em, tx: (x ? num(x[0]) : 'a nova, km ' + km2(kmV)) + ': ' + { ad: 'adequada', 'in': 'inadequada', fo: 'não está mais lá' }[d.sit] }; larga(); alvo = ''; fixo = false; desenha(true); X.toast(x ? num(x[0]) + ' guardada.' : 'Guardada como nova.', 2500); if (!nc && v.nc && d.sit === 'in') X.toast('A placa foi guardada, mas a não conformidade não abriu. Abra pelo contrato 709.', 8000); X.muda(); bomba();
     }, function () { guardando = false; if (g !== ger) return; v.erroG = true; desenha(); X.toast('O celular não deixou guardar (sem espaço?). Nada foi perdido: libere espaço e toque de novo.', 8000); });
   }
   // v462: a vista já está guardada; agora a não conformidade, em rascunho (nada sobe sem o Salvar do 709). ncU: para o Desfazer
@@ -342,7 +342,8 @@ window.LevCampo = function (X) {
     var u = ncU = { lev: z.lev, id: z.id, em: z.d.em }, g = gp;
     u.p = X.nc(nc).then(function (r) {
       if (g !== gp) return; u.volta = r.volta;
-      X.toast((r.ja ? 'Entrou na não conformidade do 709 (' : 'Não conformidade em rascunho no 709 (') + r.seg + ').' + (r.foto ? '' : ' A foto não coube no celular: ponha pela Galeria.') + (r.curto ? ' O texto dela está cheio: confira.' : '') + ' Ela só vale depois de Salvar, no contrato 709.', 6000);
+      if (r.nada) return X.toast('A não conformidade do 709 (' + r.seg + ') já está com o texto cheio, e a foto não coube no celular: escreva esta placa lá.', 8000);
+      X.toast((r.ja ? 'Entrou na não conformidade do 709 (' : 'Não conformidade em rascunho no 709 (') + r.seg + ').' + (r.foto ? '' : ' A foto não coube no celular: tire outra por lá, em Tirar foto.') + (r.curto ? ' O texto dela está cheio: confira.' : '') + ' Ela só vale depois de Salvar, no contrato 709.', 6000);
     }, function (e) { if (g === gp) X.toast('A placa foi guardada, mas a não conformidade não abriu: ' + ((e && e.message) || 'erro') + '. Abra pelo contrato 709.', 8000); });
   }
   function ncDesfaz(u) {
