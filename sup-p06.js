@@ -30,7 +30,7 @@ window.SupP06 = function (X) {
     ['Acompanhamento da Manutenção', [['m1', 'A capina foi realizada de forma adequada?'], ['m2', 'As defensas metálicas estão limpas?'], ['m3', 'A manutenção e a limpeza da sinalização horizontal está adequada?'], ['m4', 'A manutenção e a limpeza da sinalização vertical está adequada?'], ['m5', 'A manutenção das tachas e tachões está adequada?']]]];
   var RUIM_SIM = { d6: 1, d7: 1 };   // nestas duas, "sim" é que é o problema
   var esc = X.esc;
-  var R = null, oc = {}, grav = false, perdeu = '', todos = false, outras = false, tudoF = false, galAb = false, trocaAb = false, FT = {}, GAL = null, ftM = null;   // R: o que a pessoa mudou e ainda não guardou { iso, mp, marcas, check, em: a conferência que valia quando ela começou }
+  var R = null, oc = {}, grav = false, perdeu = '', todos = false, outras = false, tudoF = false, galAb = false, trocaAb = false, LV = null, lvVai = false, lvErro = '', FT = {}, GAL = null, ftM = null;   // R: o que a pessoa mudou e ainda não guardou { iso, mp, marcas, check, em: a conferência que valia quando ela começou }
 
   function br(v, c) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: c, maximumFractionDigits: c }); }
   function qtx(q) { var v = Math.round(q * 1000) / 1000; return br(v, Math.abs(v * 100 - Math.round(v * 100)) > 1e-6 ? 3 : 2); }
@@ -492,12 +492,19 @@ window.SupP06 = function (X) {
     if (!l.length) return h + '<p>A Galeria não tem foto do 709 de ' + esc(X.dBr(pe[0])) + ' a ' + esc(X.dBr(pe[1])) + '.</p>';
     return h + '<div class="sup-p6-gal">' + l.map(function (z) { var on = id.indexOf(z.id) >= 0, tx = (z.desc || z.ponto || 'Foto') + (z.km != null ? ', km ' + br(z.km, 2) : '') + ', ' + X.dBr(dLoc(z.em)); return '<button type="button" data-s="p6-galf" data-v="' + esc(z.id) + '" aria-pressed="' + on + '" aria-label="' + esc(tx) + '"' + (grav ? ' disabled' : '') + '><span class="nc-ft" data-foto="' + esc(z.id) + '"><img alt=""></span><small>' + (z.km != null ? 'km ' + br(z.km, 2) + ' · ' : '') + esc(X.dBr(dLoc(z.em)).slice(0, 5)) + '</small></button>'; }).join('') + '</div>';
   }
+  // v459: as fotos do levantamento, por tipo e km (sup-p06-lev.js, carregado quando o bloco abre)
+  function levFotos() {
+    if (!X.levPode()) return '<p class="sup-nota">Este acesso não vê as fotos do levantamento, que ficam nos documentos do Drive.</p>';
+    if (LV) return LV.html(); if (lvErro) return '<p class="sup-falta">Não deu para abrir as fotos: ' + esc(lvErro) + '. ' + bt('lvabre', 'Tentar de novo') + '</p>';
+    if (!lvVai) { lvVai = true; X.levLib().then(function (F) { LV = F({ baixa: X.levBaixa, erroTxt: X.erroTxt, toast: X.toast, kmN: X.kmN }); }).catch(function (e) { lvErro = X.erroTxt(e); }).then(function () { lvVai = false; X.redes(); }); }
+    return '<p role="status">Abrindo as fotos…</p>';
+  }
   function cxLev(iso) {
     var fo = levFolhas(iso), g = guardado(iso).lev, ed = pode(iso), b = function (v, t, on) { return '<button type="button" data-s="p6-lev" data-v="' + v + '" aria-pressed="' + on + '"' + (grav ? ' disabled' : '') + '>' + t + '</button>'; };
     return '<div class="sup-p6 sup-p6-f"><p class="sup-nota">Fica guardado uma vez, com a data. Todo relatório cita; só leva as folhas quando você pedir.</p><p class="sup-p6-lt"><b>Levantamento de ' + LEV.ano + '</b> <span class="sup-nota">' + LEV.l.map(function (x) { return mil(x[1]) + ' ' + x[2]; }).join(' · ') + '</span></p>' +
       (ed ? '<div class="sup-seg" role="group" aria-label="Neste relatório">' + b('cita', 'Só citar neste relatório', !fo) + b('folhas', 'Levar as folhas (' + LEV.pags + ' páginas)', fo) + '</div>' : '<p class="sup-nota">' + (fo ? 'Este relatório leva as folhas em anexo.' : 'Este relatório só cita o levantamento.') + '</p>') +
       (fo ? '<p class="sup-nota">Pedido por ' + esc(g.por || '?') + (g.em ? ' em ' + esc(dia(g.em)) : '') + '. Envie em Relatórios e anexos os PDFs da tabela das placas e das folhas de fotos.</p>' : '') +
-      '<div class="sup-ms-lcx sup-p6-gx"><p><b>É de ' + LEV.ano + '.</b> O Termo de Referência pede ao menos uma inspeção por placa por ano. Falta um levantamento novo.</p></div></div>';
+      '<div class="sup-ms-lcx sup-p6-gx"><p><b>É de ' + LEV.ano + '.</b> O Termo de Referência pede ao menos uma inspeção por placa por ano. Falta um levantamento novo.</p></div>' + levFotos() + '</div>';
   }
   function acaoFotos(a, v, iso, m) {
     if (a === 'p6-ftudo') { tudoF = !tudoF; X.desenha(); return X.foco('.sup-p6 [data-s="p6-ftudo"]', true); }
@@ -609,6 +616,8 @@ window.SupP06 = function (X) {
     var iso = X.iso(), m = iso ? mes(iso) : {}, v = b.getAttribute('data-v') || '', k = b.getAttribute('data-k') || '';
     if (a === 'p6-todos') { todos = !todos; return X.desenha(); }
     if (a === 'p6-outras') { outras = !outras; return X.desenha(); }
+    if (a === 'p6-lvabre') { lvErro = ''; return X.desenha(); }
+    if (/^p6-lv/.test(a)) { if (LV) LV.acao(a, v); return; }
     if (/^p6-(f|gal|lev)/.test(a)) return acaoFotos(a, v, iso, m);
     if (!m.ns || grav || !pode(iso)) return;
     if (a === 'p6-marca') { var x = rasc(iso, m, 'marcas'), c = v.slice(0, 4), l = v.slice(4), t = x[c] || ''; t = t.indexOf(l) >= 0 ? t.replace(l, '') : t + l; if (t) x[c] = t; else delete x[c]; }
@@ -620,7 +629,8 @@ window.SupP06 = function (X) {
     else if (a === 'p6-ok-marcas' || a === 'p6-ok-check' || a === 'p6-ok-fotos') { var ql = a.slice(6), oq = outro(iso, m, ql); if (oq && (oq.mp !== m.mp || b.getAttribute('data-t') !== 'troca')) return X.desenha(); return guarda(iso, m, ql); }
     X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s^="p6-ok-"]:not([disabled]), .sup-p6 [data-s="p6-mudar"], .sup-p6 .sup-seg button, .sup-p6 button');
   }
-  function campo(t) {
+  function campo(t, fim) {
+    if (t.getAttribute('data-p6') === 'levkm') { if (LV && fim) LV.campo(t); return; }
     var iso = X.iso(), m = iso ? mes(iso) : {}, k = t.getAttribute('data-k'); if (!m.ns || !pode(iso)) return;
     var y = rasc(iso, m, 'check'), z = y[k] = y[k] || {};
     if (t.getAttribute('data-p6') === 'obs') { z.obs = t.value.slice(0, 200); if (!z.obs.trim()) delete z.obs; }
@@ -642,5 +652,5 @@ window.SupP06 = function (X) {
       .then(function () { larga(qual); X.toast(qual === 'marcas' ? 'Serviços inspecionados conferidos.' : qual === 'fotos' ? 'Fotos do mês conferidas.' : 'Check list conferido.', 4000); }, function (e) { X.toast('Não deu para gravar: ' + X.erroTxt(e) + '.', 6000); })
       .then(function () { grav = false; X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s="p6-mudar"], .sup-p6 [data-s="p6-ok-' + qual + '"]', true); });
   }
-  return { blocos: blocos, corpo: corpo, caixa: caixa, acao: acao, campo: campo, mudei: mudei, larga: function () { R = null; perdeu = ''; todos = outras = tudoF = galAb = trocaAb = false; }, sai: function () { FT = {}; GAL = ftM = null; }, tenta: tenta, _t: { mes: mes, qtds: qtds, partes: partes, limpa: limpa, SNV: SNV, EXT: EXT, CK: CK } };
+  return { blocos: blocos, corpo: corpo, caixa: caixa, acao: acao, campo: campo, mudei: mudei, larga: function () { R = null; perdeu = ''; todos = outras = tudoF = galAb = trocaAb = false; }, sai: function () { FT = {}; GAL = ftM = null; if (LV) LV.sai(); }, tenta: tenta, _t: { mes: mes, qtds: qtds, partes: partes, limpa: limpa, SNV: SNV, EXT: EXT, CK: CK } };
 };
