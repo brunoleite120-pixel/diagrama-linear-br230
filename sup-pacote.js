@@ -300,7 +300,7 @@
     }
 
     // v463: sem PDF próprio, vale o do produto escolhido em Relatórios e anexos (um laudo para as sondagens, ou o P15I com o P15J): d.mesmo diz qual
-    function extDrv(id, n, iso) { var d = drv('ext-' + id, n, false), de = !d.arqs && !d.erro && !d.lendo && !d.semAcesso ? X.extMesmoDe(id, iso) : '', d2 = de ? drv('ext-' + de, n, false) : null; return d2 && (d2.arqs || d2.erro) ? Object.assign({}, d2, { mesmo: de }) : d; }
+    function extDrv(id, n, iso) { var d = drv('ext-' + id, n, false), de = !d.arqs && !d.erro && !d.lendo && !d.semAcesso ? X.extMesmoDe(id, iso) : '', d2 = de ? drv('ext-' + de, n, false) : null; var r = d2 && (d2.arqs || d2.erro) ? Object.assign({}, d2, { mesmo: de }) : d; return r.erro ? Object.assign({}, r, { erro: X.extAv(r.erro) }) : r; }
     // v429 (A2): um produto de fora está ok se não se aplica, ou se se aplica e tem o PDF de fora (P06 da equipe; P09/P14A de um mês antigo) ou,
     // no P06, no P09 e no P14A, o PDF final de todas as linhas do passo 3 no banco, nenhum velho
     function extOk(x) { return x.ap === false || (x.ap === true && (!!x.d.arqs || !!(x.site && x.site.ok && !(x.id === '06' && (x.d.erro || x.d.lendo))))); }
