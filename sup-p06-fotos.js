@@ -10,13 +10,15 @@
   // junta os pedaços do nome do serviço: o Excel parte a palavra no meio da célula ("Recomposiçã" + "o")
   function junta(l) { return l.map(function (z) { return z.t; }).join(' ').replace(/\s+/g, ' ').replace(/ç[ãõ] (o|es)\b/g, function (m) { return m.replace(' ', ''); }).trim(); }
   function monta(pags) {
-    var o = { med: null, contrato: '', serv: [], soltas: 0 };
+    var o = { med: null, contrato: '', serv: [], soltas: 0, perd: 0 };
     pags.forEach(function (p, pi) {
       var todo = p.tx.map(function (z) { return z.t; }).join(' '), m;
       if (o.med == null && (m = /(\d{1,3})\s*ª/.exec(todo))) o.med = Number(m[1]);
       if (!o.contrato && (m = /(\d{5}\/\d{4})/.exec(todo))) o.contrato = m[1];
       var marc = p.tx.filter(function (z) { return ROT[z.t.trim().toUpperCase()]; }).map(function (z) { return { y: z.y, r: ROT[z.t.trim().toUpperCase()] }; }).sort(function (a, b) { return a.y - b.y; });
       var gr = p.im.filter(function (i) { return i.x1 - i.x0 > p.w * 0.17 && i.y1 - i.y0 > p.h * 0.08 && (i.x1 - i.x0) / (i.y1 - i.y0) < 3; });
+      // cada foto tem o rótulo "Coordenadas" embaixo: rótulo a mais é foto que o leitor não achou
+      var rot0 = p.tx.filter(function (z) { return /^\s*coordenadas\s*$/i.test(z.t); }).length; if (rot0 > gr.length) o.perd += rot0 - gr.length;
       [0, 1].forEach(function (c) {
         var col = gr.filter(function (i) { return ((i.x0 + i.x1) / 2 > p.w / 2) === !!c; }).sort(function (a, b) { return a.y0 - b.y0; }), at = null;
         col.forEach(function (i, k) {
@@ -25,14 +27,14 @@
           var t = em.map(function (z) { return z.t; }).join(' '), kms = t.match(/(?:^|\s)(\d{3},\d{2,3})(?=\s|$)/g), co = (t.match(/(?:^|\s)-?(\d{1,2},\d{4,8})(?=\s|$)/g) || []).map(function (x) { return num(x.trim()); });
           var sv = junta(em.filter(function (z) { return z.x > i.x0 + L * 0.6 && !/^(servi[çc]o|coordenadas|localiza[çc][ãa]o|km)$/i.test(z.t.trim()) && /[a-zà-ú]{2}/i.test(z.t); }));
           var r = marc.filter(function (z) { return z.y < i.y0 + 6; }).pop(), rot = r ? r.r : ORD[k % 3];
-          if (!at || at.fotos.some(function (f) { return f.rot === rot; })) { at = { pg: pi + 1, serv: '', km: null, co: [], kms: [], fotos: [] }; o.serv.push(at); }
+          if (!at || at.fotos.some(function (f) { return f.rot === rot; })) { at = { pg: pi + 1, serv: '', km: null, co: [], kms: [], nomes: [], fotos: [] }; o.serv.push(at); }
           at.fotos.push({ rot: rot, pg: pi, id: i.id });
           if (kms) at.kms.push(num(kms[kms.length - 1].trim()));
-          if (sv) at.serv = sv; if (co.length >= 2) at.co = co.slice(0, 2);
+          if (sv) { at.nomes.push(sv); at.serv = sv; } if (co.length >= 2) at.co = co.slice(0, 2);
         });
       });
     });
-    o.serv.forEach(function (s) { s.fotos.sort(function (a, b) { return ORD.indexOf(a.rot) - ORD.indexOf(b.rot); }); s.km = s.kms.length ? s.kms[s.kms.length - 1] : null; s.kmDif = s.kms.some(function (k) { return Math.abs(k - s.km) > 0.005; }); });
+    o.serv.forEach(function (s) { s.fotos.sort(function (a, b) { return ORD.indexOf(a.rot) - ORD.indexOf(b.rot); }); s.km = s.kms.length ? s.kms[s.kms.length - 1] : null; s.kmDif = s.kms.some(function (k) { return Math.abs(k - s.km) > 0.005; }); s.nomeDif = s.nomes.some(function (n) { return nome(n) !== nome(s.serv); }); });
     var bons = o.serv.filter(function (s) { return s.serv && s.km != null; }); o.soltas = o.serv.length - bons.length; o.serv = bons;
     return o;
   }
@@ -64,32 +66,33 @@
     var tar = L.getDocument({ data: bytes.slice(), verbosity: 0, disableFontFace: true, isEvalSupported: false, enableXfa: false, stopAtErrors: false });
     return tar.promise.then(function (d) {
       if (d.numPages > 80) throw new Error('o PDF tem ' + d.numPages + ' páginas: não parece o relatório fotográfico do mês');
-      var P = [], pgs = [], c = Promise.resolve();
-      for (var i = 1; i <= d.numPages; i++) (function (i) {
-        c = c.then(function () { return d.getPage(i); }).then(function (p) {
-          var vp = p.getViewport({ scale: 1 }); pgs[i - 1] = p;
-          return Promise.all([p.getTextContent(), p.getOperatorList()]).then(function (r) {
-            P[i - 1] = { w: vp.width, h: vp.height, im: lugares(r[1], L.OPS, vp), tx: r[0].items.filter(function (z) { return z.str && z.str.trim(); }).map(function (z) { var q = vp.convertToViewportPoint(z.transform[4], z.transform[5]); return { x: q[0], y: q[1], t: z.str }; }) };
-          });
-        });
-      })(i);
-      return c.then(function () {
-        var o = monta(P), f = Promise.resolve();
-        o.serv.forEach(function (s) { s.fotos.forEach(function (x) {
-          f = f.then(function () { return pega(pgs[x.pg], x.id); }).then(function (im) {
-            var cv = noCanvas(im), e = Math.min(1, 1200 / cv.width), g = cv; if (e < 1) { g = tela(Math.round(cv.width * e), Math.round(cv.height * e)); g.getContext('2d').drawImage(cv, 0, 0, g.width, g.height); }
-            var mi = tela(240, Math.round(240 * cv.height / cv.width)); mi.getContext('2d').drawImage(cv, 0, 0, mi.width, mi.height);
-            x.w = g.width; x.h = g.height; x.mini = mi.toDataURL('image/jpeg', 0.75); return jpg(g, 0.9);
-          }).then(function (b) { x.bytes = b; delete x.id; }, function (er) { x.erro = (er && er.message) || 'a foto não abriu'; delete x.id; });
-        }); });
-        return f.then(function () { return o; });
-      });
+      // uma página por vez: lê, tira as fotos e solta a memória antes da seguinte (o celular não aguenta todas abertas)
+      var o = { med: null, contrato: '', serv: [], soltas: 0, perd: 0 }, c = Promise.resolve();
+      var solta = function (cv) { if (cv) { cv.width = 0; cv.height = 0; } };
+      var uma = function (p, i) {
+        var vp = p.getViewport({ scale: 1 });
+        return Promise.all([p.getTextContent(), p.getOperatorList()]).then(function (r) {
+          var y = monta([{ w: vp.width, h: vp.height, im: lugares(r[1], L.OPS, vp), tx: r[0].items.filter(function (z) { return z.str && z.str.trim(); }).map(function (z) { var q = vp.convertToViewportPoint(z.transform[4], z.transform[5]); return { x: q[0], y: q[1], t: z.str }; }) }]), f = Promise.resolve();
+          if (o.med == null) o.med = y.med; if (!o.contrato) o.contrato = y.contrato; o.soltas += y.soltas; o.perd += y.perd;
+          y.serv.forEach(function (s) { s.pg = i; o.serv.push(s); s.fotos.forEach(function (x) {
+            f = f.then(function () { return pega(p, x.id); }).then(function (im) {
+              var cv = noCanvas(im), e = Math.min(1, 1200 / cv.width), g = cv; if (e < 1) { g = tela(Math.round(cv.width * e), Math.round(cv.height * e)); g.getContext('2d').drawImage(cv, 0, 0, g.width, g.height); }
+              var mi = tela(240, Math.round(240 * cv.height / cv.width)); mi.getContext('2d').drawImage(cv, 0, 0, mi.width, mi.height);
+              x.w = g.width; x.h = g.height; x.mini = mi.toDataURL('image/jpeg', 0.75); solta(mi); if (g !== cv) solta(cv);
+              return jpg(g, 0.9).then(function (b) { solta(g); return b; }, function (er) { solta(g); throw er; });
+            }).then(function (b) { x.bytes = b; delete x.id; }, function (er) { x.erro = (er && er.message) || 'a foto não abriu'; delete x.id; });
+          }); });
+          return f;
+        }).then(function () { try { p.cleanup(); } catch (e) { /* a página ainda desenha: solta no fim, com o documento */ } });
+      };
+      for (var i = 1; i <= d.numPages; i++) (function (i) { c = c.then(function () { return d.getPage(i); }).then(function (p) { return uma(p, i); }); })(i);
+      return c.then(function () { return o; });
     }).then(function (o) { return tar.destroy().then(function () { return o; }, function () { return o; }); }, function (e) { var x = function () { throw e; }; return tar.destroy().then(x, x); });
   }
 
   // ---------------------------------------------------------------- o nome do serviço e a conferência com a medição
   // [o que está escrito no PDF, o nome do serviço na medição do 709, o nome para o relatório]
-  var REGRAS = [[/marco/, /marco quil/, 'Marco quilométrico novo'], [/adve/, /^placa de advert/, 'Placa de advertência nova'], [/regulament/, /^placa de regulament/, 'Placa de regulamentação nova'], [/indica[çc]/, /^placa de indica/, 'Placa de indicação nova'],
+  var REGRAS = [[/marco/, /marco quil/, 'Marco quilométrico novo'], [/adve/, /^placa de advert/, 'Placa de advertência nova'], [/regulament/, /^placa de regulament/, 'Placa de regulamentação nova'], [/indica[çc]/, /^placa (de indica|em aço, pel|aérea)/, 'Placa de indicação nova'],
     [/ro[çc]ada.*defensa/, /^roçada/, 'Roçada nas defensas'], [/ro[çc]ada.*placa/, /^roçada/, 'Roçada nas placas'], [/ro[çc]ada/, /^roçada/, 'Roçada'], [/defensa dupla/, /^defensa.*dupla/, 'Defensa dupla nova'], [/defensa simples/, /^defensa.*simples/, 'Defensa simples nova'], [/ancoragem/, /^ancoragem/, 'Ancoragem de defensa'],
     [/recomposi.*placa/, /^recomposição de placa/, 'Recomposição de placa'], [/pintura manual/, /setas|zebrad/, 'Pintura manual'], [/(manuten|recompos).*(sinaliza|silaniza|pintura)/, /^manutenção.*pintura/, 'Recomposição da pintura'], [/pintura de faixa/, /pintura de faixa/, 'Pintura de faixa'],
     [/tach[õo]/, /^tachão/, 'Tachões novos'], [/tacha/, /^tacha /, 'Tachas novas'], [/suporte/, /^suporte/, 'Suporte de placa']];

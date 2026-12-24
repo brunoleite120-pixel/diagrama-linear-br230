@@ -58,7 +58,7 @@ window.SupP06 = function (X) {
     X.ocorr(CT, ini, fim).then(function (l) { clearTimeout(prazo); oc[k] = { l: Array.isArray(l) ? l : [] }; }, function (e) { clearTimeout(prazo); oc[k] = { erro: (e && e.message) || 'erro' }; }).then(function () { X.redes(); });
     return o;
   }
-  function tenta() { Object.keys(oc).forEach(function (k) { if (oc[k].erro) delete oc[k]; }); Object.keys(FT).forEach(function (k) { if (FT[k].erro) delete FT[k]; }); if (GAL && GAL.erro) GAL = null; }
+  function tenta() { Object.keys(oc).forEach(function (k) { if (oc[k].erro) delete oc[k]; }); Object.keys(FT).forEach(function (k) { if (FT[k].erro || (FT[k].o && FT[k].o.serv.some(function (s) { return s.fotos.some(function (x) { return x.erro; }); }))) delete FT[k]; }); if (GAL && GAL.erro) GAL = null; }
   function letra(g, nome) {
     if (g === 'sinhpint') return /setas|zebrad/i.test(nome) ? 'n' : 'a';
     return { sinhtacha: 'h', sinvplaca: 'v', defensa: 'd', faixadom: 'm', cerca: 'm' }[g] || '';
@@ -333,9 +333,9 @@ window.SupP06 = function (X) {
   }
   function modMudou(l) { var L = [cab(['Serviço', 'Quantidade', 'km (primeiro ao último trecho)'], 22)]; l.forEach(function (z) { L.push({ h: 22, cels: [{ c: 0, t: z.nome, al: 'l' }, { c: 1, t: br(z.q, Math.abs(z.q - Math.round(z.q)) < TOL ? 0 : 2) + ' ' + un(z.un).replace(/^und$/, 'un') }, { c: 2, t: z.km }] }); }); return T([360, 110, 170], L); }
   function resMudou(l) {
-    var s = function (g, re, u) { return l.reduce(function (a, z) { return a + (z.g === g && re.test(z.nome) && (!u || z.un === u) ? z.q : 0); }, 0); }, o = [], p = s('sinvplaca', /^(placa|marco)/i, 'un'), d = s('defensa', /^defensa/i), f = s('sinhpint', /./, 'm2'), t = s('sinhtacha', /./, 'un'), r = s('faixadom', /^roçada/i);
-    if (p) o.push(pl(Math.round(p), 'placa nova', 'placas novas')); if (d) o.push(mil(d) + ' m de defensa'); if (f) o.push(mil(f) + ' m² de pintura'); if (t) o.push(pl(Math.round(t), 'tacha', 'tachas')); if (r && o.length < 2) o.push(qtx(r) + ' ha de roçada');
-    return o.length ? o.slice(0, 3).join(', ').replace(/, ([^,]*)$/, ' e $1') : pl(l.length, 'serviço', 'serviços') + ' na medição';
+    var s = function (g, re, u) { return l.reduce(function (a, z) { return a + (z.g === g && re.test(z.nome) && (!u || z.un === u) ? z.q : 0); }, 0); }, o = [], p = s('sinvplaca', /^(placa|marco)/i, 'un'), d = s('defensa', /^defensa/i), f = s('sinhpint', /./, 'm2'), t = s('sinhtacha', /^tacha /i, 'un'), tc = s('sinhtacha', /^tachão/i, 'un'), r = s('faixadom', /^roçada/i);
+    if (p) o.push(pl(Math.round(p), 'placa nova', 'placas novas')); if (d) o.push(mil(d) + ' m de defensa'); if (f) o.push(mil(f) + ' m² de pintura'); if (t) o.push(pl(Math.round(t), 'tacha', 'tachas')); if (tc) o.push(pl(Math.round(tc), 'tachão', 'tachões')); if (r && o.length < 2) o.push(qtx(r) + ' ha de roçada');
+    if (!l.length) return 'nenhum serviço de sinalização na medição'; return o.length ? o.slice(0, 3).join(', ').replace(/, ([^,]*)$/, ' e $1') : pl(l.length, 'serviço', 'serviços') + ' na medição';
   }
   // --- o relatório da Sinalisa: o arquivo do Drive e o que já foi lido dele (fica só na memória)
   function arqs(iso) { return X.fotArq ? X.fotArq(iso) : { txt: 'este acesso não vê os documentos do Drive' }; }
@@ -344,19 +344,20 @@ window.SupP06 = function (X) {
   function lePdf(dono, f) {   // -> promessa das fotos do arquivo; um arquivo só é lido uma vez
     var k = arqId(f), z = FT[k]; if (z) return z.p;
     z = FT[k] = {};
-    z.p = Promise.all([X.fotLib(), X.fotBaixa(dono, f)]).then(function (r) { return r[0].S.ler(r[1], r[0].L); }).then(function (o) { if (!o.serv.length) throw new Error('não achei fotos com serviço e km neste PDF'); z.o = o; return o; });
+    z.p = Promise.all([X.fotLib(), X.fotBaixa(dono, f)]).then(function (r) { return r[0].S.ler(r[1], r[0].L).then(function (o) { if (!o.serv.length) throw new Error('não achei fotos com serviço e km neste PDF'); return o; }).catch(function (e) { z.nao = 1; throw e; }); }).then(function (o) { z.o = o; return o; });   // nao: o arquivo veio, mas não é o relatório que o site sabe ler
     z.p.then(function () { X.redes(); }, function (e) { var t = X.erroTxt(e); z.erro = /failed to fetch|networkerror|load failed/i.test(t) ? 'sem sinal de internet' : t; X.redes(); });
     return z.p;
   }
   // as fotos do mês comparadas com a medição: { lendo | erro | l: [{ a, i, s, nome, km, f, ok, cod }], aviso }
   function fotosLidas(iso, m, a) {
-    var l = [], lendo = 0, erro = '', av = [], S = window.SupP06Fotos;
+    var l = [], lendo = 0, erro = '', av = [], ruins = [], S = window.SupP06Fotos;
     a.arqs.forEach(function (f, j) {
-      lePdf(a.dono, f); var z = FT[arqId(f)]; if (z.erro) { erro = z.erro; return; } if (!z.o) { lendo = 1; return; }
-      if (z.o.med != null && m.ns.indexOf(z.o.med) < 0) av.push('o PDF diz que é da ' + z.o.med + 'ª medição'); if (z.o.contrato && z.o.contrato !== '00709/2021') av.push('o PDF é do contrato ' + z.o.contrato); if (z.o.soltas) av.push(pl(z.o.soltas, 'serviço ficou', 'serviços ficaram') + ' sem km ou sem nome no PDF');
-      z.o.serv.forEach(function (s, i) { l.push({ a: j, i: i, s: s.serv, nome: S.nome(s.serv), km: s.km, kmDif: s.kmDif, f: s.fotos.map(function (x) { return x.rot; }) }); });
+      lePdf(a.dono, f); var z = FT[arqId(f)]; if (z.erro && z.nao) { ruins.push({ nome: f.nome || '', txt: z.erro }); return; } if (z.erro) { erro = z.erro; return; } if (!z.o) { lendo = 1; return; }
+      if (z.o.med != null && m.ns.indexOf(z.o.med) < 0) av.push('o PDF diz que é da ' + z.o.med + 'ª medição'); if (z.o.contrato && z.o.contrato !== '00709/2021') av.push('o PDF é do contrato ' + z.o.contrato); if (z.o.soltas) av.push(pl(z.o.soltas, 'serviço ficou', 'serviços ficaram') + ' sem km ou sem nome no PDF'); if (z.o.perd) av.push(pl(z.o.perd, 'foto do PDF não foi achada', 'fotos do PDF não foram achadas'));
+      var nab = z.o.serv.reduce(function (n, s) { return n + s.fotos.filter(function (x) { return x.erro; }).length; }, 0); if (nab) { av.push(pl(nab, 'foto não abriu', 'fotos não abriram')); av.nab = 1; }
+      z.o.serv.forEach(function (s, i) { l.push({ a: j, i: i, s: s.serv, nome: S.nome(s.serv), km: s.km, kmDif: s.kmDif, nomeDif: s.nomeDif, f: s.fotos.map(function (x) { return x.rot; }) }); });
     });
-    if (erro) return { erro: erro }; if (lendo) return { lendo: 1 };
+    if (erro) return { erro: erro }; if (lendo) return { lendo: 1 }; if (!l.length) return { l: l, ruins: ruins, aviso: '' };
     var ch = m.mp + '#' + arqKey(a); if (ftM && ftM.ch === ch) return ftM;
     // as ocorrências da medição perto de cada foto; as fotos a menos de 5 km uma da outra pedem juntas
     var ks = l.map(function (z) { return z.km + 0.2; }).sort(function (x, y) { return x - y; }), fx = [], oc9 = [], nm = {};
@@ -364,8 +365,8 @@ window.SupP06 = function (X) {
     fx.forEach(function (x) { var q = ocorr(m.mp, Math.round((x[0] - 0.5) * 1000) / 1000, Math.round((x[1] + 0.5) * 1000) / 1000); if (q.lendo) lendo = 1; else if (q.erro) erro = q.erro; else oc9 = oc9.concat(q.l.filter(function (z) { return m.ns.indexOf(Number(z[0])) >= 0; })); });
     if (erro) return { erro: 'não deu para ler o km dos serviços do 709 (' + erro + ')' }; if (lendo) return { lendo: 1 };
     Object.keys(m.tot).forEach(function (c) { nm[c] = m.tot[c].nome; });
-    l.forEach(function (z) { var p = S.perto(z.s, z.km + 0.2, oc9, nm); z.ok = !!p && p.d <= S.PERTO && !z.kmDif; z.cod = p ? p.cod : ''; z.d = p ? p.d : null; });
-    return ftM = { ch: ch, l: l, aviso: av.join('; ') };
+    l.forEach(function (z) { var p = S.perto(z.s, z.km + 0.2, oc9, nm); z.ok = !!p && p.d <= S.PERTO + 1e-6 && !z.kmDif && !z.nomeDif; z.cod = p ? p.cod : ''; z.d = p ? p.d : null; });
+    return ftM = { ch: ch, l: l, ruins: ruins, aviso: av.join('; '), nab: av.nab };
   }
   // a conferência das fotos que vale agora: { ok, g } (g: o guardado)
   function fotosG(iso, m, a) { var g = guardado(iso).fotos, vale = g && m.ns && g.mp === m.mp && (!a.ok || arqKey(a) === (g.arq || '')); return { g: g, ok: !!vale && !(R && R.iso === iso && R.mp === m.mp && R.fotos), mudou: !!g && !vale }; }
@@ -375,8 +376,8 @@ window.SupP06 = function (X) {
   function fotosGuarda(iso, m) {
     var a = arqs(iso), y = a.ok ? fotosLidas(iso, m, a) : { l: [] }, r = fRasc(iso, m); if (!y.l || a.lendo || a.erro) return null;
     if (y.l.some(function (z) { return usada(z, r.x) == null; })) return null;
-    var us = y.l.filter(function (z) { return usada(z, r.x); }), nn = a.ok ? a.arqs.map(function (f) { var q = /^\[\d+\]-(\d+)_/.exec(f.nome || ''); return q ? q[1] : ''; }).filter(Boolean) : []; if (!us.length && !r.gal.length) return null;
-    return { arq: arqKey(a), arqs: a.ok ? a.arqs.map(function (f) { return { id: f.id, tamanho: f.tamanho, modificado: f.modificado || '', nome: f.nome }; }) : [], dono: a.ok ? a.dono.id : '', sei: nn.join(', '), l: us.map(function (z) { return { a: z.a, i: z.i, s: z.nome, km: z.km, f: z.f }; }), fora: y.l.filter(function (z) { return !usada(z, r.x); }).map(function (z) { return { a: z.a, i: z.i, s: z.nome, km: z.km }; }), gal: copia(r.gal) };
+    var us = y.l.filter(function (z) { return usada(z, r.x); }), nn = a.ok ? a.arqs.map(function (f) { var q = /^\[\d+\]-(\d+)_/.exec(f.nome || ''); return q ? q[1] : ''; }).filter(Boolean) : []; if (!us.length && !r.gal.length && !r.vazio) return null;
+    return { vazio: !us.length && !r.gal.length, arq: arqKey(a), arqs: a.ok ? a.arqs.map(function (f) { return { id: f.id, tamanho: f.tamanho, modificado: f.modificado || '', nome: f.nome }; }) : [], dono: a.ok ? a.dono.id : '', sei: nn.join(', '), l: us.map(function (z) { return { a: z.a, i: z.i, s: z.nome, km: z.km, f: z.f }; }), fora: y.l.filter(function (z) { return !usada(z, r.x); }).map(function (z) { return { a: z.a, i: z.i, s: z.nome, km: z.km }; }), gal: copia(r.gal) };
   }
   // os serviços medidos sem nenhuma foto (nem da Sinalisa, nem da Galeria com o serviço dito)
   function semFoto(m, us) {
@@ -392,10 +393,14 @@ window.SupP06 = function (X) {
     if (lei) bl.push({ k: 'p6mud', nome: 'O que mudou no mês', st: m.erro ? 'falta' : 'igual', lendo: !m.erro, naoLeu: !!m.erro, det: m.erro || 'lendo a medição do 709…' });
     else if (m.sem) bl.push({ k: 'p6mud', nome: 'O que mudou no mês', st: 'falta', det: 'a medição de ' + M2 + ' do 709 ainda não está no site' }, { k: 'p6mes', nome: 'Fotos do mês', st: 'falta', det: 'a medição de ' + M2 + ' do 709 ainda não está no site' });
     else {
-      d.mud = mudou(m); d.mudM = modMudou(d.mud); bl.push({ k: 'p6mud', nome: 'O que mudou no mês', st: 'auto', det: resMudou(d.mud), m: d.mudM });
-      var f = fotosG(iso, m, a), g = f.g, lid = !f.ok && a.ok && a.arqs.every(function (z) { var q = FT[arqId(z)]; return q && q.o; }) ? fotosLidas(iso, m, a).l || null : null, nb = lid ? lid.filter(function (z) { return !z.ok; }).length : 0;
-      if (f.ok) { d.fot = g; bl.push({ k: 'p6mes', nome: 'Fotos do mês', st: 'auto', rot: 'conferido', p06: 1, det: [g.l && g.l.length ? pl(g.l.length, 'serviço', 'serviços') + ', do relatório da Sinalisa' : '', g.gal && g.gal.length ? pl(g.gal.length, 'foto da Galeria', 'fotos da Galeria') : ''].filter(Boolean).join(' · ') + ' · conferido por ' + (g.por || '?') + (g.em ? ' em ' + dia(g.em) : '') }); }
-      else bl.push({ k: 'p6mes', nome: 'Fotos do mês', p06: 1, st: a.ok || a.lendo ? 'copia' : 'mao', rot: a.ok || a.lendo ? 'a conferir' : 'falta conferir', det: a.lendo ? 'procurando o relatório fotográfico da Sinalisa no Drive…' : !a.ok ? 'o relatório fotográfico da Sinalisa ' + (a.txt || 'não foi achado') : lid ? pl(lid.length, 'serviço', 'serviços') + ', do relatório da Sinalisa' + (nb ? '; ' + nb + (nb === 1 ? ' não bate' : ' não batem') : '') : 'do relatório fotográfico da ' + nn + ' medição da Sinalisa' + (f.mudou ? ' · mudou depois da conferência' : '') });
+      d.mud = mudou(m); d.vazio = !d.mud.length; if (!d.vazio) d.mudM = modMudou(d.mud); bl.push({ k: 'p6mud', nome: 'O que mudou no mês', st: 'auto', det: resMudou(d.mud), m: d.mudM });
+      if (d.vazio) bl.push({ k: 'p6mes', nome: 'Fotos do mês', st: 'auto', det: 'não houve serviço de sinalização no mês: nada a fotografar' });
+      else {
+      var f = fotosG(iso, m, a), g = f.g, lid = !f.ok && a.ok && a.arqs.every(function (z) { var q = FT[arqId(z)]; return q && (q.o || q.nao); }) ? fotosLidas(iso, m, a).l || null : null, nb = lid ? lid.filter(function (z) { return !z.ok; }).length : 0;
+      // conferido, mas o Drive ainda não disse se o arquivo é o mesmo: o relatório espera (o PDF final não passa por em dia sem essa certeza)
+      if (f.ok) { d.fot = g; bl.push({ k: 'p6mes', nome: 'Fotos do mês', st: 'auto', rot: 'conferido', p06: 1, lendo: !!a.lendo, naoLeu: !!a.erro, det: [g.vazio ? 'sem fotos neste mês' : '', g.l && g.l.length ? pl(g.l.length, 'serviço', 'serviços') + ', do relatório da Sinalisa' : '', g.gal && g.gal.length ? pl(g.gal.length, 'foto da Galeria', 'fotos da Galeria') : ''].filter(Boolean).join(' · ') + ' · conferido por ' + (g.por || '?') + (g.em ? ' em ' + dia(g.em) : '') }); }
+      else bl.push({ k: 'p6mes', nome: 'Fotos do mês', p06: 1, st: a.ok || a.lendo ? 'copia' : 'mao', rot: a.ok || a.lendo ? 'a conferir' : 'falta conferir', det: a.lendo ? 'procurando o relatório fotográfico da Sinalisa no Drive…' : !a.ok ? 'o relatório fotográfico da Sinalisa ' + (a.txt || 'não foi achado') : lid && lid.length ? pl(lid.length, 'serviço', 'serviços') + ', do relatório da Sinalisa' + (nb ? '; ' + nb + (nb === 1 ? ' não bate' : ' não batem') : '') : 'do relatório fotográfico da ' + nn + ' medição da Sinalisa' + (f.mudou ? ' · mudou depois da conferência' : '') });
+      }
     }
     bl.push({ k: 'p6lev', nome: 'Levantamento completo', st: 'auto', p06: 1, det: 'de ' + LEV.ano + ': citado, ' + (d.folhas ? 'com as folhas em anexo' : 'sem repetir as folhas') });
     if (d.folhas) bl.push({ k: 'p6cond', nome: 'Tabela das placas do levantamento', st: 'anexo', det: 'em PDF: envie em Relatórios e anexos' }, { k: 'p6fot', nome: 'Folhas de fotos do levantamento', st: 'anexo', det: 'em PDF: envie em Relatórios e anexos' });
@@ -403,7 +408,7 @@ window.SupP06 = function (X) {
   }
   // a foto na hora de montar o Word: lê o PDF de novo se for preciso
   function pngFoto(g, z, rot) {
-    var f = (g.arqs || [])[z.a], fn = function () { if (!f) return Promise.reject(new Error('sem o arquivo da foto')); return lePdf({ id: g.dono }, f).then(function (o) { var s = o.serv[z.i], x = s && s.fotos.filter(function (y) { return y.rot === rot; })[0]; if (!x || !x.bytes) throw new Error((x && x.erro) || 'a foto não está no PDF'); return { bytes: x.bytes, w: x.w, h: x.h }; }); };
+    var f = (g.arqs || [])[z.a], fn = function () { if (!f) return Promise.reject(new Error('sem o arquivo da foto')); return lePdf({ id: g.dono }, f).then(function (o) { var S = window.SupP06Fotos, mesmo = function (y) { return y && Math.abs(y.km - z.km) < 0.005 && S.nome(y.serv) === z.s; }, s = mesmo(o.serv[z.i]) ? o.serv[z.i] : o.serv.filter(mesmo)[0], x = s && s.fotos.filter(function (y) { return y.rot === rot; })[0]; if (!x || !x.bytes) throw new Error((x && x.erro) || 'a foto não está no PDF'); return { bytes: x.bytes, w: x.w, h: x.h }; }); };
     fn._rev = (f ? arqId(f) : '') + '#' + z.i + '#' + rot; return fn;
   }
   function pngGal(z) { var fn = function () { return X.fotGal(z.id); }; fn._rev = 'gal#' + z.id; return fn; }
@@ -414,8 +419,10 @@ window.SupP06 = function (X) {
       o.TB('Serviços do mês, pela ' + o.mp + ' medição do contrato ' + o.num, d.mudM, 1);
       var tem = function (k) { return d.mud.some(function (z) { return z.g === k; }); }, pi = tem('sinhpint'), ta = tem('sinhtacha');
       if (!pi && !ta) P('Não houve serviço de pintura nem de tachas no mês.'); else if (!pi) P('Não houve serviço de pintura no mês.'); else if (!ta) P('Não houve serviço de tachas no mês.');
-    } else o.MAO('o que mudou na sinalização (' + o.sem + ')');
-    if (g && ((g.l || []).length || (g.gal || []).length)) {
+    } else if (d.vazio) P('Não houve serviço de sinalização no mês, pela ' + o.mp + ' medição do contrato ' + o.num + '.');
+    else o.MAO('o que mudou na sinalização (' + o.sem + ')');
+    if (d.vazio || (g && g.vazio)) { H(2, 'Registro fotográfico dos serviços do mês'); P(d.vazio ? 'Não houve serviço no mês a registrar.' : 'Não há registro fotográfico dos serviços deste mês.'); }
+    else if (g && ((g.l || []).length || (g.gal || []).length)) {
       C.push({ t: 'quebra' }); H(2, 'Registro fotográfico dos serviços do mês');
       var ORD = ['Antes', 'Durante', 'Depois'], cb = 'RELATÓRIO FOTOGRÁFICO · SERVIÇOS DE ' + o.M2.toUpperCase(), fl = [];
       for (var i = 0; i < (g.l || []).length; i += 2) {
@@ -426,7 +433,7 @@ window.SupP06 = function (X) {
       for (i = 0; i < (g.gal || []).length; i += 6) { var l6 = g.gal.slice(i, i + 6).map(function (z) { return { rot: 'FOTO ' + (++nP), leg: (z.t || 'Sinalização').toUpperCase() + (z.km != null ? ' · KM ' + br(z.km, 2) : '') + (z.d ? ' · ' + X.dBr(z.d) : ''), png: pngGal(z) }; }), l3 = []; for (var j = 0; j < l6.length; j += 2) l3.push([l6[j], l6[j + 1] || null]); fl.push({ t: 'fotos', cab: cb, ln: l3, fonte: 'Fotos: Consórcio Magna/Enecon.' }); }
       fl.forEach(function (x, k) { x.quebra = k > 0; C.push(x); });
       C.push({ t: 'quebra' });
-    } else { H(2, 'Registro fotográfico dos serviços do mês'); C.push({ t: 'mao', x: m.ns ? 'fotos dos serviços do mês (confira em Produto 06, Fotos do mês)' : 'fotos dos serviços do mês (' + o.sem + ')', bl: 1 }); }
+    } else { H(2, 'Registro fotográfico dos serviços do mês'); C.push({ t: 'mao', x: m.ns ? 'conferir: as fotos dos serviços do mês ainda não foram confirmadas (Produto 06, Fotos do mês)' : 'fotos dos serviços do mês (' + o.sem + ')', bl: 1 }); }
     H(2, 'Levantamento completo da sinalização');
     P('O levantamento completo da sinalização da BR-230/PA foi feito em ' + LEV.ano + ', com registro fotográfico de cada placa, da pintura por quilômetro e das defensas. ' + (d.folhas ? 'As folhas vêm a seguir.' : 'As folhas constam do relatório da ' + LEV.med + 'ª medição e não se repetem aqui.'));
     o.TB('Levantamento de ' + LEV.ano, T([420, 120], [cab(['Parte', 'Fotos'], 22)].concat(LEV.l.map(function (x) { return { h: 22, cels: [{ c: 0, t: x[0], al: 'l' }, { c: 1, t: mil(x[1]) }] }; }))), 1);
@@ -447,23 +454,27 @@ window.SupP06 = function (X) {
       y = fotosLidas(iso, m, a);
       if (y.erro) h += '<p class="sup-nota sup-falta" role="alert">Não deu para ler o relatório fotográfico da Sinalisa: ' + esc(y.erro) + '. ' + bt('ftenta', 'Tentar de novo') + '</p>';
       else if (y.lendo) return h + '<p class="sup-nota" role="status">Lendo as fotos do relatório da ' + esc(t) + ' medição da Sinalisa…</p></div>';
-    } else h += '<p class="sup-nota sup-falta">O relatório fotográfico da ' + esc(t) + ' medição da Sinalisa ' + esc(a.txt || 'não foi achado') + '. Sem ele, use as fotos da Galeria.</p>' + (a.erro ? '<div class="sup-ms-lb">' + bt('ftenta', 'Tentar de novo') + '</div>' : '');
+    } else h += '<p class="sup-nota sup-falta">O relatório fotográfico da ' + esc(t) + ' medição da Sinalisa ' + esc(String(a.txt || 'não foi achado').replace(/;? ?(envie aqui|só o Administrador).*$/, '')) + '. ' + (f.ok ? 'O que já foi conferido continua valendo.' : a.erro ? '' : 'Sem ele, use as fotos da Galeria.') + '</p>' + (a.erro ? '<div class="sup-ms-lb">' + bt('ftenta', 'Tentar de novo') + '</div>' : '') +
+      (!f.ok && !a.erro && r.x && g && g.mp === m.mp && (g.l || []).length ? '<p class="sup-nota sup-falta">Ao confirmar agora, os ' + pl(g.l.length, 'serviço', 'serviços') + ' da Sinalisa que estavam conferidos saem do relatório.</p>' : '');
+    if (y && y.ruins && y.ruins.length) h += y.ruins.map(function (z) { return '<p class="sup-nota sup-falta">Este arquivo não é o relatório fotográfico que o site sabe ler e ficou de fora: ' + esc(z.nome) + ' (' + esc(z.txt) + ').</p>'; }).join('');
+    if (ed && !a.erro && (!a.ok || a.usado || (y && y.ruins && y.ruins.length)) && X.fotLinha) h += X.fotLinha(a);
     var l = (y && y.l) || [], nb = l.filter(function (z) { return !z.ok; }), us = l.filter(function (z) { return usada(z, r.x) !== false; }), falta = l.filter(function (z) { return usada(z, r.x) == null; }).length;
     if (l.length) {
-      h += '<p class="sup-nota">O site leu o relatório fotográfico da ' + esc(t) + ' medição da Sinalisa, que já está na aba Arquivos: <b>' + pl(l.length, 'serviço', 'serviços') + ', ' + pl(l.reduce(function (n, z) { return n + z.f.length; }, 0), 'foto', 'fotos') + '</b>. ' + (nb.length ? 'Em ' + mil(l.length - nb.length) + ' o km e o serviço batem com a medição.' : 'O km e o serviço de todos batem com a medição.') + '</p>' + (y.aviso ? '<p class="sup-nota sup-falta">Confira: ' + esc(y.aviso) + '.</p>' : '');
+      h += '<p class="sup-nota">O site leu o relatório fotográfico da ' + esc(t) + ' medição da Sinalisa, que já está na aba Arquivos: <b>' + pl(l.length, 'serviço', 'serviços') + ', ' + pl(l.reduce(function (n, z) { return n + z.f.length; }, 0), 'foto', 'fotos') + '</b>. ' + (nb.length ? 'Em ' + mil(l.length - nb.length) + ' o km e o serviço batem com a medição.' : 'O km e o serviço de todos batem com a medição.') + '</p>' + (y.aviso ? '<p class="sup-nota sup-falta">Confira: ' + esc(y.aviso) + '.' + (y.nab ? ' ' + bt('ftenta', 'Tentar de novo') : '') + '</p>' : '');
       var od = nb.concat(l.filter(function (z) { return z.ok; })), ve = tudoF ? od : od.slice(0, Math.max(4, nb.length + 1));
       h += '<div class="sup-p6-fl">' + ve.map(function (z) {
         var s = FT[arqId(a.arqs[z.a])].o.serv[z.i], u = usada(z, r.x), kk = z.a + '.' + z.i;
         return '<div class="sup-p6-fs' + (z.ok ? '' : ' al') + '"><div class="sup-p6-ft">' + ['Antes', 'Durante', 'Depois'].map(function (k) { return '<figure>' + foto(s.fotos.filter(function (x) { return x.rot === k; })[0], k + ', ' + esc(z.nome) + ', km ' + br(z.km, 2)) + '<figcaption>' + k + '</figcaption></figure>'; }).join('') + '</div><div class="sup-p6-fd"><b>' + esc(z.nome) + '</b><small>km ' + br(z.km, 2) + '</small>' +
-          (z.ok ? '<span class="sup-sel ok">bate com a medição</span>' : '<span class="sup-sel ' + (u == null ? 'az">a conferir' : u ? 'ok">vai no relatório' : 'cin">fora do relatório') + '</span><p class="sup-nota">' + (z.kmDif ? 'O km muda de uma foto para a outra no PDF.' : 'A medição de ' + esc(X.mesNome(iso).split(' ')[0]) + ' não tem ' + esc(oque(z)) + ' perto deste km.') + '</p>' + (ed ? '<div class="sup-ms-lb">' + ['usa|Usar', 'fora|Deixar de fora'].map(function (q) { q = q.split('|'); return '<button type="button" class="btn small" data-s="p6-f' + q[0] + '" data-v="' + kk + '" aria-pressed="' + (r.x[kk] === q[0]) + '"' + (grav ? ' disabled' : '') + '>' + q[1] + '</button>'; }).join('') + '</div>' : '')) + '</div></div>';
+          (z.ok ? '<span class="sup-sel ok">bate com a medição</span>' : '<span class="sup-sel ' + (u == null ? 'az">a conferir' : u ? 'ok">vai no relatório' : 'cin">fora do relatório') + '</span><p class="sup-nota">' + (z.kmDif ? 'O km muda de uma foto para a outra no PDF.' : z.nomeDif ? 'O nome do serviço muda de uma foto para a outra no PDF.' : 'A medição de ' + esc(X.mesNome(iso).split(' ')[0]) + ' não tem ' + esc(oque(z)) + ' perto deste km.') + '</p>' + (ed ? '<div class="sup-ms-lb">' + ['usa|Usar', 'fora|Deixar de fora'].map(function (q) { q = q.split('|'); return '<button type="button" class="btn small" data-s="p6-f' + q[0] + '" data-v="' + kk + '" aria-pressed="' + (r.x[kk] === q[0]) + '"' + (grav ? ' disabled' : '') + '>' + q[1] + '</button>'; }).join('') + '</div>' : '')) + '</div></div>';
       }).join('') + '</div>' + (od.length > ve.length || tudoF && od.length > 4 ? '<p class="sup-nota">' + (tudoF ? '' : 'Mais ' + pl(od.length - ve.length, 'serviço', 'serviços') + '. ') + '<button type="button" class="sup-lnk" data-s="p6-ftudo" aria-expanded="' + tudoF + '">' + (tudoF ? 'Mostrar menos' : 'Ver todos') + '</button></p>' : '');
     }
-    if (window.SupP06Fotos) { var sf = y && y.erro ? [] : semFoto(m, us); if (sf.length || r.gal.length || !l.length) h += '<div class="sup-ms-lcx sup-p6-gx">' + (sf.length ? '<p><b>Medidos em ' + esc(X.mesNome(iso).split(' ')[0]) + ' e sem foto:</b> ' + esc(sf.join(', ').replace(/, ([^,]*)$/, ' e $1')) + '.</p>' : '') + cxGal(iso, m, r, ed) + '</div>'; }
+    if (f.ok && !l.length) h += g.vazio ? '<p class="sup-nota">Conferido sem fotos neste mês.</p>' : (g.l || []).length ? '<p class="sup-nota">Guardado: <b>' + pl(g.l.length, 'serviço', 'serviços') + ', ' + pl(g.l.reduce(function (n, z) { return n + z.f.length; }, 0), 'foto', 'fotos') + '</b>. ' + g.l.map(function (z) { return esc(z.s) + ', km ' + br(z.km, 2); }).join(' · ') + '.</p>' : '';
+    if (window.SupP06Fotos) { var sf = (y && y.erro) || a.erro || (f.ok && !l.length) ? [] : semFoto(m, us); if (sf.length || r.gal.length || (!l.length && !f.ok)) h += '<div class="sup-ms-lcx sup-p6-gx">' + (sf.length ? '<p><b>Medidos em ' + esc(X.mesNome(iso).split(' ')[0]) + ' e sem foto:</b> ' + esc(sf.join(', ').replace(/, ([^,]*)$/, ' e $1')) + '.</p>' : '') + cxGal(iso, m, r, ed) + '</div>'; }
     else if (!a.ok) { X.fotLib().then(function () { X.redes(); }, function () { }); }
     if (f.ok) return h + quem(g) + (pode(iso) ? '<div class="sup-ms-lb">' + bt('mudar', 'Mudar', ' data-v="fotos"') + '</div>' : '') + '</div>';
     if (!ed) return h + '</div>';
     var nada = !us.length && !r.gal.length;
-    return h + '<div class="sup-ms-lb">' + btGuarda('fotos', o9, falta > 0 || nada || !!(y && y.erro), m) + (R && R.fotos && !o9 ? bt('volta', txVolta(iso, m, 'fotos'), ' data-v="fotos"') : '') + (falta ? '<span class="sup-nota">' + (falta === 1 ? 'Falta decidir 1 serviço' : 'Falta decidir ' + falta + ' serviços') + '</span>' : nada ? '<span class="sup-nota">Escolha ao menos uma foto</span>' : '') + '</div></div>';
+    return h + '<div class="sup-ms-lb">' + btGuarda('fotos', o9, falta > 0 || nada || !!(y && y.erro) || !!a.erro, m) + (nada && !falta && !o9 && !a.erro && !(y && y.erro) ? bt('fsem', 'Seguir sem fotos neste mês') : '') + (R && R.fotos && !o9 ? bt('volta', txVolta(iso, m, 'fotos'), ' data-v="fotos"') : '') + (falta ? '<span class="sup-nota">' + (falta === 1 ? 'Falta decidir 1 serviço' : 'Falta decidir ' + falta + ' serviços') + '</span>' : nada ? '<span class="sup-nota">Escolha ao menos uma foto</span>' : '') + '</div></div>';
   }
   function oque(z) { var r = window.SupP06Fotos.regra(z.s); return r ? r[2].replace(/ nov[oa]s?$/, '').toLowerCase() : 'este serviço'; }
   function cxGal(iso, m, r, ed) {
@@ -483,15 +494,15 @@ window.SupP06 = function (X) {
       '<div class="sup-ms-lcx sup-p6-gx"><p><b>É de ' + LEV.ano + '.</b> O Termo de Referência pede ao menos uma inspeção por placa por ano. Falta um levantamento novo.</p></div></div>';
   }
   function acaoFotos(a, v, iso, m) {
-    if (a === 'p6-ftudo') { tudoF = !tudoF; return X.desenha(); }
-    if (a === 'p6-ftenta') { tenta(); ftM = null; X.fotTenta(); return X.desenha(); }
+    if (a === 'p6-ftudo') { tudoF = !tudoF; X.desenha(); return X.foco('.sup-p6 [data-s="p6-ftudo"]', true); }
+    if (a === 'p6-ftenta') { tenta(); ftM = null; X.fotTenta(); X.desenha(); return X.foco('.sup-p6 button', true); }
     if (a === 'p6-lev') {
       if (grav || !iso || !pode(iso) || levFolhas(iso) === (v === 'folhas')) return; grav = true; X.desenha();
       return X.grava(CT, iso, function (d) { d.p06 = d.p06 && typeof d.p06 === 'object' ? d.p06 : {}; d.p06.lev = { folhas: v === 'folhas', por: X.nome(), em: new Date().toISOString() }; }).then(function () { X.toast(v === 'folhas' ? 'O relatório leva as folhas do levantamento.' : 'O relatório só cita o levantamento.', 4000); }, function (e) { X.toast('Não deu para gravar: ' + X.erroTxt(e) + '.', 6000); }).then(function () { grav = false; X.desenha(); X.foco('.sup-p6 [data-s="p6-lev"][aria-pressed="true"]'); });
     }
     if (!m.ns || grav || !pode(iso)) return;
-    if (a === 'p6-gal') { galAb = !galAb; X.desenha(); if (galAb && X.minis) X.minis(); return; }
-    var r = rasc(iso, m, 'fotos');
+    if (a === 'p6-gal') { galAb = !galAb; if (galAb) GAL = null; X.desenha(); X.foco('.sup-p6 [data-s="p6-gal"]', true); if (galAb && X.minis) X.minis(); return; }
+    var r = rasc(iso, m, 'fotos'); if (a === 'p6-fsem') { r.vazio = 1; return guarda(iso, m, 'fotos'); } r.vazio = 0;
     if (a === 'p6-fusa' || a === 'p6-ffora') r.x[v] = a.slice(4);
     else if (a === 'p6-galf') { var i = r.gal.map(function (z) { return z.id; }).indexOf(v), z = ((GAL && GAL.l) || []).filter(function (y) { return y.id === v; })[0]; if (i >= 0) r.gal.splice(i, 1); else if (z) r.gal.push({ id: z.id, km: z.km, d: dLoc(z.em), t: String(z.desc || z.ponto || '').slice(0, 80) }); }
     X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s="' + a + '"][data-v="' + v + '"]'); if (galAb && X.minis) X.minis();
@@ -622,7 +633,7 @@ window.SupP06 = function (X) {
     grav = true; X.desenha();
     X.grava(CT, iso, function (d) { d.p06 = d.p06 && typeof d.p06 === 'object' ? d.p06 : {}; var o = { mp: m.mp, por: X.nome(), em: new Date().toISOString() }; if (qual === 'fotos') Object.keys(v).forEach(function (y) { o[y] = v[y]; }); else o[qual === 'marcas' ? 'x' : 'l'] = v; d.p06[qual] = o; })
       .then(function () { larga(qual); X.toast(qual === 'marcas' ? 'Serviços inspecionados conferidos.' : qual === 'fotos' ? 'Fotos do mês conferidas.' : 'Check list conferido.', 4000); }, function (e) { X.toast('Não deu para gravar: ' + X.erroTxt(e) + '.', 6000); })
-      .then(function () { grav = false; X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s="p6-mudar"], .sup-p6 [data-s="p6-ok-' + qual + '"]'); });
+      .then(function () { grav = false; X.mudou(mudei()); X.desenha(); X.foco('.sup-p6 [data-s="p6-mudar"], .sup-p6 [data-s="p6-ok-' + qual + '"]', true); });
   }
   return { blocos: blocos, corpo: corpo, caixa: caixa, acao: acao, campo: campo, mudei: mudei, larga: function () { R = null; perdeu = ''; todos = outras = tudoF = galAb = false; }, sai: function () { FT = {}; GAL = null; }, tenta: tenta, _t: { mes: mes, qtds: qtds, partes: partes, limpa: limpa, SNV: SNV, EXT: EXT, CK: CK } };
 };

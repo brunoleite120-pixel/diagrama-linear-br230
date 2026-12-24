@@ -2173,11 +2173,12 @@
         passado: relPassado, rele: function (cid) { delete pvDados[cid]; pvErr[cid] = ''; pvVai[cid] = false; pvCarrega(cid); },
         // v458: as fotos do mês. O relatório fotográfico da Sinalisa é o anexo "fotos" do 709 (o da aba Arquivos, o escolhido em "Usar como" ou o enviado aqui)
         fotArq: function (iso) { var rf = relRef(); return !anxPode() ? { txt: 'não aparece para este acesso' } : !rf || rf.iso !== iso ? { lendo: 1 } : anxSit({ nome: 'Relatório fotográfico', ct: '709' }, rf, '06'); },
+        fotLinha: function (st) { var rf = relRef(); return rf ? '<ul class="sup-anx sup-p6-anx">' + anxLi('06', rf, { nome: 'Relatório fotográfico', ct: '709' }, st, '') + '</ul>' + '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv || '') + '</p>' : ''; },   // a linha do anexo: Enviar, Usar como, Desfazer
         fotLib: function () { return Promise.all([comScript('sup-p06-fotos.js', 'SupP06Fotos'), comPdfLeitor()]).then(function (r) { return { S: r[0], L: r[1] }; }); },
         fotBaixa: function (dono, f9) { return anxBaixa(ctX(dono.id) || dono, f9, '', anxSess(), false, true); }, fotTenta: function () { Object.keys(anxDocs).forEach(function (k) { if (anxDocs[k].estado === 'erro') delete anxDocs[k]; }); },
         galeria: function (cid) { return api.ctFotos ? api.ctFotos(cid) : Promise.resolve(null); }, minis: function () { if (api.minis) api.minis(); },
         fotGal: function (id) { return api.ctFotos(CT709).then(function () { return api.oaeFotoArquivo(id); }).then(fotoP6); },
-        foco: function (q) { var ae = document.activeElement, x = f && f.isConnected && (!ae || ae === document.body) ? f.querySelector(q) : null; if (x) x.focus({ preventScroll: true }); },
+        foco: function (q, ja) { var ae = document.activeElement, x = f && f.isConnected && (ja || !ae || ae === document.body) ? f.querySelector(q) : null; if (x) x.focus({ preventScroll: true }); },
         grava: function (cid, iso, mudar) {
           var row = mesRow(cid, iso), d = JSON.parse(JSON.stringify((row && row.dados) || {})), v0 = row ? row.versao : 0; mudar(d);
           return mesGravarH(cid, iso, d, v0).then(function (y) { if (mesRows) mesRows[cid + '|' + iso] = { contrato: cid, mes: iso, dados: d, versao: (y && y.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() }; if (mesVai) mesFila = true; relRes = {}; anxDfpMemo = {}; }, function (e) { mesCarrega(true); throw e; });
@@ -3620,10 +3621,10 @@
     function anxNaTela() { return pg === 'anx' || pg === 'rel' || pg === 'pacote' || (ctNaTela() && !mesR && /^(fotos|anexos|art|ensaios)$/.test(ctSel)); }   // (Neon) 'rel' abre a mesma página   // v373: o Pacote para o SEI usa as mesmas leituras
     function anxPode() { return !!(api.docs && api.docs.pode && api.docs.pode()); }
     // um redesenho só para várias respostas do Drive que chegam juntas
-    function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && (anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); }, 150); }
+    function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && (anxNaTela() || pg === 'rel' || pg === 'rel:06' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); }, 150); }
     // o que o Drive respondeu vale só para quem estava entrando: trocou a pessoa, a lista some e as respostas atrasadas são descartadas
     // v372 (Sol): trocou a pessoa, some também o que o PDF final guardou (resultados, bytes, contagens); o trabalho em andamento é descartado
-    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { anxSessao = x; ssEst = {}; anxDocs = {}; anxPdf = {}; fimBco = {}; fimTirar = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxUltW = {}; anxOcupa = ''; anxEnv = null; ftZera(); anxRestP = Promise.race([guardaRestaura(x) || Promise.resolve(), new Promise(function (ok) { setTimeout(ok, 5000); })]); /* (2ª revisão) o guardado no aparelho que não responde não prende a leitura do banco */ } return x; }
+    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { if (p6) { if (anxSessao !== null) p6.larga(); p6.sai(); } /* v458: o rascunho e as fotos do P06 são de quem estava entrando */ anxSessao = x; ssEst = {}; anxDocs = {}; anxPdf = {}; fimBco = {}; fimTirar = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxUltW = {}; anxOcupa = ''; anxEnv = null; ftZera(); anxRestP = Promise.race([guardaRestaura(x) || Promise.resolve(), new Promise(function (ok) { setTimeout(ok, 5000); })]); /* (2ª revisão) o guardado no aparelho que não responde não prende a leitura do banco */ } return x; }
     // ---------------- v376 (melhoria 9): o que custa caro fica guardado neste computador, por pessoa (a sessão entra só como impressão digital):
     // as páginas contadas de cada arquivo do Drive (id, tamanho e data) e os PDFs finais montados, até o pacote sair. Recarregar não perde nada;
     // o PDF guardado passa pelas mesmas conferências (anexos e dados mudaram → "velho"; marcas "a preencher").
@@ -9378,6 +9379,7 @@
     function abrir(v) {
       pg = v || 'geral'; sujo = false; dmVolta = false; ctVolta = ''; ctIr('', false); ajR = {}; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
+      if (p6) { p6.larga(); p6.sai(); }   // v458 (Opus): reabrir a janela não traz o rascunho de antes, nem a Galeria velha
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
       icmMesErr = {}; dmErr = ''; pacErr = '';   // (Neon, v390/v391) reabrir a janela tenta de novo
       if (window.SupDadosMes) window.SupDadosMes.zera();   // v450
