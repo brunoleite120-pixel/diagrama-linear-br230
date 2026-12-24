@@ -4,7 +4,8 @@
    (ação lev_enviar do Apps Script), depois a vista para a tabela sup_lev (migração 47). Não passa pela Galeria e não gera aviso.
    km: o da lista é o do carimbo de 2023 (SNV do contrato); o do GPS vira ele pela régua 202304A (conferido em 11 placas: erro de 5 a 20 m, 70 m na pior).
    Uso: window.LevCampo(X), X = { pode(), abre(), sess(), uid(), online(), ler(lev, desde), gravar(lev, id, d), post(corpo, ms), pasta(), foto(uma),
-   fotoFecha(), fotoVoltar(), ocupado(), loc(lat, lon) -> {km, dist, ramal}, paraContrato(km), paraSite(km), toast, muda() } */
+   fotoFecha(), fotoVoltar(), ocupado(), loc(lat, lon) -> {km, dist, ramal}, paraContrato(km), paraSite(km), toast, muda(),
+   ncOnde(t, km) -> null | { seg, ja }, nc(z) -> Promise<{ seg, ja, foto, volta }>, ncVolta(volta) -> 'ok' | 'mudou' } (v462: a não conformidade no 709, opcional em cada placa) */
 window.LevCampo = function (X) {
   'use strict';
   var LISTA = '1KAtvUWaqOyjLq59tHLNjdKC2E_JDFdxC', LS = 'via230.lev' + (X.amb || '');
@@ -70,7 +71,7 @@ window.LevCampo = function (X) {
   function desfTx() { return ult && cab && ult.lev === cab.lev ? '<p class="lvc-ult">Última: ' + esc(ult.tx) + ' <button type="button" data-l="desf">Desfazer</button></p>' : ''; }
   function desfaz() {   // a placa volta à lista; o que já subiu é tirado do banco (fica no histórico; a foto continua no Drive)
     var u = ult, z = u && { uid: X.uid(), lev: u.lev, id: u.id, d: { tira: true, de: u.em, em: new Date().toISOString() }, tent: 0 }; if (!u || guardando) return; guardando = true; var g = ger;
-    tx2(z).then(function () { guardando = false; F[u.lev + '|' + u.id] = leve(z); lsPoe(); if (g !== ger) return; ult = null; if (acha(u.id)) { alvo = u.id; fixo = true; } desenha(true); X.toast('Desfeito.', 2500); bomba(); }, function () { guardando = false; X.toast('O celular não deixou desfazer agora.', 5000); });
+    tx2(z).then(function () { guardando = false; F[u.lev + '|' + u.id] = leve(z); lsPoe(); if (g !== ger) return; ult = null; if (acha(u.id)) { alvo = u.id; fixo = true; } desenha(true); X.toast('Desfeito.', 2500); ncDesfaz(u); bomba(); }, function () { guardando = false; X.toast('O celular não deixou desfazer agora.', 5000); });
   }
   function dist(x) { var k = aqui(); if (k == null) return ''; var m = Math.abs(x[1] - k) * 1000; return m < 25 ? 'aqui' : m < 1000 ? 'a ' + Math.round(m / 10) * 10 + ' m' : 'a ' + (m / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + ' km'; }
   function rot(x) { return num(x[0]) + ' · km ' + km2(x[1]) + (x[2] ? ' ' + x[2] : ''); }
@@ -240,7 +241,7 @@ window.LevCampo = function (X) {
   }
   function vista_() {
     var t = T[V.t], x = V.id ? acha(V.id) : null, nm = V.levNome || cab.cab.nome, h, fo = V.sit === 'fo', pt;
-    var sit = '<div class="lvc-cx"><b>' + t.q + '</b>' + seg(V.sit) + (V.sit === 'in' ? '<b>O que tem de errado?</b>' + chips('mot', t.mot, V.mot) : '') + campo('retro', 'Retrorrefletância, se mediu', V.retro, ' inputmode="decimal" maxlength="20"') + campo('obs', 'Observação', V.obs, ' maxlength="300"') + '</div>';
+    var sit = '<div class="lvc-cx"><b>' + t.q + '</b>' + seg(V.sit) + (V.sit === 'in' ? '<b>O que tem de errado?</b>' + chips('mot', t.mot, V.mot) : '') + campo('retro', 'Retrorrefletância, se mediu', V.retro, ' inputmode="decimal" maxlength="20"') + campo('obs', 'Observação', V.obs, ' maxlength="300"') + ncCx() + '</div>';
     if (x) h = cabH(rot(x), nm + ' · ' + t.um) + '<div class="lvc-c"><div class="lvc-in"><div class="lvc-cx"><div class="lvc-par"><figure>' + ft23(V.t, x, true) + '<figcaption>' + L.ano + (x[3] ? ': ' + esc(x[3].toLowerCase()) : '') + '</figcaption></figure>' + foto1(fo ? 'O lugar, agora' : 'Agora') + '</div></div>' + longe(x) +
       (fo ? '<div class="lvc-cx"><b>Não está mais aqui</b><p>Fica marcada como sumida, no km ' + km2(x[1]) + '. A foto do lugar é opcional.</p>' + (V.buf ? '' : b('outra', 'Tirar uma foto do lugar')) + campo('obs', 'Observação', V.obs, ' maxlength="300"') + '</div>' : sit);
     else {
@@ -255,6 +256,11 @@ window.LevCampo = function (X) {
     if (!el) return; var c = el.querySelector('.lvc-c'), y = c && !foco ? c.scrollTop : 0, a = document.activeElement, q = !foco && a && el.contains(a) && a.getAttribute('data-l') ? '[data-l="' + a.getAttribute('data-l') + '"]' + (a.getAttribute('data-v') ? '[data-v="' + a.getAttribute('data-v') + '"]' : '') : '';
     el.innerHTML = !cab ? cabH('Levantamento', '') + '<div class="lvc-c"><div class="lvc-in"><p>Não há levantamento aberto.</p></div></div>' : !L ? cabH(cab.cab.nome, 'Sinalização · BR-230/PA') + '<div class="lvc-c"><div class="lvc-in"><p role="status">' + (erroL ? 'Não deu para trazer a lista de 2023: ' + (X.online() ? 'o Drive não respondeu' : 'sem sinal de internet') + '. Na primeira vez, abra com sinal. <button type="button" data-l="relista">Tentar de novo</button>' : 'Trazendo a lista de 2023…') + '</p></div></div>' : tela === 'vista' && V ? vista_() : cab.cab.fim ? fim_() : lista_();
     c = el.querySelector('.lvc-c'); if (c) c.scrollTop = y; var f = foco === true ? el.querySelector('#lvcT') : (foco || q) && el.querySelector(foco || q); if (f && !f.disabled) f.focus({ preventScroll: true });
+  }
+  // v462: "Abrir não conformidade no contrato 709", placa por placa. Só aparece se este acesso tem o 709 e o km cai num segmento dele
+  function ncCx() {
+    var x = V.id ? acha(V.id) : null, k = x ? x[1] : kmN(V.km), o = V.sit === 'in' && k != null && X.ncOnde ? X.ncOnde(V.t, k) : null; if (!o) return '';
+    return '<label class="lvc-nc"><input type="checkbox" data-l="nc"' + (V.nc ? ' checked' : '') + '><span><b>Abrir não conformidade</b><small>' + (o.ja ? 'entra na que já está aberta no contrato 709 (' + esc(o.seg) + '), com esta foto e este km' : 'no contrato 709, com esta foto e este km') + '</small></span></label>';
   }
   function pinta1() { var fa = falta(), p = el && el.querySelector('.lvc-fa'), g = el && el.querySelector('[data-l="guarda"]'); if (p) { p.hidden = !fa; p.textContent = fa ? 'Falta ' + fa + '.' : ''; } if (g) g.disabled = !!fa || guardando; }
 
@@ -278,17 +284,17 @@ window.LevCampo = function (X) {
 
   // ---------------------------------------------------------------- tirar, conferir e guardar
   function uid9() { var s = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); return s.replace(/[^a-z0-9]/g, '').slice(0, 20); }
-  function novaV(id, t, sit) { return { lev: cab.lev, levNome: cab.cab.nome, uid: X.uid(), rk: rk(cab.lev), id: id || '', t: t, sit: sit || '', mot: [], obs: '', retro: '', tp: '', lado: '', km: '', nid: uid9() }; }
+  function novaV(id, t, sit) { return { lev: cab.lev, levNome: cab.cab.nome, uid: X.uid(), rk: rk(cab.lev), id: id || '', t: t, sit: sit || '', nc: false, mot: [], obs: '', retro: '', tp: '', lado: '', km: '', nid: uid9() }; }
   // cru: a foto que ficou sem carimbo porque o app fechou à espera do GPS
   function tiraFoto(id, sit, cru) {
     var x = id ? acha(id) : null, t = id ? id.slice(0, 2) : tp, de = V, g = ger, base = de && de.id === (id || '') && de.t === t ? de : novaV(id, t, sit), entregue = false;
-    if (cru) ['mot', 'obs', 'retro', 'tp', 'lado', 'km', 'kmMao', 'lev', 'levNome', 'nid'].forEach(function (k) { if (cru[k] != null) base[k] = cru[k]; }); if (cru) base.rk = rk(cru.lev);
+    if (cru) ['mot', 'nc', 'obs', 'retro', 'tp', 'lado', 'km', 'kmMao', 'lev', 'levNome', 'nid'].forEach(function (k) { if (cru[k] != null) base[k] = cru[k]; }); if (cru) base.rk = rk(cru.lev);
     paraGps();
     X.foto({ titulo: x ? rot(x) : T[t].nova, desc: (x ? T[t].nome.replace(/s$/, '') + ' ' + num(x[0]) : T[t].nome.replace(/s$/, '')) + ' · ' + base.levNome, km: x ? x[1] : null, lado: x ? x[2] : '', kmDe: X.paraContrato, snv: '202304A',
       fotos: cru ? [{ file: new File([cru.buf], cru.nome || 'Foto.jpg', { type: 'image/jpeg', lastModified: Date.parse(cru.em) }), meta: { live: true, date: new Date(cru.em), ll: cru.ll || null, acc: cru.acc } }] : null,
       // no disparo, antes de esperar o GPS e pôr o carimbo: se o app cair, a foto está no aparelho
       onTirou: function (r) {
-        new Response(r.blob).arrayBuffer().then(function (buf) { if (entregue) return; return poe('kv', base.rk, { cru: true, lev: base.lev, levNome: base.levNome, uid: base.uid, id: base.id, t: t, sit: base.sit, mot: base.mot, obs: base.obs, retro: base.retro, tp: base.tp, lado: base.lado, km: base.kmMao ? base.km : '', kmMao: base.kmMao, nid: base.nid, buf: buf, nome: r.nome, ll: r.meta.ll, acc: r.meta.acc, em: r.meta.date.toISOString() }); }).catch(function () { /* a tela seguinte avisa */ });
+        new Response(r.blob).arrayBuffer().then(function (buf) { if (entregue) return; return poe('kv', base.rk, { cru: true, lev: base.lev, levNome: base.levNome, uid: base.uid, id: base.id, t: t, sit: base.sit, nc: base.nc, mot: base.mot, obs: base.obs, retro: base.retro, tp: base.tp, lado: base.lado, km: base.kmMao ? base.km : '', kmMao: base.kmMao, nid: base.nid, buf: buf, nome: r.nome, ll: r.meta.ll, acc: r.meta.acc, em: r.meta.date.toISOString() }); }).catch(function () { /* a tela seguinte avisa */ });
       },
       onFoto: function (r) {
         entregue = true; if (g !== ger) return; ligaGps();
@@ -302,7 +308,7 @@ window.LevCampo = function (X) {
       onSai: function () { if (g !== ger) return; ligaGps(); if (V && V.buf) rascGuarda(); (V ? Promise.resolve() : rascLe()).then(function () { if (g === ger && el) desenha('[data-l="rasc"], [data-l="foto"], [data-l="outra"]'); }); } });
   }
   function rk(lev) { return 'rasc|' + X.uid() + '|' + lev; }
-  function rascObj() { return V && { lev: V.lev, levNome: V.levNome, uid: V.uid, id: V.id, t: V.t, sit: V.sit, mot: V.mot, obs: V.obs, retro: V.retro, tp: V.tp, lado: V.lado, km: V.km, gpsKm: V.gpsKm, kmMao: V.kmMao, nid: V.nid, buf: V.buf, ll: V.ll, acc: V.acc, em: V.em }; }
+  function rascObj() { return V && { lev: V.lev, levNome: V.levNome, uid: V.uid, id: V.id, t: V.t, sit: V.sit, nc: V.nc, mot: V.mot, obs: V.obs, retro: V.retro, tp: V.tp, lado: V.lado, km: V.km, gpsKm: V.gpsKm, kmMao: V.kmMao, nid: V.nid, buf: V.buf, ll: V.ll, acc: V.acc, em: V.em }; }
   function rascGuarda() { var v = V; if (!v || !v.buf) return; poe('kv', v.rk, rascObj()).then(function () { v.ok = true; v.erroG = false; }, function () { v.erroG = true; }).then(function () { if (V === v && el && tela === 'vista') { var p = el.querySelector('.lvc-ok'); if (p) { p.hidden = false; p.innerHTML = v.erroG ? '<b>O celular não deixou guardar.</b> Libere espaço antes de sair desta tela.' : '<b>Foto guardada no app.</b> Sem sinal, ela espera aqui e sobe depois.'; } } }); }
   // a foto sem terminar da pessoa: a do levantamento de agora ou, sem ela, a que ficou de outro
   function rascLe() {
@@ -324,9 +330,24 @@ window.LevCampo = function (X) {
     var p2 = function (n) { return ('0' + n).slice(-2); };
     if (v.buf) d.nome = 'FOTO ' + (x ? num(x[0]) : 'NOVA ' + v.nid) + ' - KM ' + km2(kmV) + (d.lado ? ' ' + d.lado : '') + ' - ' + dt.getFullYear() + '-' + p2(dt.getMonth() + 1) + '-' + p2(dt.getDate()) + ' ' + p2(dt.getHours()) + 'h' + p2(dt.getMinutes()) + 'm' + p2(dt.getSeconds()) + '.jpg';
     var z = { uid: v.uid, lev: v.lev, nome: v.levNome, rk: v.rk, id: id, d: d, buf: v.buf || null, desc: T[v.t].nome + ' · ' + (x ? num(x[0]) : 'fora da lista de 2023') + ' · km ' + km2(kmV) + ' ' + (d.lado || '') + ' · ' + ({ ad: 'adequada', 'in': 'inadequada: ' + (d.mot || []).join(', ').toLowerCase(), fo: 'não está mais lá' })[d.sit], tent: 0 };
+    var nc = d.sit === 'in' && v.nc && X.ncOnde && X.ncOnde(v.t, kmV) ? { t: v.t, num: x ? num(x[0]) : '', km: kmV, lado: d.lado, mot: d.mot, obs: d.obs || '', buf: v.buf, nome: d.nome, em: em, lat: d.lat, lng: d.lng } : null;
     tx2(z).then(function () {
+      if (nc && z.uid === X.uid()) ncAbre(nc, z);
       guardando = false; if (z.uid === X.uid()) F[z.lev + '|' + id] = leve(z); if (g !== ger) return; ultima = kmV; lsPoe(); ult = { lev: v.lev, id: id, em: em, tx: (x ? num(x[0]) : 'a nova, km ' + km2(kmV)) + ': ' + { ad: 'adequada', 'in': 'inadequada', fo: 'não está mais lá' }[d.sit] }; larga(); alvo = ''; fixo = false; desenha(true); X.toast(x ? num(x[0]) + ' guardada.' : 'Guardada como nova.', 2500); X.muda(); bomba();
     }, function () { guardando = false; if (g !== ger) return; v.erroG = true; desenha(); X.toast('O celular não deixou guardar (sem espaço?). Nada foi perdido: libere espaço e toque de novo.', 8000); });
+  }
+  // v462: a vista já está guardada; agora a não conformidade, em rascunho (nada sobe sem o Salvar do 709). ncU: para o Desfazer
+  var ncU = null;
+  function ncAbre(nc, z) {
+    var u = ncU = { lev: z.lev, id: z.id, em: z.d.em }, g = gp;
+    u.p = X.nc(nc).then(function (r) {
+      if (g !== gp) return; u.volta = r.volta;
+      X.toast((r.ja ? 'Entrou na não conformidade do 709 (' : 'Não conformidade em rascunho no 709 (') + r.seg + ').' + (r.foto ? '' : ' A foto não coube no celular: ponha pela Galeria.') + (r.curto ? ' O texto dela está cheio: confira.' : '') + ' Ela só vale depois de Salvar, no contrato 709.', 6000);
+    }, function (e) { if (g === gp) X.toast('A placa foi guardada, mas a não conformidade não abriu: ' + ((e && e.message) || 'erro') + '. Abra pelo contrato 709.', 8000); });
+  }
+  function ncDesfaz(u) {
+    var n = ncU; if (!n || n.lev !== u.lev || n.id !== u.id || n.em !== u.em) return; ncU = null;
+    n.p.then(function () { if (n.volta && X.ncVolta(n.volta) !== 'ok') X.toast('A não conformidade do 709 já foi salva ou mudada: confira lá se esta placa ainda vale.', 8000); });
   }
   // a vista entra na fila e o rascunho sai, juntos: ou os dois, ou nenhum
   function tx2(z) { return abreDb().then(function (d) { return new Promise(function (ok, no) { var t = d.transaction(['fila', 'kv'], 'readwrite'); var f = t.objectStore('fila'), q = f.get(kf(z));
@@ -352,13 +373,14 @@ window.LevCampo = function (X) {
     if (a === 'rasc') return abreRasc(); if (a === 'rascx') { var kr = rk(rascP.lev); rascP = null; tira('kv', kr).then(rascLe, function () { }).then(function () { if (el && tela === 'lista') desenha(); }); return desenha(true); }
     if (!V) return;
     if (a === 'outra') return tiraFoto(V.id, V.sit);
-    if (a === 'sit') { V.sit = v; if (v === 'ad') V.mot = []; } else if (a === 'mot') { var i = V.mot.indexOf(v); if (i >= 0) V.mot.splice(i, 1); else V.mot.push(v); } else if (a === 'qtp') V.tp = v;
+    if (a === 'sit') { V.sit = v; if (v === 'ad') { V.mot = []; V.nc = false; } } else if (a === 'mot') { var i = V.mot.indexOf(v); if (i >= 0) V.mot.splice(i, 1); else V.mot.push(v); } else if (a === 'qtp') V.tp = v;
     else if (a === 'eesta') { V.id = v; V.tp = ''; V.lado = ''; } else if (a === 'guarda') return guarda(); else return;
     desenha(); rascGuarda();
   }
   function muda(ev) {
     var q = ev.target, a = q.getAttribute && q.getAttribute('data-l'); if (!a) return;
     if (a === 'km') { if (ev.type === 'input') return; var k = kmN(q.value); if (k == null && q.value.trim()) return X.toast('Escreva só o km, por exemplo 353,45.', 4000); if (k === kmMao) return; kmMao = k; alvo = ''; fixo = false; return desenha(); }
+    if (a === 'nc') { if (ev.type === 'change' && V) { V.nc = q.checked; rascGuarda(); } return; }
     if (a !== 'c' || !V) return; var c = q.getAttribute('data-v'); V[c] = q.value; if (c === 'km') { V.kmMao = true; V.gpsKm = false; } pinta1(); if (ev.type === 'change') { rascGuarda(); if (c === 'km') setTimeout(function () { if (V && !V.id) desenha(); }, 250); }
   }
   function volta1() {   // do conferir para a lista: a foto não some, fica como "sem terminar"
@@ -393,7 +415,7 @@ window.LevCampo = function (X) {
   }
   function troca() {   // entrou, saiu ou trocou a pessoa: nada de uma fica na tela da outra
     var s = X.sess();
-    if (s !== ses) { ses = s; pronta = false; if (el) { X.fotoFecha(); fecha(); } gp++; cab = null; M = {}; F = {}; agora = null; L = null; rascP = null; ult = null; ultima = kmMao = null; confD = false; clearTimeout(tb); bombando = lendo = false; }
+    if (s !== ses) { ses = s; pronta = false; if (el) { X.fotoFecha(); fecha(); } gp++; cab = null; M = {}; F = {}; agora = null; L = null; rascP = null; ult = null; ncU = null; ultima = kmMao = null; confD = false; clearTimeout(tb); bombando = lendo = false; }
     if (pronta || !s || !X.pode()) return; pronta = true;   // só consulta (outra aba editando) não fecha nada: só espera a vez
     var g = gp; doAparelho().then(lerSeTem).then(rascLe).then(function () { if (g !== gp) return; X.muda(); bomba(); return atualiza(); });   // já lê o levantamento aberto, para o cartão estar lá no primeiro toque
   }
