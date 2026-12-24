@@ -1315,7 +1315,7 @@
       if (!mesSai()) return false;
       if (pg === 'medsup' && !msSai()) return false;
       if (pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return false; window.SupOaes.sai(); }   // v376
-      sujo = false; eqR = null; eqSujo = false; dipVer = null; s3R = null; s3Msg = ''; ajR = {}; if (pg === 'medsup') msLarga();
+      sujo = false; eqR = null; eqSujo = false; dipVer = null; s3R = null; s3Msg = ''; ajR = {}; if (pg === 'medsup') msLarga(); if (p6) p6.larga();   // v458: a pessoa aceitou perder o que não guardou
       return true;
     }
     function numCt(c) { return String(c.numero || api.ctNumero(c) || '').replace(/^CT\s*/i, '').trim(); }
@@ -2185,7 +2185,7 @@
         fotBaixa: function (dono, f9) { return anxBaixa(ctX(dono.id) || dono, f9, '', anxSess(), false, true); }, fotTenta: function () { Object.keys(anxDocs).forEach(function (k) { if (anxDocs[k].estado === 'erro') delete anxDocs[k]; }); },
         galeria: function (cid) { return api.ctFotos ? api.ctFotos(cid) : Promise.resolve(null); }, minis: function () { if (api.minis) api.minis(); },
         fotGal: function (id) { return api.ctFotos(CT709).then(function () { return api.oaeFotoArquivo(id); }).then(fotoP6); },
-        foco: function (q, ja) { var ae = document.activeElement, x = f && f.isConnected && (ja || !ae || ae === document.body) ? f.querySelector(q) : null; if (x) x.focus({ preventScroll: true }); },
+        foco: function (q, ja) { var ae = document.activeElement, x = f && f.isConnected && ((ja && !/^(INPUT|TEXTAREA|SELECT)$/.test((ae || {}).tagName || '')) || !ae || ae === document.body) ? f.querySelector(q) : null; if (x) x.focus({ preventScroll: true }); },
         grava: function (cid, iso, mudar) {
           var row = mesRow(cid, iso), d = JSON.parse(JSON.stringify((row && row.dados) || {})), v0 = row ? row.versao : 0; mudar(d);
           return mesGravarH(cid, iso, d, v0).then(function (y) { if (mesRows) mesRows[cid + '|' + iso] = { contrato: cid, mes: iso, dados: d, versao: (y && y.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() }; if (mesVai) mesFila = true; relRes = {}; anxDfpMemo = {}; }, function (e) { mesCarrega(true); throw e; });
@@ -3631,7 +3631,7 @@
     function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && (anxNaTela() || pg === 'rel' || pg === 'rel:06' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); }, 150); }
     // o que o Drive respondeu vale só para quem estava entrando: trocou a pessoa, a lista some e as respostas atrasadas são descartadas
     // v372 (Sol): trocou a pessoa, some também o que o PDF final guardou (resultados, bytes, contagens); o trabalho em andamento é descartado
-    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { if (p6) { if (anxSessao !== null) p6.larga(); p6.sai(); } /* v458: o rascunho e as fotos do P06 são de quem estava entrando */ anxSessao = x; ssEst = {}; anxDocs = {}; anxPdf = {}; fimBco = {}; fimTirar = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxUltW = {}; anxOcupa = ''; anxEnv = null; ftZera(); anxRestP = Promise.race([guardaRestaura(x) || Promise.resolve(), new Promise(function (ok) { setTimeout(ok, 5000); })]); /* (2ª revisão) o guardado no aparelho que não responde não prende a leitura do banco */ } return x; }
+    function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { if (p6) { if (anxSessao !== null) { var tinha = p6.mudei(); p6.larga(); if (tinha) sujo = Object.keys(ajR).length > 0; } p6.sai(); } /* v458: o rascunho e as fotos do P06 são de quem estava entrando */ anxSessao = x; ssEst = {}; anxDocs = {}; anxPdf = {}; fimBco = {}; fimTirar = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxUltW = {}; anxOcupa = ''; anxEnv = null; ftZera(); anxRestP = Promise.race([guardaRestaura(x) || Promise.resolve(), new Promise(function (ok) { setTimeout(ok, 5000); })]); /* (2ª revisão) o guardado no aparelho que não responde não prende a leitura do banco */ } return x; }
     // ---------------- v376 (melhoria 9): o que custa caro fica guardado neste computador, por pessoa (a sessão entra só como impressão digital):
     // as páginas contadas de cada arquivo do Drive (id, tamanho e data) e os PDFs finais montados, até o pacote sair. Recarregar não perde nada;
     // o PDF guardado passa pelas mesmas conferências (anexos e dados mudaram → "velho"; marcas "a preencher").
@@ -4184,7 +4184,7 @@
         // (Neon, 4ª) só quando o corpo tinha marca para preencher e todas foram preenchidas; o bloco não some: passa a "conferir"
         var cp0 = cpA ? (relCorpo0(prod, bs, rf) || []).filter(ajMarca) : [];
         // (Neon, 5ª) fora: P14 (tabelas com "a preencher") e os blocos cuja marca não se preenche aqui (sup, ct, bdp, cons, assinatura)
-        var naoAj = { sup: 1, ct: 1, bdp: 1, cons: 1, assin: 1 };
+        var naoAj = { p6mes: 1, sup: 1, ct: 1, bdp: 1, cons: 1, assin: 1 };
         if (cpA && cp0.length && !P14[prod] && !cpA.some(ajMarca)) o.falta = o.falta.filter(function (i) { if (!i.mao || naoAj[String(i.bl || '').split(':')[1]]) return true; o.conferir.push({ txt: i.txt + ' (preenchido na Prévia)', bl: i.bl }); return false; });
         if (cpA) cpA.forEach(function (it) { if (it && it.t === 'mao' && !it.bl && /^conferir/.test(it.x)) o.conferir.push({ txt: it.x.replace(/^conferir:?\s*/, '').replace(/^./, function (c) { return c.toUpperCase(); }), word: 1, ir: /plano de trabalho|Quadros 1 e 2/.test(it.x) ? 's393' : null }); });
       } catch (e) { o.erro = (e && e.message) || 'erro'; o.lendo = false; }   // v394 (C1): erro ao montar é erro, não "lendo"

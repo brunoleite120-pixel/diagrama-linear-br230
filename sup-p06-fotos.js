@@ -65,7 +65,7 @@
   function ler(bytes, L) {
     var tar = L.getDocument({ data: bytes.slice(), verbosity: 0, disableFontFace: true, isEvalSupported: false, enableXfa: false, stopAtErrors: false });
     return tar.promise.then(function (d) {
-      if (d.numPages > 80) throw new Error('o PDF tem ' + d.numPages + ' páginas: não parece o relatório fotográfico do mês');
+      if (d.numPages > 80) { var eg = new Error('o PDF tem ' + d.numPages + ' páginas: não parece o relatório fotográfico do mês'); eg.nao = 1; throw eg; }
       // uma página por vez: lê, tira as fotos e solta a memória antes da seguinte (o celular não aguenta todas abertas)
       var o = { med: null, contrato: '', serv: [], soltas: 0, perd: 0 }, c = Promise.resolve();
       var solta = function (cv) { if (cv) { cv.width = 0; cv.height = 0; } };
