@@ -803,10 +803,18 @@
           if (!st.ok) poe(pcDoAnexo(sl, iso), 'anx', { cid: 'ct-' + sl.ct, prod: id, k: anxTipo(sl.nome), txt: sl.nome.toLowerCase().replace(/\bart\b/, 'ART'), envia: st.envia });
         });
       });
+      // v463: os feitos fora do site com quantidade no boletim e sem o PDF (o P06 já conta com os do site)
+      var fx = EXTS.filter(function (x) { return EXT_BOL[x[0]] && extAplica(x[0], iso, rf.n) === true; });
+      if (fx.length && !o.semDrive) {
+        var a9 = ctX('ct-393') ? anxLer(ctX('ct-393'), rf.n) : null;
+        if (!a9 || a9.estado === 'erro') o.semResp = (o.semResp || 0) + 1; else if (a9.estado === 'lendo') o.lendo = true;
+        else fx.forEach(function (x) { if (!extPdf(x[0], iso, a9.l).fs.length) poe('extpdf', 'anx', { prod: x[0], k: 'ext', txt: 'PDF pronto', envia: a9.envia }); });
+      }
       o.l = Object.keys(por).map(function (k) { return pcVeste(por[k], iso, rf); }).sort(function (a, b) { return b.n - a.n || PC_ORD.indexOf(a.id) - PC_ORD.indexOf(b.id); });
       return o;
     }
     var PC_ORD = ['med', 'perg', 'mes', 'chuva', 'semanais', 'icm', 'assin', 'art', 'pdfart', 'cartas', 'cert', 'rdosup', 'ficha', 'txt', 'nossa', 'siac', 'anxct', 'anxsup', 'equipe', 's393', 'artd', 'plan', 'ler', 'out'];
+    PC_ORD.splice(PC_ORD.indexOf('art'), 0, 'extpdf');   // v463
     // o nome da causa, quem resolve e o botão
     function pcVeste(g, iso, rf) {
       var its = g.l, m = mesNome(iso).split(' ')[0], pode = api.pode(), cts = [], prods = [], porCt = {};
@@ -829,6 +837,7 @@
       else if (g.id === 'art') {
         var so = cts.every(function (c) { return /^vencida antes/.test(artSit(ctX(c) || {}, rf)[0]); });
         r.tit = so ? 'ART vencida antes de ' + m : 'ART vencida ou sem o término'; r.sub = pcE(cts.map(function (c) { var np = Object.keys(porCt[c]).length; return pcCt(c) + (np > 1 ? ' (' + np + ' relatórios)' : ''); })); r.bt = BT('Ver as ARTs', 'art');
+      } else if (g.id === 'extpdf') { r.tit = 'Relatórios feitos fora, sem PDF'; r.curto = r.tit; r.sub = nP + (prods.length > 1 ? ' têm' : ' tem') + ' quantidade na ' + rf.n + 'ª'; r.bt = BT(env ? 'Enviar' : 'Ver', 'anx');
       } else if (g.id === 'pdfart') { r.tit = 'PDF da ART da obra'; r.sub = ns; r.bt = anx(); }
       else if (g.id === 'cartas') { var tc = {}; its.forEach(function (i) { tc[i.k] = 1; }); r.curto = tc['corr-env'] || tc['corr-rec'] ? tc.decl ? 'Cartas e declaração' : '' : ''; r.tit = tc['corr-env'] || tc['corr-rec'] ? tc.decl ? 'Cartas do mês e declaração' : 'Cartas do mês' : 'Declaração de participação'; r.sub = pcE([tc['corr-env'] ? 'enviadas' : '', tc['corr-rec'] ? 'recebidas' : '', tc.decl ? 'declaração de participação' : ''].filter(Boolean)); r.bt = anx(); }
       else if (g.id === 'cert') { var nv = CERTS.filter(function (x) { return certSit(x[0], rf.n)[1] === 'lar'; }).length; r.tit = 'Certidões Magna e Enecon'; r.sub = nv + ' sem validade em dia'; r.bt = BT(pode ? 'Atualizar' : 'Ver as certidões', 'art'); }
@@ -4045,7 +4054,7 @@
       });
       var res = '<p class="sup-nota">' + (lendo ? 'Procurando no Drive… ' : '') + tot + ' anexos nos relatórios' + (falt ? ' · <b class="sup-falta">' + falt + ' faltam</b>' : lendo || erros ? '' : ' · nenhum falta') +
         (erros ? ' · ' + erros + ' não deu para conferir (Drive ou banco sem resposta) <button type="button" class="btn small" data-s="anx-tenta">Tentar de novo</button>' : lendo ? ' <button type="button" class="btn small" data-s="anx-tenta">Ler de novo</button>' : ' <button type="button" class="btn small" data-s="anx-tenta">Ler o Drive de novo</button>') +
-        '. O P13, o P15E e os P17 são feitos fora do site: entram no pacote como PDF pronto (envie no Pacote); o P06 sai por aqui ou, se a equipe já tiver, vai como PDF pronto também. P09 e P14A saem pelo site, nas seções das OAEs no fim da página.</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
+        '. Os feitos fora do site (levantamentos, projetos, estudos e sondagens) aparecem no fim da lista quando têm quantidade em Nossa medição: envie ali o PDF pronto. O P06 sai por aqui ou, se a equipe já tiver, vai como PDF pronto também. P09 e P14A saem pelo site, nas seções das OAEs no fim da página.</p>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '');
       if (semAnx.length) h += '<p class="sup-nota">Sem anexo: ' + esc(semAnx.join(', ')) + '.</p>';
       return topo + relAudHtml() + res + relAnxHtml(rf, prods) + a2Html(rf) + ftJanela(rf);   // v429 (A2): P14A e P09 pelo site
     }
@@ -4065,7 +4074,7 @@
       return '<div class="sup-seg" role="group" aria-label="Relatórios e anexos">' + b('', 'Relatórios e anexos') + b('1', 'PDFs prontos') + '</div>';
     }
     function prDados(iso) { var x = ((mesRow('ct-393', iso) || {}).dados || {}).prontos; return x && typeof x === 'object' ? x : {}; }
-    function prMedidos(iso, n) { return EXTS.filter(function (x) { return !EXT_SITE[x[0]] && extAplica(x[0], iso, n) === true; }).map(function (x) { return x[0]; }); }
+    function prMedidos(iso, n) { return EXTS.filter(function (x) { return !EXT_SITE[x[0]] && extAplica(x[0], iso, n) === true && !extMesmoDe(x[0], iso); }).map(function (x) { return x[0]; }); }
     // o que o cadastro e o SIAC dizem hoje de cada contrato, para comparar com o que está escrito no PDF. quais: os ids que precisam da ficha do SIAC
     // (pede a leitura; até ela chegar, lendo; se falhar, sem: a página não acusa prazo nem PI do que não leu)
     function prCts(quais) {
@@ -4203,14 +4212,49 @@
       ['17B', 'Levantamentos topográficos'], ['17C', 'Topografia em ponto localizado'], ['17D', 'Estudos geológicos e geotécnicos'], ['17E', 'Geotecnia em ponto localizado']];   // v444: os 17 previstos da 48ª à 51ª
     var EXT_SITE = { '09': 1, '14A': 1 }, EXT_BOL = { '13': /^PRODUTO\s*13(?![0-9])/i, '15E': /^PRODUTO\s*15\s*-?\s*E(?![A-Z0-9])/i,
       '17B': /^PRODUTO\s*17\s*-?\s*B(?![A-Z0-9])/i, '17C': /^PRODUTO\s*17\s*-?\s*C(?![A-Z0-9])/i, '17D': /^PRODUTO\s*17\s*-?\s*D(?![A-Z0-9])/i, '17E': /^PRODUTO\s*17\s*-?\s*E(?![A-Z0-9])/i };
+    // v463 (pranchas 1 a 7 do canvas "Lugar dos 24 produtos"): os outros 24 produtos do contrato seguem a mesma regra do P13. [código, nome, número e nome da pasta no
+    // SEI]: as pastas do 12, 15C, 15D, 18A, 18B e 18C são as que já foram ao SEI; as outras seguem o mesmo padrão com a descrição do boletim
+    var EXT_PST = {};
+    [['12', 'Consultor especial', '08', 'Apoio e Assessoramento Especializado na Supervisão dos Empreendimentos de Manutenção Rod'],
+      ['14B', 'Obras de passarelas', '10', 'Supervisão e Apoio à Fiscalização de Obras de Passarelas'],
+      ['15A', 'Termo de vistoria e anteprojeto', '11', 'Termo de Vistoria e Anteprojeto para Obras de Emergência'],
+      ['15B', 'Projeto de passarelas', '11', 'Elaboração de Projetos Básico e Executivo de Obras de Passarelas'],
+      ['15C', 'Projeto de contenções', '11', 'Elaboração de Projetos Básico e Executivo de Obras de Contenções'],
+      ['15D', 'Projeto de obras geotécnicas', '11', 'Elaboração de Projetos Básico e Executivo de Obras Geotécnicas'],
+      ['15F', 'Projeto de restauração', '11', 'Elaboração de Projetos Básico e Executivo de Restauração eou Reconstrução'],
+      ['15G', 'Projeto de reabilitação de OAE', '11', 'Elaboração de Projetos Básico e Executivo de Obras de Reabilitação de Arte Especiais'],
+      ['15H', 'Projeto de fundação de passarelas', '11', 'Elaboração de Projetos Básico e Executivo de Fundação para Passarelas'],
+      ['15I', 'Atualização da sinalização (BR Legal)', '11', 'Atualização de Projeto Executivo de Sinalização do Programa BR Legal'],
+      ['15J', 'Projeto de sinalização (BR Legal)', '11', 'Elaboração de Projetos Básico e Executivo de Sinalização do Programa BR Legal'],
+      ['16', 'Análise de projetos do RDC', '12', 'Apoio à Fiscalização na Análise e Aceitação de Projetos Básico e Executivo do RDC Integrado'],
+      ['17A', 'Estudos hidrológicos', '13', 'Estudos Hidrológicos'],
+      ['18A', 'Amostras de jazidas e ensaios', '14', 'Coleta de Amostras de Jazidas e Realização de Ensaios'],
+      ['18B', 'Sondagem mista em solo', '14', 'Sondagem Mista em Solo sA.N'],
+      ['18C', 'Sondagem em solo com pedregulho', '14', 'Sondagem Mista em Solo com Pedregulho d B (BWG) sA.N'],
+      ['18D', 'Sondagem em rocha pouco abrasiva', '14', 'Sondagem Mista em Rocha Pouco Abrasiva d B (BWG) sA.N'],
+      ['18E', 'Rotativa, rocha medianamente abrasiva', '14', 'Sondagem Rotativa em Rocha Medianamente Abrasiva d B (BWG) sA.N'],
+      ['18F', 'Rotativa, rocha muito abrasiva', '14', 'Rotativa em Rocha Muito Abrasiva d B (BWG) sA.N'],
+      ['18G', 'Sondagem em solo, com água (A.N.)', '14', 'Sondagem Mista em Solo cA.N'],
+      ['18H', 'Pedregulho, com A.N.', '14', 'Sondagem Mista em Solo com Pedregulho d B (BWG) cA.N'],
+      ['18I', 'Rocha pouco abrasiva, com A.N.', '14', 'Sondagem Mista em Rocha Pouco Abrasiva d B (BWG) cA.N'],
+      ['18J', 'Medianamente abrasiva, com A.N.', '14', 'Sondagem Rotativa em Rocha Medianamente Abrasiva d B (BWG) cA.N'],
+      ['18K', 'Muito abrasiva, com A.N.', '14', 'Rotativa em Rocha Muito Abrasiva d B (BWG) cA.N']].forEach(function (x) {
+      var m = /^(\d+)([A-Z]?)$/.exec(x[0]); EXTS.push([x[0], x[1]]); EXT_PST[x[0]] = x[2] + ' - PRODUTO ' + x[0] + ' - ' + x[3];
+      EXT_BOL[x[0]] = new RegExp('^PRODUTO\\s*' + m[1] + (m[2] ? '\\s*-?\\s*' + m[2] + '(?![A-Z0-9])' : '(?![0-9])'), 'i');
+    });
+    EXTS.sort(function (a, b) { return a[0] < b[0] ? -1 : 1; });
     // a quantidade do produto no boletim do mês, em qualquer das etapas; null = não há boletim lido (medição não começada)
     function extBol(id, iso, n) {   // (Neon) pelo número da medição; pelo mês só quando não há número
-      var re = EXT_BOL[id], ref = String(iso || '').slice(0, 7), its = null;
-      var m = re && (n || ref) ? ((msD && msD.meds) || []).filter(function (x) { return n ? x.n === n : String(x.ref || '').slice(0, 7) === ref; })[0] : null;
+      var its = EXT_BOL[id] ? extItens(iso, n) : null;
+      return its ? its.reduce(function (a, it) { return a + (EXT_BOL[id].test(String(it.d || '').trim()) ? Number(it.k) || 0 : 0); }, 0) : null;
+    }
+    function extItens(iso, n) {
+      var ref = String(iso || '').slice(0, 7), its = null;
+      var m = n || ref ? ((msD && msD.meds) || []).filter(function (x) { return n ? x.n === n : String(x.ref || '').slice(0, 7) === ref; })[0] : null;
       if (!m) return null;
       if (m.estado === 'rascunho') { try { its = msBase(m.n).dados.itens; } catch (e) { its = null; } }
       else its = (m.dados || {}).itens || null;
-      return its && its.length ? its.reduce(function (a, it) { return a + (re.test(String(it.d || '').trim()) ? Number(it.k) || 0 : 0); }, 0) : null;
+      return its && its.length ? its : null;
     }
     function extAplica(id, iso, n) {
       var r = mesRow('ct-393', iso), d = (((r && r.dados) || {}).externos || {})[id];
@@ -4220,16 +4264,51 @@
       return null;
     }
     function extDe(id, iso) { var r = mesRow('ct-393', iso); return (((r && r.dados) || {}).externos || {})[id] || null; }
-    function extPasta(id) { return ANX_ZIP[id] || 'PRODUTO ' + id; }
+    // v463: a pasta de um PDF que vale para mais de um produto leva os códigos juntos, como o P15I com o P15J já foi ao SEI
+    function extPasta(id) {
+      if (Array.isArray(id)) return id.length < 2 ? extPasta(id[0]) : id.join() === '15I,15J' ? '11 - PRODUTO 15I-15J - Atualização-Elaboração de Projeto Executivo de Sinalização do Programa BR Legal' : extPasta(id[0]).replace('PRODUTO ' + id[0], 'PRODUTO ' + id.join('-'));
+      return ANX_ZIP[id] || EXT_PST[id] || 'PRODUTO ' + id;
+    }
+    // os itens do produto no boletim (uma linha por etapa), a quantidade do mês e o saldo, por extenso
+    function extIts(id, iso, n) { var re = id === '06' ? /^PRODUTO\s*0?6(?![0-9])/i : EXT_BOL[id]; return (extItens(iso, n) || []).filter(function (it) { return re && re.test(String(it.d || '').trim()); }); }
+    function extQt(id, iso, n) { return p15(extIts(id, iso, n).reduce(function (a, x) { return a + (Number(x.k) || 0); }, 0)); }
+    function extUn(id, iso, n) { var l = extIts(id, iso, n), y = l.filter(function (x) { return x.k; })[0] || l[0]; return y ? String(y.un || '').trim() : ''; }
+    function extSaldo(id, iso, n) { var l = extIts(id, iso, n), s = p15(l.reduce(function (a, x) { return a + Math.max(0, (Number(x.qc) || 0) - (Number(x.m) || 0)); }, 0)); return !l.length ? '' : s > 1e-6 ? 'restam ' + qtd(s) + ' ' + extUn(id, iso, n) : 'sem saldo'; }
+    // onde o produto aparece: 'linha' (entra no mês, ou tem quantidade e alguém disse que não se aplica), 'resto' (sem quantidade) ou 'sem' (não há boletim ainda)
+    function extSit(id, iso, n) { if (EXT_SITE[id]) return 'linha'; var ap = extAplica(id, iso, n); return ap == null ? 'sem' : ap || extQt(id, iso, n) > 1e-9 ? 'linha' : 'resto'; }
+    // um laudo para mais de um produto (só as sondagens, P18B a P18K, e o P15I com o P15J): sup_mes.dados.extMesmo[id] = { de, por, em }. O PDF próprio, se vier, vale mais
+    function extFam(id) { return /^18[B-K]$/.test(id) ? '18' : /^15[IJ]$/.test(id) ? '15' : ''; }
+    function extMesmoDe(id, iso) { var x = (((mesRow('ct-393', iso) || {}).dados || {}).extMesmo || {})[id]; return x && x.de && x.de !== id && extFam(id) && extFam(id) === extFam(x.de) ? x.de : ''; }
+    // os arquivos que valem para o produto: { fs, de (o produto de onde vem o PDF, quando não é o próprio) }
+    function extPdf(id, iso, l) {
+      var fs = anxDaSup('ext-' + id, l), de = fs.length || fs.aviso ? '' : extMesmoDe(id, iso), f2 = de ? anxDaSup('ext-' + de, l) : null;
+      return f2 && f2.length ? { fs: f2, de: de } : { fs: fs, de: '' };
+    }
+    function extDaFam(id, iso, n, l) { var fm = extFam(id); return !fm ? '' : EXTS.map(function (x) { return x[0]; }).filter(function (y) { return y !== id && extFam(y) === fm && extAplica(y, iso, n) === true && anxDaSup('ext-' + y, l).length; })[0] || ''; }
+    // os que não têm quantidade: uma linha só, no fim, que abre a lista. li(título, texto, botão, lista) desenha na página de quem chama; bts(id) = botão de cada um
+    var extAb = false;
+    function extResto(rf, li, bts) {
+      var sem = EXTS.filter(function (x) { return extSit(x[0], rf.iso, rf.n) === 'sem'; }).length, l = EXTS.filter(function (x) { return /resto|sem/.test(extSit(x[0], rf.iso, rf.n)); }); if (!l.length) return '';
+      var s93 = ctX('ct-393'), a = anxPode() && s93 ? anxLer(s93, rf.n) : null;
+      return li((sem ? 'Produtos' : l.length === 1 ? 'Outro produto' : 'Outros ' + l.length + ' produtos') + (sem ? ' feitos fora do site' : ' do contrato'), sem ? 'a ' + rf.n + 'ª ainda não tem quantidades: cada um aparece aqui quando a quantidade for posta em Nossa medição' : 'sem quantidade na ' + rf.n + 'ª: entram aqui sozinhos quando a quantidade for posta em Nossa medição',
+        '<button type="button" class="btn small" data-s="ext-ab" aria-expanded="' + extAb + '">' + (extAb ? 'Fechar' : 'Ver quais') + '</button>',
+        extAb ? '<ul class="ext-l">' + l.map(function (x) {
+          var tem = a && a.estado === 'ok' && anxDaSup('ext-' + x[0], a.l).length, d = extDe(x[0], rf.iso);
+          return '<li><b>P' + esc(x[0]) + '</b><span>' + esc(x[1]) + '<small>' + esc([extSaldo(x[0], rf.iso, rf.n), d && d.aplica === false ? 'não se aplica' + (d.por ? ', por ' + d.por : '') : '', tem ? 'há um PDF enviado, que fica fora do pacote' : ''].filter(Boolean).join(' · ')) + '</small></span>' + (bts ? bts(x[0]) : '') + '</li>';
+        }).join('') + '</ul>' : '');
+    }
     var extVai = false;
     function mesLido() { return !!mesRows && mesLeu && !mesErr; }
-    function extGrava(id, v) {
+    function extGrava(id, v) { extMes(function (d) { d.externos = d.externos || {}; d.externos[id] = { aplica: v, por: api.nome(), em: new Date().toISOString() }; }); }
+    function extMesmoGrava(id, de) { extMes(function (d) { d.extMesmo = d.extMesmo || {}; if (de) d.extMesmo[id] = { de: de, por: api.nome(), em: new Date().toISOString() }; else delete d.extMesmo[id]; }, de ? 'O PDF do P' + de + ' vale também para o P' + id + '.' : 'O P' + id + ' voltou a pedir o PDF dele.'); }
+    function extMes(mudar, ok) {
       var rf = relRef(); if (!rf || extVai || !api.pode()) return;
+      if (medEntregue(rf.n)) { api.toast('A ' + rf.n + 'ª já foi entregue: só leitura.', 5000); return; }
       if (!mesLido()) { mesCarrega(true); api.toast('Lendo o mês… toque de novo em instantes.', 4000); return; }   // (Neon, 5ª) com erro de leitura não grava por cima
       var iso = rf.iso, row = mesRow('ct-393', iso), d = JSON.parse(JSON.stringify((row && row.dados) || {})), v0 = row ? row.versao : 0;
-      d.externos = d.externos || {}; d.externos[id] = { aplica: v, por: api.nome(), em: new Date().toISOString() };
+      mudar(d);
       extVai = true; desenha('manter');
-      mesGravarH('ct-393', iso, d, v0).then(function (r) { if (mesRows) mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: d, versao: (r && r.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() }; },
+      mesGravarH('ct-393', iso, d, v0).then(function (r) { if (mesRows) mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: d, versao: (r && r.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() }; if (ok) api.toast(ok, 4000); },
         function (e) { api.toast('Não deu para gravar: ' + erroTxt(e) + '.', 6000); mesCarrega(true); })
         .then(function () { extVai = false; if (f && f.isConnected) desenha('manter'); });
     }
@@ -4483,11 +4562,17 @@
           (ab && (tem || p.lin) ? '<li class="sup-ra-anx"><ul class="sup-anx">' + (tem ? p.lin : '<li class="sup-anx-li">' + p.lin + '</li>') + '</ul></li>' : '');
       });
       var f6 = p06Fora(rf.iso, rf.n);
-      var foraV = EXTS.filter(function (x) { return !EXT_SITE[x[0]] && (x[0] !== '06' || /nao|pdf/.test(f6)); }).map(function (x) {   // v429 (A2): P09 e P14A têm as seções das OAEs
-        var ap = extAplica(x[0], rf.iso, rf.n), s93 = ctX('ct-393'), a = anxPode() && s93 ? anxLer(s93, rf.n) : null, fs = a && a.estado === 'ok' ? anxDaSup('ext-' + x[0], a.l) : null;
-        var sel = ap === false ? ['não se aplica', 'cz'] : ap == null ? ['decidir', 'az'] : fs && fs.length && !fs.aviso ? ['PDF enviado', 'ok'] : a && a.estado === 'lendo' ? ['procurando', 'cz'] : ['falta o PDF', 'lar'];
-        return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic' + (sel[1] === 'ok' ? ' ok' : sel[1] === 'lar' ? ' falta' : '') + '"></span><span class="sup-anx-t"><b>P' + esc(x[0]) + ' · ' + esc(x[1]) + '</b><small class="sup-cinza">' + (x[0] === '06' && f6 === 'pdf' ? 'PDF pronto da equipe: é ele que vai no pacote' : 'feito fora do site: entra no pacote como PDF pronto') + '</small></span><span class="sup-sel ' + sel[1] + '">' + esc(sel[0]) + '</span><span class="sup-ra-bts">' + (x[0] === '06' ? '<button type="button" class="btn small" data-s="pg" data-v="rel:06">Prévia</button>' : '') + '<button type="button" class="btn small" data-s="pg" data-v="pacote">Pacote ›</button></span></li>';
-      }).join('');
+      var s9 = ctX('ct-393'), aF = anxPode() && s9 ? anxLer(s9, rf.n) : null, okF = aF && aF.estado === 'ok';
+      var foraV = EXTS.filter(function (x) { return !EXT_SITE[x[0]] && (x[0] !== '06' || /nao|pdf/.test(f6)) && extSit(x[0], rf.iso, rf.n) === 'linha'; }).map(function (x) {   // v429 (A2): P09 e P14A têm as seções das OAEs; v463: só os com quantidade
+        var id = x[0], ap = extAplica(id, rf.iso, rf.n), pd = okF ? extPdf(id, rf.iso, aF.l) : { fs: [], de: '' }, fs = pd.fs, q = extQt(id, rf.iso, rf.n), d = extDe(id, rf.iso), mesmo = extMesmoDe(id, rf.iso);
+        var sel = ap === false ? ['não vai', 'cz'] : fs.length ? ['enviado', 'ok'] : !aF ? ['sem acesso ao Drive', 'cz'] : aF.estado === 'lendo' ? ['procurando', 'cz'] : !okF ? ['não deu para conferir', 'lar'] : fs.aviso ? ['envio parou no meio', 'lar'] : ['falta', 'lar'];
+        var det = ap === false ? 'marcado como não se aplica' + (d && d.por ? ' por ' + d.por : '') + ': fica fora do pacote (mude no Pacote)' : fs.length ? (pd.de ? 'o mesmo PDF do P' + pd.de + ': ' : id === '06' ? 'PDF pronto da equipe: é ele que vai no pacote · ' : '') + fs.slice(0, 2).map(function (y) { return anxNomeVer(y.nome); }).join(', ') + (fs.length > 2 ? ' e mais ' + (fs.length - 2) : '') : fs.aviso || 'feito fora do site: o PDF pronto entra no pacote';
+        var pode = ap && okF && aF.envia && api.pode() && !medEntregue(rf.n), trv = !!(anxEnv || anxOcupa), irm = pode && !fs.length && !fs.aviso && !mesmo ? extDaFam(id, rf.iso, rf.n, aF.l) : '', dis = extVai ? ' disabled' : '';
+        return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic' + (sel[1] === 'ok' ? ' ok' : sel[1] === 'lar' ? ' falta' : '') + '" aria-hidden="true">' + (sel[1] === 'ok' ? '✓' : '') + '</span><span class="sup-anx-t"><b>P' + esc(id) + ' · ' + esc(x[1]) + '</b><span class="sup-ra-pills">na medição <b>' + (q > 1e-9 ? esc(qtd(q) + ' ' + extUn(id, rf.iso, rf.n)) : 'sem quantidade') + '</b> · PDF <span class="sup-sel ' + sel[1] + '">' + sel[0] + '</span></span><small class="sup-cinza">' + esc(det) + '</small></span><span class="sup-ra-bts">' +
+          (id === '06' ? '<button type="button" class="btn small" data-s="pg" data-v="rel:06">Prévia</button>' : '') + (ap === false ? '<button type="button" class="btn small" data-s="pg" data-v="pacote">Pacote ›</button>' : '') +
+          (irm ? '<button type="button" class="btn small" data-s="ext-mesmo" data-p="' + id + '" data-de="' + irm + '"' + dis + '>Usar o PDF do P' + irm + '</button>' : '') + (pode && mesmo && !(fs.length && !pd.de) ? '<button type="button" class="btn small" data-s="ext-mesmo" data-p="' + id + '" data-de=""' + dis + '>Não usar o do P' + mesmo + '</button>' : '') +
+          (pode ? '<label class="btn small sup-anx-up' + (trv ? ' sup-anx-off' : '') + '">' + (fs.length && !pd.de ? 'Trocar o PDF' : 'Enviar o PDF') + '<input type="file" accept="application/pdf,.pdf"' + (id === '06' ? '' : ' multiple') + ' data-anx-ext="' + id + '" data-n="' + rf.n + '"' + (trv ? ' disabled' : '') + '></label>' : '') + '</span></li>';
+      }).join('') + extResto(rf, function (t, d, b, l) { return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic" aria-hidden="true"></span><span class="sup-anx-t"><b>' + t + '</b><small class="sup-cinza">' + d + '</small></span><span class="sup-ra-bts">' + b + '</span></li>' + (l ? '<li class="sup-ra-anx">' + l + '</li>' : ''); });
       var fora = rels4(rf.n).filter(function (x) { return false && !relZero(x[3] || x[0]); }).map(function (x) { return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic"></span><span class="sup-anx-t"><b>P' + esc(x[0]) + ' · ' + esc(x[1]) + '</b><small class="sup-anx-arq sup-cinza">ainda não sai pelo site</small></span></li>'; }).join('');
       return '<section class="sup-anx-g sup-anx-pdf">' + p14Linha(rf.n) +
         (cel ? '<p class="sup-nota">Juntar os PDFs só no computador: os anexos chegam a centenas de páginas.</p>' :
@@ -5141,7 +5226,7 @@
         anxPdf: function () { var rf0 = relRef(); if (rf0) fimBancoLer(rf0.n); return anxPdf; }, fimBancoAviso: fimBancoAviso, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel, msModGuarda: msModGuarda,
         frescos: function () { var rf = relRef(); return dadosFrescos(rf ? rf.iso : null); },   // (Sol, 20ª) relê assinaturas, meses e a medição antes de baixar ou enviar
-        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?|' + assinMuda; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, certAt: certAt, lista: lista, relRot: relRot, mesLido: function () { mesCarrega(); return mesLido(); }, mesErro: function () { return mesErr; }, mesRele: function () { mesCarrega(true); }, EXTS: EXTS, EXT_SITE: EXT_SITE, extBol: extBol, extAplica: extAplica, extDe: extDe, extGrava: extGrava, extPasta: extPasta, a2Est: a2Est, a2Frescos: a2Frescos, extVai: function () { return extVai; }, evtDe: evtDe, medEntregue: medEntregue, msRele: function () { msCarrega(true); }, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
+        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?|' + assinMuda; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, certAt: certAt, lista: lista, relRot: relRot, mesLido: function () { mesCarrega(); return mesLido(); }, mesErro: function () { return mesErr; }, mesRele: function () { mesCarrega(true); }, EXTS: EXTS, EXT_SITE: EXT_SITE, extBol: extBol, extAplica: extAplica, extDe: extDe, extGrava: extGrava, extPasta: extPasta, extSit: extSit, extQt: extQt, extMesmoDe: extMesmoDe, extResto: extResto, extE: pcE, a2Est: a2Est, a2Frescos: a2Frescos, extVai: function () { return extVai; }, evtDe: evtDe, medEntregue: medEntregue, msRele: function () { msCarrega(true); }, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
         prNota: prNota,   // v456
         p06Est: p06Est,   // v457
         passo1: function () { var c = p1Conta(); return c ? { c: c, rot: p1Rot(c) } : null; },   // v390 (C7): a conta da grade
@@ -5309,7 +5394,7 @@
         md ? '<button type="button" class="btn" data-s="med">Medições do 393 ›</button>' : '') +
         '<div class="sup-cards">' +
         cartao('Nossa medição', msD && msUlt() ? 'Boletim do mês' : 'medição da supervisora', msResumo(), 'medsup') +
-        cartao('Relatórios', 'Produtos 01, 02, 05A, 05B, 06, 07, 08A, 08B e os 14', 'o site escreve o Word de cada um; o 13, o 15E e os 17 são feitos fora do site e entram no Pacote como PDF', 'rel') +   // v336, v350
+        cartao('Relatórios', 'Produtos 01, 02, 05A, 05B, 06, 07, 08A, 08B e os 14', 'o site escreve o Word de cada um; levantamentos, projetos, estudos e sondagens são feitos fora do site e entram como PDF pronto', 'rel') +   // v336, v350
         cartao('Previsto e realizado', pvTodos().length + ' contratos', 'acompanhamento financeiro, BDP e Curva S · até a medição que escolher', 'prev') +
         cartao('Fichas dos contratos', compl + ' de ' + cs.length + ' completas', (semFiscal.length ? 'Sem fiscal: ' + esc(semFiscal.join(', ')) : 'Todos com fiscal') + ' · km nos relatórios: ' + kmOk + ' de ' + cons.length + ' · lista mestra', 'fichas') +
         cartao('Equipe da supervisora', eqAtual().pessoas.length + ' pessoas', eqAtual().dips.length + ' DIPs por mês · Magna e Enecon', 'equipe') +
@@ -8003,6 +8088,8 @@
             '<small>' + esc(rg[2]) + (it.kr ? '</small><small class="sup-falta">' + (msLevIgual(e.dados, it) ? 'o levantado no mês' : 'mudado à mão') + ' (a regra dá ' + esc(qtd(it.kRegra)) + ')' + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-regra" data-l="' + it.l + '">voltar à regra</button>' : '') : '') + '</small>'
           : pode ? '<input data-msk="' + it.l + '" inputmode="decimal" value="' + esc(it.k ? qtd(it.k) : '') + '" placeholder="0"' + (cop ? ' class="cop" title="Copiado da ' + ordinal(u.n) + ': confira"' : '') + '>' + (cop ? '<small class="sup-falta">copiado da ' + ordinal(u.n) + ': confira</small>' : '')
           : qtd(it.k);
+        var cx = pCod(it.d), aX = anxDocs['ct-393|' + e.n];   // v463: feito fora do site: o PDF vai por Relatórios e anexos (só olha o Drive já lido)
+        if (it.k && EXT_BOL[cx]) { var pX = aX && aX.estado === 'ok' && extPdf(cx, String(e.ref || '').slice(0, 7) + '-01', aX.l).fs.length; q += '<small>' + (pX ? 'PDF enviado' : 'entra com PDF pronto') + ' · <button type="button" class="sup-lnk" data-s="pg" data-v="anx">' + (pX || !pode ? 'ver' : 'enviar') + '</button></small>'; }
         return '<tr' + (it.k ? '' : ' class="sup-cinza"') + '><td>' + esc(it.d) + '</td><td class="n">' + esc(it.un) + '</td><td class="n sup-ms-q">' + q + '</td>' +
           '<td class="n">' + dinheiro(it.lv) + '</td><td class="n">' + qtd(it.m) + (it.qc ? ' <small>de ' + qtd(it.qc) + '</small>' : '') + '</td></tr>' + msLevCx(e, it, pode);
       }).join('');
@@ -9449,6 +9536,8 @@
         else if (/^ft-/.test(a)) ftAcao(a, b);   // v441
         else if (a === 'anx-tenta') anxTenta();
         else if (a === 'anx-usar') anxUsar(b.dataset.cid, b.dataset.tipo, b.dataset.id, b.dataset.nome);
+        else if (a === 'ext-ab') { extAb = !extAb; desenha('manter'); }   // v463
+        else if (a === 'ext-mesmo') extMesmoGrava(b.dataset.p, b.dataset.de || '');
         else if (a === 'anx-abre') { anxAberto[b.dataset.p] = !anxAberto[b.dataset.p]; if (!anxAberto[b.dataset.p]) anxTodos = false; desenha('manter'); }
         // (Sol, F5 1ª rodada) "Ver todos" abre linha por linha: cada uma fecha pelo próprio botão
         else if (a === 'anx-todos') { anxTodos = !anxTodos; anxAberto = {}; if (anxTodos) rels4().forEach(function (x) { if (x[2] === 3 || x[0] === '06') anxAberto[x[3] || x[0]] = true; }); desenha('manter'); }
@@ -9536,6 +9625,7 @@
         if (t.hasAttribute && t.hasAttribute('data-ms-xlsx')) { var fx = t.files && t.files[0]; t.value = ''; msExcel(Number(t.getAttribute('data-ms-xlsx')), fx); return; }
         if (t.attributes && [].some.call(t.attributes, function (x) { return x.name.indexOf('data-pac-') === 0; })) { if (pacObj()) pacObj().muda(t); return; }   // v373 (F5)
         if (t.hasAttribute && t.hasAttribute('data-anx-pdf')) { var fp = t.files && t.files[0]; t.value = ''; anxJunta(t.getAttribute('data-anx-pdf'), fp); return; }   // v372
+        if (t.hasAttribute && t.hasAttribute('data-anx-ext')) { var rX = relRef(), iX = t.getAttribute('data-anx-ext'); if (rX && medEntregue(rX.n)) api.toast('A ' + rX.n + 'ª já foi entregue: só leitura.', 5000); else anxEnviar('ext-' + iX, 'Produto ' + iX, t.files, { soPacote: true, n: Number(t.getAttribute('data-n')) }); t.value = ''; return; }   // v463: não está em relatório do site: não derruba os PDFs finais
         if (t.hasAttribute && t.hasAttribute('data-anx-up')) { var rU = relRef(); if (rU && medEntregue(rU.n)) { api.toast('A ' + rU.n + 'ª já foi entregue: só leitura.', 5000); t.value = ''; return; } anxEnviar(t.getAttribute('data-anx-up'), t.getAttribute('data-anx-nome'), t.files); t.value = ''; return; }   // v370
         if (t.hasAttribute && t.hasAttribute('data-assin-up')) { var fl = t.files && t.files[0]; assinEnviar(t.getAttribute('data-assin-up'), fl); t.value = ''; return; }
         if (t.hasAttribute && (t.hasAttribute('data-eq') || t.hasAttribute('data-eqp'))) eqCampo(t);
