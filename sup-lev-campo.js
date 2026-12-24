@@ -341,9 +341,9 @@ window.LevCampo = function (X) {
   function ncAbre(nc, z) {
     var u = ncU = { lev: z.lev, id: z.id, em: z.d.em }, g = gp;
     u.p = X.nc(nc).then(function (r) {
-      if (g !== gp) return; u.volta = r.volta;
+      if (g !== gp) return; if (!r.nada) u.volta = r.volta;
       if (r.nada) return X.toast('A não conformidade do 709 (' + r.seg + ') já está com o texto cheio, e a foto não coube no celular: escreva esta placa lá.', 8000);
-      X.toast((r.ja ? 'Entrou na não conformidade do 709 (' : 'Não conformidade em rascunho no 709 (') + r.seg + ').' + (r.foto ? '' : ' A foto não coube no celular: tire outra por lá, em Tirar foto.') + (r.curto ? ' O texto dela está cheio: confira.' : '') + ' Ela só vale depois de Salvar, no contrato 709.', 6000);
+      X.toast((r.ja ? 'Entrou na não conformidade do 709 (' : 'Não conformidade em rascunho no 709 (') + r.seg + ').' + (r.foto ? '' : ' A foto não coube no celular: tire outra por lá, em Tirar foto.') + (r.curto ? ' O texto dela está cheio: confira.' : '') + (r.soMem ? ' O celular está sem espaço: salve no 709 antes de fechar o app.' : ' Ela só vale depois de Salvar, no contrato 709.'), r.soMem ? 9000 : 6000);
     }, function (e) { if (g === gp) X.toast('A placa foi guardada, mas a não conformidade não abriu: ' + ((e && e.message) || 'erro') + '. Abra pelo contrato 709.', 8000); });
   }
   function ncDesfaz(u) {
