@@ -808,7 +808,7 @@
       if (fx.length && !o.semDrive) {
         var a9 = ctX('ct-393') ? anxLer(ctX('ct-393'), rf.n) : null;
         if (!a9 || a9.estado === 'erro') o.semResp = (o.semResp || 0) + 1; else if (a9.estado === 'lendo') o.lendo = true;
-        else fx.forEach(function (x) { if (!extPdf(x[0], iso, a9.l).fs.length) poe('extpdf', 'anx', { prod: x[0], k: 'ext', txt: 'PDF pronto', envia: a9.envia }); });
+        else fx.forEach(function (x) { var pe9 = extPdf(x[0], iso, a9.l); if (!pe9.ok) poe('extpdf', 'anx', { prod: x[0], k: 'ext', txt: pe9.av ? 'PDF pronto (o envio parou no meio)' : 'PDF pronto', envia: a9.envia }); });
       }
       o.l = Object.keys(por).map(function (k) { return pcVeste(por[k], iso, rf); }).sort(function (a, b) { return b.n - a.n || PC_ORD.indexOf(a.id) - PC_ORD.indexOf(b.id); });
       return o;
@@ -837,7 +837,7 @@
       else if (g.id === 'art') {
         var so = cts.every(function (c) { return /^vencida antes/.test(artSit(ctX(c) || {}, rf)[0]); });
         r.tit = so ? 'ART vencida antes de ' + m : 'ART vencida ou sem o término'; r.sub = pcE(cts.map(function (c) { var np = Object.keys(porCt[c]).length; return pcCt(c) + (np > 1 ? ' (' + np + ' relatórios)' : ''); })); r.bt = BT('Ver as ARTs', 'art');
-      } else if (g.id === 'extpdf') { r.tit = 'Relatórios feitos fora, sem PDF'; r.curto = r.tit; r.sub = nP + (prods.length > 1 ? ' têm' : ' tem') + ' quantidade na ' + rf.n + 'ª'; r.bt = BT(env ? 'Enviar' : 'Ver', 'anx');
+      } else if (g.id === 'extpdf') { r.tit = 'Relatórios feitos fora, sem PDF'; r.curto = r.tit; var tq = prods.every(function (p) { return extQt(p, iso, rf.n) > 1e-9; }); r.sub = nP + (tq ? (prods.length > 1 ? ' têm' : ' tem') + ' quantidade' : prods.length > 1 ? ' entram' : ' entra') + ' na ' + rf.n + 'ª'; r.bt = BT(env ? 'Enviar' : 'Ver', 'anx', prods[0]);
       } else if (g.id === 'pdfart') { r.tit = 'PDF da ART da obra'; r.sub = ns; r.bt = anx(); }
       else if (g.id === 'cartas') { var tc = {}; its.forEach(function (i) { tc[i.k] = 1; }); r.curto = tc['corr-env'] || tc['corr-rec'] ? tc.decl ? 'Cartas e declaração' : '' : ''; r.tit = tc['corr-env'] || tc['corr-rec'] ? tc.decl ? 'Cartas do mês e declaração' : 'Cartas do mês' : 'Declaração de participação'; r.sub = pcE([tc['corr-env'] ? 'enviadas' : '', tc['corr-rec'] ? 'recebidas' : '', tc.decl ? 'declaração de participação' : ''].filter(Boolean)); r.bt = anx(); }
       else if (g.id === 'cert') { var nv = CERTS.filter(function (x) { return certSit(x[0], rf.n)[1] === 'lar'; }).length; r.tit = 'Certidões Magna e Enecon'; r.sub = nv + ' sem validade em dia'; r.bt = BT(pode ? 'Atualizar' : 'Ver as certidões', 'art'); }
@@ -965,7 +965,7 @@
         var alvo = cel && pcAb ? f.querySelector('.sup-pc-vo') : f.querySelector('[data-s="pc-ab"][data-v="' + (v || de) + '"]'); if (alvo) alvo.focus({ preventScroll: !(cel && !pcAb) }); return;
       }
       if (a === 'pc-todas') { pcTodas = !pcTodas; desenha('manter'); var bt = f.querySelector('[data-s="pc-todas"]'); if (bt) bt.focus({ preventScroll: true }); return; }
-      if (a === 'pc-ir') { if (v === 'anx' && b.dataset.p) anxAberto[b.dataset.p] = true; ir(v); if (v === 'anx' && b.dataset.p && pg === 'anx') { var ln = f.querySelector('[data-s="anx-abre"][data-p="' + b.dataset.p + '"]'); if (ln) ln.scrollIntoView({ block: 'start' }); } return; }
+      if (a === 'pc-ir') { if (v === 'anx' && b.dataset.p) anxAberto[b.dataset.p] = true; ir(v); if (v === 'anx' && b.dataset.p && pg === 'anx') { var ln = f.querySelector('[data-s="anx-abre"][data-p="' + b.dataset.p + '"], .sup-ra-li[data-ext="' + b.dataset.p + '"]'); if (ln) ln.scrollIntoView({ block: 'start' }); } return; }
       if (a === 'pc-ct') { if (ctNaTela()) return; ctIr('', false); ir('mes:' + v); return; }
       if (a === 'pc-sei') { if (!window.SupDadosMes || pcOcup()) return; window.SupDadosMes.abreSei(dmCtx()); ir('dmes'); var q = f && f.querySelector('[data-s="dm-sei-ok"]'); if (q) q.focus(); return; }
       if (a === 'pc-sei-ok') { if (!window.SupDadosMes || pcOcup()) return; window.SupDadosMes.avisarTodos(dmCtx()); return; }
@@ -4279,22 +4279,22 @@
     // um laudo para mais de um produto (só as sondagens, P18B a P18K, e o P15I com o P15J): sup_mes.dados.extMesmo[id] = { de, por, em }. O PDF próprio, se vier, vale mais
     function extFam(id) { return /^18[B-K]$/.test(id) ? '18' : /^15[IJ]$/.test(id) ? '15' : ''; }
     function extMesmoDe(id, iso) { var x = (((mesRow('ct-393', iso) || {}).dados || {}).extMesmo || {})[id]; return x && x.de && x.de !== id && extFam(id) && extFam(id) === extFam(x.de) ? x.de : ''; }
-    // os arquivos que valem para o produto: { fs, de (o produto de onde vem o PDF, quando não é o próprio) }
+    // os arquivos que valem para o produto: { fs, de (o produto de onde vem o PDF, quando não é o próprio), av, ok }
     function extPdf(id, iso, l) {
-      var fs = anxDaSup('ext-' + id, l), de = fs.length || fs.aviso ? '' : extMesmoDe(id, iso), f2 = de ? anxDaSup('ext-' + de, l) : null;
-      return f2 && f2.length ? { fs: f2, de: de } : { fs: fs, de: '' };
+      var fs = anxDaSup('ext-' + id, l), de = fs.length || fs.aviso ? '' : extMesmoDe(id, iso), f2 = de ? anxDaSup('ext-' + de, l) : null, u = f2 && (f2.length || f2.aviso) ? f2 : fs;
+      return { fs: u, de: u === f2 ? de : '', av: u.aviso || '', ok: u.length > 0 && !u.aviso };   // av: o último envio parou no meio (o Pacote também não aceita)
     }
-    function extDaFam(id, iso, n, l) { var fm = extFam(id); return !fm ? '' : EXTS.map(function (x) { return x[0]; }).filter(function (y) { return y !== id && extFam(y) === fm && extAplica(y, iso, n) === true && anxDaSup('ext-' + y, l).length; })[0] || ''; }
+    function extDaFam(id, iso, n, l) { var fm = extFam(id); return !fm ? '' : EXTS.map(function (x) { return x[0]; }).filter(function (y) { return y !== id && extFam(y) === fm && extAplica(y, iso, n) === true && extPdf(y, iso, l).ok && !extPdf(y, iso, l).de; })[0] || ''; }
     // os que não têm quantidade: uma linha só, no fim, que abre a lista. li(título, texto, botão, lista) desenha na página de quem chama; bts(id) = botão de cada um
     var extAb = false;
     function extResto(rf, li, bts) {
       var sem = EXTS.filter(function (x) { return extSit(x[0], rf.iso, rf.n) === 'sem'; }).length, l = EXTS.filter(function (x) { return /resto|sem/.test(extSit(x[0], rf.iso, rf.n)); }); if (!l.length) return '';
-      var s93 = ctX('ct-393'), a = anxPode() && s93 ? anxLer(s93, rf.n) : null;
-      return li((sem ? 'Produtos' : l.length === 1 ? 'Outro produto' : 'Outros ' + l.length + ' produtos') + (sem ? ' feitos fora do site' : ' do contrato'), sem ? 'a ' + rf.n + 'ª ainda não tem quantidades: cada um aparece aqui quando a quantidade for posta em Nossa medição' : 'sem quantidade na ' + rf.n + 'ª: entram aqui sozinhos quando a quantidade for posta em Nossa medição',
+      var s93 = ctX('ct-393'), a = anxPode() && s93 ? anxLer(s93, rf.n) : null, temPdf = function (id) { return !!(a && a.estado === 'ok' && anxDaSup('ext-' + id, a.l).length); }, gd = l.filter(function (x) { return temPdf(x[0]); }).map(function (x) { return 'P' + x[0]; });
+      return li((sem ? 'Produtos' : l.length === 1 ? 'Outro produto' : 'Outros ' + l.length + ' produtos') + (sem ? ' feitos fora do site' : ' do contrato'), (sem ? 'a ' + rf.n + 'ª ainda não tem quantidades: cada um aparece aqui quando a quantidade for posta em Nossa medição' : 'sem quantidade na ' + rf.n + 'ª: entram aqui sozinhos quando a quantidade for posta em Nossa medição') + (gd.length ? '. Já há PDF guardado do ' + esc(pcE(gd)) : ''),
         '<button type="button" class="btn small" data-s="ext-ab" aria-expanded="' + extAb + '">' + (extAb ? 'Fechar' : 'Ver quais') + '</button>',
         extAb ? '<ul class="ext-l">' + l.map(function (x) {
-          var tem = a && a.estado === 'ok' && anxDaSup('ext-' + x[0], a.l).length, d = extDe(x[0], rf.iso);
-          return '<li><b>P' + esc(x[0]) + '</b><span>' + esc(x[1]) + '<small>' + esc([extSaldo(x[0], rf.iso, rf.n), d && d.aplica === false ? 'não se aplica' + (d.por ? ', por ' + d.por : '') : '', tem ? 'há um PDF enviado, que fica fora do pacote' : ''].filter(Boolean).join(' · ')) + '</small></span>' + (bts ? bts(x[0]) : '') + '</li>';
+          var d = extDe(x[0], rf.iso), us = temPdf(x[0]) ? EXTS.map(function (y) { return y[0]; }).filter(function (y) { return extAplica(y, rf.iso, rf.n) === true && extPdf(y, rf.iso, a.l).de === x[0]; }) : [];
+          return '<li><b>P' + esc(x[0]) + '</b><span>' + esc(x[1]) + '<small>' + esc([extSaldo(x[0], rf.iso, rf.n), d && d.aplica === false ? 'não se aplica' + (d.por ? ', por ' + d.por : '') : '', us.length ? 'o PDF dele vai pelo ' + pcE(us.map(function (y) { return 'P' + y; })) : temPdf(x[0]) ? 'há um PDF enviado, que fica fora do pacote' : ''].filter(Boolean).join(' · ')) + '</small></span>' + (bts ? bts(x[0]) : '') + '</li>';
         }).join('') + '</ul>' : '');
     }
     var extVai = false;
@@ -4303,7 +4303,7 @@
     function extMesmoGrava(id, de) { extMes(function (d) { d.extMesmo = d.extMesmo || {}; if (de) d.extMesmo[id] = { de: de, por: api.nome(), em: new Date().toISOString() }; else delete d.extMesmo[id]; }, de ? 'O PDF do P' + de + ' vale também para o P' + id + '.' : 'O P' + id + ' voltou a pedir o PDF dele.'); }
     function extMes(mudar, ok) {
       var rf = relRef(); if (!rf || extVai || !api.pode()) return;
-      if (medEntregue(rf.n)) { api.toast('A ' + rf.n + 'ª já foi entregue: só leitura.', 5000); return; }
+      if (a2Entregue(rf.n)) { api.toast('A ' + rf.n + 'ª já foi entregue: só leitura.', 5000); return; }
       if (!mesLido()) { mesCarrega(true); api.toast('Lendo o mês… toque de novo em instantes.', 4000); return; }   // (Neon, 5ª) com erro de leitura não grava por cima
       var iso = rf.iso, row = mesRow('ct-393', iso), d = JSON.parse(JSON.stringify((row && row.dados) || {})), v0 = row ? row.versao : 0;
       mudar(d);
@@ -4564,14 +4564,14 @@
       var f6 = p06Fora(rf.iso, rf.n);
       var s9 = ctX('ct-393'), aF = anxPode() && s9 ? anxLer(s9, rf.n) : null, okF = aF && aF.estado === 'ok';
       var foraV = EXTS.filter(function (x) { return !EXT_SITE[x[0]] && (x[0] !== '06' || /nao|pdf/.test(f6)) && extSit(x[0], rf.iso, rf.n) === 'linha'; }).map(function (x) {   // v429 (A2): P09 e P14A têm as seções das OAEs; v463: só os com quantidade
-        var id = x[0], ap = extAplica(id, rf.iso, rf.n), pd = okF ? extPdf(id, rf.iso, aF.l) : { fs: [], de: '' }, fs = pd.fs, q = extQt(id, rf.iso, rf.n), d = extDe(id, rf.iso), mesmo = extMesmoDe(id, rf.iso);
-        var sel = ap === false ? ['não vai', 'cz'] : fs.length ? ['enviado', 'ok'] : !aF ? ['sem acesso ao Drive', 'cz'] : aF.estado === 'lendo' ? ['procurando', 'cz'] : !okF ? ['não deu para conferir', 'lar'] : fs.aviso ? ['envio parou no meio', 'lar'] : ['falta', 'lar'];
-        var det = ap === false ? 'marcado como não se aplica' + (d && d.por ? ' por ' + d.por : '') + ': fica fora do pacote (mude no Pacote)' : fs.length ? (pd.de ? 'o mesmo PDF do P' + pd.de + ': ' : id === '06' ? 'PDF pronto da equipe: é ele que vai no pacote · ' : '') + fs.slice(0, 2).map(function (y) { return anxNomeVer(y.nome); }).join(', ') + (fs.length > 2 ? ' e mais ' + (fs.length - 2) : '') : fs.aviso || 'feito fora do site: o PDF pronto entra no pacote';
-        var pode = ap && okF && aF.envia && api.pode() && !medEntregue(rf.n), trv = !!(anxEnv || anxOcupa), irm = pode && !fs.length && !fs.aviso && !mesmo ? extDaFam(id, rf.iso, rf.n, aF.l) : '', dis = extVai ? ' disabled' : '';
-        return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic' + (sel[1] === 'ok' ? ' ok' : sel[1] === 'lar' ? ' falta' : '') + '" aria-hidden="true">' + (sel[1] === 'ok' ? '✓' : '') + '</span><span class="sup-anx-t"><b>P' + esc(id) + ' · ' + esc(x[1]) + '</b><span class="sup-ra-pills">na medição <b>' + (q > 1e-9 ? esc(qtd(q) + ' ' + extUn(id, rf.iso, rf.n)) : 'sem quantidade') + '</b> · PDF <span class="sup-sel ' + sel[1] + '">' + sel[0] + '</span></span><small class="sup-cinza">' + esc(det) + '</small></span><span class="sup-ra-bts">' +
+        var id = x[0], ap = extAplica(id, rf.iso, rf.n), pd = okF ? extPdf(id, rf.iso, aF.l) : { fs: [], de: '', av: '', ok: false }, fs = pd.fs, q = extQt(id, rf.iso, rf.n), d = extDe(id, rf.iso), mesmo = extMesmoDe(id, rf.iso);
+        var sel = ap === false ? ['não vai', 'cz'] : pd.ok ? ['enviado', 'ok'] : !aF ? ['sem acesso ao Drive', 'cz'] : aF.estado === 'lendo' ? ['procurando', 'cz'] : !okF ? ['não deu para conferir', 'lar'] : pd.av ? ['envio parou no meio', 'lar'] : ['falta', 'lar'];
+        var det = ap === false ? 'marcado como não se aplica' + (d && d.por ? ' por ' + d.por : '') + ': fica fora do pacote (mude no Pacote)' : pd.ok ? (pd.de ? 'o mesmo PDF do P' + pd.de + ': ' : id === '06' ? 'PDF pronto da equipe: é ele que vai no pacote · ' : '') + fs.slice(0, 2).map(function (y) { return anxNomeVer(y.nome); }).join(', ') + (fs.length > 2 ? ' e mais ' + (fs.length - 2) : '') : pd.av ? (pd.de ? 'no PDF do P' + pd.de + ', ' : '') + pd.av : 'feito fora do site: o PDF pronto entra no pacote';
+        var pode = ap && okF && aF.envia && api.pode() && !a2Entregue(rf.n), trv = !!(anxEnv || anxOcupa), irm = pode && !fs.length && !pd.av && !mesmo ? extDaFam(id, rf.iso, rf.n, aF.l) : '', dis = extVai ? ' disabled' : '';
+        return '<li class="sup-anx-li sup-ra-li" data-ext="' + esc(id) + '"><span class="sup-anx-ic' + (sel[1] === 'ok' ? ' ok' : sel[1] === 'lar' ? ' falta' : '') + '" aria-hidden="true">' + (sel[1] === 'ok' ? '✓' : '') + '</span><span class="sup-anx-t"><b>P' + esc(id) + ' · ' + esc(x[1]) + '</b><span class="sup-ra-pills">na medição <b>' + (q > 1e-9 ? esc(qtd(q) + ' ' + extUn(id, rf.iso, rf.n)) : 'sem quantidade') + '</b> · PDF <span class="sup-sel ' + sel[1] + '">' + sel[0] + '</span></span><small class="sup-cinza">' + esc(det) + '</small></span><span class="sup-ra-bts">' +
           (id === '06' ? '<button type="button" class="btn small" data-s="pg" data-v="rel:06">Prévia</button>' : '') + (ap === false ? '<button type="button" class="btn small" data-s="pg" data-v="pacote">Pacote ›</button>' : '') +
-          (irm ? '<button type="button" class="btn small" data-s="ext-mesmo" data-p="' + id + '" data-de="' + irm + '"' + dis + '>Usar o PDF do P' + irm + '</button>' : '') + (pode && mesmo && !(fs.length && !pd.de) ? '<button type="button" class="btn small" data-s="ext-mesmo" data-p="' + id + '" data-de=""' + dis + '>Não usar o do P' + mesmo + '</button>' : '') +
-          (pode ? '<label class="btn small sup-anx-up' + (trv ? ' sup-anx-off' : '') + '">' + (fs.length && !pd.de ? 'Trocar o PDF' : 'Enviar o PDF') + '<input type="file" accept="application/pdf,.pdf"' + (id === '06' ? '' : ' multiple') + ' data-anx-ext="' + id + '" data-n="' + rf.n + '"' + (trv ? ' disabled' : '') + '></label>' : '') + '</span></li>';
+          (irm ? '<button type="button" class="btn small" data-s="ext-mesmo" data-p="' + id + '" data-de="' + irm + '"' + dis + '>Usar o PDF do P' + irm + '</button>' : '') + (pode && mesmo && (pd.de || !fs.length && !pd.av) ? '<button type="button" class="btn small" data-s="ext-mesmo" data-p="' + id + '" data-de=""' + dis + '>Não usar o do P' + mesmo + '</button>' : '') +
+          (pode ? '<label class="btn small sup-anx-up' + (trv ? ' sup-anx-off' : '') + '">' + (pd.ok && !pd.de ? 'Trocar o PDF' : 'Enviar o PDF') + '<input type="file" accept="application/pdf,.pdf"' + (id === '06' ? '' : ' multiple') + ' data-anx-ext="' + id + '" data-n="' + rf.n + '"' + (trv ? ' disabled' : '') + '></label>' : '') + '</span></li>';
       }).join('') + extResto(rf, function (t, d, b, l) { return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic" aria-hidden="true"></span><span class="sup-anx-t"><b>' + t + '</b><small class="sup-cinza">' + d + '</small></span><span class="sup-ra-bts">' + b + '</span></li>' + (l ? '<li class="sup-ra-anx">' + l + '</li>' : ''); });
       var fora = rels4(rf.n).filter(function (x) { return false && !relZero(x[3] || x[0]); }).map(function (x) { return '<li class="sup-anx-li sup-ra-li"><span class="sup-anx-ic"></span><span class="sup-anx-t"><b>P' + esc(x[0]) + ' · ' + esc(x[1]) + '</b><small class="sup-anx-arq sup-cinza">ainda não sai pelo site</small></span></li>'; }).join('');
       return '<section class="sup-anx-g sup-anx-pdf">' + p14Linha(rf.n) +
@@ -5226,7 +5226,7 @@
         anxPdf: function () { var rf0 = relRef(); if (rf0) fimBancoLer(rf0.n); return anxPdf; }, fimBancoAviso: fimBancoAviso, anxVelho: anxVelho, anxOcupa: function () { return anxOcupa; }, anxEnv: function () { return anxEnv; }, anxPode: anxPode, anxLer: anxLer, anxMeds: anxMeds,
         anxDaSup: anxDaSup, anxSess: anxSess, anxBaixa: anxBaixa, anxNomeVer: anxNomeVer, anxTam: anxTam, anxEnviar: anxEnviar, anxZip: anxZip, anxProg: anxProg, anxCel: anxCel, msModGuarda: msModGuarda,
         frescos: function () { var rf = relRef(); return dadosFrescos(rf ? rf.iso : null); },   // (Sol, 20ª) relê assinaturas, meses e a medição antes de baixar ou enviar
-        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?|' + assinMuda; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, certAt: certAt, lista: lista, relRot: relRot, mesLido: function () { mesCarrega(); return mesLido(); }, mesErro: function () { return mesErr; }, mesRele: function () { mesCarrega(true); }, EXTS: EXTS, EXT_SITE: EXT_SITE, extBol: extBol, extAplica: extAplica, extDe: extDe, extGrava: extGrava, extPasta: extPasta, extSit: extSit, extQt: extQt, extMesmoDe: extMesmoDe, extResto: extResto, extE: pcE, a2Est: a2Est, a2Frescos: a2Frescos, extVai: function () { return extVai; }, evtDe: evtDe, medEntregue: medEntregue, msRele: function () { msCarrega(true); }, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
+        dipVale: dipVale, artSit: artSit, assinRev: function () { if (!assin) return '?|' + assinMuda; var o = { __muda: assinMuda }; /* (Sol, 25ª) troca ou exclusão confirmada nesta aba já muda a chave */ Object.keys(assin).sort().forEach(function (k) { o[k] = String((assin[k] && assin[k].em) || 'tem'); }); return JSON.stringify(o); }, CERTS: CERTS, certSit: certSit, certAt: certAt, lista: lista, relRot: relRot, mesLido: function () { mesCarrega(); return mesLido(); }, mesErro: function () { return mesErr; }, mesRele: function () { mesCarrega(true); }, EXTS: EXTS, EXT_SITE: EXT_SITE, extBol: extBol, extAplica: extAplica, extDe: extDe, extGrava: extGrava, extPasta: extPasta, extSit: extSit, extQt: extQt, extMesmoDe: extMesmoDe, extResto: extResto, extE: pcE, entregue: a2Entregue, a2Est: a2Est, a2Frescos: a2Frescos, extVai: function () { return extVai; }, evtDe: evtDe, medEntregue: medEntregue, msRele: function () { msCarrega(true); }, hist: hist, eqAtual: eqAtual, OBJETO: OBJETO, s93: function () { return ctX('ct-393'); }, val: val, comPdf: comPdf, comRel: comRelatorios,
         prNota: prNota,   // v456
         p06Est: p06Est,   // v457
         passo1: function () { var c = p1Conta(); return c ? { c: c, rot: p1Rot(c) } : null; },   // v390 (C7): a conta da grade
@@ -8089,7 +8089,9 @@
           : pode ? '<input data-msk="' + it.l + '" inputmode="decimal" value="' + esc(it.k ? qtd(it.k) : '') + '" placeholder="0"' + (cop ? ' class="cop" title="Copiado da ' + ordinal(u.n) + ': confira"' : '') + '>' + (cop ? '<small class="sup-falta">copiado da ' + ordinal(u.n) + ': confira</small>' : '')
           : qtd(it.k);
         var cx = pCod(it.d), aX = anxDocs['ct-393|' + e.n];   // v463: feito fora do site: o PDF vai por Relatórios e anexos (só olha o Drive já lido)
-        if (it.k && EXT_BOL[cx]) { var pX = aX && aX.estado === 'ok' && extPdf(cx, String(e.ref || '').slice(0, 7) + '-01', aX.l).fs.length; q += '<small>' + (pX ? 'PDF enviado' : 'entra com PDF pronto') + ' · <button type="button" class="sup-lnk" data-s="pg" data-v="anx">' + (pX || !pode ? 'ver' : 'enviar') + '</button></small>'; }
+        var iX = String(e.ref || '').slice(0, 7) + '-01', nX = it.k && EXT_BOL[cx] ? extDe(cx, iX) : null;
+        if (nX && nX.aplica === false) q += '<small>marcado como não se aplica · <button type="button" class="sup-lnk" data-s="pg" data-v="pacote">ver</button></small>';
+        else if (it.k && EXT_BOL[cx]) { var pX = aX && aX.estado === 'ok' && extPdf(cx, iX, aX.l).ok; q += '<small>' + (pX ? 'PDF enviado' : 'entra com PDF pronto') + ' · <button type="button" class="sup-lnk" data-s="pg" data-v="anx">' + (pX || !pode ? 'ver' : 'enviar') + '</button></small>'; }
         return '<tr' + (it.k ? '' : ' class="sup-cinza"') + '><td>' + esc(it.d) + '</td><td class="n">' + esc(it.un) + '</td><td class="n sup-ms-q">' + q + '</td>' +
           '<td class="n">' + dinheiro(it.lv) + '</td><td class="n">' + qtd(it.m) + (it.qc ? ' <small>de ' + qtd(it.qc) + '</small>' : '') + '</td></tr>' + msLevCx(e, it, pode);
       }).join('');
@@ -9625,7 +9627,7 @@
         if (t.hasAttribute && t.hasAttribute('data-ms-xlsx')) { var fx = t.files && t.files[0]; t.value = ''; msExcel(Number(t.getAttribute('data-ms-xlsx')), fx); return; }
         if (t.attributes && [].some.call(t.attributes, function (x) { return x.name.indexOf('data-pac-') === 0; })) { if (pacObj()) pacObj().muda(t); return; }   // v373 (F5)
         if (t.hasAttribute && t.hasAttribute('data-anx-pdf')) { var fp = t.files && t.files[0]; t.value = ''; anxJunta(t.getAttribute('data-anx-pdf'), fp); return; }   // v372
-        if (t.hasAttribute && t.hasAttribute('data-anx-ext')) { var rX = relRef(), iX = t.getAttribute('data-anx-ext'); if (rX && medEntregue(rX.n)) api.toast('A ' + rX.n + 'ª já foi entregue: só leitura.', 5000); else anxEnviar('ext-' + iX, 'Produto ' + iX, t.files, { soPacote: true, n: Number(t.getAttribute('data-n')) }); t.value = ''; return; }   // v463: não está em relatório do site: não derruba os PDFs finais
+        if (t.hasAttribute && t.hasAttribute('data-anx-ext')) { var rX = relRef(), iX = t.getAttribute('data-anx-ext'); if (rX && a2Entregue(rX.n)) api.toast('A ' + rX.n + 'ª já foi entregue: só leitura.', 5000); else anxEnviar('ext-' + iX, 'Produto ' + iX, t.files, { soPacote: true, n: Number(t.getAttribute('data-n')) }); t.value = ''; return; }   // v463: não está em relatório do site: não derruba os PDFs finais
         if (t.hasAttribute && t.hasAttribute('data-anx-up')) { var rU = relRef(); if (rU && medEntregue(rU.n)) { api.toast('A ' + rU.n + 'ª já foi entregue: só leitura.', 5000); t.value = ''; return; } anxEnviar(t.getAttribute('data-anx-up'), t.getAttribute('data-anx-nome'), t.files); t.value = ''; return; }   // v370
         if (t.hasAttribute && t.hasAttribute('data-assin-up')) { var fl = t.files && t.files[0]; assinEnviar(t.getAttribute('data-assin-up'), fl); t.value = ''; return; }
         if (t.hasAttribute && (t.hasAttribute('data-eq') || t.hasAttribute('data-eqp'))) eqCampo(t);

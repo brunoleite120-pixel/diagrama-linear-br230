@@ -24,14 +24,14 @@
   function hash(t) { var h = 0x811c9dc5, g = 5381; for (var i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; g = (Math.imul(g, 33) ^ t.charCodeAt(i)) >>> 0; } return h.toString(36) + g.toString(36); }
 
   function prodDe(t) {
-    var m = /PRODUTO\s*:?\s*0*(\d{1,2})(?:\s?-?\s?([A-J]))?(?![0-9A-Za-zÀ-ú])/i.exec(t) || /\bRT\s?P?\s*-\s*0*(\d{1,2})\s?([A-J])?(?![0-9A-Za-zÀ-ú])/i.exec(t);
+    var m = /PRODUTO\s*:?\s*0*(\d{1,2})(?:\s?-?\s?([A-K]))?(?![0-9A-Za-zÀ-ú])/i.exec(t) || /\bRT\s?P?\s*-\s*0*(\d{1,2})\s?([A-K])?(?![0-9A-Za-zÀ-ú])/i.exec(t);
     return m && Number(m[1]) >= 1 && Number(m[1]) <= 18 ? cod(m[1], m[2]) : '';
   }
   function deNome(caminho) {
     var ps = String(caminho || '').split(/[\\/]/).reverse(), o = { prod: '', n: null, mes: '', ct: '' }, NM = sa(MES.join('|'));
     ps.forEach(function (p, i) {
       var t = i ? p : p.replace(/\.[a-z]+$/i, ''), m;
-      if (!o.prod && (m = /(?:PROD(?:UTO)?S?|\bRT|\bP)[\s._-]*0*(\d{1,2})[\s_-]?([A-J])?(?![0-9A-Za-zÀ-ú])/i.exec(t)) && Number(m[1]) >= 1 && Number(m[1]) <= 18) o.prod = cod(m[1], m[2]);
+      if (!o.prod && (m = /(?:PROD(?:UTO)?S?|\bRT|\bP)[\s._-]*0*(\d{1,2})[\s_-]?([A-K])?(?![0-9A-Za-zÀ-ú])/i.exec(t)) && Number(m[1]) >= 1 && Number(m[1]) <= 18) o.prod = cod(m[1], m[2]);
       if (o.n == null && (m = /(?:^|[^\d])(\d{1,3})\s*[ªº°]/.exec(t))) o.n = Number(m[1]);
       if (!o.ct && (m = /\b0*(\d{3})[._\/-](20\d\d)(?!\d)/.exec(t))) o.ct = ('00' + m[1]).slice(-5) + '/' + m[2];
       if (!o.ct && (m = /(?:^|[^\d])02[_ .]?00(\d{3})[_ .\/-](20\d\d)/.exec(t))) o.ct = '00' + m[1] + '/' + m[2];
