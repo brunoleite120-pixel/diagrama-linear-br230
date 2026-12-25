@@ -432,6 +432,24 @@
         trocas.push(P6 + ': a memória somava ' + br(soma) + ' km (o trecho inteiro do 709, com a parte sem pavimento); agora traz os trechos pavimentados do Produto 5A e fecha com o Boletim (' + br(k6) + ' km)');
       })();
 
+      // ---- v465: contrato novo no P05A ou no P05B: os km confirmados ganham uma linha na memória (nas livres, que a soma da aba já pega);
+      // com 0, a linha que veio da planilha da anterior sai. As linhas que o site escreveu não passam pela troca do número da medição logo abaixo
+      var k5Lin = {};
+      ['A', 'B'].forEach(function (p) {
+        var l = (med.km5 || []).filter(function (x) { return x.p === p; }), nome = 'Produto 5' + p; if (!l.length) return;
+        if (!ABA[nome] || !A[ABA[nome]]) { av.push(nome + ': não achei a aba para escrever os km confirmados (' + l.map(function (x) { return x.rot; }).join(', ') + ').'); return; }
+        var xm = tx(ABA[nome]), rows = p === 'A' ? [25, 26, 27, 28, 29] : [21, 22, 23, 24, 25, 26, 27], CS = ['A', 'C', 'D', 'E', 'F', 'G'], tn = function (v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
+        var vz = function (r) { return CS.every(function (c) { var v = valor(xm, c + r, ss); return v.existe && !v.f && (v.v == null || !String(v.v).trim()); }); }, dela = function (x) { return x.num ? rows.filter(function (r) { return norm(valor(xm, 'C' + r, ss).v) === x.num; })[0] : null; };
+        l.filter(function (x) { return !(x.km > 0); }).forEach(function (x) { var r = dela(x); if (r) { CS.forEach(function (c) { xm = limpaCel(xm, c + r); }); trocas.push(nome + ': saiu a linha do ' + x.rot + ' (não soma km)'); } });
+        l.filter(function (x) { return x.km > 0; }).forEach(function (x) {
+          var r = dela(x) || rows.filter(vz)[0]; if (!r) { av.push(nome + ': sem linha livre para os ' + tn(x.km) + ' km do ' + x.rot + '; escreva a memória à mão.'); return; }
+          xm = poe(xm, 'A' + r, x.emp ? 'Construtora ' + x.emp : 'Construtora do ' + x.rot); xm = poe(xm, 'C' + r, x.num || x.rot); xm = poe(xm, 'D' + r, x.med ? (x.med < 10 ? '0' : '') + x.med + 'ª' : '—');
+          xm = poe(xm, 'E' + r, x.ini != null && x.fim != null ? 'km ' + tn(x.ini) + ' - km ' + tn(x.fim) : 'trecho novo'); xm = poe(xm, 'F' + r, 'KM'); xm = poe(xm, 'G' + r, x.km); k5Lin[nome + '|' + r] = 1;
+          trocas.push(nome + ': ' + tn(x.km) + ' km do ' + x.rot + ' na memória (linha ' + r + ')');
+        });
+        poeTx(ABA[nome], xm);
+      });
+
       // ---- memórias: número da medição de cada construtora
       var cit = med.citadas || {}, nMem = 0, semMed = [];
       ORDEM.forEach(function (nome) {
@@ -440,7 +458,7 @@
         for (var r = 12; r <= 40; r++) {
           celulasDaLinha(xm, r).forEach(function (c) {
             var val = valor(xm, c.ref, ss).v, m = /^\s*(\d{3})\/20\d\d\s*$/.exec(String(val == null ? '' : val));
-            if (!m) return;
+            if (!m || k5Lin[nome + '|' + r]) return;
             var viz = colLetra(colNum(c.col) + 1) + r, vz = valor(xm, viz, ss), vv = vz.v;
             if (vz.f || !/^\s*\d+ª\s*$/.test(String(vv == null ? '' : vv))) return;   // fórmula (puxa de outra aba): fica
             var cid = 'ct-' + m[1], atual = String(vv).trim(), novo = atual;

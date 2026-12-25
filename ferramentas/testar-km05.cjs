@@ -1,0 +1,33 @@
+// v465: as regras dos km do P05A e do P05B (sup-km05.js), sem navegador. Uso: node ferramentas/testar-km05.cjs
+const assert = require('assert'), K = require('../sup-km05.js'); let n = 0; const ig = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
+const ct = (id, a, b, o) => Object.assign({ id, kmIni: a, kmFim: b }, o || {}), nada = () => null;
+// limpar, juntar, somar
+ig(K.limpa(null), null); ig(K.limpa({ A: [], B: [] }), null); ig(K.limpa({ A: [['x', 1]] }), null, 'id errado');
+ig(K.limpa({ A: [['ct-558', 5]] }), null, 'quem está na base nunca soma'); ig(K.limpa({ A: [['ct-9', -1], ['ct-9', '3'], ['ct-9', NaN], ['ct-9', 9999]] }), null);
+ig(K.limpa({ A: [['ct-9', 1], ['ct-9', 2.345]] }), { A: [['ct-9', 2.35]], B: [] }, 'o último vale, com 2 casas');
+ig(K.limpa({ A: [['ct-9', 0]] }), { A: [['ct-9', 0]], B: [] }, '0 é decisão'); ig(K.limpa({ B: [['ct-558', 4]] }), { A: [], B: [['ct-558', 4]] }, 'base do A pode entrar no B');
+ig(K.une({ A: [['ct-9', 12.3]], B: [] }, { A: [['ct-9', 0]], B: [['ct-8', 3]] }), { A: [['ct-9', 0]], B: [['ct-8', 3]] }, 'o desta medição vence');
+ig(K.une(null, null), null); ig(K.une({ A: [['ct-9', 12.3]] }, null), { A: [['ct-9', 12.3]], B: [] }, 'herda');
+ig(K.soma({ A: [['ct-9', 0.1], ['ct-8', 0.2]] }, 'A'), 0.3); ig(K.soma(null, 'A'), 0); ig(K.soma({ A: [['ct-9', 1]] }, 'B'), 0);
+ig(K.poe(null, 'A', 'ct-9', 3), { A: [['ct-9', 3]], B: [] }); ig(K.poe({ A: [['ct-9', 3]] }, 'A', 'ct-9', null), null); ig(K.acha({ A: [['ct-9', 0]] }, 'A', 'ct-9'), 0); ig(K.acha(null, 'A', 'ct-9'), null);
+ig(K.sig({ A: [['ct-9', 1], ['ct-8', 2]] }), K.sig({ A: [['ct-8', 2], ['ct-9', 1]] }), 'a ordem não importa'); ig(K.sig(null), '');
+// a base cobre os km do site sem sobrepor
+const b = Object.values(K.BASE.A).filter(x => !x[2]).concat(Object.values(K.BASE.B)).sort((x, y) => x[0] - y[0]); for (let i = 1; i < b.length; i++) ig(b[i][0] >= b[i - 1][1], true, 'base sem sobreposição');
+// o trecho
+const c = (a, z, o, t, p) => K.caso(ct('ct-9', a, z, o), p || 'A', t || null, nada, null);
+ig([c(1000, 1012.3).st, c(1000, 1012.3).sug], ['livre', 12.3], 'fora da base'); ig([c(1012.3, 1000).sug], [12.3], 'km invertido');
+ig([c(1000, 1012.3, { kmIniContrato: 1007, kmFimContrato: 1020 }).sug], [13], 'todo livre: a extensão do contrato');
+let x = c(400, 410); ig([x.st, x.sug, x.livre, x.por], ['contado', 0, 0, [{ id: 'ct-310', p: 'A', km: 10 }]], 'dentro do 310');
+x = c(480, 500); ig([x.st, x.por.map(q => q.id)], ['contado', ['ct-310', 'ct-419']], 'em dois contratos');
+x = c(290, 310); ig([x.st, x.sug, x.ext, x.por], ['parte', 11.3, 20, [{ id: 'ct-558', p: 'A', km: 8.7 }]], 'só o que sobra');
+x = c(560, 566); ig([x.st, x.sug], ['parte', 0.4], 'o vão entre o 419 e o 264'); x = c(750, 760); ig([x.st, x.por[0].p], ['contado', 'B'], 'já contado no P05B');
+x = c(563.72, 564.08); ig([x.st, x.por.length], ['livre', 0]); x = c(999.8, 1005); ig([x.st, x.sug], ['livre', 5.2], 'encosta e não sobrepõe'); x = c(999.77, 1005); ig([x.st, x.por.length], ['livre', 0], '3 centésimos não contam');
+ig(c(null, null).st, 'semkm'); ig(c(5, 5).st, 'semkm'); ig(c(2, 8, { kmLocal: true }).st, 'contado', 'na travessia, o 731'); ig(c(20, 25, { kmLocal: true }).st, 'livre'); ig(c(2, 8).st, 'livre', 'km 2 a 8 da rodovia não é a travessia');
+// contratos já confirmados
+const de = { 'ct-8': ct('ct-8', 1000, 1010) }, C = (t, p) => K.caso(ct('ct-9', 1005, 1015), p || 'A', t, id => de[id] || null, null);
+ig([C({ A: [['ct-8', 10]] }).st, C({ A: [['ct-8', 10]] }).sug], ['parte', 5], 'desconta o confirmado'); ig(C({ B: [['ct-8', 10]] }).st, 'parte', 'e o confirmado no outro produto'); ig(C({ A: [['ct-8', 0]] }).st, 'livre', 'o que não soma não conta');
+ig(C({ A: [['ct-9', 10]] }).st, 'livre', 'ele mesmo não se desconta'); ig(C({ B: [['ct-9', 10]] }).st, 'contado', 'o mesmo contrato nos dois'); ig(C({ A: [['ct-7', 10]] }).st, 'livre', 'confirmado que saiu do cadastro');
+// a régua da versão do SNV
+x = K.caso({ id: 'ct-9', kmIniContrato: 900, kmFimContrato: 910 }, 'A', null, nada, k => k - 9.2); ig([x.fx, x.st, x.por[0].id], [[890.8, 900.8, ''], 'contado', 'ct-438']);
+ig(K.caso({ id: 'ct-9', kmIniContrato: 900, kmFimContrato: 910 }, 'A', null, nada, () => null).st, 'semkm', 'fora da régua'); ig(K.caso({ id: 'ct-9', kmIniContrato: 900, kmFimContrato: 910 }, 'A', null, nada, () => null).ext, 10, 'mas a extensão do contrato aparece');
+console.log('km do P05A e do P05B: ' + n + ' conferências, tudo certo');
