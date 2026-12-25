@@ -322,7 +322,7 @@ window.SupDem.tela = function (X) {
     if (t.hasAttribute('data-dmf')) {
       if (!F) return ''; var k = t.getAttribute('data-dmf'), v = t.value; F.err = '';
       if (k === 'pm') { F.pm = v === '1'; return mudou ? 'redes' : ''; }
-      if (!F.hasOwnProperty(k)) return ''; if (F[k] === v) return '';
+      if (!F.hasOwnProperty(k)) return ''; if (F[k] === v) return mudou && t.tagName === 'SELECT' ? 'redes' : '';   // a lista avisa duas vezes (input e change): o segundo aviso é o que redesenha
       F[k] = v; if (k === 'ct') { F.pts = {}; F.pm = false; }
       return mudou && t.tagName === 'SELECT' ? 'redes' : '';
     }
