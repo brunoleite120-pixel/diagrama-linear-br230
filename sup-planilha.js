@@ -432,19 +432,23 @@
         trocas.push(P6 + ': a memória somava ' + br(soma) + ' km (o trecho inteiro do 709, com a parte sem pavimento); agora traz os trechos pavimentados do Produto 5A e fecha com o Boletim (' + br(k6) + ' km)');
       })();
 
-      // ---- v465: contrato novo no P05A ou no P05B: os km confirmados ganham uma linha na memória (nas livres, que a soma da aba já pega);
-      // com 0, a linha que veio da planilha da anterior sai. As linhas que o site escreveu não passam pela troca do número da medição logo abaixo
+      // ---- v465: contrato novo no P05A ou no P05B: os km confirmados ganham uma linha na memória (nas livres, que a soma da aba já pega).
+      // As que o site escreveu antes (a planilha da anterior é o modelo) saem todas e as de agora entram de novo: não duplica nem sobra. As linhas que o site escreveu não passam pela troca do número da medição logo abaixo
       var k5Lin = {};
       ['A', 'B'].forEach(function (p) {
         var l = (med.km5 || []).filter(function (x) { return x.p === p; }), nome = 'Produto 5' + p; if (!l.length) return;
         if (!ABA[nome] || !A[ABA[nome]]) { av.push(nome + ': não achei a aba para escrever os km confirmados (' + l.map(function (x) { return x.rot; }).join(', ') + ').'); return; }
         var xm = tx(ABA[nome]), rows = p === 'A' ? [25, 26, 27, 28, 29] : [21, 22, 23, 24, 25, 26, 27], CS = ['A', 'C', 'D', 'E', 'F', 'G'], tn = function (v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); };
-        var vz = function (r) { return CS.every(function (c) { var v = valor(xm, c + r, ss); return v.existe && !v.f && (v.v == null || !String(v.v).trim()); }); }, dela = function (x) { return x.num ? rows.filter(function (r) { return norm(valor(xm, 'C' + r, ss).v) === x.num; })[0] : null; };
-        l.filter(function (x) { return !(x.km > 0); }).forEach(function (x) { var r = dela(x); if (r) { CS.forEach(function (c) { xm = limpaCel(xm, c + r); }); trocas.push(nome + ': saiu a linha do ' + x.rot + ' (não soma km)'); } });
+        var vz = function (r) { return CS.every(function (c) { var v = valor(xm, c + r, ss); return v.existe && !v.f && (v.v == null || !String(v.v).trim()); }); };
+        var velhas = rows.filter(function (r) { var g = valor(xm, 'G' + r, ss); return /^Construtora /.test(norm(valor(xm, 'A' + r, ss).v)) && norm(valor(xm, 'F' + r, ss).v) === 'KM' && !g.f && g.v != null && String(g.v).trim() !== '' && isFinite(Number(g.v)); })
+          .map(function (r) { var o = { r: r }; CS.forEach(function (c) { o[c] = norm(valor(xm, c + r, ss).v); }); return o; });
+        velhas.forEach(function (v) { CS.forEach(function (c) { xm = limpaCel(xm, c + v.r); }); });
+        var dela = function (x) { var d = /^ct-(\d{3})$/.exec(x.id || ''); return velhas.filter(function (v) { return x.num ? v.C === x.num : v.C === x.rot || (d && v.C.indexOf(d[1] + '/20') === 0); })[0] || null; };
+        velhas.forEach(function (v) { if (!l.some(function (x) { return x.km > 0 && dela(x) === v; })) { var z = l.filter(function (x) { return dela(x) === v; })[0]; trocas.push(nome + ': saiu a linha do ' + (z ? z.rot + ' (não soma km)' : v.C + ' (não está nos km confirmados)')); } });
         l.filter(function (x) { return x.km > 0; }).forEach(function (x) {
-          var r = dela(x) || rows.filter(vz)[0]; if (!r) { av.push(nome + ': sem linha livre para os ' + tn(x.km) + ' km do ' + x.rot + '; escreva a memória à mão.'); return; }
-          xm = poe(xm, 'A' + r, x.emp ? 'Construtora ' + x.emp : 'Construtora do ' + x.rot); xm = poe(xm, 'C' + r, x.num || x.rot); xm = poe(xm, 'D' + r, x.med ? (x.med < 10 ? '0' : '') + x.med + 'ª' : '—');
-          xm = poe(xm, 'E' + r, x.ini != null && x.fim != null ? 'km ' + tn(x.ini) + ' - km ' + tn(x.fim) : 'trecho novo'); xm = poe(xm, 'F' + r, 'KM'); xm = poe(xm, 'G' + r, x.km); k5Lin[nome + '|' + r] = 1;
+          var v0 = !x.num && dela(x), r = rows.filter(vz)[0]; if (!r) { av.push(nome + ': sem linha livre para os ' + tn(x.km) + ' km do ' + x.rot + '; escreva a memória à mão.'); return; }
+          xm = poe(xm, 'A' + r, v0 ? v0.A : x.emp ? 'Construtora ' + x.emp : 'Construtora do ' + x.rot); xm = poe(xm, 'C' + r, v0 ? v0.C : x.num || x.rot); xm = poe(xm, 'D' + r, x.med ? (x.med < 10 ? '0' : '') + x.med + 'ª' : '—');
+          xm = poe(xm, 'E' + r, v0 && v0.E ? v0.E : x.ini != null && x.fim != null ? 'km ' + tn(x.ini) + ' - km ' + tn(x.fim) : 'trecho novo'); xm = poe(xm, 'F' + r, 'KM'); xm = poe(xm, 'G' + r, x.km); k5Lin[nome + '|' + r] = 1;
           trocas.push(nome + ': ' + tn(x.km) + ' km do ' + x.rot + ' na memória (linha ' + r + ')');
         });
         poeTx(ABA[nome], xm);

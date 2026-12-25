@@ -597,9 +597,10 @@
       if (ref && p14De(ref.n).st === 'decidir') add('Cadastros', 'erro', 'Falta decidir as demandas do mês do P14C, P14D e P14E da ' + ref.n + 'ª (ou "Nenhum P14 neste mês"), em Nossa medição.', [], 'medsup');   // v446
       var pD = ref ? demPend(ref.n) : [];   // v464: da ficha do contrato ou juntadas, ainda sem a quantidade
       if (pD.length) add('Cadastros', 'erro', 'Demandas do mês da ' + ref.n + 'ª sem quantidade: ' + pD.join('; ') + '. Ponha a quantidade ou tire, em Nossa medição.', [], 'medsup');
-      var p5 = ref ? k5Pend(ref.n) : { falta: [], saiu: [] };   // v465: contrato novo sem os km confirmados
+      var p5 = ref ? k5Pend(ref.n) : { falta: [], saiu: [], dobro: [] };   // v465: contrato novo sem os km confirmados
       if (p5.falta.length) add('Cadastros', 'erro', 'Km a confirmar na ' + ref.n + 'ª: ' + p5.falta.join('; ') + '. Confirme quantos km somar, no Boletim de Nossa medição.', [], 'medsup');
       if (p5.saiu.length) add('Cadastros', 'aviso', 'Km de contrato que saiu do produto e continua somado na ' + ref.n + 'ª: ' + p5.saiu.join('; ') + '. Tire em Nossa medição.', [], 'medsup');
+      if (p5.dobro.length) add('Cadastros', 'erro', 'O mesmo trecho medido em dobro na ' + ref.n + 'ª: ' + p5.dobro.join('; ') + '. Confira os km confirmados, em Nossa medição.', [], 'medsup');
       var sP = lista().filter(function (c) { return api.conserva(c) && !ctSaiu(c, iso) && !hist(c, 'supProds').length && !PRODS_FI.some(function (p) { return REL_CTS[p].indexOf(c.id) >= 0; }); });
       if (sP.length) add('Cadastros', 'aviso', 'Contrato de conservação sem nenhum produto na ficha: ' + sP.map(relRot).join(', ') + '. Marque em quais relatórios ele entra.', [], 'fichas');
       if (ref) ftPend(ref, iso).forEach(function (r) { add('Cadastros', 'aviso', 'P' + r.id + ': ' + ftQt(r.pares) + ' no registro fotográfico do CT ' + r.sl.ct + '. Troque o arquivo ou diga por que manter.', [r.id], 'anx'); });   // v441
@@ -2202,6 +2203,7 @@
         artLinha: function (c, rot) { var art = val(c, 'art') || 'PA20220872407', l = (artLinhas(c, art) || P14_ART[art] || []).filter(function (x) { return x[0] === rot; })[0]; return l ? l[1] : ''; },
         ocorr: function (cid, ki, kf) { return api.medOcorr ? api.medOcorr(cid, ki, kf) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); },
         redes: function () { if (f && f.isConnected && (anxNaTela() || pg === 'painel' || pg.indexOf('rel:') === 0)) desenha('manter'); },
+        km5A: function (iso) { return window.SupKm05.soma(k5TotN(mesMed(iso)), 'A'); },   // v465: contrato novo somado no P05A; o P06 não muda
         iso: function () { var rf = relRef(); return rf ? rf.iso : ''; }, pode: function () { return api.pode() && mesLido(); }, entregue: function (iso) { return !!medEntregue(chuvaN(iso)); }, nome: api.nome, toast: api.toast, erroTxt: erroTxt,
         desenha: function () { if (f && f.isConnected) desenha('manter'); }, mudou: function (v) { sujo = v || Object.keys(ajR).length > 0; },
         passado: relPassado, rele: function (cid) { delete pvDados[cid]; pvErr[cid] = ''; pvVai[cid] = false; pvCarrega(cid); },
@@ -7730,7 +7732,7 @@
       Object.keys(sel).forEach(function (c) { if (sel[c].length) cit[c] = Math.max.apply(null, sel[c].concat([cit[c] || 0])); });
       (rd.mao || []).forEach(function (x) { cit[x.c] = Math.max(cit[x.c] || 0, x.n); });
       // v451: o item dos Produtos 14C, D e E é escolhido com o saldo de agora: a medição anterior ainda pode mudar e consumir o do item antigo
-      var k5 = window.SupKm05.une(base.dados && base.dados.km5t, rd.km5);   // v465: os km confirmados dos contratos novos do P05A e do P05B, da cadeia toda
+      var k5 = k5Tot(base, rd);   // v465: os km confirmados dos contratos novos do P05A e do P05B, da cadeia toda
       var p4 = p14Limpa(rd.p14x), l4 = {}; if (p4) P14_K.forEach(function (c4) { l4[c4] = p14Item(base, { dados: rd }, c4); });
       // v464: a demanda com quantidade manda no produto inteiro (as três etapas do Boletim): o número digitado em outra linha não soma escondido
       var dm = window.SupDem.mapa(base.dados.itens, rd.dem, demH(base.dados.itens, rd));
@@ -8192,20 +8194,32 @@
     }
     // ---- v465: contrato novo no P05A ou no P05B. Os km fixos não mudam sozinhos: o cartão embaixo do item diz o trecho, quanto dele já é contado
     // e quanto sugere somar; a pessoa confirma. As regras ficam em sup-km05.js
-    var k5Ab = '', k5Tx = null;   // o "outro número" aberto ('A|ct-x') e o que já foi digitado nele
-    function k5Tot(u, d) { return window.SupKm05.une(u && u.dados && u.dados.km5t, d && d.km5); }
+    var k5Ab = '', k5Tx = null;   // os "outro número" abertos ({ 'A|ct-x': 1 }) e o que já foi digitado em cada um; vazio = nenhum
+    function k5Do(u) {   // o total que a medição deixa para a seguinte; a que um site antigo (v464) fechou não o tem: vale o da anterior a ela
+      for (var i = 0; u && u.dados && i < 60; i++) { if (u.dados.km5t) return u.dados.km5t; if (u.prov || u.estado !== 'fechada' || u.dados.dv >= 465 || !(u.n > 47)) return null; u = medN(u.n - 1); }
+      return null;
+    }
+    function k5Tot(u, d) { return window.SupKm05.une(k5Do(u), d && d.km5); }
+    function k5TotN(n) { var x = msR && msR.n === n ? msR : null, b; if (x) return k5Tot(msBase(n - 1), x.dados); b = msD && msBase(n); return b && b.n === n ? k5Do(b) : null; }
+    function k5Foi(ref) { var iso = String(ref).slice(0, 7) + '-01', m = { A: relCts('05A', iso), B: relCts('05B', iso) }; return function (id, p) { return !ctX(id) || m[p].indexOf(id) < 0; }; }   // o contrato já não está no produto
+    function k5Larga(id) { if (k5Ab) delete k5Ab[id]; if (k5Tx) delete k5Tx[id]; }
+    function k5Dig() { return Object.keys(k5Tx || {}).filter(function (id) { return String(k5Tx[id]).trim() && k5Campo(id); })[0] || ''; }   // número digitado e ainda não confirmado
+    function k5Dobro(ref, tot) { return window.SupKm05.dobro(tot, ctX, k5Km, k5Foi(ref)); }
+    function k5Km(km, c) { var v = k5Conv(c); return v ? v(km) : null; }   // cada contrato na régua da versão do SNV dele
     function k5De(it) { var m = it && msRegra(it) && /^PRODUTO 05([AB]) -4ª/.exec(it.d); return m ? m[1] : ''; }
     function k5Conv(c) { var R = window.SNV_CONVERSAO, v = R && R.versao(c.snvVersao); return v ? v.paraSite : null; }
-    function k5Caso(c, p, tot) { return window.SupKm05.caso(c, p, tot, ctX, k5Conv(c)); }
+    function k5Caso(c, p, tot, ref) { return window.SupKm05.caso(c, p, tot, ctX, k5Km, k5Foi(ref)); }
     function k5Lista(ref, tot, eu, p) {   // os contratos fora da base: os que estão no produto (a ficha diz) e os que saíram dele com km ainda somado
       var K = window.SupKm05, iso = String(ref).slice(0, 7) + '-01', no = relCts('05' + p, iso).filter(function (id) { return id !== 'ct-393' && !K.BASE[p][id] && ctX(id); });
-      return no.map(function (id) { return { c: ctX(id), id: id, km: K.acha(tot, p, id), aqui: K.acha(eu, p, id) != null }; })
-        .concat((tot && tot[p] || []).filter(function (y) { return y[1] > 0 && no.indexOf(y[0]) < 0; }).map(function (y) { return { c: ctX(y[0]), id: y[0], km: y[1], saiu: true }; }));
+      return no.map(function (id) { return { c: ctX(id), id: id, km: K.saiu(tot, p, id) ? null : K.acha(tot, p, id), aqui: K.acha(eu, p, id) != null }; })   // tirado quando saiu e agora de volta: pergunta de novo
+       
+        .concat((tot && tot[p] || []).filter(function (y) { return y[1] > 0 && no.indexOf(y[0]) < 0; }).map(function (y) { return { c: ctX(y[0]), id: y[0], km: y[1], saiu: true, fora: !ctX(y[0]) && !api.pode() }; }));   // fora: quem só lê pode não ter o contrato liberado
     }
-    function k5Pend(n) {   // { falta: [...], saiu: [...] } da medição aberta, para as listas do que falta
-      var o = { falta: [], saiu: [] }, x = msR && msR.n === n ? msR : medN(n); if (!(n > 46) || !msD || !x || (x !== msR && x.estado !== 'rascunho')) return o;
+    function k5Pend(n) {   // { falta, saiu, dobro } da medição aberta, para as listas do que falta
+      var o = { falta: [], saiu: [], dobro: [] }, x = msR && msR.n === n ? msR : medN(n); if (!(n > 46) || !msD || !x || (x !== msR && x.estado !== 'rascunho')) return o;
       var b = msBase(n - 1), t = k5Tot(b, x.dados);
-      ['A', 'B'].forEach(function (p) { k5Lista(x.ref, t, x.dados && x.dados.km5, p).forEach(function (y) { if (y.saiu) o.saiu.push(ctCurto(y.id) + ' (' + qtd(y.km) + ' km no P05' + p + ')'); else if (y.km == null) o.falta.push(ctCurto(y.id) + ' no P05' + p); }); });
+      ['A', 'B'].forEach(function (p) { k5Lista(x.ref, t, x.dados && x.dados.km5, p).forEach(function (y) { if (y.fora) return; if (y.saiu) o.saiu.push(ctCurto(y.id) + ' (' + qtd(y.km) + ' km no P05' + p + ')'); else if (y.km == null) o.falta.push(ctCurto(y.id) + ' no P05' + p); }); });
+      var D = k5Dobro(x.ref, t), ja = {}; Object.keys(D).forEach(function (k) { D[k].forEach(function (y) { var a = [k, y.p + '|' + y.id].sort(); if (ja[a]) return; ja[a] = 1; o.dobro.push(a.map(function (z) { return ctCurto(z.slice(2)) + ' no P05' + z[0]; }).join(' e ')); }); });
       return o;
     }
     function k5Nota(t, it) { var p = k5De(it), l = p && t ? t[p].filter(function (y) { return y[1] > 0; }) : []; return l.map(function (y) { return ' + ' + qtd(y[1]) + ' do ' + ctCurto(y[0]); }).join(''); }
@@ -8214,36 +8228,39 @@
     }
     function k5Cx(u, e, c, it, pode) {
       var p = e.n > 46 ? k5De(it) : ''; if (!p) return '';
-      var tr = msGrav ? ' data-trav-grav disabled' : '', prod = 'P05' + p;
+      var tr = msGrav ? ' data-trav-grav disabled' : '', prod = 'P05' + p, D = k5Dobro(e.ref, c.km5t);
       return k5Lista(e.ref, c.km5t, e.dados.km5, p).map(function (y) {
-        var id = p + '|' + y.id, at = ' data-p="' + p + '" data-c="' + esc(y.id) + '"', nome = esc(ctCurto(y.id)), S = y.c ? k5Caso(y.c, p, c.km5t) : { st: 'semkm', por: [] };
+        var id = p + '|' + y.id, at = ' data-p="' + p + '" data-c="' + esc(y.id) + '"', nome = esc(ctCurto(y.id)), S = y.c ? k5Caso(y.c, p, c.km5t, e.ref) : { st: 'semkm', por: [], sem: [], vel: [] }, ab = !!(k5Ab && k5Ab[id]), dig = k5Tx && k5Tx[id] != null ? k5Tx[id] : null;
         var bt = function (a, t, cl, km) { return '<button type="button" class="btn small' + (cl || '') + '" data-s="ms-k5-' + a + '"' + at + (km != null ? ' data-km="' + km + '"' : '') + tr + '>' + t + '</button>'; };
         var lin = function (cl, h) { return '<tr class="sup-ms-lev"><td colspan="5"><div class="sup-ms-lcx' + cl + '" data-k5c="' + esc(id) + '">' + h + '</div></td></tr>'; };
         var tre = S.fx ? 'km ' + kmTxt(S.fx[0]) + ' a ' + kmTxt(S.fx[1]) + (S.fx[2] ? ' da travessia de Altamira' : '') : '';
         var rs = function (km) { return ' (' + dinheiro(valorItem(it, p15(it.k + km)) - it.lv) + ')'; };
         var preso = it.kr ? '<p class="sup-falta">A quantidade do ' + prod + ' está mudada à mão: os km confirmados só entram no Boletim com "voltar à regra".</p>' : '';
-        if (y.saiu) return lin('', '<p><b>O ' + nome + ' não está mais no ' + prod + ', mas ' + qtd(y.km) + ' km dele continuam somados.</b> Se o trecho saiu, tire os km.</p>' + (pode ? '<div class="sup-ms-lb">' + bt('zero', 'Tirar os ' + qtd(y.km) + ' km') + '</div>' : ''));
-        if (y.km != null && k5Ab !== id) {
-          return lin(' neu', '<p><b>' + nome + ': ' + (y.km ? qtd(y.km) + ' km somados ao ' + prod : 'não soma km ao ' + prod) + '.</b> ' + (y.aqui ? 'Confirmado nesta medição.' : 'Vem da medição anterior.') + (tre ? ' Trecho: ' + tre + '.' : '') + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-k5-ab"' + at + tr + ' aria-label="Mudar os km do ' + nome + '">Mudar</button>' : '') + '</p>' + (y.km ? preso : ''));
+        if (y.fora) return lin(' neu', '<p><b>' + nome + ': ' + qtd(y.km) + ' km somados ao ' + prod + '.</b> O contrato não está liberado para este acesso.</p>');
+        if (y.saiu) return lin('', '<p><b>O ' + nome + ' não está mais no ' + prod + ', mas ' + qtd(y.km) + ' km dele continuam somados.</b> Se o trecho saiu, tire os km.</p>' + (pode ? '<div class="sup-ms-lb">' + bt('tira', 'Tirar os ' + qtd(y.km) + ' km') + '</div>' : ''));
+        if (y.km != null && !ab) {
+          var dd = D[id]; return lin(dd ? '' : ' neu', '<p><b>' + nome + ': ' + (y.km ? qtd(y.km) + ' km somados ao ' + prod : 'não soma km ao ' + prod) + '.</b> ' + (y.aqui ? 'Confirmado nesta medição.' : 'Vem da medição anterior.') + (tre ? ' Trecho: ' + tre + '.' : '') + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-k5-ab"' + at + tr + ' aria-label="Mudar os km do ' + nome + '">Mudar</button>' : '') + '</p>' + (dd ? '<p class="sup-falta">Este trecho também é contado no ' + esc(dd.map(function (x) { return ctCurto(x.id) + ' (P05' + x.p + ')'; }).join(' e no ')) + ': como está, mede em dobro. Confira os dois.</p>' : '') + (y.km ? preso : ''));
         }
         var h = '<p><b>' + (y.km != null ? 'Km do ' : 'Contrato novo no ' + prod + ': ') + nome + (y.km != null ? ' no ' + prod : '') + '.</b> ' + (tre ? 'Trecho: ' + tre + '. ' : '') + (
           S.st === 'semkm' ? 'A ficha do contrato não tem um trecho que o site consiga comparar' + (S.ext != null ? ' (o contrato tem ' + qtd(S.ext) + ' km)' : '') + '. Confira se ele já é medido em outro contrato e digite os km.'
           : S.st === 'contado' ? 'Todo ele já é contado: ' + esc(k5Quem(S.por)) + '. Somar mediria duas vezes.'
           : S.st === 'parte' ? 'Uma parte já é contada: ' + esc(k5Quem(S.por)) + '. Sobram ' + qtd(S.livre) + ' km.'
-          : 'Nenhum outro contrato do P05A ou do P05B conta este trecho.') + '</p>' + (y.km == null ? '<p class="sup-cinza">Nada é somado até confirmar. O que ficar decidido vale também para as próximas medições.</p>' : '') + preso;
+          : S.sem.length ? 'Os outros contratos com trecho na ficha não contam este.' : 'Nenhum outro contrato do P05A ou do P05B conta este trecho.') +
+          (S.sem.length ? ' <b>Não dá para comparar com o ' + esc(S.sem.map(function (x) { return ctCurto(x.id) + ' (P05' + x.p + ')'; }).join(' e o ')) + '</b>, que já soma km e está sem trecho na ficha: confira antes de somar.' : '') +
+          (S.vel.length ? ' O ' + esc(S.vel.map(function (x) { return ctCurto(x.id) + ' (P05' + x.p + ')'; }).join(' e o ')) + ' saiu do produto e ainda soma km deste trecho: tire os dele também.' : '') + '</p>' + (y.km == null ? '<p class="sup-cinza">Nada é somado até confirmar. O que ficar decidido vale também para as próximas medições.</p>' : '') + preso;
         if (!pode) return lin('', h);
-        if (k5Ab === id || S.st === 'semkm') {
-          return lin('', h + '<label class="sup-k5-l">Quantos km somar <input data-k5="' + esc(id) + '" inputmode="decimal" autocomplete="off" value="' + esc(k5Ab === id && k5Tx != null ? k5Tx : y.km != null ? qtd(y.km) : S.sug ? qtd(S.sug) : '') + '"' + tr + '></label>' +
-            '<div class="sup-ms-lb">' + bt('ok', 'Confirmar', ' primary') + (y.km === 0 ? '' : bt('zero', 'Não somar')) + (k5Ab === id ? bt('nao', 'Cancelar') : '') + '</div>');
+        if (ab || S.st === 'semkm') {
+          return lin('', h + '<label class="sup-k5-l">Quantos km somar <input data-k5="' + esc(id) + '" inputmode="decimal" autocomplete="off" value="' + esc(dig != null ? dig : y.km != null ? qtd(y.km) : S.sug ? qtd(S.sug) : '') + '"' + tr + '></label>' +
+            '<div class="sup-ms-lb">' + bt('ok', 'Confirmar', ' primary') + (y.km === 0 ? '' : bt('zero', 'Não somar')) + (ab ? bt('nao', 'Cancelar') : '') + '</div>');
         }
         return lin('', h + '<div class="sup-ms-lb">' + (S.sug ? bt('soma', 'Somar ' + qtd(S.sug) + ' km' + rs(S.sug), ' primary', S.sug) + bt('ab', 'Outro número') + bt('zero', 'Não somar') : bt('zero', 'Não somar', ' primary') + bt('ab', 'Outro número')) + '</div>');
       }).join('');
     }
     function k5Acao(a, b) {
       var u = msUlt(), e = msEdita(), p = b.dataset.p, cid = b.dataset.c, K = window.SupKm05, id = p + '|' + cid; if (!u || !e || !(e.n > 46) || K.PR.indexOf(p) < 0 || !cid) return;
-      if (a === 'ms-k5-nao') { k5Ab = ''; k5Tx = null; desenha('manter'); return; }
-      if (a === 'ms-k5-ab') { k5Ab = id; k5Tx = null; desenha('manter'); var i0 = k5Campo(id); if (i0) { i0.focus(); i0.select(); } return; }
-      var tot = k5Tot(u, e.dados), c = ctX(cid), S = c ? k5Caso(c, p, tot) : null, km = 0;
+      if (a === 'ms-k5-nao') { k5Larga(id); desenha('manter'); return; }
+      if (a === 'ms-k5-ab') { k5Larga(id); (k5Ab = k5Ab || {})[id] = 1; desenha('manter'); var i0 = k5Campo(id); if (i0) { i0.focus(); i0.select(); } return; }
+      var tot = k5Tot(u, e.dados), c = ctX(cid), S = c ? k5Caso(c, p, tot, e.ref) : null, km = 0;
       if (a === 'ms-k5-soma') km = S ? S.sug : null;
       if (a === 'ms-k5-ok') {
         var i = k5Campo(id), t = i ? i.value.trim() : ''; km = t ? kmN(t) : NaN;
@@ -8252,8 +8269,9 @@
         if (S && S.fx && km > S.livre + 0.05 && km > (S.st === 'livre' ? S.sug : S.livre) + 0.05 && !window.confirm((S.por.length ? 'Do trecho, só ' + qtd(S.livre) + ' km ainda não são contados: ' + k5Quem(S.por) + '. Somar ' + qtd(km) + ' km mede em dobro.' : 'O trecho do contrato tem ' + qtd(S.sug) + ' km, e o número digitado é ' + qtd(km) + '.') + ' Confirmar assim mesmo?')) return;
       }
       if (km == null) return;
-      e.dados.km5 = K.poe(e.dados.km5, p, cid, km); if (!e.dados.km5) delete e.dados.km5;
-      k5Ab = ''; k5Tx = null; msSujo = true; desenha('manter');
+      var tira = a === 'ms-k5-tira', her = K.acha(k5Do(u), p, cid) > 0;   // tirar o que veio da anterior pede o 0 (marcado); o que só esta decidiu, apaga a decisão
+      e.dados.km5 = K.poe(e.dados.km5, p, cid, tira && !her ? null : km, tira ? 's' : ''); if (!e.dados.km5) delete e.dados.km5;
+      k5Larga(id); msSujo = true; desenha('manter');
       var it = msConta(u, e.dados).itens.filter(function (x) { return k5De(x) === p; })[0];
       api.toast((km ? qtd(km) + ' km do ' + ctCurto(cid) + ' somados ao P05' + p : 'O ' + ctCurto(cid) + ' não soma km ao P05' + p) + (it ? it.kr ? '. A quantidade do item continua a mudada à mão' : '. O item fica com ' + qtd(it.k) + ' km' : '') + '. Falta salvar.', 5000);
     }
@@ -8261,7 +8279,7 @@
     function k5Excel(t, cit) {   // para a memória do 5A e do 5B na planilha
       var o = []; ['A', 'B'].forEach(function (p) { (t && t[p] || []).forEach(function (y) {
         var c = ctX(y[0]), m = c && /(\d{3})\/(20\d\d)/.exec(numCt(c)), fx = c ? window.SupKm05.faixa(c, k5Conv(c)) : null, nc = c && typeof c.kmIniContrato === 'number' && typeof c.kmFimContrato === 'number';
-        o.push({ p: p, km: y[1], num: m ? m[1] + '/' + m[2] : '', rot: ctCurto(y[0]), emp: c ? String(c.executora || '').split(' (')[0].trim() : '', ini: nc ? c.kmIniContrato : fx ? fx[0] : null, fim: nc ? c.kmFimContrato : fx ? fx[1] : null, med: (cit || {})[y[0]] || null });
+        o.push({ p: p, id: y[0], km: y[1], num: m ? m[1] + '/' + m[2] : '', rot: ctCurto(y[0]), emp: c ? String(c.executora || '').split(' (')[0].trim() : '', ini: nc ? c.kmIniContrato : fx ? fx[0] : null, fim: nc ? c.kmFimContrato : fx ? fx[1] : null, med: (cit || {})[y[0]] || null });
       }); }); return o;
     }
     function msBoletim(u, e, c, pode) {
@@ -8289,7 +8307,7 @@
         }
         var nB = gB ? window.SupDem.vale(e.dados.dem).filter(function (d) { return d.cod === cx && window.SupDem.item(u.dados.itens, d, demH(u.dados.itens, e.dados)) === it.l; }).length : 0;
         var q = gB ? '<b>' + qtd(it.k) + '</b><small>' + nB + (nB === 1 ? ' demanda' : ' demandas') + ' · <a href="#supMs14" class="sup-lnk">Demandas do mês</a></small>' : rg ? (pode ? '<input data-msr="' + it.l + '" inputmode="decimal" value="' + esc(qtd(it.k)) + '"' + (it.kr ? ' class="cop" title="Mudado à mão; a regra dá ' + esc(qtd(it.kRegra)) + '"' : '') + '>' : '<b>' + qtd(it.k) + '</b>') +
-            '<small>' + esc(rg[2] + k5Nota(c.km5t, it)) + (it.kr ? '</small><small class="sup-falta">' + (msLevIgual(e.dados, it) ? 'o levantado no mês' : 'mudado à mão') + ' (a regra dá ' + esc(qtd(it.kRegra)) + ')' + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-regra" data-l="' + it.l + '">voltar à regra</button>' : '') : '') + '</small>'
+            '<small>' + esc((/^PRODUTO 06 /.test(it.d) && window.SupKm05.soma(c.km5t, 'A') ? 'km fixos: os trechos fixos do 05A' : rg[2]) + k5Nota(c.km5t, it)) + (it.kr ? '</small><small class="sup-falta">' + (msLevIgual(e.dados, it) ? 'o levantado no mês' : 'mudado à mão') + ' (a regra dá ' + esc(qtd(it.kRegra)) + ')' + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-regra" data-l="' + it.l + '">voltar à regra</button>' : '') : '') + '</small>'
           : pode ? '<input data-msk="' + it.l + '" inputmode="decimal" value="' + esc(it.k ? qtd(it.k) : '') + '" placeholder="0"' + (cop ? ' class="cop" title="Copiado da ' + ordinal(u.n) + ': confira"' : '') + '>' + (cop ? '<small class="sup-falta">copiado da ' + ordinal(u.n) + ': confira</small>' : '')
           : qtd(it.k);
         var aX = anxDocs['ct-393|' + e.n];   // v463: feito fora do site: o PDF vai por Relatórios e anexos (só olha o Drive já lido)
@@ -8492,6 +8510,7 @@
       var G0 = msDados(e, u), c = G0.c;
       if (fechar && msPri() && e.n > msPri().n) { api.toast('Feche a ' + ordinal(msPri().n) + ' antes: o executado anterior da ' + ordinal(e.n) + ' vem dela.', 6000); return; }
       if (fechar && dmTl && dmTl.aberto()) { api.toast('Há uma demanda sendo juntada: toque em Juntar ou em Cancelar antes de fechar.', 6000); dmTl.mostra(); return; }   // v464
+      if (fechar && k5Dig()) { var i5 = k5Campo(k5Dig()); api.toast('Há km digitados sem confirmar: toque em Confirmar ou em Cancelar antes de fechar.', 6000); if (i5) { i5.scrollIntoView({ block: 'center' }); i5.focus(); } return; }   // v465
       if (fechar) {
         if (p14De(e.n).st === 'decidir') {   // v446: sem a escolha, os relatórios e o Boletim não saberiam de que contrato são
           api.toast('Junte as demandas do P14C, P14D e P14E da ' + ordinal(e.n) + ', ou toque em "Nenhum P14 neste mês", antes de fechar.', 7000);
@@ -8510,7 +8529,7 @@
           var eL = f && f.querySelector('#supMsLev' + pL[0].l); if (eL) eL.scrollIntoView({ block: 'center' }); return;
         }
         var fal = []; try { relFaltas(e.ref.slice(0, 7) + '-01', { n: e.n, ref: e.ref.slice(0, 7), fim: String(e.fim || '').slice(0, 10) || artRef().fim }).forEach(function (g) { g[1].forEach(function (i) { if (i.nv === 'erro' && g[0] !== 'Planilha') fal.push('• ' + (i.txt.length > 160 ? i.txt.slice(0, 157) + '…' : i.txt)); }); }); } catch (er0) { if (!window.confirm('Não deu para montar a lista do que falta para a ' + ordinal(e.n) + '. Fechar assim mesmo?')) return; }
-        fal.sort(function (x, y) { return (/^• (Demandas do mês|Km a confirmar)/.test(y) ? 1 : 0) - (/^• (Demandas do mês|Km a confirmar)/.test(x) ? 1 : 0); });   // v464: só cabem 8 na pergunta, e a demanda sem quantidade é da própria medição
+        fal.sort(function (x, y) { return (/^• (Demandas do mês|Km a confirmar|O mesmo trecho)/.test(y) ? 1 : 0) - (/^• (Demandas do mês|Km a confirmar|O mesmo trecho)/.test(x) ? 1 : 0); });   // v464: só cabem 8 na pergunta, e a demanda sem quantidade é da própria medição
         if (fal.length && !window.confirm('Ainda falta para a ' + ordinal(e.n) + ' (página Relatórios):\n\n' + fal.slice(0, 8).join('\n') + (fal.length > 8 ? '\n… e mais ' + (fal.length - 8) : '') + '\n\nFechar assim mesmo?')) return;
         if (!window.confirm('Fechar a ' + ordinal(e.n) + ' (' + refNome(e.ref) + ') com ' + dinheiro(c.total) + '?\n\nAs medições das construtoras marcadas ficam presas a ela (a que chegar depois entra na próxima). Só o Administrador ou o engenheiro reabre.')) return;
         if (Object.keys(e.dados.cop || {}).some(function (l) { return e.dados.cop[l]; }) && !window.confirm('Há quantidades copiadas da ' + ordinal(u.n) + ' que ninguém conferiu (marcadas "confira"). Fechar assim mesmo?')) return;
@@ -8614,7 +8633,7 @@
         if (a === 'ms-mem-mais') { var nI = f && f.querySelector('[data-msd="e|' + b.dataset.c + '|' + (xM.li.length - 1) + '"]'); if (nI) nI.focus(); }
         return;
       }
-      if (a === 'ms-lev-nao') { msLevAb = null; msLevTx = null; k5Ab = ''; k5Tx = null; desenha('manter'); return; }
+      if (a === 'ms-lev-nao') { msLevAb = null; msLevTx = null; desenha('manter'); return; }
       if (a === 'ms-lev-mot') { msLevAb = Number(b.dataset.l); msLevTx = null; desenha('manter'); var tL = f && f.querySelector('textarea[data-msl="' + b.dataset.l + '"]'); if (tL) tL.focus(); return; }
       if (a === 'ms-lev-med' || a === 'ms-lev-ok') {
         var eL = msEdita(), lL = b.dataset.l, iT = eL && u && msConta(u, eL.dados).itens.filter(function (x) { return String(x.l) === lL; })[0], vL = iT && msLev(eL.ref, iT);
@@ -8626,7 +8645,7 @@
           if (mM.length < 5) { api.toast('Escreva o motivo: ele vai para o texto do relatório.', 4000); if (tM) tM.focus(); return; }
           eL.dados.lev[lL] = { esc: 'manter', km: vL.km, k: iT.k, mot: mM.slice(0, 400) };
         }
-        msLevAb = null; msLevTx = null; k5Ab = ''; k5Tx = null; msSujo = true; desenha('manter'); return;
+        msLevAb = null; msLevTx = null; msSujo = true; desenha('manter'); return;
       }
       if (a === 'ms-rec-usar') {   // v383 (N01)
         if (msGrav || msVai || !msD) { api.toast('Espere terminar de gravar ou de ler a medição.', 4000); return; }
@@ -8764,7 +8783,7 @@
     }
     // v389 (Neon, 2ª): sair da Nossa medição larga a edição; se era a seguinte começada só na tela, o mês automático volta para a de trabalho
     function msLarga() { dmTela().larga(); var novo = !!(msR && msR.novo); msR = null; msSujo = false; msLevAb = null; msLevTx = null; k5Ab = ''; k5Tx = null; if (!msOaeVai) { msOaeCand = null; msOaeDuas = {}; } if (novo) mesTela(msFim() ? String(msFim().ref).slice(0, 7) + '-01' : mesPadrao()); }   // (Neon, 2ª) ao voltar, a medida escolhida na OAE já aparece
-    function msSai() { return !(msSujo || (dmTl && dmTl.aberto())) || window.confirm(msSujo ? 'A medição tem mudanças não salvas. Sair sem salvar?' : 'A demanda ainda não foi juntada. Sair mesmo assim?'); }
+    function msSai() { return !(msSujo || (dmTl && dmTl.aberto()) || k5Dig()) || window.confirm(msSujo ? 'A medição tem mudanças não salvas. Sair sem salvar?' : dmTl && dmTl.aberto() ? 'A demanda ainda não foi juntada. Sair mesmo assim?' : 'Há km digitados sem confirmar. Sair mesmo assim?'); }
 
     // ---------------- v455 (prancha 10 da proposta geral): comparar com a planilha da equipe. A pessoa escolhe o Excel, o site lê no próprio aparelho
     // (sup-equipe.js) e mostra item a item o que difere do rascunho; nada na planilha muda e nada se aplica de uma vez. "Usar" põe a quantidade da equipe
@@ -9894,7 +9913,7 @@
         if (pg === 'perg' && window.SupDadosMes && window.SupDadosMes.pqCampo(dmCtx(), e.target, false)) { tecla = Date.now(); return; }   // v449
         if (ctCampo(e.target)) { ctPega(); if (e.target.hasAttribute('data-sv')) { ctServLe(); return; } }   // v448
         if (e.target.hasAttribute && e.target.hasAttribute('data-ch-cola')) { chColaT = e.target.value; return; }   // v439
-        if (e.target.hasAttribute && e.target.hasAttribute('data-k5')) { k5Ab = e.target.getAttribute('data-k5'); k5Tx = e.target.value; return; }   // v465
+        if (e.target.hasAttribute && e.target.hasAttribute('data-k5')) { (k5Tx = k5Tx || {})[e.target.getAttribute('data-k5')] = e.target.value; return; }   // v465
         if (e.target.hasAttribute && e.target.hasAttribute('data-msl')) { msLevTx = e.target.value; return; }   // v438
         if (e.target.hasAttribute && e.target.hasAttribute('data-ft-mot')) { ftMotR[e.target.getAttribute('data-ft-mot')] = e.target.value; return; }   // v441
         if (e.target.hasAttribute('data-ssn')) { ssCampo(e.target); return; }   // v434: o nome curto do serviço

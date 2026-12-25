@@ -595,7 +595,7 @@ window.SupP06 = function (X) {
     H(1, 'SUPERVISÃO');
     H(2, 'Dados Empresa Supervisora'); C.push({ t: 'tab', m: a.sup, larg: 8400 });
     H(2, 'Relação das Rodovias Supervisionadas'); TB('Dados das Rodovias', a.rod, 2);
-    P('A extensão pavimentada medida neste produto é de 451,92 km, a mesma do Produto 05A, somada pelos trechos dos contratos de conservação (km do Boletim de Medição):');
+    P('A extensão pavimentada medida neste produto é de 451,92 km, a mesma ' + (X.km5A && X.km5A(iso) ? 'dos trechos fixos ' : '') + 'do Produto 05A, somada pelos trechos dos contratos de conservação (km do Boletim de Medição):');
     TB('Memória da extensão medida', a.ext, 1);
     H(2, 'Mapa de localização'); P('A figura a seguir apresenta a abrangência do contrato ' + num + ', cujo objeto é sinalização rodoviária.');
     C.push({ t: 'mapa', ct: '709' }, { t: 'leg', tipo: 'Figura', x: 'Mapa de Localização' });

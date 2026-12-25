@@ -30,4 +30,20 @@ ig(C({ A: [['ct-9', 10]] }).st, 'livre', 'ele mesmo não se desconta'); ig(C({ B
 // a régua da versão do SNV
 x = K.caso({ id: 'ct-9', kmIniContrato: 900, kmFimContrato: 910 }, 'A', null, nada, k => k - 9.2); ig([x.fx, x.st, x.por[0].id], [[890.8, 900.8, ''], 'contado', 'ct-438']);
 ig(K.caso({ id: 'ct-9', kmIniContrato: 900, kmFimContrato: 910 }, 'A', null, nada, () => null).st, 'semkm', 'fora da régua'); ig(K.caso({ id: 'ct-9', kmIniContrato: 900, kmFimContrato: 910 }, 'A', null, nada, () => null).ext, 10, 'mas a extensão do contrato aparece');
+// revisão de 24/12: já nos km fixos do outro produto
+const bs = (id, p) => { const f = K.BASE[p === 'A' ? 'B' : 'A'][id]; return K.caso({ id: id, kmIni: f[0], kmFim: f[1], kmLocal: f[2] ? true : null }, p, null, nada, null); };
+ig([bs('ct-437', 'A').st, bs('ct-437', 'A').sug, bs('ct-437', 'A').por[0].p], ['contado', 0, 'B'], '437 no P05A'); ig(bs('ct-558', 'B').st, 'contado'); ig(bs('ct-731', 'B').st, 'contado');
+// quem saiu não desconta, e avisa; quem não tem trecho não some calado
+const D2 = { 'ct-8': ct('ct-8', 1000, 1012.3), 'ct-7': ct('ct-7', null, null), 'ct-6': ct('ct-6', 1010, 1030), 'ct-9': ct('ct-9', 1000, 1012.3) }, d2 = id => D2[id] || null, E = (t, foi) => K.caso(D2['ct-9'], 'A', t, d2, null, foi);
+x = E({ A: [['ct-8', 12.3]] }, id => id === 'ct-8'); ig([x.st, x.sug, x.vel.map(q => q.id)], ['livre', 12.3, ['ct-8']], 'substitui o que saiu'); ig(E({ A: [['ct-8', 12.3]] }).vel, []);
+ig(K.caso(D2['ct-9'], 'B', { A: [['ct-9', 12.3]] }, d2, null, (id, p) => p === 'A').st, 'livre', 'mudou do P05A para o P05B'); x = E({ A: [['ct-7', 10]] }); ig([x.st, x.sem], ['livre', [{ id: 'ct-7', p: 'A' }]], 'sem trecho: diz'); ig(E({ A: [['ct-7', 0]] }).sem, []);
+// a marca de tirado porque saiu
+ig(K.poe(null, 'A', 'ct-9', 0, 's'), { A: [['ct-9', 0, 's']], B: [] }); ig(K.saiu({ A: [['ct-9', 0, 's']] }, 'A', 'ct-9'), true); ig(K.saiu({ A: [['ct-9', 0]] }, 'A', 'ct-9'), false); ig(K.limpa({ A: [['ct-9', 3, 's']] }), { A: [['ct-9', 3]], B: [] });
+ig(K.une({ A: [['ct-9', 0, 's']] }, { A: [['ct-9', 5]] }), { A: [['ct-9', 5]], B: [] }, 'confirmou de novo'); ig(K.une({ A: [['ct-9', 5]] }, { A: [['ct-9', 0, 's']] }), { A: [['ct-9', 0, 's']], B: [] }); ig(K.sig({ A: [['ct-9', 0]] }) === K.sig({ A: [['ct-9', 0, 's']] }), false);
+// medido em dobro entre os confirmados
+const G = (t, foi) => K.dobro(t, d2, null, foi), kk = o => Object.keys(o).sort();
+ig(kk(G({ A: [['ct-8', 12.3], ['ct-9', 12.3]] })), ['A|ct-8', 'A|ct-9'], 'os dois inteiros'); ig(kk(G({ A: [['ct-8', 12.3]], B: [['ct-8', 12.3]] })), ['A|ct-8', 'B|ct-8'], 'o mesmo nos dois produtos');
+ig(kk(G({ A: [['ct-8', 12.3], ['ct-6', 17.7]] })), [], 'sobrepostos, com o desconto feito'); ig(kk(G({ A: [['ct-8', 10], ['ct-6', 20]] })), [], 'o desconto no outro'); ig(kk(G({ A: [['ct-8', 12.3], ['ct-6', 20]] })), ['A|ct-6', 'A|ct-8'], 'sem o desconto');
+ig(kk(G({ A: [['ct-8', 12.3], ['ct-9', 12.3]] }, id => id === 'ct-8')), [], 'o que saiu já tem aviso próprio'); ig(kk(G({ A: [['ct-8', 12.3], ['ct-9', 0]] })), []); ig(kk(G(null)), []);
+ig(K.dobro({ A: [['ct-5', 10]] }, () => ct('ct-5', 400, 410), null), { 'A|ct-5': [{ id: 'ct-310', p: 'A' }] }, 'por cima da base'); ig(kk(K.dobro({ A: [['ct-5', 13]] }, () => ct('ct-5', 1000, 1012, { kmIniContrato: 0, kmFimContrato: 13 }), null)), [], 'a extensão do contrato é maior');
 console.log('km do P05A e do P05B: ' + n + ' conferências, tudo certo');

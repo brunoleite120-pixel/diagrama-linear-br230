@@ -1,7 +1,8 @@
 /* v465: os km do P05A e do P05B quando um contrato novo entra no produto.
    O Boletim mede km fixos (451,92 no P05A e 256 no P05B, a tabela de trechos do contrato 393). Contrato novo não soma sozinho: o site diz quanto do
    trecho ainda não é contado e a pessoa confirma. O decidido fica na medição, em dados.km5 = { A: [['ct-x', 12.3]], B: [] } (0 = não soma), e vale
-   para as seguintes: dados.km5t é o total da cadeia (o da anterior com o desta por cima). Regras puras, sem tela nem banco. */
+   para as seguintes: dados.km5t é o total da cadeia (o da anterior com o desta por cima). ['ct-x', 0, 's'] = tirado porque o contrato saiu do
+   produto: se ele voltar, pergunta de novo. Regras puras, sem tela nem banco. */
 (function (raiz) {
   'use strict';
   var CTID = /^ct-[A-Za-z0-9\-]{1,40}$/, PR = ['A', 'B'], TETO = 2000;
@@ -18,7 +19,8 @@
     PR.forEach(function (p) {
       var ja = {}; (Array.isArray(x[p]) ? x[p] : []).forEach(function (y) {
         if (!Array.isArray(y) || typeof y[0] !== 'string' || !CTID.test(y[0]) || BASE[p][y[0]] || !num(y[1]) || y[1] < 0 || y[1] > TETO) return;
-        if (ja[y[0]]) ja[y[0]][1] = r2(y[1]); else { ja[y[0]] = [y[0], r2(y[1])]; o[p].push(ja[y[0]]); n++; }
+        var z = [y[0], r2(y[1])]; if (y[2] === 's' && !z[1]) z.push('s');
+        if (ja[y[0]] != null) o[p][ja[y[0]]] = z; else { ja[y[0]] = o[p].length; o[p].push(z); n++; }
       });
     });
     return n ? o : null;
@@ -28,15 +30,16 @@
     return limpa({ A: a.A.concat(b.A), B: a.B.concat(b.B) });
   }
   function acha(x, p, cid) { var l = x && x[p] || []; for (var i = 0; i < l.length; i++) if (l[i][0] === cid) return l[i][1]; return null; }
-  function poe(x, p, cid, km) {   // km null = tira a decisão desta medição
-    var o = limpa(x) || { A: [], B: [] }; o[p] = o[p].filter(function (y) { return y[0] !== cid; }); if (km != null) o[p].push([cid, km]); return limpa(o);
+  function saiu(x, p, cid) { return (x && x[p] || []).some(function (y) { return y[0] === cid && y[2] === 's'; }); }
+  function poe(x, p, cid, km, m) {   // km null = tira a decisão desta medição; m = 's' quando os km saem porque o contrato saiu do produto
+    var o = limpa(x) || { A: [], B: [] }; o[p] = o[p].filter(function (y) { return y[0] !== cid; }); if (km != null) o[p].push(m ? [cid, km, m] : [cid, km]); return limpa(o);
   }
   function soma(x, p) { return r2((x && x[p] || []).reduce(function (a, y) { return a + y[1]; }, 0)); }
-  function sig(x) { var o = limpa(x); return o ? PR.map(function (p) { return p + o[p].map(function (y) { return y[0] + '=' + y[1]; }).sort().join(','); }).join('|') : ''; }
-  // o trecho do contrato no km do site; sem ele, pela régua da versão do SNV (conv: km do contrato -> km do site); null = a ficha não diz
+  function sig(x) { var o = limpa(x); return o ? PR.map(function (p) { return p + o[p].map(function (y) { return y[0] + '=' + y[1] + (y[2] || ''); }).sort().join(','); }).join('|') : ''; }
+  // o trecho do contrato no km do site; sem ele, pela régua da versão do SNV (conv(km, contrato) -> km do site); null = a ficha não diz
   function faixa(c, conv) {
     if (!c) return null; var a = c.kmIni, b = c.kmFim, ca = c.kmIniContrato, cb = c.kmFimContrato, l = c.kmLocal ? 'l' : '';
-    if ((!num(a) || !num(b)) && !l && conv && num(ca) && num(cb)) { a = conv(ca); b = conv(cb); }
+    if ((!num(a) || !num(b)) && !l && conv && num(ca) && num(cb)) { a = conv(ca, c); b = conv(cb, c); }
     if (!num(a) || !num(b) || Math.abs(a - b) < 0.005) return null;
     return [Math.min(a, b), Math.max(a, b), l];
   }
@@ -55,19 +58,37 @@
     if (p < fx[1]) s += fx[1] - p;
     return { km: r2(s), por: por };
   }
-  // o que dizer do contrato: { ext, fx, livre, por, sug, st: 'livre' | 'parte' | 'contado' | 'semkm' }
-  function caso(c, prod, tot, ctDe, conv) {
-    var fx = faixa(c, conv), o = { ext: ext(c, fx), fx: fx, livre: null, por: [], sug: null, st: 'semkm' }; if (!fx) return o;
-    var out = []; PR.forEach(function (p) {
-      Object.keys(BASE[p]).forEach(function (id) { if (id !== c.id) out.push({ id: id, p: p, fx: BASE[p][id] }); });
-      (tot && tot[p] || []).forEach(function (y) { if (y[1] > 0 && !(y[0] === c.id && p === prod)) out.push({ id: y[0], p: p, fx: y[0] === c.id ? fx : faixa(ctDe(y[0]), conv) }); });
+  // o que dizer do contrato: { ext, fx, livre, por, sug, sem, vel, st: 'livre' | 'parte' | 'contado' | 'semkm' }. foi(id, p) = o contrato já não está
+  // no produto: não desconta, mas vai em vel se ainda soma km deste trecho. sem = os que somam km e não têm trecho para comparar
+  function caso(c, prod, tot, ctDe, conv, foi) {
+    var fx = faixa(c, conv), o = { ext: ext(c, fx), fx: fx, livre: null, por: [], sug: null, sem: [], vel: [], st: 'semkm' }; if (!fx) return o;
+    var out = [], ido = []; PR.forEach(function (p) {
+      Object.keys(BASE[p]).forEach(function (id) { out.push({ id: id, p: p, fx: BASE[p][id] }); });   // inclusive ele mesmo, se já está nos km fixos do outro produto
+      (tot && tot[p] || []).forEach(function (y) { if (!(y[1] > 0) || (y[0] === c.id && p === prod)) return;
+        var z = { id: y[0], p: p, fx: y[0] === c.id ? fx : faixa(ctDe(y[0]), conv) }; if (foi && foi(y[0], p)) ido.push(z); else { out.push(z); if (!z.fx) o.sem.push({ id: z.id, p: p }); }
+      });
     });
-    var L = livre(fx, out); o.livre = L.km; o.por = L.por;
+    var L = livre(fx, out); o.livre = L.km; o.por = L.por; o.vel = livre(fx, ido).por;
     if (L.km <= 0.05) { o.st = 'contado'; o.sug = 0; o.livre = 0; }
     else if (L.por.length) { o.st = 'parte'; o.sug = L.km; }
     else { o.st = 'livre'; o.sug = o.ext != null ? o.ext : L.km; }
     return o;
   }
-  raiz.SupKm05 = { BASE: BASE, PR: PR, TETO: TETO, limpa: limpa, une: une, acha: acha, poe: poe, soma: soma, sig: sig, faixa: faixa, ext: ext, livre: livre, caso: caso };
+  // os já confirmados que, juntos, medem um trecho duas vezes: { 'A|ct-x': [{ id, p }] }. Acontece quando a seguinte foi decidida antes da anterior, ou
+  // quando o km do cadastro muda depois. A folga é a diferença entre a extensão do contrato e a do km do site
+  function dobro(tot, ctDe, conv, foi) {
+    var l = [], base = [], r = {}, poeR = function (x, y) { var k = x.p + '|' + x.id; (r[k] = r[k] || []).push({ id: y.id, p: y.p }); };
+    PR.forEach(function (p) {
+      Object.keys(BASE[p]).forEach(function (id) { base.push({ id: id, p: p, fx: BASE[p][id] }); });
+      (tot && tot[p] || []).forEach(function (y) { var c = ctDe(y[0]), fx = y[1] > 0 && !(foi && foi(y[0], p)) ? faixa(c, conv) : null; if (fx) l.push({ id: y[0], p: p, fx: fx, km: y[1], folga: Math.max(0, r2(ext(c, fx) - (fx[1] - fx[0]))) + 0.05 }); });
+    });
+    l.forEach(function (x) { var L = livre(x.fx, base); x.max = L.km + x.folga; if (x.km > x.max && L.por.length) L.por.forEach(function (y) { poeR(x, y); }); });
+    l.forEach(function (x, i) { l.slice(i + 1).forEach(function (y) {
+      var L = livre(y.fx, base.concat([x])); if (!L.por.some(function (z) { return z.id === x.id && z.p === x.p; })) return;
+      if (Math.min(x.km, x.max) + Math.min(y.km, y.max) > x.max + L.km + y.folga) { poeR(x, y); poeR(y, x); }
+    }); });
+    return r;
+  }
+  raiz.SupKm05 = { BASE: BASE, PR: PR, TETO: TETO, limpa: limpa, une: une, acha: acha, poe: poe, soma: soma, sig: sig, faixa: faixa, ext: ext, livre: livre, caso: caso, saiu: saiu, dobro: dobro };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.SupKm05;
 })(typeof window !== 'undefined' ? window : globalThis);
