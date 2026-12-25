@@ -198,7 +198,7 @@ window.SupDem.tela = function (X) {
       var q = Math.round(ks.reduce(function (a, x) { return a + x.v; }, 0) / ks.reduce(function (a, x) { return a + x.t; }, 0) * os.length * 1e4) / 1e4;
       h += '<small class="dm-ct">As ' + os.length + ' obras do P' + r.cod + ' juntas, pela norma: ' + f4(q) + ', ' + din(q) + '.</small>';
     }
-    return h;
+    return h.replace(/R\$ /g, 'R$\u00a0');
   }
   function linHtml(u, e, c, r, pode) {
     var its = (u.dados && u.dados.itens) || [], ls = its.filter(function (b) { return X.pCod(b.d) === r.cod; }), b = ls.filter(function (x) { return x.l === r.l; })[0], it = c.itens.filter(function (x) { return x.l === r.l; })[0], tr = trav();

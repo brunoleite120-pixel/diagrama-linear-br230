@@ -435,7 +435,7 @@
       // ---- v465 (v466: e no P08A e no P08B, onde o P08A já traz os dois sentidos): contrato novo no P05A ou no P05B: os km confirmados ganham uma linha na memória (nas livres, que a soma da aba já pega).
       // As que o site escreveu antes (a planilha da anterior é o modelo) saem e as de agora entram de novo: não duplica nem sobra. As linhas que o site escreveu não passam pela troca do número da medição logo abaixo
       var k5Lin = {};
-      var K5A = { A: ['Produto 5A', [25, 26, 27, 28, 29], 'H30'], B: ['Produto 5B', [21, 22, 23, 24, 25, 26, 27], 'H28'], C: ['Produto 8A', [24, 25, 26, 27, 28], 'H30'], D: ['Produto 8B', [21, 22, 23, 24, 25, 26, 27], 'H28'] };
+      var K5A = { A: ['Produto 5A', [25, 26, 27, 28, 29]], B: ['Produto 5B', [21, 22, 23, 24, 25, 26, 27]], C: ['Produto 8A', [24, 25, 26, 27, 28]], D: ['Produto 8B', [21, 22, 23, 24, 25, 26, 27]] };
       ['A', 'B', 'C', 'D'].forEach(function (p) {
         var l = (med.km5 || []).filter(function (x) { return x.p === p; }), nome = K5A[p][0]; if (!l.length) return;
         if (!ABA[nome] || !A[ABA[nome]]) { av.push(nome + ': não achei a aba para escrever os km confirmados (' + l.map(function (x) { return x.rot; }).join(', ') + ').'); return; }
@@ -456,7 +456,6 @@
           xm = poe(xm, 'E' + r, v0 && v0.E ? v0.E : x.ini != null && x.fim != null ? 'km ' + tn(x.ini) + ' - km ' + tn(x.fim) : 'trecho novo'); xm = poe(xm, 'F' + r, 'KM'); xm = poe(xm, 'G' + r, x.km); k5Lin[nome + '|' + r] = 1;
           trocas.push(nome + ': ' + tn(x.km) + ' km do ' + x.rot + ' na memória (linha ' + r + ')');
         });
-        var hs = valor(xm, K5A[p][2], ss); if (/C|D/.test(p) && hs.f && /^SUM\(G19:G23\)$/.test(hs.ftxt || '')) xm = poeFv(xm, K5A[p][2], 'SUM(G19:G' + rows[rows.length - 1] + ')', p15(rows.concat([19, 20, 21, 22, 23]).filter(function (r, i, a) { return a.indexOf(r) === i; }).reduce(function (a, r) { var g = Number(valor(xm, 'G' + r, ss).v); return a + (isFinite(g) ? g : 0); }, 0)));   // a conferência ao lado, fora da área impressa
         poeTx(ABA[nome], xm);
       });
 
