@@ -214,7 +214,7 @@ window.SupDem.tela = function (X) {
   }
 
   // ---- Juntar demanda
-  function novo(e) { return { n: e.n, o: 'ct', ct: '', pm: false, pts: {}, lt: 'oae', lk: '', nome: '', k0: '', k1: '', fez: '', pediu: '', f: '', cod: '', troca: false, px: {}, volta: false, q: null, ql: null, tx: '', err: '' }; }
+  function novo(e) { return { n: e.n, o: 'ct', ct: '', pm: false, pts: {}, lt: 'oae', lk: '', nome: '', k0: '', k1: '', fez: '', pediu: '', f: '', cod: '', troca: false, px: {}, volta: false, q: null, ql: null, qo: [], div: '', tx: '', err: '' }; }
   function escolhe() {   // o produto: o que a pessoa trocou ou o sugerido
     var nP = Object.keys(F.pts).filter(function (k) { return F.pts[k]; }).length, s = D.sugere({ o: F.o, f: F.f, lt: F.lt, fez: F.fez, pts: F.pm ? nP : 0 }, F.o === 'ct' && F.ct ? D.tipoDe(X.ctX(F.ct), X.tec(F.ct)) : '');
     return F.cod ? { cod: F.cod, por: 'Escolhido por você.', meu: 1 } : s;
@@ -246,13 +246,14 @@ window.SupDem.tela = function (X) {
     }).join('') + '</div><p class="sup-nota">' + (d14 ? 'O relatório do P' + p.cod + ' já sai com estas partes, do contrato inteiro.' : 'A escolha fica guardada para quando o site montar este relatório. Por enquanto ele entra com o PDF pronto, em Relatórios e anexos.') + '</p>';
     if (!ct && (F.px.tx == null || F.px.tx)) h += '<label class="dm-tx">Descrição do que foi feito <textarea data-dmf="tx" rows="2" maxlength="2000"' + trav() + '>' + esc(F.tx) + '</textarea></label>';
     h += '<h5>5 · Volta no mês que vem?</h5><div class="dm-op">' + op('volta', '0', 'Não, só neste mês', '', !F.volta || !ct) + (ct ? op('volta', '1', 'Sim: marcar o produto na ficha do contrato', '', F.volta) : '') + '</div>' +
-      (F.q != null ? '<p class="sup-nota">Leva a quantidade que já está no Boletim: <b>' + esc(X.qtdMais(F.q)) + '</b>.</p>' : '') + '<p class="sup-falta dm-err" role="alert">' + esc(F.err) + '</p>' +
+      (F.q != null ? '<p class="sup-nota">Leva a quantidade que já está no Boletim: <b>' + esc([F.q].concat(p && p.cod === F.qc ? F.qo.map(function (x) { return x.q; }) : []).map(X.qtdMais).join(' e ')) + '</b>' + (p && p.cod !== F.qc ? ', que sai do P' + F.qc : F.qo.length ? ', uma linha para cada item do Boletim' : '') + '.</p>' : '') + '<p class="sup-falta dm-err" role="alert">' + esc(F.err) + '</p>' +
       '<div class="dm-bt"><button type="button" class="btn primary" data-s="ms-dm-ok"' + trav() + '>Juntar</button><button type="button" class="btn" data-s="ms-dm-fecha"' + trav() + '>Cancelar</button></div></div>';
     return h;
   }
   function novoId(dem) { var id; do { id = 'd' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); } while ((dem || []).some(function (d) { return d.id === id; })); return id; }
   function junta(u, e) {   // devolve o erro, ou '' quando juntou
-    var ct = F.o === 'ct', p = escolhe(), dem = D.limpa(e.dados.dem) || [], i0 = iso(e), z, av = '';
+    var ct = F.o === 'ct', p = escolhe(), dem = D.limpa(e.dados.dem) || [], i0 = iso(e), z, av = '', d1 = '', d2 = '';
+    var solta = function () { if (F.q != null && p.cod !== F.qc) { delete (e.dados.k || {})[F.ql]; delete (e.dados.cop || {})[F.ql]; } };   // trocou o produto: o número sai do item de onde veio, senão contaria nos dois
     if (ct && !F.ct) return 'Escolha o contrato no passo 1.';
     var pts = ct && F.pm ? pontos(F.ct).filter(function (x) { return F.pts[x.id]; }).map(function (x) { return x.id; }) : [];
     if (ct && F.pm && !pts.length) return 'Marque os pontos, ou volte para "O contrato inteiro".';
@@ -263,10 +264,11 @@ window.SupDem.tela = function (X) {
       var nv = X.p14Copia(e), ja = K14.filter(function (k) { return nv[k].some(function (y) { return y[0] === F.ct; }); })[0];
       if (!ct) return 'O P' + p.cod + ' é a obra de um contrato: escolha o contrato no passo 1.';
       if (ja) return 'O ' + rotCt(F.ct) + ' já está no P' + ja + ' deste mês, e um contrato entra num P14 só.';
-      nv[p.cod].push([F.ct, F.q != null && F.q < 1000 ? F.q : 1]); delete nv.ok; X.muda(e, dem.filter(function (d) { return !(d.nao && d.ct === F.ct && D.D14[d.cod]); }), []); X.p14Muda(e, nv, [p.cod]);
+      if (!X.numUnico(F.ct)) return 'Há outro contrato no site com este mesmo número: o relatório do P' + p.cod + ' misturaria as fotos e os documentos dos dois. Confira o cadastro.';
+      solta(); nv[p.cod].push([F.ct, F.q != null && F.q < 1000 ? F.q : 1]); delete nv.ok; X.muda(e, dem.filter(function (d) { return !(d.nao && d.ct === F.ct && D.D14[d.cod]); }), []); d2 = X.p14Muda(e, nv, [p.cod]);
     } else {
       z = { id: novoId(dem), o: F.o, cod: p.cod, f: F.f };
-      if (ct) { z.ct = F.ct; z.cn = X.numCt(X.ctX(F.ct)); z.pts = pts; }
+      if (ct) { z.ct = F.ct; z.cn = X.numCt(X.ctX(F.ct)); z.pts = pts; if (p.cod === '14A' && pts.some(function (x) { return X.oaeNoMes(e, F.ct + ':' + x); })) return 'Uma destas pontes já entra no P14A pelas OAEs do mês: aqui ela seria medida duas vezes.'; }
       else {
         var L = { t: F.lt }, a = X.kmN(F.k0), b = F.lt === 'tre' ? X.kmN(F.k1) : null;
         if (F.lt === 'oae') { var o = X.oaes().filter(function (x) { return x.k === F.lk; })[0]; if (!o) return 'Escolha a ponte no passo 1.'; L.k = o.k; L.nome = o.nome; if (o.km != null) L.km0 = o.km; }
@@ -280,15 +282,26 @@ window.SupDem.tela = function (X) {
         z.loc = L; z.fez = F.fez; z.pediu = F.pediu; if (F.px.tx == null || F.px.tx) z.tx = F.tx;
       }
       z.puxa = (ct ? D.PUXA_CT : D.PUXA_ROD).filter(function (x) { return F.px[x[0]] != null ? F.px[x[0]] : x[3]; }).map(function (x) { return x[0]; });
-      if (F.q != null) { z.q = F.q; if (F.ql != null && F.qc === p.cod) z.l = F.ql; }
+      var its = (u.dados && u.dados.itens) || [], H = X.H(its, e.dados), mais = [];
+      if (F.q != null) { z.q = F.q; if (F.ql != null && F.qc === p.cod) { z.l = F.ql; mais = F.qo; } }
       var igual = function (d) { return d.cod === z.cod && d.o === z.o && (ct ? d.ct === z.ct && (d.pts || []).slice().sort().join() === pts.slice().sort().join() : d.loc.t === z.loc.t && (d.loc.k || '') === (z.loc.k || '') && (d.loc.nome || '') === (z.loc.nome || '') && d.loc.km0 === z.loc.km0); };
-      if (D.casos(dem).some(igual)) return 'Esta demanda já está na lista, no P' + p.cod + '.';
+      var rep = D.casos(dem).filter(igual), usa = rep.map(function (d) { return D.item(its, d, H); });
+      if (rep.length) {   // a mesma demanda só se repete para dividir a quantidade entre dois itens do Boletim (o primeiro acaba no meio)
+        var ou = p.cod === '14A' ? null : its.filter(function (b) { return X.pCod(b.d) === p.cod && b.qc > 0 && D.saldo(b) > 1e-9 && usa.indexOf(b.l) < 0; })[0], cv = p.cod + '|' + (ct ? F.ct + '|' + pts.join() : JSON.stringify(z.loc));
+        if (!ou) return 'Esta demanda já está na lista, no P' + p.cod + '.';
+        if (F.div !== cv) { F.div = cv; return 'Esta demanda já está na lista, no P' + p.cod + '. Para dividir a quantidade com o outro item do Boletim, toque em Juntar de novo.'; }
+        z.l = ou.l; mais = [];
+      }
       if (D.casos(dem).length >= 60) return 'A lista já tem 60 demandas.';
-      X.muda(e, dem.filter(function (d) { return !(d.nao && d.ct === z.ct && d.cod === z.cod); }).concat([z]), [p.cod]);
-      if (X.naoAplica(p.cod, i0)) av = ' O P' + p.cod + ' está marcado como "não se aplica" no Pacote para o SEI: mude lá para o PDF entrar.';
+      var nv2 = dem.filter(function (d) { return !(d.nao && d.ct === z.ct && d.cod === z.cod); }).concat([z]);
+      mais.forEach(function (x) { var y = JSON.parse(JSON.stringify(z)); y.id = novoId(nv2); y.l = x.l; y.q = x.q; delete y.tx; nv2.push(y); });
+      solta(); d1 = X.muda(e, nv2, [p.cod]);
+      var jaN = p.cod === '14A' ? (ct ? pts.map(function (x) { return F.ct + ':' + x; }) : [z.loc.k]).map(function (k) { return k ? X.oaeAntes(k, e.n) : 0; }).filter(Boolean)[0] : 0;
+      if (jaN) av += ' Esta ponte já foi medida no P14A da ' + X.ordinal(jaN) + ': confira se é outra vistoria.';
+      if (X.naoAplica(p.cod, i0)) av += ' O P' + p.cod + ' está marcado como "não se aplica" no Pacote para o SEI: mude lá para o PDF entrar.';
     }
     var fi = ct && F.volta ? X.marcaFicha(F.ct, p.cod, i0) : '';
-    X.toast('P' + p.cod + ' juntado. ' + (fi ? 'A ficha do contrato já ficou marcada. ' : '') + 'Falta Salvar.' + av, av ? 9000 : 4500);
+    X.toast('P' + p.cod + ' juntado. ' + (fi ? 'A ficha do contrato já ficou marcada. ' : '') + 'Falta Salvar.' + av + [d1, d2].filter(Boolean).map(function (x) { return ' ' + x; }).join(''), av || d1 || d2 ? 9000 : 4500);
     F = null; return '';
   }
 
@@ -298,7 +311,8 @@ window.SupDem.tela = function (X) {
     if (a === 'ms-dm-abre') { F = novo(e); X.desenha(); X.mostra('.dm-p'); return; }
     if (a === 'ms-dm-dizer') {
       var it = X.itens(u, e).filter(function (x) { return String(x.l) === v; })[0], k = it && X.pCod(it.d); if (!it || !D.NOMES[k]) return;
-      F = novo(e); F.cod = k; F.troca = true; F.q = it.k; F.ql = it.l; F.qc = k; F.f = /^15/.test(k) ? 'proj' : /^17/.test(k) ? 'topo' : /^18/.test(k) ? 'sond' : k === '13' ? 'lev' : k === '12' || k === '16' ? 'cons' : 'obra';
+      F = novo(e); F.cod = k; F.troca = true; F.q = it.k; F.ql = it.l; F.qc = k; F.qo = X.itens(u, e).filter(function (x) { return x.mao && x.l !== it.l && X.pCod(x.d) === k; }).map(function (x) { return { l: x.l, q: x.k }; });   // qo: o mesmo produto digitado também em outro item do Boletim
+      F.f = /^15/.test(k) ? 'proj' : /^17/.test(k) ? 'topo' : /^18/.test(k) ? 'sond' : k === '13' ? 'lev' : k === '12' || k === '16' ? 'cons' : 'obra';
       X.desenha(); X.mostra('.dm-p'); return;
     }
     if (a === 'ms-dm-fecha') F = null;
@@ -311,8 +325,12 @@ window.SupDem.tela = function (X) {
     } else if (a === 'ms-dm-ok' && F) { F.err = junta(u, e); }
     else if (a === 'ms-dm-tira') {
       var p = v.split('|'), dem = D.limpa(e.dados.dem) || [], cod;
-      if (p[0] === 'f') X.dispensa(e, p[1], p[2]);
-      else { var d0 = dem.filter(function (d) { return d.id === p[1]; })[0]; if (!d0) return; cod = d0.cod; dem = dem.filter(function (d) { return d !== d0; }); X.muda(e, dem, [cod]); if (d0.o === 'ct' && X.naFicha(d0.ct, iso(e)).indexOf(cod) >= 0) X.dispensa(e, d0.ct, cod); }
+      if (p[0] === 'f') {   // a quantidade pode ter sido digitada um instante antes: aí a linha já é uma demanda (ou um P14)
+        var n4 = X.p14Copia(e); if (D.D14[p[2]] && n4[p[2]].some(function (y) { return y[0] === p[1]; })) { n4[p[2]] = n4[p[2]].filter(function (y) { return y[0] !== p[1]; }); X.p14Muda(e, n4, [p[2]]); }
+        var fica = dem.filter(function (d) { return d.nao || d.ct !== p[1] || d.cod !== p[2]; }); if (fica.length < dem.length) X.muda(e, fica, [p[2]]);
+        X.dispensa(e, p[1], p[2]);
+      }
+      else { var d0 = dem.filter(function (d) { return d.id === p[1]; })[0]; if (!d0) return; cod = d0.cod; dem = dem.filter(function (d) { return d !== d0; }); X.muda(e, dem, [cod]); if (d0.o === 'ct' && !D.casos(dem).some(function (d) { return d.ct === d0.ct && d.cod === cod; }) && X.naFicha(d0.ct, iso(e)).indexOf(cod) >= 0) X.dispensa(e, d0.ct, cod); }
     } else if (a === 'ms-dm-volta') { X.muda(e, (D.limpa(e.dados.dem) || []).filter(function (d) { return d.id !== v; }), []); }
     X.desenha();
   }
@@ -354,5 +372,5 @@ window.SupDem.tela = function (X) {
     l.sort(function (a, b) { return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
     return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>' + X.ordinal(n) + ' · Demandas do mês</h4></div>' + (l.length ? '<ul class="sup-plist">' + l.map(function (x) { return '<li><b>P' + x[0] + '</b> · ' + esc(x[1]) + ' · ' + (x[2] ? X.qtdMais(x[2]) + ' ' + esc(x[3]) : x[2] === 0 ? 'relatório sem medir' : 'sem quantidade: não foi medida') + '</li>'; }).join('') + '</ul>' : '<p class="sup-nota">Nenhuma neste mês.</p>') + '</section>';
   }
-  return { sec: sec, acao: acao, campo: campo, resumo: resumo, origem: origem, onde: onde, memoria: memoria, rotCt: rotCt, novoId: novoId, larga: function () { F = null; }, aberto: function () { return !!F; } };
+  return { sec: sec, acao: acao, campo: campo, resumo: resumo, origem: origem, onde: onde, memoria: memoria, rotCt: rotCt, novoId: novoId, larga: function () { F = null; }, mostra: function () { X.mostra('.dm-p'); }, aberto: function () { return !!F; } };
 };

@@ -141,7 +141,7 @@
       o.push({ k: k, prod: x.prod, ct: x.ct, l: [x], ach: ach });
     });
     if (s.l.length && !s.parcial) E().partes(s.l, s.pasta ? me : [], s.word).forEach(function (p) {
-      var a = { r: 'parte', nv: 'parte', t: p.t, pgs: [] }, d = o.filter(function (u) { return u.prod === p.prod && u.l.length; })[0];
+      var a = { r: 'parte', nv: 'parte', t: X.zero && X.zero(p.prod, n) ? p.t.replace(/^O Boletim mede o (\S+), e/, 'O $1 tem demanda no mês, sem medir, e') : p.t, pgs: [] }, d = o.filter(function (u) { return u.prod === p.prod && u.l.length; })[0];
       if (d) d.ach.push(a); else o.push({ k: 'f' + p.prod + (p.ct ? '-' + p.ct.replace(/\D/g, '') : ''), prod: p.prod, ct: p.ct, l: [], ach: [a] });
     });
     var B = X.dados(iso);
