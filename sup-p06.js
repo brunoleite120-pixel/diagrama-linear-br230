@@ -58,7 +58,7 @@ window.SupP06 = function (X) {
     X.ocorr(CT, ini, fim).then(function (l) { clearTimeout(prazo); oc[k] = { l: Array.isArray(l) ? l : [] }; }, function (e) { clearTimeout(prazo); oc[k] = { erro: (e && e.message) || 'erro' }; }).then(function () { X.redes(); });
     return o;
   }
-  function tenta() { Object.keys(oc).forEach(function (k) { if (oc[k].erro) delete oc[k]; }); Object.keys(FT).forEach(function (k) { if (FT[k].erro || (FT[k].o && FT[k].o.serv.some(function (s) { return s.fotos.some(function (x) { return x.erro; }); }))) delete FT[k]; }); if (GAL && GAL.erro) GAL = null; ftM = null; }
+  function tenta() { if (nv.st === 'erro') nv.st = ''; Object.keys(oc).forEach(function (k) { if (oc[k].erro) delete oc[k]; }); Object.keys(FT).forEach(function (k) { if (FT[k].erro || (FT[k].o && FT[k].o.serv.some(function (s) { return s.fotos.some(function (x) { return x.erro; }); }))) delete FT[k]; }); if (GAL && GAL.erro) GAL = null; ftM = null; }
   function letra(g, nome) {
     if (g === 'sinhpint') return /setas|zebrad/i.test(nome) ? 'n' : 'a';
     return { sinhtacha: 'h', sinvplaca: 'v', defensa: 'd', faixadom: 'm', cerca: 'm' }[g] || '';
@@ -407,7 +407,9 @@ window.SupP06 = function (X) {
       else bl.push({ k: 'p6mes', nome: 'Fotos do mês', p06: 1, st: a.ok || a.lendo ? 'copia' : 'mao', rot: a.ok || a.lendo ? 'a conferir' : 'falta conferir', det: a.lendo ? 'procurando o relatório fotográfico da Sinalisa no Drive…' : !a.ok ? 'o relatório fotográfico da Sinalisa ' + (a.txt || 'não foi achado') : lid && lid.length ? pl(lid.length, 'serviço', 'serviços') + ', do relatório da Sinalisa' + (nb ? '; ' + nb + (nb === 1 ? ' não bate' : ' não batem') : '') : 'do relatório fotográfico da ' + nn + ' medição da Sinalisa' + (f.mudou ? ' · mudou depois da conferência' : '') });
       }
     }
-    bl.push({ k: 'p6lev', nome: 'Levantamento completo', st: 'auto', p06: 1, det: 'de ' + LEV.ano + ': citado, ' + (d.folhas ? 'com as folhas em anexo' : 'sem repetir as folhas') + nvDet() });
+    // v474: o levantamento novo encerrado até o mês da medição entra no texto; o Word espera a leitura
+    var nd = nvDet(), nc = nvCita(iso); if (nc) d.novo = nc;   // só com o que citar: um campo vazio aqui deixaria velho todo PDF já pronto
+    bl.push({ k: 'p6lev', nome: 'Levantamento completo', st: 'auto', p06: 1, lendo: nvEspera(), naoLeu: nvFalhou(), det: 'de ' + LEV.ano + ': citado, ' + (d.folhas ? 'com as folhas em anexo' : 'sem repetir as folhas') + nd + (d.novo ? ' · o de ' + nvAno(d.novo) + ' também é citado' : '') });
     if (d.folhas) bl.push({ k: 'p6cond', nome: 'Tabela das placas do levantamento', st: 'anexo', det: 'em PDF: envie em Relatórios e anexos' }, { k: 'p6fot', nome: 'Folhas de fotos do levantamento', st: 'anexo', det: 'em PDF: envie em Relatórios e anexos' });
     return { c: s, k3: 'sin', tit: 'SINALIZAÇÃO', sub: 'PLACAS, PINTURA E DEFENSAS', cd: d, bl: bl };
   }
@@ -442,6 +444,13 @@ window.SupP06 = function (X) {
     H(2, 'Levantamento completo da sinalização');
     P('O levantamento completo da sinalização da BR-230/PA foi feito em ' + LEV.ano + ', com registro fotográfico de cada placa, da pintura por quilômetro e das defensas. ' + (d.folhas ? 'As folhas vêm a seguir.' : 'As folhas constam do relatório da ' + LEV.med + 'ª medição e não se repetem aqui.'));
     o.TB('Levantamento de ' + LEV.ano, T([420, 120], [cab(['Parte', 'Fotos'], 22)].concat(LEV.l.map(function (x) { return { h: 22, cels: [{ c: 0, t: x[0], al: 'l' }, { c: 1, t: mil(x[1]) }] }; }))), 1);
+    if (d.novo) {
+      var z9 = d.novo, L9 = nvLinhas(z9), s9 = function (k) { return L9.reduce(function (a, x) { return a + x[k]; }, 0); }, na = Number((z9.conta || {}).nova) || 0, so = (z9.cab.tipos || []).join() === 'pl', vi = s9('v'), tt = s9('t');
+      P('Um novo levantamento foi feito de ' + X.dBr(String(z9.cab.inicio).slice(0, 10)) + ' a ' + dia(z9.cab.fim) + ', a partir da lista de ' + LEV.ano + (L9.length < 3 ? ' (' + L9.map(function (x) { return x.n.toLowerCase(); }).join(' e ') + ')' : '') + '. ' +
+        (vi >= tt ? 'Todos os ' + mil(tt) + ' itens da lista foram conferidos em campo.' : 'Dos ' + mil(tt) + ' itens da lista, ' + mil(vi) + (vi === 1 ? ' foi conferido' : ' foram conferidos') + ' em campo e ' + mil(tt - vi) + (tt - vi === 1 ? ' não foi visto.' : ' não foram vistos.')) +
+        (na ? ' ' + (so ? (na === 1 ? 'Foi registrada 1 placa que não estava' : 'Foram registradas ' + mil(na) + ' placas que não estavam') : na === 1 ? 'Foi registrado 1 item que não estava' : 'Foram registrados ' + mil(na) + ' itens que não estavam') + ' na lista.' : ''));
+      o.TB('Levantamento de ' + nvAno(z9), T([128, 72, 82, 82, 96, 80], [cab(['Parte', 'Na lista', 'Conferidos', 'Adequados', 'Inadequados', 'Não estão mais no local'], 34)].concat(L9.map(function (x) { return { h: 22, cels: [x.n, x.t, x.v, x.ad, x.in, x.fo].map(function (q, j) { return j ? { c: j, t: mil(q) } : { c: 0, t: q, al: 'l' }; }) }; }))), 1);
+    }
     if (d.mudM) P('O que mudou na sinalização em ' + o.M2 + ' está no item 1.5.');
     if (d.folhas) {
       H(2, 'Condições iniciais do trecho BR-230'); C.push({ t: 'anexo', nome: 'Condições iniciais do trecho', ct: '393', det: 'a tabela das placas do levantamento de ' + LEV.ano });
@@ -504,8 +513,8 @@ window.SupP06 = function (X) {
   // v460 (prancha P06 · Levantamento novo · 2): começar um levantamento novo, aqui; fotografar é no celular (sup-lev-campo.js)
   var nv = { st: '', l: [], ab: false, grav: false, erro: '', nome: '', ini: '', t: { pl: true }, nomeSeu: false };
   function nvLe() {
-    if (!X.levNovo || (nv.st && !(nv.st === 'ok' && Date.now() - nv.em > 180000))) return; var z = nv, n = z.n = (z.n || 0) + 1; z.st = 'lendo';   // v461: a leitura de mais de 3 minutos se renova; vale a última pedida
-    X.levNovo.ler(null, null).then(function (l) { if (z.n !== n) return; z.l = Array.isArray(l) ? l : []; z.st = 'ok'; z.em = Date.now(); }, function (e) { if (z.n !== n) return; z.st = 'erro'; z.erro = X.erroTxt(e); }).then(function () { if (z === nv && z.n === n) X.redes(); });
+    if (!X.levNovo || (nv.st && !(nv.st === 'ok' && Date.now() - nv.em > 180000 && !X.ocupado()))) return; var z = nv, n = z.n = (z.n || 0) + 1; z.st = 'lendo';   // v461: a leitura de mais de 3 minutos se renova (menos no meio da montagem de um relatório, que ela pararia: v474); vale a última pedida
+    X.levNovo.ler(null, null).then(function (l) { if (z.n !== n) return; z.l = Array.isArray(l) ? l : []; z.st = 'ok'; z.em = Date.now(); }, function (e) { if (z.n !== n) return; z.st = 'erro'; z.cod = String((e && (e.code || e.message)) || ''); z.erro = X.erroTxt(e); }).then(function () { if (z === nv && z.n === n) X.redes(); });
   }
   function nvAberto() { return nv.l.filter(function (z) { return z.cab && !z.cab.fim; })[0] || null; }
   function nvHoje() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
@@ -519,6 +528,13 @@ window.SupP06 = function (X) {
   }
   // v461: o levantamento fechado por último, enquanto não começa outro
   function nvUltimo() { return nv.l.filter(function (z) { return z.cab && z.cab.fim; }).sort(function (a, b) { return a.cab.fim < b.cab.fim ? 1 : -1; })[0] || null; }
+  // v474: o que o relatório do mês cita: o último encerrado até o fim do mês da medição, com algo conferido. O de depois não entra (o relatório é do mês)
+  function nvMes(z) { var d = new Date(z.cab.fim); return isNaN(d) ? '9999-99' : d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2); }
+  function nvAno(z) { return String(z.cab.inicio || z.cab.fim || '').slice(0, 4); }
+  function nvLinhas(z) { var c = z.conta || {}; return [['pl', 'Placas', 1], ['de', 'Defensas', 2], ['pi', 'Pintura', 0]].filter(function (x) { return (z.cab.tipos || []).indexOf(x[0]) >= 0; }).map(function (x) { var q = function (s) { return Number(c[x[0] + '-' + s]) || 0; }; return { n: x[1], t: LEV.l[x[2]][1], ad: q('ad'), in: q('in'), fo: q('fo'), v: q('ad') + q('in') + q('fo') }; }); }
+  function nvCita(iso) { var m = String(iso || '').slice(0, 7); return (m && nv.l.filter(function (z) { return z.cab && z.cab.fim && nvMes(z) <= m && nvLinhas(z).some(function (x) { return x.v; }); }).sort(function (a, b) { return a.cab.fim < b.cab.fim ? 1 : -1; })[0]) || null; }
+  function nvEspera() { return !!X.levNovo && nv.st === 'lendo'; }   // vale também na releitura: a contagem pode ter mudado (encerrou agora, por exemplo)
+  function nvFalhou() { return !!X.levNovo && nv.st === 'erro' && nv.cod !== 'sem_permissao'; }   // quem não lê os levantamentos não fica travado
   // na coluna dos blocos: "o de 2027 está em 760 de 2.533"
   function nvDet() {
     nvLe(); var z = nvAberto() || nvUltimo(); if (!z) return ''; var c = z.conta || {}, Q = { pl: LEV.l[1][1], de: LEV.l[2][1], pi: LEV.l[0][1] }, v = 0, t = 0;
@@ -539,10 +555,10 @@ window.SupP06 = function (X) {
   }
   function nvHtml() {
     var av = '<b>É de ' + LEV.ano + '.</b> O Termo de Referência pede ao menos uma inspeção por placa por ano.', cx = function (t) { return '<div class="sup-ms-lcx sup-p6-gx">' + t + '</div>'; };
-    nvLe(); var z = nvAberto(); if (z) return nvAnda(z);
+    nvLe(); var z = nvAberto(); if (z) return (nv.st === 'erro' ? '<p class="sup-falta">Não deu para reler o levantamento: ' + esc(nv.erro) + '. O Word espera. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>' : '') + nvAnda(z);
     if (nv.ab) return nvForm();
-    var u = nvUltimo(); if (!u && nv.st === 'erro') return cx('<p>' + av + '</p><p class="sup-falta">Não deu para ver se há um levantamento novo: ' + esc(nv.erro) + '. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>');
-    if (u) return nvAnda(u) + (X.levNovo.podeAbrir() && !(LN && LN.cmp()) ? '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-nvabre">Começar um levantamento novo</button></div>' : '');
+    var u = nvUltimo(), ne = nv.st === 'erro' ? '<p class="sup-falta">Não deu para reler o levantamento: ' + esc(nv.erro) + '. O Word espera. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>' : ''; if (!u && nv.st === 'erro') return cx('<p>' + av + '</p><p class="sup-falta">Não deu para ver se há um levantamento novo: ' + esc(nv.erro) + '. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>');
+    if (u) return ne + nvAnda(u) + (X.levNovo.podeAbrir() && !(LN && LN.cmp()) ? '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-nvabre">Começar um levantamento novo</button></div>' : '');
     return cx('<p>' + av + ' Falta um levantamento novo.</p>' + (nv.st === 'ok' && X.levNovo.podeAbrir() ? '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-nvabre">Começar um levantamento novo</button></div>' : ''));
   }
   function nvAcao(a) {
@@ -562,12 +578,17 @@ window.SupP06 = function (X) {
     if (k === 'nvt') nv.t[t.getAttribute('data-k')] = t.checked; else if (k === 'nvnome') { nv.nome = t.value.slice(0, 60); nv.nomeSeu = true; }
     else if (k === 'nvini') { nv.ini = t.value; if (fim && !nv.nomeSeu && /^\d{4}/.test(nv.ini)) { nv.nome = 'Levantamento de ' + nv.ini.slice(0, 4); var n = document.querySelector('.sup-p6 [data-p6="nvnome"]'); if (n) n.value = nv.nome; } }
   }
+  function nvNoRel(iso) {
+    var c = nvCita(iso), u = nvUltimo(); if (c) return '<p class="sup-nota">Este relatório cita também o levantamento de ' + nvAno(c) + ', encerrado em ' + esc(dia(c.cab.fim)) + ', com os números por parte.</p>';
+    var a = nvAberto(); if (a) return '<p class="sup-nota">O levantamento de ' + nvAno(a) + ' está em andamento: este relatório ainda não cita.</p>';
+    return u ? '<p class="sup-nota">O levantamento de ' + nvAno(u) + (nvMes(u) > String(iso || '').slice(0, 7) ? ' encerrou em ' + esc(dia(u.cab.fim)) + ', depois do mês desta medição: este relatório não cita.' : ' encerrou sem nada da lista conferido: este relatório não cita.') + '</p>' : '';
+  }
   function cxLev(iso) {
     var ln, fo = levFolhas(iso), g = guardado(iso).lev, ed = pode(iso), b = function (v, t, on) { return '<button type="button" data-s="p6-lev" data-v="' + v + '" aria-pressed="' + on + '"' + (grav ? ' disabled' : '') + '>' + t + '</button>'; };
     return '<div class="sup-p6 sup-p6-f"><p class="sup-nota">Fica guardado uma vez, com a data. Todo relatório cita; só leva as folhas quando você pedir.</p><p class="sup-p6-lt"><b>Levantamento de ' + LEV.ano + '</b> <span class="sup-nota">' + LEV.l.map(function (x) { return mil(x[1]) + ' ' + x[2]; }).join(' · ') + '</span></p>' +
       (ed ? '<div class="sup-seg" role="group" aria-label="Neste relatório">' + b('cita', 'Só citar neste relatório', !fo) + b('folhas', 'Levar as folhas (' + LEV.pags + ' páginas)', fo) + '</div>' : '<p class="sup-nota">' + (fo ? 'Este relatório leva as folhas em anexo.' : 'Este relatório só cita o levantamento.') + '</p>') +
       (fo ? '<p class="sup-nota">Pedido por ' + esc(g.por || '?') + (g.em ? ' em ' + esc(dia(g.em)) : '') + '. Envie em Relatórios e anexos os PDFs da tabela das placas e das folhas de fotos.</p>' : '') +
-      (ln = nvHtml()) + (nv.ab || (LN && LN.cmp() && /sup-p6-nl"/.test(ln)) ? '' : levFotos()) + '</div>';
+      (ln = nvHtml()) + nvNoRel(iso) + (nv.ab || (LN && LN.cmp() && /sup-p6-nl"/.test(ln)) ? '' : levFotos()) + '</div>';
   }
   function acaoFotos(a, v, iso, m) {
     if (a === 'p6-ftudo') { tudoF = !tudoF; X.desenha(); return X.foco('.sup-p6 [data-s="p6-ftudo"]', true); }

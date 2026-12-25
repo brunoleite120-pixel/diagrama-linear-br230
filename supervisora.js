@@ -2294,7 +2294,7 @@
         fotLib: function () { return Promise.all([comScript('sup-p06-fotos.js', 'SupP06Fotos'), comPdfLeitor()]).then(function (r) { return { S: r[0], L: r[1] }; }); },
         fotBaixa: function (dono, f9) { return anxBaixa(ctX(dono.id) || dono, f9, '', anxSess(), false, true); }, fotTenta: function () { Object.keys(anxDocs).forEach(function (k) { if (anxDocs[k].estado === 'erro') delete anxDocs[k]; }); },
         // v459: as fotos do levantamento de 2023, na pasta do 393 no Drive (só leitura)
-        levNovo: { ler: function (l, d) { return api.levLer(l, d); }, podeAbrir: function () { return !!(api.levPodeAbrir && api.levPodeAbrir()); }, abrir: function (n, i, t) { return api.levAbrir(n, i, t); }, fechar: function (l, re) { return api.levFechar(l, re); }, planilha: function () { return comScript('planilha.js', 'Planilha'); }, salvar: function (n, b, m) { return api.salvarArq(n, b, m); } },   // v460 e v461
+        ocupado: relOcupado, levNovo: { ler: function (l, d) { return api.levLer(l, d); }, podeAbrir: function () { return !!(api.levPodeAbrir && api.levPodeAbrir()); }, abrir: function (n, i, t) { return api.levAbrir(n, i, t); }, fechar: function (l, re) { return api.levFechar(l, re); }, planilha: function () { return comScript('planilha.js', 'Planilha'); }, salvar: function (n, b, m) { return api.salvarArq(n, b, m); } },   // v460 e v461
         levPode: anxPode, levLib: function () { return comScript('sup-p06-lev.js', 'SupP06Lev'); }, levBaixa: function (id, nome) { return anxBaixa(ctX('ct-393'), { id: id, nome: nome }, '', anxSess(), true, true); },
         galeria: function (cid) { return api.ctFotos ? api.ctFotos(cid) : Promise.resolve(null); }, minis: function () { if (api.minis) api.minis(); },
         fotGal: function (id) { return api.ctFotos(CT709).then(function () { return api.oaeFotoArquivo(id); }).then(fotoP6); },
@@ -3642,10 +3642,17 @@
     }
     // o nome dos arquivos como os da equipe (47_393_ R. PROD.02 JUNHO-26)
     function relNomeBase(prod, rf) { if (MT[prod]) prod = MT[prod].cod + '-' + MT[prod].suf.replace(',', '.'); if (P14[prod] && prod !== P14[prod].cod) { var c14 = ctX(P14[prod].ct); prod = P14[prod].cod + '-' + ((c14 && n3(c14)) || P14[prod].ct.replace('ct-', '')); } return rf.n + '_393_ R. PROD.' + prod + ' ' + MESES[Number(rf.ref.slice(5, 7)) - 1].toUpperCase() + '-' + rf.ref.slice(2, 4); }
-    function relMontar(prod, modo) {
+    var relEsp = null;   // a espera em andamento: { k: produto e medição }; o toque em outra página troca de espera
+    function relMontar(prod, modo, esperou) {
       var rf = relRef();
-      if (!rf || relGera) return;
+      var ch9 = prod + '|' + (rf && rf.n); if (!rf || relGera || (relEsp && relEsp.k === ch9)) return;
       var pp = relPlano(prod, modo, rf);
+      // v474: falta só terminar uma leitura: espera e continua sozinho, em vez de pedir outro toque
+      if (pp.leitura && !pp.faltas.erro && !esperou) {
+        var tk9 = relEsp = { k: ch9 }; api.toast('Terminando de ler: ' + pp.faltas.join('; ') + '…', 4000);
+        ftEspera(function () { var q, r8 = relRef(); if (relEsp !== tk9 || pg !== 'rel:' + prod || !r8 || r8.n !== rf.n) return {}; try { q = relPlano(prod, modo, rf); } catch (e) { return {}; } return { lendo: !!q.leitura && !q.faltas.erro }; }, anxSess()).then(function (x) { if (relEsp !== tk9) return; relEsp = null; var r9 = relRef(); if (x && pg === 'rel:' + prod && r9 && r9.n === rf.n) relMontar(prod, modo, true); }, function () { if (relEsp === tk9) relEsp = null; });
+        return;
+      }
       if (pp.faltas) { api.toast((pp.leitura ? 'Ainda não deu para ler: ' : 'Ainda falta: ') + pp.faltas.join('; ') + '.', 6000); return; }
       if (pp.erro) { if (pp.erro !== 'sem modelo') api.toast(pp.erro.charAt(0).toUpperCase() + pp.erro.slice(1) + '.', 6000); return; }
       var plano = pp.plano, zero = pp.zero, mod = pp.mod;
