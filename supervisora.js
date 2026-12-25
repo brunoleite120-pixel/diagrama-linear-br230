@@ -8276,10 +8276,14 @@
       api.toast((km ? qtd(km) + ' km do ' + ctCurto(cid) + ' somados ao P05' + p : 'O ' + ctCurto(cid) + ' não soma km ao P05' + p) + (it ? it.kr ? '. A quantidade do item continua a mudada à mão' : '. O item fica com ' + qtd(it.k) + ' km' : '') + '. Falta salvar.', 5000);
     }
     function k5Campo(id) { return f ? [].filter.call(f.querySelectorAll('[data-k5]'), function (x) { return x.getAttribute('data-k5') === id; })[0] || null : null; }
-    function k5Excel(t, cit) {   // para a memória do 5A e do 5B na planilha
+    // o nome do contrato na memória (coluna C) fica na medição, em dados.km5n: no mês seguinte a linha é reconhecida mesmo que ele seja arquivado ou ganhe número
+    function k5Num(c) { var m = /(\d{3})\/(20\d\d)/.exec(numCt(c)); return m ? m[1] + '/' + m[2] : ''; }
+    function k5Rot(id, n) { for (; n > 46; n--) { var m = medN(n), l = m && m.dados && m.dados.km5n; if (l && typeof l[id] === 'string' && l[id]) return l[id].slice(0, 60); } return ''; }
+    function k5Rots(t, n) { var o = {}; ['A', 'B'].forEach(function (p) { t[p].forEach(function (y) { var c = ctX(y[0]); o[y[0]] = (c ? k5Num(c) : k5Rot(y[0], n)) || ctCurto(y[0]); }); }); return o; }
+    function k5Excel(t, cit, n) {   // para a memória do 5A e do 5B na planilha
       var o = []; ['A', 'B'].forEach(function (p) { (t && t[p] || []).forEach(function (y) {
-        var c = ctX(y[0]), m = c && /(\d{3})\/(20\d\d)/.exec(numCt(c)), fx = c ? window.SupKm05.faixa(c, k5Conv(c)) : null, nc = c && typeof c.kmIniContrato === 'number' && typeof c.kmFimContrato === 'number';
-        o.push({ p: p, id: y[0], km: y[1], num: m ? m[1] + '/' + m[2] : '', rot: ctCurto(y[0]), emp: c ? String(c.executora || '').split(' (')[0].trim() : '', ini: nc ? c.kmIniContrato : fx ? fx[0] : null, fim: nc ? c.kmFimContrato : fx ? fx[1] : null, med: (cit || {})[y[0]] || null });
+        var c = ctX(y[0]), g = c ? k5Num(c) : k5Rot(y[0], n), nu = /^\d{3}\/20\d\d$/.test(g) ? g : '', fx = c ? window.SupKm05.faixa(c, k5Conv(c)) : null, nc = c && typeof c.kmIniContrato === 'number' && typeof c.kmFimContrato === 'number';
+        o.push({ p: p, id: y[0], km: y[1], num: nu, rot: c || !g ? ctCurto(y[0]) : nu ? 'CT ' + nu : g, ant: k5Rot(y[0], n - 1), sem: !c, emp: c ? String(c.executora || '').split(' (')[0].trim() : '', ini: nc ? c.kmIniContrato : fx ? fx[0] : null, fim: nc ? c.kmFimContrato : fx ? fx[1] : null, med: (cit || {})[y[0]] || null });
       }); }); return o;
     }
     function msBoletim(u, e, c, pode) {
@@ -8422,12 +8426,12 @@
       var mF = ((msD && msD.meds) || []).filter(function (m) { return m.n === n && m.estado === 'fechada'; })[0];
       if (mF && !(msR && msR.n === n)) {
         var ant = ((msD && msD.meds) || []).filter(function (m) { return m.n === n - 1; })[0];
-        med = { n: mF.n, ref: mF.ref, ini: String(mF.ini || '').slice(0, 10), fim: String(mF.fim || '').slice(0, 10), itens: mF.dados.itens || [], citadas: mF.dados.citadas || {}, total: mF.dados.total, km5: k5Excel(mF.dados.km5t, mF.dados.citadas), oae: msOaeExcel(mF.dados.itens || [], mF.dados), mem: msMemExcel(mF.dados.itens || [], mF.dados, mF.n),   // v420 (F4)
+        med = { n: mF.n, ref: mF.ref, ini: String(mF.ini || '').slice(0, 10), fim: String(mF.fim || '').slice(0, 10), itens: mF.dados.itens || [], citadas: mF.dados.citadas || {}, total: mF.dados.total, km5: k5Excel(mF.dados.km5t, mF.dados.citadas, mF.n), oae: msOaeExcel(mF.dados.itens || [], mF.dados), mem: msMemExcel(mF.dados.itens || [], mF.dados, mF.n),   // v420 (F4)
           base: ant && ant.dados && ant.dados.itens ? ant.dados.itens : null, baseSite: msDoSite(n - 1) };
       } else {
         var e = msEdita(); if (!e || e.n !== n) return;
         var c = msConta(u, e.dados);
-        med = { n: e.n, ref: e.ref, ini: e.ini, fim: e.fim, itens: c.itens, citadas: c.citadas, total: c.total, base: u.dados.itens || [], baseSite: msDoSite(n - 1), km5: k5Excel(c.km5t, c.citadas), oae: msOaeExcel(c.itens, e.dados), mem: msMemExcel(c.itens, e.dados, e.n) };   // v420 (F4)
+        med = { n: e.n, ref: e.ref, ini: e.ini, fim: e.fim, itens: c.itens, citadas: c.citadas, total: c.total, base: u.dados.itens || [], baseSite: msDoSite(n - 1), km5: k5Excel(c.km5t, c.citadas, e.n), oae: msOaeExcel(c.itens, e.dados), mem: msMemExcel(c.itens, e.dados, e.n) };   // v420 (F4)
       }
       var dL = mF && !(msR && msR.n === n) ? mF.dados : msEdita().dados;   // v437 (correção 2): a memória diz "levantado no mês", e o aviso fica no Excel também
       med.itens = med.itens.map(function (it) { if (!msLevIgual(dL, it)) return it; var o = {}; for (var q in it) o[q] = it[q]; o.lev = 1; return o; });
@@ -8495,7 +8499,7 @@
       var me0 = msMemLimpa(e.dados.mem); if (me0) dados.mem = me0;   // v442
       var p40 = e.n > 46 ? p14Limpa(e.dados.p14x) : null; if (p40) dados.p14x = p40;   // v446
       var dm0 = e.n > 46 ? window.SupDem.limpa(e.dados.dem) : null; if (dm0) { if (e.dados.oae && e.dados.oae.l14 != null) dm0.forEach(function (d) { if (d.cod === '14A' && !d.nao) d.l = e.dados.oae.l14; }); dados.dem = window.SupDem.limpa(dm0); }   // v464
-      var k50 = e.n > 46 ? window.SupKm05.limpa(e.dados.km5) : null; if (k50) dados.km5 = k50; if (c.km5t) dados.km5t = c.km5t;   // v465: o decidido nesta e o total da cadeia, que a seguinte herda
+      var k50 = e.n > 46 ? window.SupKm05.limpa(e.dados.km5) : null; if (k50) dados.km5 = k50; if (c.km5t) { dados.km5t = c.km5t; dados.km5n = k5Rots(c.km5t, e.n); }   // v465: o decidido nesta e o total da cadeia, que a seguinte herda
       var eq0 = msEqpLimpa(e.dados.eqp); if (eq0) dados.eqp = eq0;   // v455: o que foi mantido na comparação com a planilha da equipe
       var oa0 = msOaeLimpa(e.dados.oae); if (oa0) dados.oae = oa0;   // v419 (F1): as OAEs do mês ficam na medição (e, fechada, valem como já medidas)
       return { dados: dados, c: c };
