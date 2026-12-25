@@ -8427,6 +8427,7 @@
           var eL = f && f.querySelector('#supMsLev' + pL[0].l); if (eL) eL.scrollIntoView({ block: 'center' }); return;
         }
         var fal = []; try { relFaltas(e.ref.slice(0, 7) + '-01', { n: e.n, ref: e.ref.slice(0, 7), fim: String(e.fim || '').slice(0, 10) || artRef().fim }).forEach(function (g) { g[1].forEach(function (i) { if (i.nv === 'erro' && g[0] !== 'Planilha') fal.push('• ' + (i.txt.length > 160 ? i.txt.slice(0, 157) + '…' : i.txt)); }); }); } catch (er0) { if (!window.confirm('Não deu para montar a lista do que falta para a ' + ordinal(e.n) + '. Fechar assim mesmo?')) return; }
+        fal.sort(function (x, y) { return (/^• Demandas do mês/.test(y) ? 1 : 0) - (/^• Demandas do mês/.test(x) ? 1 : 0); });   // v464: só cabem 8 na pergunta, e a demanda sem quantidade é da própria medição
         if (fal.length && !window.confirm('Ainda falta para a ' + ordinal(e.n) + ' (página Relatórios):\n\n' + fal.slice(0, 8).join('\n') + (fal.length > 8 ? '\n… e mais ' + (fal.length - 8) : '') + '\n\nFechar assim mesmo?')) return;
         if (!window.confirm('Fechar a ' + ordinal(e.n) + ' (' + refNome(e.ref) + ') com ' + dinheiro(c.total) + '?\n\nAs medições das construtoras marcadas ficam presas a ela (a que chegar depois entra na próxima). Só o Administrador ou o engenheiro reabre.')) return;
         if (Object.keys(e.dados.cop || {}).some(function (l) { return e.dados.cop[l]; }) && !window.confirm('Há quantidades copiadas da ' + ordinal(u.n) + ' que ninguém conferiu (marcadas "confira"). Fechar assim mesmo?')) return;
