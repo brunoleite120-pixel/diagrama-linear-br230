@@ -8204,7 +8204,7 @@
     function k5Foi(ref) { var iso = String(ref).slice(0, 7) + '-01', m = { A: relCts('05A', iso), B: relCts('05B', iso) }; return function (id, p) { return !ctX(id) || m[p].indexOf(id) < 0; }; }   // o contrato já não está no produto
     function k5Larga(id) { if (k5Ab) delete k5Ab[id]; if (k5Tx) delete k5Tx[id]; }
     function k5Dig() { return Object.keys(k5Tx || {}).filter(function (id) { return String(k5Tx[id]).trim() && k5Campo(id); })[0] || ''; }   // número digitado e ainda não confirmado
-    function k5Dobro(ref, tot) { return window.SupKm05.dobro(tot, ctX, k5Km, k5Foi(ref)); }
+    function k5Dobro(tot) { return window.SupKm05.dobro(tot, ctX, k5Km); }
     function k5Km(km, c) { var v = k5Conv(c); return v ? v(km) : null; }   // cada contrato na régua da versão do SNV dele
     function k5De(it) { var m = it && msRegra(it) && /^PRODUTO 05([AB]) -4ª/.exec(it.d); return m ? m[1] : ''; }
     function k5Conv(c) { var R = window.SNV_CONVERSAO, v = R && R.versao(c.snvVersao); return v ? v.paraSite : null; }
@@ -8219,7 +8219,7 @@
       var o = { falta: [], saiu: [], dobro: [] }, x = msR && msR.n === n ? msR : medN(n); if (!(n > 46) || !msD || !x || (x !== msR && x.estado !== 'rascunho')) return o;
       var b = msBase(n - 1), t = k5Tot(b, x.dados);
       ['A', 'B'].forEach(function (p) { k5Lista(x.ref, t, x.dados && x.dados.km5, p).forEach(function (y) { if (y.fora) return; if (y.saiu) o.saiu.push(ctCurto(y.id) + ' (' + qtd(y.km) + ' km no P05' + p + ')'); else if (y.km == null) o.falta.push(ctCurto(y.id) + ' no P05' + p); }); });
-      var D = k5Dobro(x.ref, t), ja = {}; Object.keys(D).forEach(function (k) { D[k].forEach(function (y) { var a = [k, y.p + '|' + y.id].sort(); if (ja[a]) return; ja[a] = 1; o.dobro.push(a.map(function (z) { return ctCurto(z.slice(2)) + ' no P05' + z[0]; }).join(' e ')); }); });
+      var D = k5Dobro(t), ja = {}; Object.keys(D).forEach(function (k) { D[k].forEach(function (y) { var a = [k, y.p + '|' + y.id].sort(); if (ja[a]) return; ja[a] = 1; o.dobro.push(a.map(function (z) { return ctCurto(z.slice(2)) + ' no P05' + z[0]; }).join(' e ')); }); });
       return o;
     }
     function k5Nota(t, it) { var p = k5De(it), l = p && t ? t[p].filter(function (y) { return y[1] > 0; }) : []; return l.map(function (y) { return ' + ' + qtd(y[1]) + ' do ' + ctCurto(y[0]); }).join(''); }
@@ -8228,9 +8228,9 @@
     }
     function k5Cx(u, e, c, it, pode) {
       var p = e.n > 46 ? k5De(it) : ''; if (!p) return '';
-      var tr = msGrav ? ' data-trav-grav disabled' : '', prod = 'P05' + p, D = k5Dobro(e.ref, c.km5t);
+      var tr = msGrav ? ' data-trav-grav disabled' : '', prod = 'P05' + p, D = k5Dobro(c.km5t);
       return k5Lista(e.ref, c.km5t, e.dados.km5, p).map(function (y) {
-        var id = p + '|' + y.id, at = ' data-p="' + p + '" data-c="' + esc(y.id) + '"', nome = esc(ctCurto(y.id)), S = y.c ? k5Caso(y.c, p, c.km5t, e.ref) : { st: 'semkm', por: [], sem: [], vel: [] }, ab = !!(k5Ab && k5Ab[id]), dig = k5Tx && k5Tx[id] != null ? k5Tx[id] : null;
+        var id = p + '|' + y.id, at = ' data-p="' + p + '" data-c="' + esc(y.id) + '"', nome = esc(ctCurto(y.id)), S = y.c ? k5Caso(y.c, p, c.km5t, e.ref) : { st: 'semkm', por: [], sem: [], vel: [] }, ab = !!(k5Ab && k5Ab[id]), dig = k5Tx && k5Tx[id] != null ? k5Tx[id] : null; if (!api.pode()) S.sem = S.sem.filter(function (x) { return ctX(x.id); });
         var bt = function (a, t, cl, km) { return '<button type="button" class="btn small' + (cl || '') + '" data-s="ms-k5-' + a + '"' + at + (km != null ? ' data-km="' + km + '"' : '') + tr + '>' + t + '</button>'; };
         var lin = function (cl, h) { return '<tr class="sup-ms-lev"><td colspan="5"><div class="sup-ms-lcx' + cl + '" data-k5c="' + esc(id) + '">' + h + '</div></td></tr>'; };
         var tre = S.fx ? 'km ' + kmTxt(S.fx[0]) + ' a ' + kmTxt(S.fx[1]) + (S.fx[2] ? ' da travessia de Altamira' : '') : '';

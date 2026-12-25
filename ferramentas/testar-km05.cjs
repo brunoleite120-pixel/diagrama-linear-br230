@@ -41,9 +41,9 @@ ig(K.caso(D2['ct-9'], 'B', { A: [['ct-9', 12.3]] }, d2, null, (id, p) => p === '
 ig(K.poe(null, 'A', 'ct-9', 0, 's'), { A: [['ct-9', 0, 's']], B: [] }); ig(K.saiu({ A: [['ct-9', 0, 's']] }, 'A', 'ct-9'), true); ig(K.saiu({ A: [['ct-9', 0]] }, 'A', 'ct-9'), false); ig(K.limpa({ A: [['ct-9', 3, 's']] }), { A: [['ct-9', 3]], B: [] });
 ig(K.une({ A: [['ct-9', 0, 's']] }, { A: [['ct-9', 5]] }), { A: [['ct-9', 5]], B: [] }, 'confirmou de novo'); ig(K.une({ A: [['ct-9', 5]] }, { A: [['ct-9', 0, 's']] }), { A: [['ct-9', 0, 's']], B: [] }); ig(K.sig({ A: [['ct-9', 0]] }) === K.sig({ A: [['ct-9', 0, 's']] }), false);
 // medido em dobro entre os confirmados
-const G = (t, foi) => K.dobro(t, d2, null, foi), kk = o => Object.keys(o).sort();
+const G = t => K.dobro(t, d2, null), kk = o => Object.keys(o).sort();
 ig(kk(G({ A: [['ct-8', 12.3], ['ct-9', 12.3]] })), ['A|ct-8', 'A|ct-9'], 'os dois inteiros'); ig(kk(G({ A: [['ct-8', 12.3]], B: [['ct-8', 12.3]] })), ['A|ct-8', 'B|ct-8'], 'o mesmo nos dois produtos');
 ig(kk(G({ A: [['ct-8', 12.3], ['ct-6', 17.7]] })), [], 'sobrepostos, com o desconto feito'); ig(kk(G({ A: [['ct-8', 10], ['ct-6', 20]] })), [], 'o desconto no outro'); ig(kk(G({ A: [['ct-8', 12.3], ['ct-6', 20]] })), ['A|ct-6', 'A|ct-8'], 'sem o desconto');
-ig(kk(G({ A: [['ct-8', 12.3], ['ct-9', 12.3]] }, id => id === 'ct-8')), [], 'o que saiu já tem aviso próprio'); ig(kk(G({ A: [['ct-8', 12.3], ['ct-9', 0]] })), []); ig(kk(G(null)), []);
+x = K.caso(D2['ct-9'], 'A', { A: [['ct-7', 10]] }, d2, null, id => id === 'ct-7'); ig(x.sem, [{ id: 'ct-7', p: 'A' }], 'saiu e não tem trecho: diz'); ig(kk(G({ A: [['ct-8', 12.3], ['ct-9', 0]] })), []); ig(kk(G(null)), []);
 ig(K.dobro({ A: [['ct-5', 10]] }, () => ct('ct-5', 400, 410), null), { 'A|ct-5': [{ id: 'ct-310', p: 'A' }] }, 'por cima da base'); ig(kk(K.dobro({ A: [['ct-5', 13]] }, () => ct('ct-5', 1000, 1012, { kmIniContrato: 0, kmFimContrato: 13 }), null)), [], 'a extensão do contrato é maior');
 console.log('km do P05A e do P05B: ' + n + ' conferências, tudo certo');

@@ -65,7 +65,7 @@
     var out = [], ido = []; PR.forEach(function (p) {
       Object.keys(BASE[p]).forEach(function (id) { out.push({ id: id, p: p, fx: BASE[p][id] }); });   // inclusive ele mesmo, se já está nos km fixos do outro produto
       (tot && tot[p] || []).forEach(function (y) { if (!(y[1] > 0) || (y[0] === c.id && p === prod)) return;
-        var z = { id: y[0], p: p, fx: y[0] === c.id ? fx : faixa(ctDe(y[0]), conv) }; if (foi && foi(y[0], p)) ido.push(z); else { out.push(z); if (!z.fx) o.sem.push({ id: z.id, p: p }); }
+        var z = { id: y[0], p: p, fx: y[0] === c.id ? fx : faixa(ctDe(y[0]), conv) }; if (!z.fx) o.sem.push({ id: z.id, p: p }); else (foi && foi(y[0], p) ? ido : out).push(z);
       });
     });
     var L = livre(fx, out); o.livre = L.km; o.por = L.por; o.vel = livre(fx, ido).por;
@@ -75,12 +75,12 @@
     return o;
   }
   // os já confirmados que, juntos, medem um trecho duas vezes: { 'A|ct-x': [{ id, p }] }. Acontece quando a seguinte foi decidida antes da anterior, ou
-  // quando o km do cadastro muda depois. A folga é a diferença entre a extensão do contrato e a do km do site
-  function dobro(tot, ctDe, conv, foi) {
+  // quando o km do cadastro muda depois, ou quando o que saiu continua somando e o que entrou no lugar também. A folga é a diferença entre a extensão do contrato e a do km do site
+  function dobro(tot, ctDe, conv) {
     var l = [], base = [], r = {}, poeR = function (x, y) { var k = x.p + '|' + x.id; (r[k] = r[k] || []).push({ id: y.id, p: y.p }); };
     PR.forEach(function (p) {
       Object.keys(BASE[p]).forEach(function (id) { base.push({ id: id, p: p, fx: BASE[p][id] }); });
-      (tot && tot[p] || []).forEach(function (y) { var c = ctDe(y[0]), fx = y[1] > 0 && !(foi && foi(y[0], p)) ? faixa(c, conv) : null; if (fx) l.push({ id: y[0], p: p, fx: fx, km: y[1], folga: Math.max(0, r2(ext(c, fx) - (fx[1] - fx[0]))) + 0.05 }); });
+      (tot && tot[p] || []).forEach(function (y) { var c = ctDe(y[0]), fx = y[1] > 0 ? faixa(c, conv) : null; if (fx) l.push({ id: y[0], p: p, fx: fx, km: y[1], folga: Math.max(0, r2(ext(c, fx) - (fx[1] - fx[0]))) + 0.05 }); });
     });
     l.forEach(function (x) { var L = livre(x.fx, base); x.max = L.km + x.folga; if (x.km > x.max && L.por.length) L.por.forEach(function (y) { poeR(x, y); }); });
     l.forEach(function (x, i) { l.slice(i + 1).forEach(function (y) {
