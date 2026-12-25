@@ -75,7 +75,7 @@
       '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
   }
   // ---------------------------------------------------------------- estilos (os nomes em inglês o Word mostra em português: Título 1, Legenda, Sumário 1)
-  function estilos() {
+  function estilos(PJ) {
     var h = function (id, nome, lvl, extra) {
       return '<w:style w:type="paragraph" w:styleId="' + id + '"><w:name w:val="' + nome + '"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/>' +
         '<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="' + (lvl ? 240 : 240) + '" w:after="' + (lvl ? 240 : 120) + '" w:line="' + (lvl ? 240 : 360) + '" w:lineRule="auto"/><w:jc w:val="' + (lvl ? 'left' : 'both') + '"/><w:outlineLvl w:val="' + lvl + '"/></w:pPr>' +
@@ -85,7 +85,7 @@
       return '<w:style w:type="paragraph" w:styleId="Sumario' + n + '"><w:name w:val="toc ' + n + '"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:unhideWhenUsed/>' +
         '<w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="' + (LARG - 10) + '"/></w:tabs><w:spacing w:after="60" w:line="240" w:lineRule="auto"/><w:ind w:left="' + ind + '" w:right="567"/></w:pPr>' + (n === 1 ? '<w:rPr><w:b/><w:bCs/></w:rPr>' : '') + '</w:style>';
     };
-    return XML + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
+    var x = XML + '<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">' +
       '<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Times New Roman" w:hAnsi="Times New Roman" w:eastAsia="Times New Roman" w:cs="Times New Roman"/><w:sz w:val="22"/><w:szCs w:val="22"/><w:lang w:val="pt-BR" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>' +
       '<w:pPrDefault><w:pPr><w:spacing w:line="360" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>' +
       '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' +
@@ -99,6 +99,9 @@
       '<w:style w:type="paragraph" w:styleId="Rodap"><w:name w:val="footer"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:line="240" w:lineRule="auto"/></w:pPr></w:style>' +
       '<w:style w:type="paragraph" w:styleId="Sumrio"><w:name w:val="TOC Heading"/><w:basedOn w:val="Normal"/><w:pPr><w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:sz w:val="28"/></w:rPr></w:style>' +
       '</w:styles>';
+    // v467: nos relatórios de projeto e de estudo (15E, 17C e 17E) o texto é todo em Arial e a legenda fica à esquerda, sem itálico nem maiúsculas
+    return !PJ ? x : x.replace(/"Times New Roman"/g, '"Arial"').replace('<w:jc w:val="center"/></w:pPr><w:rPr><w:i/><w:iCs/><w:caps/><w:sz w:val="18"/><w:szCs w:val="18"/>', '<w:jc w:val="left"/></w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/>')
+      .replace('</w:styles>', '<w:style w:type="paragraph" w:styleId="ndicedeilustraes"><w:name w:val="table of figures"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="99"/><w:unhideWhenUsed/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="' + (LARG - 10) + '"/></w:tabs><w:spacing w:after="60" w:line="240" w:lineRule="auto"/><w:ind w:right="567"/></w:pPr></w:style></w:styles>');
   }
   // ---------------------------------------------------------------- cabeçalho e rodapé
   function cabecalho(lg, paisagem) {
@@ -110,8 +113,13 @@
       m('magna', 'rIdM', 1) + '<w:r><w:tab/></w:r>' + m('enecon', 'rIdE', 2) + '<w:r><w:tab/></w:r>' + m('dnit', 'rIdD', 3)) + '</w:hdr>';
   }
   // pag: 'n' (só o número), 'pag' ("Página 5"), 'pagde' ("Página 5 de 120"), '' (sem número: capa, rosto e índice quando a contagem começa no miolo)
-  function rodape(pag) {
+  function rodape(pag, PJ) {
     var o = { cor: '808080', sz: 16 };
+    if (PJ) {   // v467: o número em cima da linha dupla, à direita, e as três linhas pequenas embaixo
+      o = { cor: '999999', sz: 12, f: 'Times New Roman' };
+      return XML + '<w:ftr ' + NS + '>' + par('<w:pStyle w:val="Rodap"/><w:jc w:val="right"/>', campo('PAGE', '1', { sz: 20 })) +
+        par('<w:pStyle w:val="Rodap"/><w:pBdr><w:top w:val="double" w:sz="4" w:space="4" w:color="999999"/></w:pBdr><w:ind w:left="1247" w:right="1247"/><w:jc w:val="center"/>', run(CAPA.rodape[0], o)) + par('<w:pStyle w:val="Rodap"/><w:jc w:val="center"/>', run(CAPA.rodape[1], o)) + '</w:ftr>';
+    }
     return XML + '<w:ftr ' + NS + '>' +
       par('<w:pStyle w:val="Rodap"/><w:pBdr><w:top w:val="single" w:sz="4" w:space="4" w:color="999999"/></w:pBdr><w:jc w:val="center"/>', run(CAPA.rodape[0], o)) +
       par('<w:pStyle w:val="Rodap"/><w:jc w:val="center"/>', run(CAPA.rodape[1], o)) +
@@ -152,12 +160,32 @@
     x += par('<w:spacing w:before="' + (plano.rostoAlto || 9600) + '"/><w:jc w:val="center"/>', run(tit[0], T));
     for (var i = 1; i < tit.length; i++) x += par('<w:jc w:val="center"/>', run(tit[i], T));
     // índice: o Word monta ao abrir (campo TOC)
-    x += par('<w:pStyle w:val="Sumrio"/><w:pageBreakBefore/><w:spacing w:after="240"/>', run(plano.tituloIndice || 'ÍNDICE', { b: true, sz: 28 }));
-    x += '<w:p><w:pPr><w:pStyle w:val="Sumario1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-' + (plano.niveisIndice || 3) + '" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
-      '<w:r><w:t xml:space="preserve">Ao abrir, responda Sim para o Word montar o índice (ou clique aqui com o botão direito e escolha Atualizar campo).</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+    x += indice(plano, plano.tituloIndice || 'ÍNDICE');
     // contagem a partir do miolo (como os 14 da 46ª): capa, rosto e índice numa seção sem número
     if (plano.numMiolo) x += par(secao(false, { frente: true }));
     return x;
+  }
+  // v467: a capa dos relatórios de projeto e de estudo (15E, 17C e 17E, como os enviados): os órgãos, as marcas do consórcio no meio, o título do
+  // produto e, embaixo, o contrato e o mês. Sem folha de rosto; o sumário vem na página 2 e a contagem começa na capa.
+  function capaProj(plano) {
+    var PJ = plano.proj, A = { f: 'Arial', b: true, sz: 24 }, c = function (t, a, d, o) { return par('<w:spacing w:before="' + (a || 0) + '" w:after="' + (d || 0) + '" w:line="259" w:lineRule="auto"/><w:jc w:val="center"/>', run(t, o || A)); }, x = '';
+    ['REPÚBLICA FEDERATIVA DO BRASIL', 'MINISTÉRIO DOS TRANSPORTES', 'DEPARTAMENTO NACIONAL DE INFRAESTRUTURA DE TRANSPORTES', 'SUPERINTENDÊNCIA REGIONAL NO ESTADO DO PARÁ', 'UNIDADE LOCAL DE ALTAMIRA'].forEach(function (t, i) { x += c(t, i ? 40 : 360, 40); });
+    x += par('<w:spacing w:before="2500" w:after="120" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>', desenho('rIdCM', 2286000, 602000, 9101, 'Marca magna, capa') + run('      ', A) + desenho('rIdCE', 2370000, 617000, 9102, 'Marca enecon, capa'));
+    x += c('CONSÓRCIO SUPERVISOR: MAGNA – ENECON', 60, 0);
+    (PJ.titulo || []).forEach(function (t, i) { x += c(String(t).toUpperCase(), i ? 120 : 2200, 0); });
+    x += c('CONTRATO ' + PJ.ct, Math.max(700, 3000 - 330 * ((PJ.titulo || []).length - 1)), 0) + c(MESES[Number(plano.mes.slice(5, 7)) - 1] + '/' + plano.mes.slice(0, 4), 40, 0);
+    return x + indice(plano, 'SUMÁRIO') + listas(PJ);
+  }
+  function indice(plano, tit) {
+    return par('<w:pStyle w:val="Sumrio"/><w:pageBreakBefore/><w:spacing w:after="240"/>', run(tit, { b: true, sz: 28 })) +
+      '<w:p><w:pPr><w:pStyle w:val="Sumario1"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-' + (plano.niveisIndice || 3) + '" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>' +
+      '<w:r><w:t xml:space="preserve">Ao abrir, responda Sim para o Word montar o índice (ou clique aqui com o botão direito e escolha Atualizar campo).</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+  }
+  function listas(PJ) {   // v467: as listas de figuras e de tabelas, depois do sumário (como no 17E enviado)
+    return (PJ.listas || []).map(function (l, i) {
+      return par('<w:pStyle w:val="Sumrio"/>' + (i ? '' : '<w:pageBreakBefore/>') + '<w:spacing w:before="' + (i ? 480 : 0) + '" w:after="240"/>', run(l[1], { b: true, sz: 28 })) +
+        '<w:p><w:pPr><w:pStyle w:val="ndicedeilustraes"/></w:pPr><w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\h \\z \\c "' + l[0] + '" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">Ao abrir, responda Sim para o Word montar a lista.</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p>';
+    }).join('');
   }
   // ---------------------------------------------------------------- o documento inteiro
   function gerar(plano) {
@@ -172,10 +200,10 @@
     var ori = [];
     var T = function (t, o) { return run(t, Object.assign({ sz: 24 }, o || {})); };
     var pTx = function (o) { o = o || {}; return '<w:pStyle w:val="Texto"/>' + (o.keep ? '<w:keepNext/>' : '') + (o.sem ? '<w:ind w:firstLine="0"/>' : '') + (o.al ? '<w:jc w:val="' + o.al + '"/>' : ''); };
-    var titulo = function (lvl, t, quebra) {
+    var PJ = plano.proj || null, titulo = function (lvl, t, quebra, abre) {   // v467: abre = a folha só com o título do capítulo, no meio para baixo (o que vem depois começa outra página)
       n[lvl]++; for (var q = lvl + 1; q < 3; q++) n[q] = 0;
-      var num = lvl === 0 ? n[0] + '.' : n.slice(0, lvl + 1).join('.');
-      return par('<w:pStyle w:val="Ttulo' + (lvl + 1) + '"/>' + (quebra ? '<w:pageBreakBefore/>' : ''), run(num + ' ' + String(t).toUpperCase(), { b: true, sz: 24 }));
+      var num = lvl === 0 ? n[0] + (PJ ? '' : '.') : n.slice(0, lvl + 1).join('.');
+      return (abre ? par('<w:pageBreakBefore/><w:spacing w:before="0" w:after="6200" w:line="240" w:lineRule="auto"/>', '') : '') + par('<w:pStyle w:val="Ttulo' + (lvl + 1) + '"/>' + (quebra && !abre ? '<w:pageBreakBefore/>' : '') + (abre ? '<w:spacing w:before="0" w:after="0"/><w:jc w:val="center"/>' : ''), run(num + ' ' + String(t).toUpperCase(), { b: true, sz: 24 }));
     };
     var seq = {};
     var legenda = function (tipo, t) {
@@ -230,8 +258,8 @@
       saida.push(''); var pos = saida.length - 1;
       if (it.t === 'paisagem') { paisagem = !!it.on; return; }
       ori[pos] = paisagem;   // larg() e limite() já medem pela orientação pedida
-      if (it.t === 'h1') { saida[pos] = titulo(0, it.x, !it.junto && !primeiroH1); primeiroH1 = false; }
-      else if (it.t === 'h2') saida[pos] = titulo(1, it.x, false);
+      if (it.t === 'h1') { saida[pos] = titulo(0, it.x, !it.junto && !primeiroH1, it.abre); primeiroH1 = false; }
+      else if (it.t === 'h2') saida[pos] = titulo(1, it.x, !!it.quebra, it.abre);
       else if (it.t === 'h3') saida[pos] = titulo(2, it.x, false);
       else if (it.t === 'p') saida[pos] = par(pTx({ sem: it.sem, al: it.al }), T(it.x, { b: it.b, i: it.i }));
       else if (it.t === 'pb') saida[pos] = par(pTx({ sem: true, keep: true }), T(it.x, { b: true }));
@@ -240,6 +268,11 @@
       else if (it.t === 'quebra') saida[pos] = '<w:p><w:r><w:br w:type="page"/></w:r></w:p>';
       else if (it.t === 'tab' && !(it.m && it.m.h && it.m.h.length)) saida[pos] = '';   // v357: tabela sem linhas não é gravada
       else if (it.t === 'tab') saida[pos] = SR.tabelaXml(it.m, { larg: Math.min(larg(), it.larg || larg()), fonte: plano.fonte || 'Times New Roman', cab: it.cab || 0 }) + par('<w:spacing w:before="0" w:after="120" w:line="240" w:lineRule="auto"/>', '');
+      else if (it.t === 'caixa') {   // v467: os dados do contrato, numa caixa só com a borda de fora (como nos 15E, 17C e 17E enviados)
+        var wC = [2700, larg() - 2700], cx = function (t, w, sz) { return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/><w:vAlign w:val="center"/></w:tcPr>' + par('<w:spacing w:before="110" w:after="110" w:line="240" w:lineRule="auto"/><w:jc w:val="left"/>', t === '' ? run('a preencher', { b: true, sz: 22, cor: 'C00000' }) : run(t, { b: true, sz: 22 })) + '</w:tc>'; };
+        saida[pos] = '<w:tbl><w:tblPr><w:tblW w:w="' + larg() + '" w:type="dxa"/><w:jc w:val="center"/><w:tblBorders>' + ['top', 'left', 'bottom', 'right'].map(function (b) { return '<w:' + b + ' w:val="single" w:sz="6" w:space="0" w:color="7F7F7F"/>'; }).join('') + '</w:tblBorders><w:tblLayout w:type="fixed"/><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid><w:gridCol w:w="' + wC[0] + '"/><w:gridCol w:w="' + wC[1] + '"/></w:tblGrid>' +
+          it.ln.map(function (l) { return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + cx(l[0] + ':', wC[0]) + cx(String(l[1] == null ? '' : l[1]).trim(), wC[1]) + '</w:tr>'; }).join('') + '</w:tbl>' + par('<w:spacing w:before="0" w:after="120" w:line="240" w:lineRule="auto"/>', '');
+      }
       else if (it.t === 'mao') saida[pos] = falta(it.x);
       // v353 (Sol): sem nada escrito desde a frente (paisagem logo no começo), não fecha uma seção vazia: a próxima já leva o reinício da numeração
       else if (it.t === 'anexo' && reserva(it)) {
@@ -259,17 +292,18 @@
         saida[pos] = par('<w:keepNext/><w:spacing w:before="240" w:after="120"/><w:jc w:val="center"/>', T('[Anexo · ' + it.nome + ' · CT ' + it.ct + ']', { b: true })) +
           par('<w:spacing w:after="240"/><w:jc w:val="center"/>', T(it.det || 'As páginas do mês entram aqui no PDF final (aba Arquivos do contrato).', { i: true, sz: 20 }));
       } else if (it.t === 'fotos') {   // v458: folha de fotos (duas colunas; ln = [[foto, foto]…], cada foto { rot, leg, png } ou null)
-        var wF = Math.floor(LARG / 2), fF = 'Calibri', cF = function (t, o) { return par('<w:spacing w:before="' + (o.a || 0) + '" w:after="' + (o.d || 0) + '" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="' + (o.al || 'center') + '"/>', run(t, { f: o.f || fF, b: o.b, sz: o.sz })); };
+        var wF = Math.floor(LARG / 2), fF = PJ ? 'Arial' : 'Calibri', cF = function (t, o) { return par('<w:spacing w:before="' + (o.a || 0) + '" w:after="' + (o.d || 0) + '" w:line="240" w:lineRule="auto"/><w:ind w:left="0" w:right="0" w:firstLine="0"/><w:jc w:val="' + (o.al || 'center') + '"/>', run(t, { f: o.f || fF, b: o.b, sz: o.sz })); };
         var tc = function (x, w, sp, fill) { return '<w:tc><w:tcPr><w:tcW w:w="' + w + '" w:type="dxa"/>' + (sp ? '<w:gridSpan w:val="2"/>' : '') + '<w:shd w:val="clear" w:color="auto" w:fill="' + (fill || 'FFFFFF') + '"/><w:vAlign w:val="center"/></w:tcPr>' + x + '</w:tc>'; };
         var ims = []; it.ln.forEach(function (l, li) { l.forEach(function (c, ci) { if (c) ims.push({ c: c, k: li + ',' + ci }); }); });
         var pI = {}, fim = function () {
           var brd = '<w:tblBorders>' + ['top', 'left', 'bottom', 'right', 'insideH', 'insideV'].map(function (b) { return '<w:' + b + ' w:val="single" w:sz="4" w:space="0" w:color="000000"/>'; }).join('') + '</w:tblBorders>', tr = function (x) { return '<w:tr><w:trPr><w:cantSplit/></w:trPr>' + x + '</w:tr>'; };
           saida[pos] = (it.quebra ? '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' : '') + '<w:tbl><w:tblPr><w:tblW w:w="' + wF * 2 + '" w:type="dxa"/><w:jc w:val="center"/>' + brd + '<w:tblLayout w:type="fixed"/><w:tblCellMar><w:left w:w="40" w:type="dxa"/><w:right w:w="40" w:type="dxa"/></w:tblCellMar><w:tblLook w:val="0000"/></w:tblPr><w:tblGrid><w:gridCol w:w="' + wF + '"/><w:gridCol w:w="' + wF + '"/></w:tblGrid>' +
             tr(tc(cF(it.cab, { b: true, sz: 20, a: 60, d: 60 }), wF * 2, true, 'EEEEEE')) + it.ln.map(function (l, li) {
+              if (it.emb) return tr([0, 1].map(function (ci) { return tc(l[ci] ? pI[li + ',' + ci] : cF('', { sz: 16 }), wF); }).join('')) + tr([0, 1].map(function (ci) { return tc(l[ci] ? cF(l[ci].rot + (l[ci].leg ? ' – ' + l[ci].leg : ''), { sz: 18, a: 40, d: 40 }) : cF('', { sz: 16 }), wF); }).join(''));   // v467: a legenda embaixo da foto
               return tr([0, 1].map(function (ci) { return tc(cF(l[ci] ? l[ci].rot : '', { b: true, sz: 16, a: 20, d: 20 }), wF, false, l[ci] ? 'DDDDDD' : ''); }).join('')) + tr([0, 1].map(function (ci) { return tc(l[ci] ? cF(l[ci].leg, { sz: 16, a: 20 }) + pI[li + ',' + ci] : cF('', { sz: 16 }), wF); }).join(''));
             }).join('') + '</w:tbl>' + cF(it.fonte || '', { f: 'Times New Roman', sz: 18, a: 80, d: 0, al: 'left' });
         };
-        ims.forEach(function (x) { fila = fila.then(function () { return x.c.png(); }).then(decodifica).then(function (png) { pI[x.k] = imagem(png, wF - 300, x.c.rot + ' · ' + x.c.leg, 1920000); }).catch(function (er) { avisos.push(x.c.rot + ', ' + x.c.leg + ': a foto não entrou (' + (er && er.message || er) + ').'); pI[x.k] = falta(x.c.rot + ', ' + x.c.leg); }); });
+        ims.forEach(function (x) { fila = fila.then(function () { return x.c.png(); }).then(decodifica).then(function (png) { pI[x.k] = imagem(png, wF - 300, x.c.rot + ' · ' + x.c.leg, it.emb ? 2500000 : 1920000); }).catch(function (er) { avisos.push(x.c.rot + ', ' + x.c.leg + ': a foto não entrou (' + (er && er.message || er) + ').'); pI[x.k] = falta(x.c.rot + ', ' + x.c.leg); }); });
         fila = fila.then(fim);
       } else if (it.t === 'img') {
         var wi = Math.min(it.larg || larg(), larg()), li = limite();
@@ -278,11 +312,11 @@
           else { avisos.push('Não deu para desenhar ' + (it.nome || 'uma figura') + ' (' + (er && er.message || er) + ').'); saida[pos] = falta(it.nome || 'figura'); }
         });
       }
-      else if (it.t === 'mapa') {
-        if (!plano.mapa) { saida[pos] = falta('mapa de situação do ' + it.ct + ' (desenhado pelo site ao montar no navegador)'); return; }
+      else if (it.t === 'mapa') { var nM = PJ ? 'relatório' : it.ct;
+        if (!plano.mapa) { saida[pos] = falta('mapa de situação do ' + nM + ' (desenhado pelo site ao montar no navegador)'); return; }
         var w = larg(), lm = limite();
-        fila = fila.then(function () { return plano.mapa(it.ct); }).then(decodifica).then(function (png) { saida[pos] = imagem(png, w, 'Mapa ' + it.ct, lm); trocas.push('Mapa de situação do ' + it.ct + ' (desenhado pelo site).'); })
-          .catch(function (er) { avisos.push('Não deu para desenhar o mapa do ' + it.ct + ' (' + (er && er.message || er) + ').'); saida[pos] = falta('mapa de situação do ' + it.ct); });
+        fila = fila.then(function () { return plano.mapa(it.ct); }).then(decodifica).then(function (png) { saida[pos] = imagem(png, w, 'Mapa ' + nM, lm); trocas.push('Mapa de situação do ' + nM + ' (desenhado pelo site).'); })
+          .catch(function (er) { avisos.push('Não deu para desenhar o mapa do ' + nM + ' (' + (er && er.message || er) + ').'); saida[pos] = falta('mapa de situação do ' + nM); });
       }
     });
     return fila.then(function () {
@@ -300,10 +334,11 @@
       // ou outro anexo logo antes). Fim: quebra só se o que vem depois não começa página sozinho
       var comecaPag = function (x) { return /^<w:p><w:pPr>(?:(?!<\/w:pPr>)[\s\S])*<w:pageBreakBefore\/>/.test(x) || /^<w:p><w:r><w:br w:type="page"\/>/.test(x); };
       var acabaPag = function (x) { return /<w:br w:type="page"\/><\/w:r><\/w:p>$/.test(x); };
-      var ehTit = function (i) { var it = plano.corpo[i]; return !!it && /^h[123]$/.test(it.t); };
+      var ehTit = function (i) { var it = plano.corpo[i]; return !!it && /^h[123]$/.test(it.t) && !it.abre; };
       var poeQuebra = function (x) { return /^<w:p><w:pPr>/.test(x) ? x.replace(/^(<w:p><w:pPr>(?:<w:pStyle [^>]*\/>)?(?:<w:keepNext\/>)?(?:<w:keepLines\/>)?)/, '$1<w:pageBreakBefore/>') : '<w:p><w:r><w:br w:type="page"/></w:r></w:p>' + x; };
       var uteis = [];
       saida.forEach(function (x, i) { if (x && util(x)) uteis.push(i); });
+      uteis.forEach(function (i, q) { var a = q ? plano.corpo[uteis[q - 1]] : null; if (a && a.abre && !pre[i] && !comecaPag(saida[i])) saida[i] = poeQuebra(saida[i]); });   // v467: depois da folha só com o título, página nova
       uteis.forEach(function (i, q) {
         if (!reserva(plano.corpo[i])) return;
         var s0 = q; while (s0 > 0 && ehTit(uteis[s0 - 1])) s0--;
@@ -328,7 +363,7 @@
         // v372: a marca do relatório (um ponto branco com link) diz ao site de que produto e medição é o PDF salvo pelo Word
         (plano.marcaRel ? hiper(plano.marcaRel, '.', { cor: 'FFFFFF', sz: 2 }) : '') +
         '<w:bookmarkStart w:id="9900" w:name="_FimTermo"/><w:bookmarkEnd w:id="9900"/></w:p>';
-      var corpo = capa(plano) + saida.map(function (x, i) { return (pre[i] || '') + x; }).join('') + termo + sec(false);
+      var corpo = (PJ ? capaProj(plano) : capa(plano)) + saida.map(function (x, i) { return (pre[i] || '') + x; }).join('') + termo + sec(false);
       var doc = XML + '<w:document ' + NS + '><w:body>' + corpo + '</w:body></w:document>';
       var rels = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
         '<Relationship Id="rIdS" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
@@ -337,6 +372,7 @@
         '<Relationship Id="rIdF1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer1.xml"/>' +
         '<Relationship Id="rIdF0" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer" Target="footer0.xml"/>' +
         '<Relationship Id="rIdH2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/header" Target="header2.xml"/>' +
+        (PJ ? '<Relationship Id="rIdCM" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/marca-magna.png"/><Relationship Id="rIdCE" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="media/marca-enecon.jpeg"/>' : '') +
         imgs.map(function (x) { return '<Relationship Id="' + x.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="' + x.nome.slice(5) + '"/>'; }).join('') +
         links.map(function (x) { return '<Relationship Id="' + x.rid + '" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="' + esc(x.url) + '" TargetMode="External"/>'; }).join('') + '</Relationships>';
       var relH = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
@@ -356,17 +392,17 @@
       var raizRels = XML + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>' +
         '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>';
       var core = XML + '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">' +
-        '<dc:title>' + esc(plano.n + 'º Relatório Periódico RT-' + plano.cod) + '</dc:title><dc:creator>Consórcio Magna/Enecon</dc:creator><cp:lastModifiedBy>VIA-230</cp:lastModifiedBy></cp:coreProperties>';
+        '<dc:title>' + esc(PJ ? 'Relatório do Produto ' + plano.cod : plano.n + 'º Relatório Periódico RT-' + plano.cod) + '</dc:title><dc:creator>Consórcio Magna/Enecon</dc:creator><cp:lastModifiedBy>VIA-230</cp:lastModifiedBy></cp:coreProperties>';
       var sett = XML + '<w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:defaultTabStop w:val="708"/><w:hyphenationZone w:val="425"/><w:characterSpacingControl w:val="doNotCompress"/><w:updateFields w:val="true"/><w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat><w:decimalSymbol w:val=","/><w:listSeparator w:val=";"/></w:settings>';
       var enc = new TextEncoder(), lista = [
         { nome: '[Content_Types].xml', bytes: enc.encode(tipos) }, { nome: '_rels/.rels', bytes: enc.encode(raizRels) }, { nome: 'docProps/core.xml', bytes: enc.encode(core) },
-        { nome: 'word/document.xml', bytes: enc.encode(doc) }, { nome: 'word/_rels/document.xml.rels', bytes: enc.encode(rels) }, { nome: 'word/styles.xml', bytes: enc.encode(estilos()) },
+        { nome: 'word/document.xml', bytes: enc.encode(doc) }, { nome: 'word/_rels/document.xml.rels', bytes: enc.encode(rels) }, { nome: 'word/styles.xml', bytes: enc.encode(estilos(PJ)) },
         { nome: 'word/settings.xml', bytes: enc.encode(sett) }, { nome: 'word/header1.xml', bytes: enc.encode(cabecalho(lg)) }, { nome: 'word/_rels/header1.xml.rels', bytes: enc.encode(relH) },
-        { nome: 'word/header2.xml', bytes: enc.encode(cabecalho(lg, true)) }, { nome: 'word/_rels/header2.xml.rels', bytes: enc.encode(relH) }, { nome: 'word/footer0.xml', bytes: enc.encode(rodape('')) },
-        { nome: 'word/footer1.xml', bytes: enc.encode(rodape(plano.pagina || 'n')) },
+        { nome: 'word/header2.xml', bytes: enc.encode(cabecalho(lg, true)) }, { nome: 'word/_rels/header2.xml.rels', bytes: enc.encode(relH) }, { nome: 'word/footer0.xml', bytes: enc.encode(rodape('', PJ)) },
+        { nome: 'word/footer1.xml', bytes: enc.encode(rodape(plano.pagina || 'n', PJ)) },
         { nome: 'word/media/marca-magna.png', bytes: b64(lg.magna.b64) }, { nome: 'word/media/marca-enecon.jpeg', bytes: b64(lg.enecon.b64) }, { nome: 'word/media/marca-dnit.png', bytes: b64(lg.dnit.b64) }
       ].concat(imgs.map(function (x) { return { nome: x.nome, bytes: x.bytes }; }));
-      trocas.unshift('Escrito do zero pelo site: capa (' + plano.n + 'º relatório RT-' + plano.cod + ', ' + MESES[Number(plano.mes.slice(5, 7)) - 1] + '/' + plano.mes.slice(0, 4) + '), folha de rosto, índice, ' +
+      trocas.unshift('Escrito do zero pelo site: capa (' + (PJ ? 'Produto ' + plano.cod : plano.n + 'º relatório RT-' + plano.cod) + ', ' + MESES[Number(plano.mes.slice(5, 7)) - 1] + '/' + plano.mes.slice(0, 4) + (PJ ? '), sumário, ' : '), folha de rosto, índice, ') +
         (plano.corpo || []).filter(function (x) { return x.t === 'h1'; }).length + ' capítulos, ' + nTab + ' tabelas e ' + nFig + ' figuras com legenda' + (anexos.length ? ', ' + anexos.length + (aP ? ' anexos com ' + anexos.reduce(function (a, x) { return a + x.paginas; }, 0) + ' páginas reservadas' : ' marcas de anexo') : '') + ' e termo de encerramento (páginas contadas pelo Word).');
       var nMarcas = (doc.match(/\[A preencher no Word/g) || []).length;   // v447: quantas marcas amarelas o Word leva
       return SR.zip(lista).then(function (bytes) { return { bytes: bytes, trocas: trocas, marcas: marcas, avisos: avisos, anexos: anexos, slots: [], nMarcas: nMarcas }; });
