@@ -859,7 +859,7 @@
       } else if (g.id === 'pdfart') { r.tit = 'PDF da ART da obra'; r.sub = ns; r.bt = anx(); }
       else if (g.id === 'cartas') { var tc = {}; its.forEach(function (i) { tc[i.k] = 1; }); r.curto = tc['corr-env'] || tc['corr-rec'] ? tc.decl ? 'Cartas e declaração' : '' : ''; r.tit = tc['corr-env'] || tc['corr-rec'] ? tc.decl ? 'Cartas do mês e declaração' : 'Cartas do mês' : 'Declaração de participação'; r.sub = pcE([tc['corr-env'] ? 'enviadas' : '', tc['corr-rec'] ? 'recebidas' : '', tc.decl ? 'declaração de participação' : ''].filter(Boolean)); r.bt = anx(); }
       else if (g.id === 'cert') { var nv = CERTS.filter(function (x) { return certSit(x[0], rf.n)[1] === 'lar'; }).length; r.tit = 'Certidões Magna e Enecon'; r.sub = nv + ' sem validade em dia'; r.bt = BT(pode ? 'Atualizar' : 'Ver as certidões', 'art'); }
-      else if (g.id === 'rdosup') { r.tit = 'Diário de obra da supervisora'; r.sub = 'entra no ' + nP; r.quem = 'Campo'; r.bt = anx(); }
+      else if (g.id === 'rdosup') { r.tit = 'Diário de obra da supervisora'; r.sub = 'entra no ' + nP; r.quem = 'Campo'; r.bt = BT('Fazer o diário', 's393'); }
       else if (g.id === 'ficha') { r.tit = 'Fichas incompletas'; r.sub = cts.length ? nCt : nP; r.bt = BT('Abrir as fichas', 'fichas'); }
       else if (g.id === 'txt') { r.tit = 'Textos do mês a corrigir'; r.bt = BT('Abrir os textos', 'textos'); }
       else if (g.id === 'nossa') { r.tit = 'Nossa medição ainda não começou'; r.sub = 'o Boletim da ' + rf.n + 'ª'; r.bt = BT('Abrir a medição', 'medsup'); }
@@ -1301,7 +1301,7 @@
       var rt0 = retratoDe(rf.iso), ct = REL_CORTE[prod] && relFoi(rf.n) && relCorte.modo === 'epoca' ? relCorte.data || (rt0 && rt0.corte) || fimMes(mesSoma(rf.iso, 1)) : '';
       return [rf.n, rf.iso, prod || '', ct].join('|');
     }
-    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado()) || (window.SupSemanais && window.SupSemanais.ocupado(anxSessao)) || (window.SupProntosTela && window.SupProntosTela.ocupado(anxSessao)) || a2PedVivo()); }   // v429 (Neon): também o PDF final de uma OAE
+    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado()) || (window.SupSemanais && window.SupSemanais.ocupado(anxSessao)) || (window.SupDiario && window.SupDiario.ocupado()) || (window.SupProntosTela && window.SupProntosTela.ocupado(anxSessao)) || a2PedVivo()); }   // v429 (Neon): também o PDF final de uma OAE
     // (Sol, 16ª rodada) a troca de medição num lugar só: só para meses que o seletor tem; o "atual" volta ao automático
     function selMed(iso) {
       var a = artRef(); if (!a || !/^\d{4}-\d{2}-01$/.test(String(iso || ''))) return false;
@@ -1312,7 +1312,7 @@
     }
     // v451: o mês da tela muda só por aqui, com tudo o que é do mês indo junto
     function mesTela(iso, auto) {
-      if (iso !== mesSel) { s3R = null; s3Msg = ''; dipCfg = null; dipAuto = true; dipVer = null; }   // (Neon, 3ª) o rascunho e o erro da Supervisão no mês são do mês
+      if (iso !== mesSel) { s3R = null; s3Msg = ''; diLarga(); dipCfg = null; dipAuto = true; dipVer = null; }   // (Neon, 3ª) o rascunho e o erro da Supervisão no mês são do mês
       mesSel = iso; mesAuto = auto == null ? iso === mesPadrao() : auto; relRes = {}; relCorte = { modo: 'epoca', data: '' };
     }
     // v451: chegou uma leitura da Nossa medição: o mês da tela e a medição do seletor têm de ser sempre a mesma coisa.
@@ -1344,7 +1344,7 @@
       if (!mesSai()) return false;
       if (pg === 'medsup' && !msSai()) return false;
       if (pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return false; window.SupOaes.sai(); }   // v376
-      sujo = false; eqR = null; eqSujo = false; dipVer = null; s3R = null; s3Msg = ''; ajR = {}; if (pg === 'medsup') msLarga(); relLarga();   // v458: a pessoa aceitou perder o que não guardou
+      sujo = false; eqR = null; eqSujo = false; dipVer = null; s3R = null; s3Msg = ''; diLarga(); ajR = {}; if (pg === 'medsup') msLarga(); relLarga();   // v458: a pessoa aceitou perder o que não guardou
       return true;
     }
     function numCt(c) { return String(c.numero || api.ctNumero(c) || '').replace(/^CT\s*/i, '').trim(); }
@@ -3742,7 +3742,7 @@
     function anxNaTela() { return pg === 'anx' || pg === 'rel' || pg === 'pacote' || (ctNaTela() && !mesR && /^(fotos|anexos|art|ensaios)$/.test(ctSel)); }   // (Neon) 'rel' abre a mesma página   // v373: o Pacote para o SEI usa as mesmas leituras
     function anxPode() { return !!(api.docs && api.docs.pode && api.docs.pode()); }
     // um redesenho só para várias respostas do Drive que chegam juntas
-    function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && (anxNaTela() || pg === 'rel' || pg === 'rel:06' || mtPg() || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); }, 150); }
+    function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && (anxNaTela() || pg === 's393' || pg === 'rel' || pg === 'rel:06' || mtPg() || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) { if (pg === 's393') s3Captura(); desenha('manter'); } }, 150); }
     // o que o Drive respondeu vale só para quem estava entrando: trocou a pessoa, a lista some e as respostas atrasadas são descartadas
     // v372 (Sol): trocou a pessoa, some também o que o PDF final guardou (resultados, bytes, contagens); o trabalho em andamento é descartado
     function anxSess() { var x = api.docs && api.docs.sessao ? api.docs.sessao() : ''; if (x !== anxSessao) { if (p6) { if (anxSessao !== null) { var tinha = p6.mudei(); p6.larga(); if (tinha) sujo = Object.keys(ajR).length > 0; } p6.sai(); } if (mt9) { if (anxSessao !== null && mt9.mudei()) { mt9.larga(); sujo = Object.keys(ajR).length > 0; } mt9.sai(); } /* v458: o rascunho e as fotos do P06 são de quem estava entrando */ anxSessao = x; ssEst = {}; anxDocs = {}; anxPdf = {}; fimBco = {}; fimTirar = {}; anxCache = {}; anxCacheTam = 0; anxPgs = {}; anxUltW = {}; anxOcupa = ''; anxEnv = null; ftZera(); anxRestP = Promise.race([guardaRestaura(x) || Promise.resolve(), new Promise(function (ok) { setTimeout(ok, 5000); })]); /* (2ª revisão) o guardado no aparelho que não responde não prende a leitura do banco */ } return x; }
@@ -4727,13 +4727,14 @@
     // cada envio é um lote novo (nome com o lote na frente, então nunca cai no "já existe" de outro anexo ou de um envio antigo); o lote
     // mais novo vale. Conta como enviado só o que o Drive confirmou até o fim; se parar, diz quantos foram e manda escolher de novo
     // v373 (F5): opc.soPacote = arquivo só do pacote (certidão), que não está em relatório: não derruba os PDFs finais
+    var anxLoteUlt = {};
     function anxEnviar(key, nomeSl, files, opc) {
       var rf = relRef(), s93 = ctX('ct-393'), se = anxSess(), nao = Promise.resolve(false); if (!rf || !s93 || anxEnv) return nao;   // v445: devolve true quando o Drive confirmou tudo
       if (opc && opc.n && opc.n !== rf.n) { api.toast('A medição escolhida mudou (agora a ' + rf.n + 'ª): o envio da ' + opc.n + 'ª foi cancelado.', 7000); return nao; }   // (Sol, 21ª) o destino do clique
       if (anxOcupa) { api.toast('Espere terminar o PDF final que está sendo montado.', 4000); return nao; }
       var l = [].slice.call(files || []).filter(function (x) { return (/\.pdf$/i.test(x.name) || x.type === 'application/pdf') && x.size > 0; });
       if (!l.length) { api.toast('Escolha arquivos PDF (não vazios).', 4000); return nao; }
-      var i = 0, feitos = 0, lote = anxLote(), uid = anxGid().slice(0, 8), av = function (t) { if (anxSess() === se) anxAviso(t); };
+      var i = 0, feitos = 0, lote = anxLote(), uid = anxGid().slice(0, 8), av = function (t) { if (anxSess() === se) anxAviso(t); }; anxLoteUlt[key] = lote + '-' + uid;   // v472: o lote deste envio, como anxInfo o lê
       function um() {
         if (i >= l.length) return Promise.resolve();
         if (anxSess() !== se) return Promise.reject(new Error('a pessoa entrando mudou'));
@@ -9471,7 +9472,7 @@
     function s3Captura() {
       var iso = s3Iso(); if (!iso || !f || pg !== 's393') return;
       var r = s3R && s3R.iso === iso ? s3R : { iso: iso }, ch = f.querySelectorAll('[data-s3c]'), pl = f.querySelectorAll('[data-s3p]');
-      if (ch.length && [].some.call(ch, function (i) { return i.dataset.mexeu; })) r.chuva = [].map.call(ch, function (i) { return i.value; });
+      if (ch.length && [].some.call(ch, function (i) { return i.dataset.mexeu; })) { var h9 = r.ch0 || {}; r.chuva = {}; r.ch0 = {}; [].forEach.call(ch, function (i) { if (!i.dataset.mexeu) return; var k = i.getAttribute('data-s3c'); r.chuva[k] = i.value; r.ch0[k] = k in h9 ? h9[k] : i.defaultValue; }); }   // v472: só os dias mexidos; o resto segue o banco (o diário também lança chuva)
       var co = f.querySelector('[data-s3cola]'); if (co && co.value.trim()) r.cola = co.value; else delete r.cola;   // (Neon, 3ª) o colado do Excel volta depois de um erro
       if (pl.length && [].some.call(pl, function (i) { return i.dataset.mexeu; })) { r.plano = Z01_ATIV.map(function () { return []; }); [].forEach.call(pl, function (i) { if (i.checked) { var p = i.getAttribute('data-s3p').split(':'); r.plano[+p[0]].push(+p[1]); } }); }
       s3R = r;
@@ -9486,7 +9487,7 @@
       var d = s3Dados(iso), ch = d.chuvaSup || {}, mm = Array.isArray(ch.mm) ? ch.mm : [], i;
       var tot = 0, dc = 0; mm.forEach(function (v) { if (typeof v === 'number') { tot += v; if (v > 0) dc++; } });
       var cel = '';
-      for (i = 0; i < nd; i++) cel += '<label class="sup-s3d"><span>' + (i + 1) + '</span><input type="text" inputmode="decimal" data-s3c="' + i + '"' + (dr && dr.chuva ? ' data-mexeu="1"' : '') + ' value="' + esc(dr && dr.chuva ? dr.chuva[i] || '' : mm[i] == null ? '' : String(mm[i]).replace('.', ',')) + '"' + (ed ? '' : ' disabled') + ' aria-label="Chuva do dia ' + (i + 1) + ' em mm"></label>';
+      for (i = 0; i < nd; i++) cel += '<label class="sup-s3d"><span>' + (i + 1) + '</span><input type="text" inputmode="decimal" data-s3c="' + i + '"' + (dr && dr.chuva && i in dr.chuva ? ' data-mexeu="1"' : '') + ' value="' + esc(dr && dr.chuva && i in dr.chuva ? dr.chuva[i] || '' : mm[i] == null ? '' : String(mm[i]).replace('.', ',')) + '"' + (ed ? '' : ' disabled') + ' aria-label="Chuva do dia ' + (i + 1) + ' em mm"></label>';
       var lanc = mm.filter(function (v) { return typeof v === 'number'; }).length;
       var q = d.equipeMes, e0 = eqAtual(), pl = dr && dr.plano ? dr.plano : s3Plano(d), pc = d.plano && d.plano.conf;
       var plH = '<div class="sup-tab"><table><thead><tr><th>Atividade</th>' + [1, 2, 3, 4, 5].map(function (sx) { return '<th class="n">' + sx + 'ª sem.</th>'; }).join('') + '</tr></thead><tbody>' +
@@ -9496,11 +9497,12 @@
             return '<td class="n"><label class="sup-s3p" title="' + (pv ? 'previsto' : 'não previsto') + '"><input type="checkbox" data-s3p="' + a + ':' + sx + '"' + (dr && dr.plano ? ' data-mexeu="1"' : '') + (on ? ' checked' : '') + (ed ? '' : ' disabled') + ' aria-label="' + esc(t) + ', ' + sx + 'ª semana: realizado"> ' + (pv ? '<small>prev.</small>' : '') + '</label></td>';
           }).join('') + '</tr>';
         }).join('') + '</tbody></table></div>';
-      return tit('Supervisão no mês · ' + mesNome(iso), 'O que é da supervisão no mês e entra nos relatórios sem passar pelo Word: a chuva da supervisão (os P14), o retrato da equipe (P01 e P14) e o realizado do plano de trabalho (P01). Vale para ' + esc(mesNome(iso)) + ' (' + mesMed(iso) + 'ª medição); troque o mês no seletor Medição.') +
-        (s3Msg ? '<p class="sup-nota sup-falta">' + esc(s3Msg) + '</p>' : '') + avMes +
-        '<section class="sup-sec"><h4 class="sup-sub">Chuva da supervisão (mm por dia)</h4><p class="sup-nota">' + (lanc ? lanc + ' de ' + nd + ' dias lançados · total ' + String(Math.round(tot * 10) / 10).replace('.', ',') + ' mm · ' + dc + (dc === 1 ? ' dia com chuva' : ' dias com chuva') : 'Nada lançado ainda.') + ' Dia sem chuva: 0. "Colar do Excel" aceita a linha ou a coluna dos dias.' + (ch.por ? ' Última gravação: ' + esc(ch.por) + ', ' + esc(dBr(String(ch.em || '').slice(0, 10))) + '.' : '') + '</p>' +
+      var dt = window.SupDiario ? window.SupDiario.titulo(diCtx()) : ['Diário de obra da supervisora · ' + mesNome(iso), 'Um lançamento por dia.', ''];
+      return tit(dt[0], dt[1], dt[2]) +
+        (s3Msg ? '<p class="sup-nota sup-falta">' + esc(s3Msg) + '</p>' : '') + avMes + diHtml() +
+        '<details class="sup-sec di-chuva"' + (diCh || (dr && dr.chuva) || (dr && dr.cola) ? ' open' : '') + '><summary data-s="s3-abre"><b>Chuva do mês inteiro, em mm (colar do Excel)</b></summary><p class="sup-nota">' + (lanc ? lanc + ' de ' + nd + ' dias lançados · total ' + String(Math.round(tot * 10) / 10).replace('.', ',') + ' mm · ' + dc + (dc === 1 ? ' dia com chuva' : ' dias com chuva') : 'Nada lançado ainda.') + ' Dia sem chuva: 0. "Colar do Excel" aceita a linha ou a coluna dos dias.' + (ch.por ? ' Última gravação: ' + esc(ch.por) + ', ' + esc(dBr(String(ch.em || '').slice(0, 10))) + '.' : '') + '</p>' +
         '<div class="sup-s3g">' + cel + '</div>' +
-        (ed ? '<div class="sup-pe"><label class="sup-s3cola">Colar do Excel <textarea data-s3cola rows="1" placeholder="cole aqui os ' + nd + ' valores">' + esc(dr && dr.cola || '') + '</textarea></label><button type="button" class="btn primary" data-s="s3-chuva">Salvar a chuva</button><span class="sup-st sup-st-ch" role="status"></span></div>' : '') + '</section>' +   // v404 (C8/M5): cada barra fica presa só enquanto a sua parte está na tela
+        (ed ? '<div class="sup-pe"><label class="sup-s3cola">Colar do Excel <textarea data-s3cola rows="1" placeholder="cole aqui os ' + nd + ' valores">' + esc(dr && dr.cola || '') + '</textarea></label><button type="button" class="btn primary" data-s="s3-chuva">Salvar a chuva</button><span class="sup-st sup-st-ch" role="status"></span></div>' : '') + '</details>' +   // v404 (C8/M5): cada barra fica presa só enquanto a sua parte está na tela
         '<section class="sup-sec"><h4 class="sup-sub">Equipe do mês</h4><p class="sup-nota">' + (q && Array.isArray(q.pessoas) ? 'Retrato guardado: ' + q.pessoas.length + ' pessoas e ' + ((q.equip || []).length) + ' equipamentos, por ' + esc(q.por || '') + ' em ' + esc(dBr(String(q.em || '').slice(0, 10))) + '. Os Quadros 1 e 2 do P01 e a equipe dos P14 deste mês saem dele.' :
           'Sem retrato: os relatórios deste mês usam a Equipe da supervisora de hoje (' + e0.pessoas.length + ' pessoas). Guarde o retrato quando a equipe do mês estiver certa; depois disso, mudar a equipe de hoje não muda este mês.') + '</p>' +
         (ed ? '<div class="sup-pe"><button type="button" class="btn" data-s="s3-equipe">' + (q ? 'Guardar de novo com a equipe de hoje' : 'Guardar o retrato da equipe de hoje') + '</button><button type="button" class="btn" data-s="pg" data-v="equipe">Equipe e DIPs ›</button></div>' : '') + '</section>' +
@@ -9512,15 +9514,49 @@
       var iso = s3Iso(); if (!iso) return;
       var r = mesRow('ct-393', iso), d = JSON.parse(JSON.stringify((r && r.dados) || {}));
       if (s3Grav || !api.pode()) return;
-      s3Captura(); muda(d); s3Grav = true; s3Msg = '';
+      s3Captura(); muda(d); s3Grav = true; s3Msg = ''; var sn = JSON.parse(JSON.stringify(s3R || {}));
       var v0 = r ? r.versao : 0, ses = s3Ses;
       mesGravarH('ct-393', iso, d, v0).then(function (x) {
         s3Grav = false; if (ses !== s3Ses) return;   // (Neon, 2ª) fechou e abriu de novo no meio: nada a fazer nesta tela
         if (mesRows) mesRows['ct-393|' + iso] = { contrato: 'ct-393', mes: iso, dados: d, versao: (x && x.versao) || v0 + 1, por: api.nome(), em: new Date().toISOString() };
-        if (s3R && s3R.iso === iso && parte) { delete s3R[parte]; if (parte === 'chuva') delete s3R.cola; }
-        sujo = !!(s3R && (s3R.chuva || s3R.plano)); api.toast(ok, 4000);
+        // v472: só sai do rascunho o que foi gravado; o que se digitou enquanto gravava continua na tela
+        if (pg === 's393' && s3Iso() === iso) s3Captura();
+        if (s3R && s3R.iso === iso && parte === 'chuva') { if (s3R.cola === sn.cola) delete s3R.cola; Object.keys(s3R.chuva || {}).forEach(function (k) { if (sn.chuva && s3R.chuva[k] === sn.chuva[k]) { delete s3R.chuva[k]; delete s3R.ch0[k]; } else if (s3R.ch0) { var g9 = ((d.chuvaSup || {}).mm || [])[k]; s3R.ch0[k] = typeof g9 === 'number' ? String(g9).replace('.', ',') : ''; } }); if (s3R.chuva && !Object.keys(s3R.chuva).length) { delete s3R.chuva; delete s3R.ch0; } }
+        else if (s3R && s3R.iso === iso && parte && JSON.stringify(s3R[parte]) === JSON.stringify(sn[parte])) delete s3R[parte];
+        api.toast(ok, 4000); if (pg === 's393') sujo = !!(s3R && (s3R.chuva || s3R.plano || s3R.cola)) || !!(window.SupDiario && window.SupDiario.mudei());
         if (f && f.isConnected && pg === 's393') desenha('manter');
       }, function (e) { s3Grav = false; if (ses !== s3Ses) return; s3Msg = 'Não foi possível salvar (' + erroTxt(e) + ').'; mesCarrega(true); if (f && f.isConnected && pg === 's393') desenha('manter'); });
+    }
+    // ---------------- v472 (canvas "O que o site pode preencher", parte 2): o diário de obra da supervisora em sup-diario.js (window.SupDiario, carregado na hora); aqui só a ponte
+    var diP = null, diErr = '', diCh = false;
+    function diLarga() { if (window.SupDiario) window.SupDiario.larga(); diCh = false; }
+    function diHtml() {
+      if (window.SupDiario) return window.SupDiario.pagina(diCtx());
+      if (diErr) return '<p class="sup-nota sup-falta">Não deu para abrir o diário (' + esc(diErr) + '). <button type="button" class="btn small" data-s="di-carrega">Tentar de novo</button></p>';   // não tenta sozinha
+      if (!diP) { diP = new Promise(function (ok, no) { var sc = document.createElement('script'), nao = function (t) { return function () { sc.remove(); no(new Error(t)); }; }; sc.src = 'sup-diario.js'; sc.onload = function () { if (window.SupDiario) ok(); else nao('página incompleta')(); }; sc.onerror = nao('sem sinal para carregar'); document.head.appendChild(sc); });
+        diP.then(function () { diErr = ''; }, function (e) { diErr = (e && e.message) || 'erro'; }).then(function () { diP = null; if (f && f.isConnected && pg === 's393') { s3Captura(); desenha('manter'); } }); }
+      return '<p class="sup-nota">Carregando o diário…</p>';
+    }
+    function diCts(iso) {   // os contratos do mês, na ordem da medição: conservação e o que mais a supervisão acompanha
+      var o = supCts(iso).concat(relCts('07', iso)), ps = function (c) { var i = o.indexOf(c.id); return i < 0 ? 99 : i; };
+      return lista().filter(function (c) { var i0 = String(prazo(c, 'ini') || '').slice(0, 10); return c.id !== 'ct-393' && n3(c) && !ctSaiu(c, iso) && !(/^\d{4}-\d\d-\d\d$/.test(i0) && i0 > fimMes(iso)); }).map(function (c, i) { return [ps(c), i, c]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; }).map(function (c) { return { id: c.id, n: n3(c), num: numCt(c), emp: empUp(c), cor: ctCorDe(c.id) }; });
+    }
+    // contrato sem o início no cadastro: espera a ficha do SIAC dizer se ele já tinha começado no mês
+    function diSemIni(iso) { var f9 = false; lista().forEach(function (c) { if (c.id === 'ct-393' || !n3(c) || ctSaiu(c, iso) || prazo(c, 'ini') || pvDados[c.id] || pvErr[c.id]) return; pvCarrega(c.id); f9 = true; }); return f9; }
+    function diCtx() {
+      var iso = s3Iso(), rf = relRef(), s93 = ctX('ct-393');
+      return { sess: anxSess, iso: s3Iso, dados: function () { return s3Dados(iso); }, mm: function (d) { var m = (s3Dados(iso).chuvaSup || {}).mm; return Array.isArray(m) && typeof m[d - 1] === 'number' ? m[d - 1] : null; }, hoje: hoje, cel: anxCel, mesNome: function () { return mesNome(iso); }, toast: function (t) { api.toast(t, 4000); },
+        pode: function () { return api.pode(); }, podeGravar: function () { return medEntregue(rf.n) || seiEnt(iso) ? 'A ' + rf.n + 'ª medição já foi entregue: só leitura.' : ''; }, cts: function () { return diCts(iso); },
+        cab: function () {   // as datas do SIAC: a ordem de serviço é o início dos serviços; o prazo é o de vigência, contado da assinatura (o das folhas enviadas)
+          pvCarrega('ct-393'); var fx = fichaSiac(s93) || {}, ini = String(prazo(s93, 'ini') || '').slice(0, 10), fim = String(prazo(s93, 'vig') || prazo(s93, 'exec') || '').slice(0, 10), d0 = function (t) { return String(t || '').slice(0, 10); }, pz = Number(fx.prazo_vigencia);
+          if (!(pz > 0 && d0(fx.termino_vigencia) === fim)) pz = fim && (d0(fx.inicio_vigencia) || ini) ? Number(dias(d0(fx.inicio_vigencia) || ini, fim)) : null;
+          return { num: numCt(s93), emp: 'CONSÓRCIO MAGNA ENECON', ini: ini, fim: fim, prazo: pz, resp: val(s93, 'artResp') || 'Bruno Cavalcante Marques' }; },
+        doc: function () { if (!anxPode()) return { ok: false }; var a = anxSit({ nome: 'Diário de obra da supervisora', ct: '393' }, rf, '07'); return { ok: !!a.ok, lendo: !!a.lendo, erro: !!a.erro, envia: !!a.envia, lote: a.arqs && a.arqs.length ? String((anxInfo(a.arqs[0]) || {}).lote || '') : '' }; }, lote: function () { return anxLoteUlt['rdo-sup-393'] || ''; },
+        grava: function (fn) { if (!mesR && !edAberta() && mesSel !== iso && !selMed(iso)) { mesSel = iso; mesAuto = false; } return semGrava('ct-393', iso, fn); }, manda: function (arq) { return anxEnviar('rdo-sup-393', 'Diário de obra da supervisora', [arq], { n: rf.n }); },
+        lendo: function () { return (!pvDados['ct-393'] && !pvErr['ct-393']) || diSemIni(iso); }, semFicha: function () { return pvDados['ct-393'] ? '' : pvErr['ct-393'] || ''; }, reficha: function () { pvErr['ct-393'] = ''; pvCarrega('ct-393'); },
+        libs: function () { return comFotos(); }, leitor: function () { return comSemanais().then(function (S) { return comFotos().then(comPdfJs).then(function (L) { return { S: S, L: L }; }); }); },
+        sujo: function (v) { if (pg !== 's393') return; s3Captura(); sujo = v || !!(s3R && (s3R.chuva || s3R.plano || s3R.cola)); }, botao: function (n) { var b = f && f.querySelector('[data-s="di-salva"]'); if (b) { b.disabled = !n; b.textContent = n > 1 ? 'Salvar ' + n + ' dias' : 'Salvar o dia'; } },
+        redesenha: function () { if (f && f.isConnected && pg === 's393') { s3Captura(); desenha('manter'); } } };
     }
     function s3Erro(t) { s3Captura(); s3Msg = t; desenha('manter'); }
     function s3Acao(a) {
@@ -9536,7 +9572,8 @@
         if (vs.length > nd) { s3Erro('Vieram ' + vs.length + ' valores e ' + mesNome(iso) + ' tem ' + nd + ' dias.'); return; }
         var mm = vs.map(function (t, j) { var v = s3Num(t); if (v !== null && !isFinite(v)) ruim.push(j + 1); return v; });
         if (ruim.length) { s3Erro('Valor que não é número de mm nos dias ' + ruim.join(', ') + '.'); return; }
-        if (cola && cola.value.trim()) {   // v385 (N03): o colado só preenche os dias que trouxe; o resto do mês fica como estava
+        var col9 = cola && cola.value.trim() ? mm.slice() : null;
+        if (col9) {   // v385 (N03): o colado só preenche os dias que trouxe; o resto do mês fica como estava
           // v385 (Astra): a base é o que está nos campos da tela (o digitado e ainda não salvo conta)
           var ch0 = [], ruimT = [];
           for (k = 0; k < nd; k++) { var cin = f.querySelector('[data-s3c="' + k + '"]'), vt = s3Num(cin ? cin.value : ''); if (vt !== null && !isFinite(vt)) ruimT.push(k + 1); ch0.push(vt); }
@@ -9551,7 +9588,12 @@
           if (muda.length && !window.confirm('Colar troca a chuva já lançada ' + (muda.length === 1 ? 'no dia ' : 'nos dias ') + muda.join(', ') + '.' + (guarda ? (guarda === 1 ? ' O outro dia lançado fica como está.' : ' Os outros ' + guarda + ' dias lançados ficam como estão.') : '') + ' Trocar?')) return;
           mm = novo;
         }
-        s3Grava(function (d) { d.chuvaSup = { mm: mm, por: por, em: em }; }, 'Chuva da supervisão de ' + mesNome(iso) + ' salva.', 'chuva');
+        // v472: grava só os dias mexidos na grade ou colados, por cima do que está no banco agora
+        var toc = {}; for (k = 0; k < nd; k++) { var ctc = f.querySelector('[data-s3c="' + k + '"]'); if ((ctc && ctc.dataset.mexeu) || (col9 && col9[k] != null)) toc[k] = mm[k] == null ? null : mm[k]; }
+        // o dia mexido aqui que mudou no banco por outro caminho (o campo do dia, outra pessoa): pergunta antes
+        s3Captura(); var o9 = (s3R && s3R.ch0) || {}, b9 = (s3Dados(iso).chuvaSup || {}).mm || [], x9 = Object.keys(o9).filter(function (k) { var v = typeof b9[k] === 'number' ? b9[k] : null; return k in toc && v !== toc[k] && v !== s3Num(o9[k]); });
+        if (x9.length && !window.confirm('A chuva mudou depois que você digitou: ' + x9.map(function (k) { return 'dia ' + (+k + 1) + ' está com ' + (typeof b9[k] === 'number' ? String(b9[k]).replace('.', ',') + ' mm' : 'nada') + ' e aqui está ' + (toc[k] === null ? 'vazio' : String(toc[k]).replace('.', ',')); }).join('; ') + '. Trocar pelo que está na grade?')) return;
+        s3Grava(function (d) { var a9 = (d.chuvaSup && Array.isArray(d.chuvaSup.mm) ? d.chuvaSup.mm : []).slice(0, nd); while (a9.length < nd) a9.push(null); Object.keys(toc).forEach(function (k) { a9[k] = toc[k]; }); d.chuvaSup = { mm: a9, por: por, em: em }; }, 'Chuva da supervisão de ' + mesNome(iso) + ' salva.', 'chuva');
       } else if (a === 's3-equipe') {
         var e = eqAtual();
         s3Grava(function (d) { d.equipeMes = { pessoas: JSON.parse(JSON.stringify(e.pessoas)), equip: JSON.parse(JSON.stringify(e.equip)), dips: JSON.parse(JSON.stringify(e.dips)), por: por, em: em }; }, 'Retrato da equipe de ' + mesNome(iso) + ' guardado.', '');
@@ -9857,7 +9899,7 @@
       if (msFazV) { api.toast('Gravando a medição: espere terminar.', 3000); return; }   // v451: a resposta pode trocar o mês da tela
       if (sujo && !window.confirm(sujoMsg())) return;
       if (pg === 'perg' && !pqSai()) return;   // v449
-      if (v !== pg) { s3R = null; s3Msg = ''; ajR = {}; chTodos = false; relLarga(); }   // v457 (Opus): a escolha "nos outros contratos" não passa de uma página para outra
+      if (v !== pg) { s3R = null; s3Msg = ''; diLarga(); ajR = {}; chTodos = false; relLarga(); }   // v457 (Opus): a escolha "nos outros contratos" não passa de uma página para outra
       if (v === 'anx' || v === 'rel' || v === 'pacote' || v === 'painel') { var rfB = relRef(); if (rfB) fimBancoLer(rfB.n, true); if (msD) a2Ler(true); }   // v429 (A2): e as versões das OAEs   // (revisão da v421) o que outro aparelho fez desde a última leitura
       if (eqR && eqSujo && v !== pg && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return;
       if (v !== pg && !mesSai()) return;
@@ -9918,7 +9960,7 @@
     }
     function abrir(v) {
       pg = v || 'geral'; sujo = false; dmVolta = false; ctVolta = ''; ctIr('', false); ajR = {}; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
-      s3R = null; s3Msg = ''; s3Grav = false; s3Ses++;
+      s3R = null; s3Msg = ''; s3Grav = false; s3Ses++; diLarga();
       relLarga(); if (p6) p6.sai(); if (mt9) mt9.sai();   // v458 (Opus): reabrir a janela não traz o rascunho de antes, nem a Galeria velha
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
       icmMesErr = {}; dmErr = ''; pacErr = '';   // (Neon, v390/v391) reabrir a janela tenta de novo
@@ -9953,6 +9995,9 @@
         else if (a === 'fi-dem-t') { var mF = camposMexidos(), qF = [].map.call(f.querySelectorAll('[data-sp],[data-spd]'), function (i) { return i.dataset.mexeu ? (i.hasAttribute('data-sp') ? '[data-sp="' + i.getAttribute('data-sp') : '[data-spd="' + i.getAttribute('data-spd')) + '"]' : ''; }).filter(Boolean); fiDemT = true; desenha('manter'); camposDevolve(mF); qF.forEach(function (q) { var i = f.querySelector(q); if (i) i.dataset.mexeu = '1'; }); }   // v464
         else if (a === 'fi-usar') { var cF = ctX(b.dataset.cid), gF = cF && window.SupDem.sugereFicha(cF, TEC_CTS[cF.id] || ''); if (cF && gF && api.pode()) { fiDemT = false; ir('ficha:' + cF.id); if (pg === 'ficha:' + cF.id) { fiSug = { cid: cF.id, mes: gF.mes, dem: gF.dem }; desenha(); sujo = true; var sF = f.querySelector('.sup-st'); if (sF) sF.textContent = 'Sugestão marcada: confira e salve'; var xF = f.querySelector('[data-spd], [data-sp]'); if (xF) xF.closest('.sup-fprods').scrollIntoView({ block: 'center' }); } } }
         else if (a === 'cert-salvar') certSalvar();
+        else if (a === 's3-abre') diCh = !b.parentNode.open;
+        else if (a === 'di-carrega') { diErr = ''; desenha('manter'); }
+        else if (/^di-/.test(a)) { if (window.SupDiario) window.SupDiario.acao(diCtx(), a, b); }   // v472
         else if (/^s3-/.test(a)) s3Acao(a);
         else if (/^ss-/.test(a)) ssAcao(a, b);   // v434
         else if (a === 'conc-dec') concGrava(b);
@@ -10032,6 +10077,7 @@
         if (e.target.getAttribute && /^(levkm|nlkm|nvini)$/.test(e.target.getAttribute('data-p6') || '')) { P6().campo(e.target, true); return; }   // v459: o km só vale ao terminar de escrever
         var t = e.target;
         if (pg === 'semanais' && window.SupSemanais && window.SupSemanais.campo(semCtx(), t, true)) return;   // v445
+        if (pg === 's393' && window.SupDiario && window.SupDiario.campo(diCtx(), t, true)) return;   // v472
         if (pg === 'perg' && window.SupDadosMes && window.SupDadosMes.pqCampo(dmCtx(), t, true)) return;   // v449
         if (t.hasAttribute && t.hasAttribute('data-ct-sei')) { if (mesR && mesSujo) { t.checked = !t.checked; api.toast('Salve ou cancele a edição desta parte antes.', 4000); return; } ctSolta(); var lg0 = t.checked, cS = t.getAttribute('data-ct-sei'); t.checked = !lg0; seiAcao('mes-sei', t, cS); return; }   // v448
         if (ctCampo(t)) ctPega();
@@ -10109,6 +10155,7 @@
       });
       f.addEventListener('input', function (e) {
         if (pg === 'semanais' && window.SupSemanais && window.SupSemanais.campo(semCtx(), e.target, false)) return;   // v445
+        if (pg === 's393' && window.SupDiario && window.SupDiario.campo(diCtx(), e.target, false)) return;   // v472
         if (pg === 'perg' && window.SupDadosMes && window.SupDadosMes.pqCampo(dmCtx(), e.target, false)) { tecla = Date.now(); return; }   // v449
         if (ctCampo(e.target)) { ctPega(); if (e.target.hasAttribute('data-sv')) { ctServLe(); return; } }   // v448
         if (e.target.hasAttribute && e.target.hasAttribute('data-ch-cola')) { chColaT = e.target.value; return; }   // v439
