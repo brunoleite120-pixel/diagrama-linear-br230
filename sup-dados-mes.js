@@ -229,7 +229,7 @@
     var bt = function (a, t, p) { return '<button type="button" class="btn" data-s="' + a + '"' + ' aria-expanded="' + (S.painel === p) + '"' + tr + '>' + t + '</button>'; };
     h += '<div class="sup-dm-bar"><span class="sup-dm-seg" role="group" aria-label="Quais contratos">' + [['', 'Todos'], ['1', 'Só pendências']].map(function (o) { return '<button type="button" data-s="dm-pend" data-v="' + o[0] + '" aria-pressed="' + (S.pend === !!o[0]) + '">' + o[1] + '</button>'; }).join('') + '</span>' +
       (av.length ? bt('dm-sei-ab', 'Avisar fora do SEI', 'sei') : '') +
-      '<button type="button" class="btn" data-s="pg" data-v="semanais">Relatórios semanais</button>' +   // v445
+      '<button type="button" class="btn" data-s="pg" data-v="semanais">Relatórios semanais</button><button type="button" class="btn" data-s="pg" data-v="aval">Notas e check lists</button>' +   // v445, v473
       (pode && iniciados.length ? bt('dm-marcar', 'Conferir coluna…', 'marcar') : '') +
       (pode && iniciados.length && (cop.length || it.length) ? '<span class="fim">' + (cop.length ? '<button type="button" class="sup-dm-lk" data-s="dm-escolher" aria-expanded="' + (S.painel === 'escolher') + '" title="De ' + esc(deMeses(x, iso, cop)) + ': ' + nCop + (nCop === 1 ? ' parte' : ' partes') + ' em ' + esc(cop.map(function (c) { return rotCt(x, c[0]); }).join(', ')) + '"' + tr + '>Copiar o que falta…</button>' : '') +
         (it.length ? '<button type="button" class="sup-dm-lk" data-s="dm-desfazer" aria-expanded="' + (S.painel === 'desfazer') + '"' + tr + '>Desfazer o começo</button>' : '') + '</span>' : '') + '</div>';
@@ -692,6 +692,11 @@
       x.pq.re(!ch.length && !er.length && fim && fim() ? '' : 'manter');   // fim devolve true: outra tela, começa do alto
     });
   }
+  function pqDuvida(x, q, iso, pd) { return q === 'ens' ? 'O texto de ' + mesCurto(x, iso) + ' fala em ' + eJunta(pd) + '. Não houve ensaio mesmo?' : 'O SIAC mediu serviço de ponte em ' + mesCurto(x, iso) + ' (' + pd.join('; ') + '). Não houve serviço de OAE mesmo?'; }
+  // v473: o que a tela das notas e check lists usa das perguntas do mês (a resposta mora no mesmo lugar)
+  var PQ_FORA = { l: PQ, salvo: pqSalvo, sit: function (x, it, q, iso, v) { var o = v ? { v: v.v } : pqSalvo(x, it.cid, q, iso), s = pqSit(x, it, q, iso, o); return { st: s.st, det: s.det, v: o.v }; },
+    duvida: function (x, cid, q, iso) { var pd = q === 'ens' ? pqPede(x, cid, iso) : q === 'oae' ? x.pq.siac(cid, iso).oae || [] : []; return pd.length ? pqDuvida(x, q, iso, pd) : ''; },
+    poe: function (d, q, v, iso) { if (q === 'km') { if (!d.aval) throw new Error('as notas do mês não estão mais começadas'); d.aval.bdpNao = { mes: iso, ok: v === 'nao' ? 'todos' : '' }; return; } if (!d.textos) throw new Error('os textos do mês não estão mais começados'); if (q === 'ens') { d.textos.ctrl = v; delete d.textos.ctrlTxt; } else d.textos.oaeTeve = v; } };
   function pqAcao(x, a, b, iso) {
     if (P.iso !== iso) return;
     var cid = b.dataset.c, q = b.dataset.q, k = cid + '|' + q, v = b.dataset.v;
@@ -708,7 +713,7 @@
     else {
       if (pqVe(x, cid, q, iso).v === v) v = '';   // tocar de novo tira a resposta
       var pd = v === 'nao' ? q === 'ens' ? pqPede(x, cid, iso) : q === 'oae' ? x.pq.siac(cid, iso).oae || [] : [] : [];
-      if (pd.length) { P.ask[k] = q === 'ens' ? 'O texto de ' + mesCurto(x, iso) + ' fala em ' + eJunta(pd) + '. Não houve ensaio mesmo?' : 'O SIAC mediu serviço de ponte em ' + mesCurto(x, iso) + ' (' + pd.join('; ') + '). Não houve serviço de OAE mesmo?'; x.desenha('manter'); pqFoco('.sup-pq-a [data-c="' + cid + '"][data-q="' + q + '"]'); return; }
+      if (pd.length) { P.ask[k] = pqDuvida(x, q, iso, pd); x.desenha('manter'); pqFoco('.sup-pq-a [data-c="' + cid + '"][data-q="' + q + '"]'); return; }
       pqMarca(x, cid, q, iso, v);
     }
     x.desenha('manter');
@@ -740,5 +745,5 @@
     return true;
   }
 
-  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, faltas: faltas, semSei: semSeiDe, avisarTodos: avisarTodos, abreSei: abreSei, perguntas: perguntas, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, zera: zera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
+  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, faltas: faltas, semSei: semSeiDe, avisarTodos: avisarTodos, abreSei: abreSei, perguntas: perguntas, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, zera: zera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, pqFora: PQ_FORA, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
 })();

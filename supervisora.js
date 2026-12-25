@@ -1301,12 +1301,12 @@
       var rt0 = retratoDe(rf.iso), ct = REL_CORTE[prod] && relFoi(rf.n) && relCorte.modo === 'epoca' ? relCorte.data || (rt0 && rt0.corte) || fimMes(mesSoma(rf.iso, 1)) : '';
       return [rf.n, rf.iso, prod || '', ct].join('|');
     }
-    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado()) || (window.SupSemanais && window.SupSemanais.ocupado(anxSessao)) || (window.SupDiario && window.SupDiario.ocupado()) || (window.SupProntosTela && window.SupProntosTela.ocupado(anxSessao)) || a2PedVivo()); }   // v429 (Neon): também o PDF final de uma OAE
+    function relOcupado() { var px = window.SupPacote && pacX; return !!(anxOcupa || anxRelendo || relGera || anxEnv || (msXl && msXl.vai) || (px && px.ocupado && px.ocupado()) || (window.SupSemanais && window.SupSemanais.ocupado(anxSessao)) || (window.SupDiario && window.SupDiario.ocupado()) || (window.SupNotas && window.SupNotas.ocupado()) || (window.SupProntosTela && window.SupProntosTela.ocupado(anxSessao)) || a2PedVivo()); }   // v429 (Neon): também o PDF final de uma OAE
     // (Sol, 16ª rodada) a troca de medição num lugar só: só para meses que o seletor tem; o "atual" volta ao automático
     function selMed(iso) {
       var a = artRef(); if (!a || !/^\d{4}-\d{2}-01$/.test(String(iso || ''))) return false;
       var a0 = a.ref + '-01', aF = msFim() ? String(msFim().ref).slice(0, 7) + '-01' : a0; if (iso > (aF > a0 ? aF : a0) || iso < mesSoma(a0, -(Math.min(12, a.n) - 1))) return false;
-      if (iso !== mesSel && (mesR || (sujo && pg.indexOf('ficha:') === 0) || (eqR && eqSujo) || pqSujo() || (msSujo && msR) || mesGrav)) return false;   // (Sol, 17ª) edição aberta: o mês não muda por baixo dela; v451: nem no meio de uma gravação
+      if (iso !== mesSel && (mesR || (sujo && pg.indexOf('ficha:') === 0) || (eqR && eqSujo) || pqSujo() || ntSujo() || (msSujo && msR) || mesGrav)) return false;   // (Sol, 17ª) edição aberta: o mês não muda por baixo dela; v451: nem no meio de uma gravação
       if (iso === mesSel && mesAuto === (iso === a0)) return true;
       mesTela(iso, iso === a0); return true;
     }
@@ -1335,7 +1335,7 @@
       if (relOcupado()) { api.toast('Espere terminar o que está sendo montado (' + (anxOcupa || anxEnv || (a2PedVivo() ? 'o PDF final de uma OAE' : 'relatório')) + ') para trocar a medição.', 5000); return false; }
       return podeSairEdicao();
     }
-    function edAberta() { return !!(mesR || (sujo && pg.indexOf('ficha:') === 0) || (eqR && eqSujo) || msSujo || pqSujo()); }   // v383 (C20): a mesma trava do seletor
+    function edAberta() { return !!(mesR || (sujo && pg.indexOf('ficha:') === 0) || (eqR && eqSujo) || msSujo || pqSujo() || ntSujo()); }   // v383 (C20): a mesma trava do seletor
     // (Sol, 16ª rodada) sair de uma edição sem salvar pergunta antes (ficha, certidão, equipe, mês, Nossa medição)
     function podeSairEdicao() {
       if (sujo && !window.confirm('Há mudanças não salvas nesta página. Trocar a medição e perdê-las?')) return false;
@@ -1946,6 +1946,12 @@
       r.forEach(function (o) { o.qant = o.qa - o.ql; var pu = o.it[6] || 0; o.vc = o.qc !== o.it[4] ? o.qc * pu * servEsc14(o.it) : o.it[5]; o.pct = o.qc ? o.qa / o.qc : null; });
       return r;
     }
+    // só contrato de pontos: na conservação os pontos do cadastro são segmentos e no Proarte são as OAEs
+    function croquiDe(c) {
+      if (!window.SupCroqui || !c || !Array.isArray(c.pontos) || !c.pontos.length || c.kmLocal || api.conserva(c) || c.tipo === 'oae') return null; var z = window.SNV_BR230 || {};
+      var conv = typeof c.kmIniContrato === 'number' && typeof c.kmFimContrato === 'number' && (c.kmIniContrato !== c.kmIni || c.kmFimContrato !== c.kmFim);   // o 267: o km do ponto é o Atualizado, não o do contrato
+      try { return window.SupCroqui.desenha({ num: numCt(c), pontos: c.pontos, ki: c.kmIni, kf: c.kmFim, snv: z.segmentos, nota: conv && z.versao ? 'km Atualizado (SNV ' + z.versao + ')' : '' }); } catch (e) { return null; }
+    }
     function med14(sv, iso) {
       var fim = mesSoma(iso, 1), n = null;
       Object.keys(sv.med).map(Number).sort(function (a, b) { return a - b; }).forEach(function (k) { var ini = String(sv.med[k].ini || ''); if (ini && ini < fim) n = k; });
@@ -2034,7 +2040,14 @@
       if (SUP_CTS.concat(SUP_EQ6).indexOf(c.id) >= 0) B('mapa', 'Mapa de localização', 'auto', 'desenhado pelo site, no padrão dos mapas de situação (SNV 202607A)');
       else B('mapa', 'Mapa de localização', 'mao', 'o mapa do site ainda não tem este contrato: cole o mapa no Word');   // v464
       H1('OCORRÊNCIA DE PROJETOS'); H2('DIAGRAMA DE LOCALIZAÇÃO DE OCORRÊNCIAS DE PROJETO');
-      ANX('Croqui dos pontos (diagrama de ocorrências)', k3, 'croqui da equipe: entra no PDF final');
+      // v473 (canvas "O que o site pode preencher", parte 4): o croqui dos pontos sai do cadastro, na escala do km; jazidas, bota-fora e materiais
+      // continuam em PDF (o site não tem o km deles). Sem ponto com km, tudo como antes
+      var cq = croquiDe(c);
+      if (cq) {
+        corpo.push({ t: 'img', png: (function (g) { return function () { return relPng(g); }; })({ svg: cq.svg }), nome: 'Croqui dos pontos críticos do ' + numCt(c) }); corpo.push({ t: 'leg', tipo: 'Figura', x: 'Croqui dos pontos críticos – contrato nº ' + numCt(c) });
+        B('croqui', 'Croqui dos pontos (diagrama de ocorrências)', cq.fora || cq.longe.length || cq.apertado ? 'mao' : 'auto', cq.n + (cq.n === 1 ? ' ponto' : ' pontos') + ' do cadastro do site, na escala do km' + (cq.fora ? ' · ' + cq.fora + (cq.fora === 1 ? ' ponto sem km ficou' : ' pontos sem km ficaram') + ' de fora: complete no cadastro' : '') + (cq.longe.length ? ' · fora do trecho do contrato: ' + cq.longe.join(', ') + '. Confira o km no cadastro' : '') + (cq.apertado ? ' · pontos perto demais: ' + cq.apertado + (cq.apertado === 1 ? ' nome pode' : ' nomes podem') + ' sair em cima de outro. Confira o desenho; nome curto no cadastro ajuda' : ''), { svg: cq.svg, nota: 'Mudou um ponto no cadastro, o croqui muda junto. O croqui das jazidas, do bota-fora e dos materiais continua como anexo: o site não tem o km deles.' });
+        ANX('Croqui das jazidas e dos materiais', k3, 'PDF da equipe (jazidas, bota-fora e materiais): entra no PDF final'); bl[bl.length - 1].det += '. Se ele ainda trouxer o croqui dos pontos, envie um sem essa página';
+      } else ANX('Croqui dos pontos (diagrama de ocorrências)', k3, 'croqui da equipe: entra no PDF final');
       // 6. Serviços executados (SIAC)
       H1('SERVIÇOS EXECUTADOS'); H2('RESUMO DOS SERVIÇOS EXECUTADOS');
       var sv = r && r.base && r.base.siac && r.base.siac.servicos, n = sv && sv.itens && sv.med ? med14(sv, iso) : null, rs = n ? serv14(sv, n) : null, md = n ? sv.med[n] : null, vc = 0, va = 0;
@@ -5472,7 +5485,7 @@
       if (sel) {
         var b = sel[1], c = sel[0].c;
         prev = '<div class="sup-rb-pg"><div class="sup-rb-pt">' + esc(sel[0].tit || numCt(c)) + ' · ' + esc(b.nome) + '</div>' +
-          (b.m ? '<div class="sup-rb-tab">' + modHtml(b.m) + '</div>' : b.svg ? '<div class="sup-rb-svg">' + b.svg + '</div>' : b.html ? '<div class="sup-rb-txt sup-txt-prev">' + b.html + '</div>' : b.st === 'anexo' ? '<p class="sup-nota">' + esc(b.det) + '. No Word do miolo fica uma marca "[Anexo · …]" no lugar das páginas; o PDF final junta as páginas do mês ali.</p>' : b.txt ? '<p class="sup-rb-txt">' + esc(b.txt) + '</p>' :
+          (b.m ? '<div class="sup-rb-tab">' + modHtml(b.m) + '</div>' : b.svg ? '<div class="sup-rb-svg">' + b.svg + '</div>' + (b.nota ? '<p class="sup-nota">' + esc(b.nota) + '</p>' : '') : b.html ? '<div class="sup-rb-txt sup-txt-prev">' + b.html + '</div>' : b.st === 'anexo' ? '<p class="sup-nota">' + esc(b.det) + '. No Word do miolo fica uma marca "[Anexo · …]" no lugar das páginas; o PDF final junta as páginas do mês ali.</p>' : b.txt ? '<p class="sup-rb-txt">' + esc(b.txt) + '</p>' :
             '<p class="sup-nota">' + (b.st === 'igual' ? 'Este bloco fica como está no Word do mês anterior: ' + esc(b.det) + '.' : esc(b.det)) + '</p>') + '</div>';
         if (b.p06) prev = '<div class="sup-rb-pg"><div class="sup-rb-pt">' + esc(b.nome) + '</div>' + P6().caixa(b.k, rf.iso) + '</div>';   // v457: a conferência no lugar da prévia
         if (b.mt) prev = '<div class="sup-rb-pg"><div class="sup-rb-pt sup-mt-pt">' + esc(b.nome) + '</div>' + MTT().caixa(prod, b.k, rf.iso) + '</div>';   // v467
@@ -6934,11 +6947,12 @@
     function partePg(tipo) {
       if (tipo === 'textos') msCarrega();   // (Neon, 5ª) o PDF do evento vai para a pasta da medição em montagem
       mesCarrega();
+      if (tipo === 'aval' && ntTodos && !mesR && mesRows && !anxCel()) return ntHtml();   // v473: todos os contratos juntos
       var cid = mesCid, pode = api.pode(), ant = mesSoma(mesSel, -1), info = PARTE_PG[tipo];
       var lst = chips(tipo); cid = mesCid;
       var antG = ant; ant = mesAntDe(cid, mesSel);   // v446
       var r = mesRow(cid, mesSel), ed = !!mesR, d = ed ? mesR : r ? r.dados || {} : null, c = ct(cid), ks = partesPg(tipo, cid);
-      var bts = '';
+      var bts = tipo === 'aval' && !ed && !anxCel() ? '<button type="button" class="btn" data-s="nt-todos">Os contratos juntos</button>' : '';
       if (tipo !== 'siac' && pode && mesRows && ctsPg(tipo).some(function (x) { return !comecouEm(x, mesSel) && comecouEm(x, mesAntDe(x, mesSel)); }))
         bts += '<button type="button" class="btn" data-s="mes-comeca"' + (mesGrav ? ' disabled' : '') + '>Começar ' + esc(mesNome(mesSel)) + ' (copia ' + esc(mesNome(antG, true)) + ')</button>';
       if (tipo === 'constr' && !ed && pode && d && d.equipe && !d.equipe.conf) bts += '<button type="button" class="btn primary" data-s="mes-conf" data-k="equipe" data-cid="' + esc(cid) + '">Sem mudança neste mês</button>';
@@ -9529,7 +9543,7 @@
     }
     // ---------------- v472 (canvas "O que o site pode preencher", parte 2): o diário de obra da supervisora em sup-diario.js (window.SupDiario, carregado na hora); aqui só a ponte
     var diP = null, diErr = '', diCh = false;
-    function diLarga() { if (window.SupDiario) window.SupDiario.larga(); diCh = false; }
+    function diLarga() { if (window.SupDiario) window.SupDiario.larga(); if (window.SupNotas) window.SupNotas.larga(); diCh = false; }
     function diHtml() {
       if (window.SupDiario) return window.SupDiario.pagina(diCtx());
       if (diErr) return '<p class="sup-nota sup-falta">Não deu para abrir o diário (' + esc(diErr) + '). <button type="button" class="btn small" data-s="di-carrega">Tentar de novo</button></p>';   // não tenta sozinha
@@ -9557,6 +9571,32 @@
         libs: function () { return comFotos(); }, leitor: function () { return comSemanais().then(function (S) { return comFotos().then(comPdfJs).then(function (L) { return { S: S, L: L }; }); }); },
         sujo: function (v) { if (pg !== 's393') return; s3Captura(); sujo = v || !!(s3R && (s3R.chuva || s3R.plano || s3R.cola)); }, botao: function (n) { var b = f && f.querySelector('[data-s="di-salva"]'); if (b) { b.disabled = !n; b.textContent = n > 1 ? 'Salvar ' + n + ' dias' : 'Salvar o dia'; } },
         redesenha: function () { if (f && f.isConnected && pg === 's393') { s3Captura(); desenha('manter'); } } };
+    }
+    // ---------------- v473 (canvas "O que o site pode preencher", parte 3): as notas e os check lists de todos os contratos numa tela, em sup-notas.js (window.SupNotas); aqui só a ponte
+    var ntTodos = true, ntP = null, ntErr = '';
+    function ntHtml() {
+      if (window.SupNotas && window.SupDadosMes) return window.SupNotas.pagina(ntCtx());
+      if (window.SupNotas && dmErr) return tit('Avaliações e check lists', '<span class="sup-falta">Não deu para abrir a página (' + esc(dmErr) + ').</span> <button type="button" class="btn small" data-s="dm-carrega">Tentar de novo</button>', '<button type="button" class="btn" data-s="nt-um">Um contrato por vez</button>');
+      if (ntErr) return tit('Avaliações e check lists', '<span class="sup-falta">Não deu para abrir a página (' + esc(ntErr) + ').</span> <button type="button" class="btn small" data-s="nt-carrega">Tentar de novo</button>', '<button type="button" class="btn" data-s="nt-um">Um contrato por vez</button>');   // não tenta sozinha
+      if (!window.SupDadosMes) p1Conta();
+      if (!window.SupNotas && !ntP) { ntP = new Promise(function (ok, no) { var sc = document.createElement('script'), nao = function (t) { return function () { sc.remove(); no(new Error(t)); }; }; sc.src = 'sup-notas.js'; sc.onload = function () { if (window.SupNotas) ok(); else nao('página incompleta')(); }; sc.onerror = nao('sem sinal para carregar'); document.head.appendChild(sc); });
+        ntP.then(function () { ntErr = ''; }, function (e) { ntErr = (e && e.message) || 'erro'; }).then(function () { ntP = null; if (f && f.isConnected && pg === 'aval') desenha('manter'); }); }
+      return tit('Avaliações e check lists', 'Carregando…');
+    }
+    function ntSujo() { return !!(window.SupNotas && (window.SupNotas.mudei() || window.SupNotas.ocupado())); }   // nota mexida e não salva: o mês não troca por baixo
+    function ntSai() { if (window.SupNotas && window.SupNotas.mudei() && !window.confirm(sujoMsg())) return false; if (window.SupNotas) window.SupNotas.larga(); sujo = false; return true; }
+    function ntCtx() {
+      var iso = mesSel, P = window.SupDadosMes && window.SupDadosMes.pqFora, dx = dmCtx(), cx = ctsPg('aval').filter(function (cid) { return partesDe(cid, iso).indexOf('aval') >= 0; });
+      return { sess: anxSess, iso: function () { return iso; }, mesAnt: function () { return mesSoma(iso, -1); }, mesNome: mesNome, curto: function (i) { return mesNome(i).replace(/ de \d{4}$/, ''); }, tit: tit, toast: function (t) { api.toast(t, 4000); },
+        cts: function () { return cx.map(function (cid) { return { id: cid, n: n3(ctX(cid)), cor: ctCorDe(cid) }; }); }, dados: function (cid) { var r = mesRow(cid, iso); return (r && r.dados) || null; }, antes: function (cid) { var r = mesRow(cid, mesAntDe(cid, iso)); return (r && r.dados) || null; },
+        grupos: [['cond', AV_COND, 'Condições técnicas e operacionais'], ['serv', AV_SERV, 'Serviços executados']], cks: [['check', 'Geral', CKS.check.itens.length], ['dren', 'Drenagem', CKS.dren.itens.length], ['amb', 'Ambiental', CKS.amb.itens.length]],
+        rotulo: function (k) { var p = k.split('|'), l = p[1] === 'pq' ? P.l : p[1] === 'cond' ? AV_COND : AV_SERV; return (l.filter(function (i) { return i[0] === p[2]; })[0] || ['', p[2]])[1]; },
+        pode: function () { return api.pode() && !seiEnt(iso); }, ocupado: function () { return mesGrav; }, grava: semGrava, sujo: function (v) { sujo = v; },
+        partes: function (cid) { return partesDe(cid, iso); }, aviso: (seiEnt(iso) ? '<p class="sup-nota">A ' + mesMed(iso) + 'ª já foi entregue: só leitura.</p>' : '') + (mesErr ? '<p class="sup-nota sup-falta">' + esc(mesErr) + ' <button type="button" class="btn small" data-s="mes-rele">Tentar de novo</button></p>' : '') + (api.pode() && !seiEnt(iso) && cx.some(function (c) { return !comecouEm(c, iso) && comecouEm(c, mesAntDe(c, iso)); }) ? '<p class="sup-nota">Há contrato que ainda não começou o mês. <button type="button" class="btn small" data-s="mes-comeca"' + (mesGrav ? ' disabled' : '') + '>Começar ' + esc(mesNome(iso)) + ' (copia ' + esc(mesNome(mesSoma(iso, -1), true)) + ')</button></p>' : ''),
+        pq: { l: P.l, cts: function () { return dx.pq.cts(iso).filter(function (i) { return cx.indexOf(i.cid) >= 0; }); }, salvo: function (c, q) { return P.salvo(dx, c, q, iso); }, sit: function (i, q, v) { return P.sit(dx, i, q, iso, v); }, duvida: function (c, q) { return P.duvida(dx, c, q, iso); }, poe: function (d, q, v) { P.poe(d, q, v, iso); },
+          abre: function (c, q) { ir('perg'); if (pg !== 'perg') return; setTimeout(function () { if (pg === 'perg' && P.salvo(dmCtx(), c, q, iso).v !== 'sim') window.SupDadosMes.acao(dmCtx(), 'dm-pq', { dataset: { c: c, q: q, v: 'sim' } }); }, 0); } },
+        um: function (cid, k) { if (mesGrav || !ntSai()) return; ntTodos = false; if (cid) mesCid = cid; if (k) avTab = k; desenha(); },
+        redesenha: function (s) { if (!f || !f.isConnected || pg !== 'aval') return; desenha('manter'); var e = s && f.querySelector(s); if (e && !e.disabled) try { e.focus({ preventScroll: true }); } catch (er) { e.focus(); } } };
     }
     function s3Erro(t) { s3Captura(); s3Msg = t; desenha('manter'); }
     function s3Acao(a) {
@@ -9884,6 +9924,7 @@
     // v383 (N14): a pergunta de sair sem salvar, a mesma para o menu, o ×, o Esc e o Voltar (antes faltavam páginas, como o Previsto)
     function sujoMsg() {
       if (pg === 'art') return 'As certidões ou a ART da supervisão têm mudanças não salvas. Sair sem salvar?';
+      if (pg === 'aval') return 'Há notas ou respostas mudadas e não salvas. Sair sem salvar?';   // v473
       if (pg === 's393') return 'A Supervisão no mês tem mudanças não salvas. Sair sem salvar?';
       if (pg === 'rel:06' && p6 && p6.mudei()) return 'As respostas do Produto 06 ainda não foram guardadas ("Está certo"). Sair sem guardar?';
       if (mtPg() && mt9 && mt9.mudei()) return 'O que você escreveu ou escolheu neste relatório ainda não foi guardado. Sair sem guardar?';   // v467
@@ -9998,6 +10039,10 @@
         else if (a === 's3-abre') diCh = !b.parentNode.open;
         else if (a === 'di-carrega') { diErr = ''; desenha('manter'); }
         else if (/^di-/.test(a)) { if (window.SupDiario) window.SupDiario.acao(diCtx(), a, b); }   // v472
+        else if (a === 'nt-carrega') { ntErr = ''; desenha('manter'); }
+        else if (a === 'nt-todos') { ntTodos = true; desenha(); }
+        else if (a === 'nt-um' && !window.SupNotas) { ntTodos = false; desenha(); }
+        else if (/^nt-/.test(a)) { if (window.SupNotas) window.SupNotas.acao(ntCtx(), a, b); }   // v473
         else if (/^s3-/.test(a)) s3Acao(a);
         else if (/^ss-/.test(a)) ssAcao(a, b);   // v434
         else if (a === 'conc-dec') concGrava(b);
@@ -10078,6 +10123,7 @@
         var t = e.target;
         if (pg === 'semanais' && window.SupSemanais && window.SupSemanais.campo(semCtx(), t, true)) return;   // v445
         if (pg === 's393' && window.SupDiario && window.SupDiario.campo(diCtx(), t, true)) return;   // v472
+        if (pg === 'aval' && t.dataset && t.dataset.nt && window.SupNotas && window.SupNotas.campo(ntCtx(), t, true)) return;   // v473
         if (pg === 'perg' && window.SupDadosMes && window.SupDadosMes.pqCampo(dmCtx(), t, true)) return;   // v449
         if (t.hasAttribute && t.hasAttribute('data-ct-sei')) { if (mesR && mesSujo) { t.checked = !t.checked; api.toast('Salve ou cancele a edição desta parte antes.', 4000); return; } ctSolta(); var lg0 = t.checked, cS = t.getAttribute('data-ct-sei'); t.checked = !lg0; seiAcao('mes-sei', t, cS); return; }   // v448
         if (ctCampo(t)) ctPega();
