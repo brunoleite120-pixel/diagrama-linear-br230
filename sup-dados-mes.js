@@ -107,7 +107,7 @@
       return x.chuvaTeve(cid, iso) ? { st: 'falta', txt: 'falta', tt: 'falta a pluviometria do SIAC', ir: 'siac' } : { st: 'na', txt: 'sem no SIAC', tt: 'este contrato não teve chuva no site nos últimos 12 meses', ir: 'siac' };
     }
     if (col === 'equipe') {
-      if (ps.indexOf('equipe') < 0) return { st: 'na', txt: /não foram escolhidos/.test(x.foraP14(cid)) ? 'decidir P14' : 'não se aplica', tt: x.foraP14(cid) };
+      if (ps.indexOf('equipe') < 0) return { st: 'na', txt: x.p14Decidir(cid) ? 'decidir P14' : 'não se aplica', tt: x.foraP14(cid) };
       if (x.opcional(cid) && !(d && d.equipe)) return { st: 'opc', txt: 'opcional', tt: 'nenhum produto da 46ª traz a equipe deste contrato: dá para lançar, mas não falta', ir: 'constr' };
       o = estParte(d, 'equipe'); o.ir = 'constr'; o.ks = ['equipe']; return o;
     }
@@ -124,9 +124,16 @@
       o.ir = 'aval'; o.av = fal[0] || cop[0] || 'check'; o.ks = cop; return o;
     }
     if (col === 'textos') {
-      var k = ps.indexOf('tec') >= 0 ? 'tec' : ps.indexOf('textos') >= 0 ? 'textos' : '';
-      if (!k) return { st: 'na', txt: /não foram escolhidos/.test(x.foraP14(cid)) ? 'decidir P14' : 'não se aplica', tt: x.foraP14(cid) };
-      o = estParte(d, k); o.ir = 'textos'; o.ks = [k]; if (k === 'tec') o.tt = 'texto técnico do Produto ' + x.tecDe(cid); return o;
+      var tk = ['tec', 'textos'].filter(function (z) { return ps.indexOf(z) >= 0; });
+      if (!tk.length) return { st: 'na', txt: x.p14Decidir(cid) ? 'decidir P14' : 'não se aplica', tt: x.foraP14(cid) };
+      // v464: a conservação que também tem um Produto 14 tem os dois textos: vale a pior situação, e a casa abre no que falta
+      var te = tk.map(function (z) { return casa(x, cid, z === 'tec' ? 'tec' : 'txt', iso); }), pe = te.filter(function (z) { return z.st === 'falta'; })[0] || te.filter(function (z) { return z.st === 'copia'; })[0] || te[0];
+      if (te.length < 2) return pe;
+      return { st: pe.st, txt: pe.txt, ir: 'textos', pt: pe.pt, ks: tk.filter(function (z, i) { return te[i].st === 'copia'; }), tt: te.map(function (z) { return (z.pt === 'tec' ? 'texto técnico do P' + x.tecDe(cid) : 'textos do mês') + ': ' + z.txt; }).join(' · ') };
+    }
+    if (col === 'tec' || col === 'txt') {   // uma parte só (a página do contrato mostra uma linha para cada)
+      var k1 = col === 'tec' ? 'tec' : 'textos'; if (ps.indexOf(k1) < 0) return { st: 'na', txt: 'não se aplica' };
+      o = estParte(d, k1); o.ir = 'textos'; o.pt = k1; o.ks = [k1]; if (col === 'tec') o.tt = 'texto técnico do Produto ' + x.tecDe(cid); return o;
     }
     return { st: 'na', txt: '' };
   }
@@ -200,7 +207,7 @@
     var mk = lido ? cts.map(function (cid) { var r = x.mesRow(cid, iso); return r && r.dados && r.dados.comeco; }).filter(Boolean).sort(function (a, b) { return String(a.em).localeCompare(String(b.em)); })[0] : null;
     // v450 (prancha T04): o alto diz a conta; as ações ficam numa barra, e o que é raro vira link
     var G = lido ? grade(x, iso, pode, ocup) : null, C = G && G.c;
-    var sub = !lido ? '' : 'Nos ' + cts.length + ' contratos: ' + (C.ok === C.tot && C.tot ? 'as ' + C.tot + ' prontas' : C.ok + ' de ' + C.tot + ' prontas' + eMais([[C.copia, 'para conferir', 'para conferir'], [C.falta, 'falta', 'faltam'], [C.naolida, 'não leu', 'não leram'], [C.ler, 'lendo', 'lendo']])) + '. A linha do 393 é à parte.' + (x.p14Dec(M.n) ? ' <button type="button" class="sup-dm-lk" data-s="pg" data-v="medsup">Falta escolher os contratos dos Produtos 14 ›</button>' : '');   // v446
+    var sub = !lido ? '' : 'Nos ' + cts.length + ' contratos: ' + (C.ok === C.tot && C.tot ? 'as ' + C.tot + ' prontas' : C.ok + ' de ' + C.tot + ' prontas' + eMais([[C.copia, 'para conferir', 'para conferir'], [C.falta, 'falta', 'faltam'], [C.naolida, 'não leu', 'não leram'], [C.ler, 'lendo', 'lendo']])) + '. A linha do 393 é à parte.' + (x.p14Dec(M.n) ? ' <button type="button" class="sup-dm-lk" data-s="pg" data-v="medsup">Faltam as demandas do mês ›</button>' : '');   // v446
     var h = x.tit('Dados do mês · ' + nm, sub, '<div class="sup-hb"><button type="button" class="btn" data-s="dm-ler" title="Lê de novo o que a rotina do SIAC, o ICM e as páginas do mês já gravaram">Ler de novo</button>' +
       (iniciados.length ? pqBotao(x, iso, pode) : '') + '</div>');   // v449
     // v394 (C4): sem uma leitura válida, a grade não abre (nada de "falta" nem de cópia sobre dados vazios); com a releitura falhando, mostra a última leitura com o aviso
@@ -274,7 +281,7 @@
         if (o.st === 'auto') { c.ok++; c.tot++; } else if (c[o.st] != null) { c[o.st]++; c.tot++; }
         if (pendente(o.st) || dec) pend = true;
         var tt = [k[1] + ' · ' + x.ctRot(cid), o.tt || '', k[0] !== 'med' && k[0] !== 'icm' && o.st !== 'na' ? quem : ''].filter(Boolean).join(' · '), d = curto(x, o, k[0]);
-        cel.push(o.ir ? bt('data-s="dm-ir" data-k="' + k[0] + '" data-cid="' + esc(cid) + '"', tt, o.txt, d) : dec ? bt('data-s="pg" data-v="medsup"', k[1] + ' · ' + x.ctRot(cid) + ' · escolher os contratos dos Produtos 14 em Nossa medição', o.txt, d) : d);
+        cel.push(o.ir ? bt('data-s="dm-ir" data-k="' + k[0] + '" data-cid="' + esc(cid) + '"', tt, o.txt, d) : dec ? bt('data-s="pg" data-v="medsup"', k[1] + ' · ' + x.ctRot(cid) + ' · decidir as demandas do mês em Nossa medição', o.txt, d) : d);
       });
       if (S.pend && !pend) return;
       mostra++;
@@ -420,7 +427,7 @@
       if (!r || o.st !== 'copia') return null;
       var d = clone(r.dados), ks = (o.ks || []).filter(function (k) { return d[k] && !d[k].conf && igualCopia(x, cid, iso, k); });
       // o texto técnico vazio ou com ponto sem título não se marca (a mesma regra da página Textos-modelo)
-      if (ks.indexOf('tec') >= 0 && !x.tecOk(d.tec)) { pulou.push(rotCt(x, cid)); return null; }
+      if (ks.indexOf('tec') >= 0 && !x.tecOk(d.tec)) { pulou.push(rotCt(x, cid)); ks = ks.filter(function (k) { return k !== 'tec'; }); }
       if (!ks.length) return null;
       ks.forEach(function (k) { d[k].conf = true; });
       return d;
@@ -444,7 +451,7 @@
       if (k === 'icm' && !cid) { x.abrirItem('icm', '', iso); return; }
       var o = casa(x, cid, k, iso);
       if (k === 'med' && /^conc:/.test(o.ir || '')) { x.abrirItem(o.ir, cid, iso, {}); return; }   // v450: "difer." abre a comparação
-      if (o.ir) x.abrirItem(o.ir, cid, iso, { avTab: o.av, parte: k === 'textos' && x.partesDe(cid).indexOf('tec') >= 0 ? 'tec' : k });   // v448: a página do contrato, na parte da casa
+      if (o.ir) x.abrirItem(o.ir, cid, iso, { avTab: o.av, parte: k === 'textos' ? o.pt || k : k });   // v448: a página do contrato, na parte da casa
       return;
     }
     if (a === 'dm-ct') { x.abrirItem('', b.dataset.cid, iso, { ct: 1 }); return; }   // v448: o nome do contrato abre a página dele

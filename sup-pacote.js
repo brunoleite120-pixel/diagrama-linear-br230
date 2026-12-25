@@ -116,7 +116,7 @@
       if (m && m.estado === 'fechada' && m.dados) { o.total = m.dados.total; o.extenso = m.dados.extenso || (typeof m.dados.total === 'number' ? X.extenso(m.dados.total) : ''); its = m.dados.itens || null; }
       else if (m && m.estado === 'rascunho') { try { var c = X.msBase(m.n).dados; o.total = c.total; o.extenso = X.extenso(c.total); its = c.itens; } catch (e) { /* sem conta */ } }
       // (Neon, v419) a quantidade do produto no boletim (das OAEs ou digitada à mão, em qualquer das etapas)
-      var qd = function (re) { return (its || []).filter(function (it) { return re.test(String(it.d || '').trim()); }).reduce(function (a, it) { return a + (Number(it.k) || 0); }, 0); };
+      var qd = function (re) { return (its || []).filter(function (it) { return re.test(String(it.d || '').trim()); }).reduce(function (a, it) { return a + (Number(it.k) || 0) - (/^PRODUTO\s*14\s*-?\s*A(?![A-Z0-9])/i.test(String(it.d || '').trim()) ? Number(it.dq) || 0 : 0); }, 0); };   // v464: no P14A, sem as vistorias das demandas (têm linha própria)
       o.oae = { p09: oa && Array.isArray(oa.p09) ? oa.p09.length : 0, p14: oa && Array.isArray(oa.p14) ? oa.p14.length : 0,
         q09: qd(/^PRODUTO\s*0?9(?![0-9A-Z])/i), q14: qd(/^PRODUTO\s*14\s*-?\s*A(?![A-Z0-9])/i), lido: !!its };
       return o;
@@ -283,7 +283,8 @@
       // v457: o P06 fica ok com o PDF final feito pelo site ou com o PDF pronto da equipe (que vai no lugar do outro); v429 (A2): P09 e P14A ficam ok com o PDF final de todas as linhas do passo 3 (as OAEs da
       // Nossa medição) no banco e nenhum velho (x.site); um PDF de fora já enviado para eles (mês antigo) continua valendo
       var a2 = X.a2Est ? X.a2Est(n, estrito) : null;
-      var isoM = String(m.ref || '').slice(0, 7) + '-01', lidoM = X.mesLido(), exl = X.EXTS.map(function (x) { var ap = X.extAplica(x[0], isoM, n); return { id: x[0], nome: x[1], ap: ap, sit: X.extSit(x[0], isoM, n), d: ap ? extDrv(x[0], n, isoM) : {}, de: X.extDe(x[0], isoM), site: x[0] === '06' ? (X.p06Est && ap ? X.p06Est(n) : null) : a2 && X.EXT_SITE[x[0]] ? a2[x[0]] : null, qb: X.EXT_SITE[x[0]] || x[0] === '06' ? null : X.extBol(x[0], isoM, n) }; });   // v443: qb = P13 e P15E no boletim
+      var isoM = String(m.ref || '').slice(0, 7) + '-01', lidoM = X.mesLido(), exl = X.EXTS.map(function (x) { var ap = X.extAplica(x[0], isoM, n); return { id: x[0], nome: x[1], ap: ap, sit: X.extSit(x[0], isoM, n), d: ap ? extDrv(x[0], n, isoM) : {}, de: X.extDe(x[0], isoM), site: x[0] === '06' ? (X.p06Est && ap ? X.p06Est(n) : null) : a2 && X.EXT_SITE[x[0]] ? a2[x[0]] : null, qb: X.EXT_SITE[x[0]] || x[0] === '06' ? null : X.extBol(x[0], isoM, n), zero: X.demZero(x[0], n) }; }).filter(function (x) { return x.sit !== 'nao'; });   // v464: zero = a demanda com 0 sai sem ser medida; 'nao' = o P14A das demandas, sem demanda no mês
+        // v443: qb = P13 e P15E no boletim
       // eventos do mês com PDF (anexo de cada contrato)
       // (Neon, 5ª) também o PDF enviado sem o texto do evento
       var evl = X.lista().map(function (c) { return { c: c, l: X.evtDe(c.id, isoM), d: drv('evt-' + c.id, n, false) }; }).filter(function (x) { return x.l.length || x.d.arqs || x.d.erro; });
@@ -308,12 +309,12 @@
     // v391 (N17): a lista do que falta para o .zip completo, a mesma na página do Pacote e no Painel
     function faltaDe(m, E) {
       var faltaZip = [];
-      if (E.rel.d14) faltaZip.push('escolher os contratos dos Produtos 14, em Nossa medição');   // v446
+      if (E.rel.d14) faltaZip.push('decidir as demandas do mês, em Nossa medição');   // v446
       if (E.rel.rp.ok !== E.rel.rp.tot) faltaZip.push('PDF final de ' + (E.rel.rp.tot - E.rel.rp.ok) + ' relatórios');
       if (!E.ext.ok && !E.ext.lido) faltaZip.push(E.ext.erro ? 'produtos de fora (não deu para ler o mês do 393)' : 'produtos de fora (lendo o mês do 393)');
       else if (E.ext.drvErr) faltaZip.push('produtos de fora (o Drive da medição não respondeu: ' + E.ext.drvErr + ')');
       else if (E.ext.evErr.length) faltaZip.push('PDF de evento do mês: ' + E.ext.evErr.map(function (x) { return (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'; }).join('; '));
-      else if (!E.ext.ok) faltaZip.push((E.ext.l.some(function (x) { return x.sit === 'sem'; }) ? ['produtos feitos fora do site (a ' + ordinal(m.n) + ' ainda não tem quantidades)'] : []).concat(E.ext.l.filter(function (x) { return !extOk(x) && x.sit !== 'sem'; }).map(function (x) { return 'P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : ' (' + siteFalta(x, m.n) + ')'); })).join(', '));
+      else if (!E.ext.ok) faltaZip.push((E.ext.l.some(function (x) { return x.sit === 'sem'; }) ? ['produtos feitos fora do site (a ' + ordinal(m.n) + ' ainda não tem quantidades)'] : []).concat(E.ext.l.filter(function (x) { return !extOk(x) && x.sit !== 'sem'; }).map(function (x) { return 'P' + X.extCod(x.id) + (x.ap == null ? ' (decidir se se aplica)' : ' (' + siteFalta(x, m.n) + ')'); })).join(', '));
       if (!E.med.ok) faltaZip.push(!E.med.fech ? 'fechar a ' + ordinal(m.n) : 'Excel e PDF da planilha');
       if (!E.dip.ok) faltaZip.push('PDF das DIPs');
       if (!E.cert.ok) faltaZip.push('certidões' + (E.cert.venc ? ' (' + E.cert.venc + ' vencidas ou sem validade)' : '') + (E.cert.art.arqs ? '' : ' e ART'));
@@ -349,7 +350,7 @@
       h += '<ol class="pac-tri" aria-label="Passos do mês">' +
         (function () { var p1 = X.passo1 ? X.passo1() : null; return passo(p1 && p1.c.pronto ? 'ok' : '', 1, 'Dados do mês', p1 ? p1.rot[0] : 'lendo…', 'dmes'); })() +   // v390 (C7): a conta da grade
         passo(sMed[0], 2, 'Nossa medição', sMed[1], 'medsup') +
-        passo(E.rel.ok ? 'ok' : '', 3, 'Relatórios e anexos', E.rel.rp.ok + ' de ' + E.rel.rp.tot + ' com PDF final' + (E.rel.d14 ? ' · decidir P14' : ''), 'anx') +
+        passo(E.rel.ok ? 'ok' : '', 3, 'Relatórios e anexos', E.rel.rp.ok + ' de ' + E.rel.rp.tot + ' com PDF final' + (E.rel.d14 ? ' · decidir demandas' : ''), 'anx') +
         passo(ent && !ent.gravando ? 'ok' : 'cur', 4, 'Pacote para o SEI', ent ? (ent.gravando ? 'gravando a entrega…' : 'entregue') : E.tudo ? 'pronto para baixar' : 'falta ' + faltaZip.length + (faltaZip.length === 1 ? ' peça' : ' peças'), '') +
         passo(ent && !ent.gravando ? 'ok' : '', 5, 'Entregue', ent ? (ent.gravando ? 'gravando · ' : '') + 'processo ' + ent.processo : 'nº do processo SEI', '') + '</ol>';
       if (ent && ent.gravando) h += '<p class="sup-nota">Gravando a entrega da ' + ordinal(m.n) + ' (processo ' + esc(ent.processo) + '): ela vale quando chegar ao banco.</p>';
@@ -359,9 +360,9 @@
       var l = '';
       var rp = E.rel.rp;
       l += linha(E.rel.ok ? 'ok' : 'falta', 'PDF final dos ' + rp.tot + ' relatórios', 'do passo 3 (Relatórios e anexos): miolo do Word + anexos. O PDF final pronto vai ao Drive da medição e vale em qualquer aparelho; o que ficou só no aparelho de quem montou aparece lá com "Enviar ao Drive".' + (rp.velhos ? ' ' + rp.velhos + ' ficaram velhos (anexo ou dado mudou depois): refaça.' : '') + (rp.marcas.length ? ' Com marca "a preencher" no PDF (não vão para o SEI): ' + esc(rp.marcas.join('; ')) + '.' : '') + (rp.soAqui.length ? ' Guardado só neste aparelho (falta "Enviar ao Drive"): ' + esc(rp.soAqui.join(', ')) + '.' : '') + (rp.semConf.length ? ' Sem procurar as marcas "a preencher" (o leitor de PDF não carregou; use "Procurar as marcas" em Relatórios e anexos): ' + esc(rp.semConf.join(', ')) + '.' : '') + ' O P06 (sinalização) e os feitos fora do site ficam na linha de baixo.',
-        [rp.ok + ' de ' + rp.tot + ' prontos' + (E.rel.d14 ? ' · decidir P14' : ''), E.rel.ok ? 'ok' : 'lar'], bt('Relatórios e anexos ›', 'pg', ' data-v="anx"'));
+        [rp.ok + ' de ' + rp.tot + ' prontos' + (E.rel.d14 ? ' · decidir demandas' : ''), E.rel.ok ? 'ok' : 'lar'], bt('Relatórios e anexos ›', 'pg', ' data-v="anx"'));
       // v376 (melhoria 15): os produtos feitos fora do site; v429 (A2): só o P06 (P09 e P14A pelo site, as seções das OAEs do passo 3)
-      var EX = E.ext, exN = EX.l.filter(function (x) { return x.ap !== false && x.sit !== 'sem'; }).length, foraN = X.extE(EX.l.filter(function (x) { return x.sit === 'linha' && x.ap && !x.site && x.id !== '06'; }).map(function (x) { return 'P' + x.id; })), exOk = EX.l.filter(function (x) { return x.ap === true && extOk(x); }).length;
+      var EX = E.ext, exN = EX.l.filter(function (x) { return x.ap !== false && x.sit !== 'sem'; }).length, foraN = X.extE(EX.l.filter(function (x) { return x.sit === 'linha' && x.ap && !x.site && x.id !== '06'; }).map(function (x) { return 'P' + X.extCod(x.id); })), exOk = EX.l.filter(function (x) { return x.ap === true && extOk(x); }).length;
       l += linha(EX.ok ? 'ok' : EX.lendo ? 'lendo' : 'falta', 'P06 (sinalização), ' + (foraN ? foraN + ' (feitos fora do site), ' : '') + 'P09 e P14A (OAEs)', 'P06: o PDF final feito pelo site em Relatórios e anexos ou o PDF pronto da equipe (enviado aqui, é ele que vai). Feitos fora do site (levantamentos, projetos, estudos e sondagens): entram quando têm quantidade no boletim, com o PDF pronto, no Drive da medição do 393 (se forem vários arquivos, escolha todos de uma vez). P09 e P14A: o PDF final de cada OAE, montado pelo site em Relatórios e anexos. O que não se aplica no mês fica de fora do pacote.' + (EX.drvErr ? ' O Drive da medição não respondeu (' + esc(EX.drvErr) + ').' : '') + (EX.evErr.length ? ' Envio de PDF de evento com problema: ' + esc(EX.evErr.map(function (x) { return (X.relRot ? X.relRot(x.c) : x.c.id) + ' (' + x.d.erro + ')'; }).join('; ')) + '.' : '') + (EX.ev.filter(function (x) { return x.d.arqs; }).length ? ' Eventos do mês com PDF: ' + esc(EX.ev.filter(function (x) { return x.d.arqs; }).map(function (x) { return X.relRot ? X.relRot(x.c) : x.c.id; }).join(', ')) + '.' : ''),
         !EX.lido ? [EX.erro ? 'não leu o mês' : 'lendo', EX.erro ? 'lar' : 'cin'] : [exOk + ' de ' + exN + (exN === 1 ? ' que se aplica' : ' que se aplicam'), EX.ok ? 'ok' : 'lar'], EX.erro ? bt('Tentar de novo', 'pac-mes-rele') : '',
         !EX.lido ? '' : '<ul class="pac-sub">' + EX.l.filter(function (x) { return x.sit === 'linha'; }).map(function (x) {
@@ -372,10 +373,10 @@
           var e9 = x.id === '09', eA = x.id === '14A', nb = e9 ? m.oae.p09 : eA ? m.oae.p14 : null, qb = e9 ? m.oae.q09 : eA ? m.oae.q14 : 0, bol = x.qb != null;   // v443: bol = P13, P15E ou P17 com o boletim lido
           if (bol) qb = x.qb;
           var qtx = function (v) { return Number(v).toLocaleString('pt-BR', { maximumFractionDigits: e9 || bol ? 4 : 0 }) + (e9 ? ' m²' : bol ? '' : ' un.'); };   // (Neon) P13 e P15E sem unidade: a do boletim varia
-          var ob = bol ? (qb > 1e-9 ? qtx(qb) : 'sem quantidade') : nb == null || !m.oae.lido ? '' : nb ? nb + (e9 ? (nb === 1 ? ' OAE' : ' OAEs') : (nb === 1 ? ' inspeção' : ' inspeções')) + ' · ' + qtx(qb) : qb > 1e-9 ? qtx(qb) + ' digitados à mão' : (e9 ? 'nenhuma OAE' : 'nenhuma inspeção');
+          var ob = bol ? (qb > 1e-9 ? qtx(qb) : x.zero ? 'relatório sem medir' : 'sem quantidade') : nb == null || !m.oae.lido ? '' : nb ? nb + (e9 ? (nb === 1 ? ' OAE' : ' OAEs') : (nb === 1 ? ' inspeção' : ' inspeções')) + ' · ' + qtx(qb) : qb > 1e-9 ? qtx(qb) + ' digitados à mão' : (e9 ? 'nenhuma OAE' : 'nenhuma inspeção');
           // v419 (D9, aprovado em 14/12): a decisão continua à mão; o Pacote avisa quando não bate com a quantidade do boletim
-          var naoBate = !bol && (nb == null || !m.oae.lido) ? '' : x.ap === true && !(qb > 1e-9) ? 'P' + x.id + ' marcado como se aplica, mas o boletim da ' + m.n + 'ª não tem P' + x.id : x.ap === false && qb > 1e-9 ? 'P' + x.id + ' marcado como não se aplica, mas o boletim da ' + m.n + 'ª tem ' + ob : '';
-          return '<li' + (naoBate ? ' class="pac-naobate"' : '') + '><span>P' + esc(x.id) + ' · ' + esc(x.nome) + '<small>' + esc((x.ap ? (s9 ? sTx : (x.d.mesmo ? 'o mesmo PDF do P' + x.d.mesmo + ': ' : '') + drvTxt(x.d, m.n)) : x.ap === false ? 'fica fora do pacote deste mês' : 'diga se entra neste mês') + quem + (ob ? ' · no boletim da ' + m.n + 'ª: ' + ob : '')) + '</small>' + (naoBate ? '<small class="sup-falta" role="note">' + esc(naoBate) + '</small>' : '') + '</span><span class="sup-sel ' + sel[1] + '">' + esc(sel[0]) + '</span>' +
+          var naoBate = !bol && (nb == null || !m.oae.lido) ? '' : x.ap === true && !(qb > 1e-9) && !x.zero ? 'P' + x.id + ' marcado como se aplica, mas o boletim da ' + m.n + 'ª não tem P' + x.id : x.ap === false && qb > 1e-9 ? 'P' + x.id + ' marcado como não se aplica, mas o boletim da ' + m.n + 'ª tem ' + ob : '';
+          return '<li' + (naoBate ? ' class="pac-naobate"' : '') + '><span>P' + esc(X.extCod(x.id)) + ' · ' + esc(x.nome) + '<small>' + esc((x.ap ? (s9 ? sTx : (x.d.mesmo ? 'o mesmo PDF do P' + x.d.mesmo + ': ' : '') + drvTxt(x.d, m.n)) : x.ap === false ? 'fica fora do pacote deste mês' : 'diga se entra neste mês') + quem + (ob ? ' · no boletim da ' + m.n + 'ª: ' + ob : '')) + '</small>' + (naoBate ? '<small class="sup-falta" role="note">' + esc(naoBate) + '</small>' : '') + '</span><span class="sup-sel ' + sel[1] + '">' + esc(sel[0]) + '</span>' +
             (api.pode() ? (x.ap !== true ? bt('Se aplica', 'pac-ext-ap', ' data-p="' + esc(x.id) + '" data-v="1"' + (X.extVai() ? ' disabled' : '')) : '') + (x.ap !== false ? bt('Não se aplica', 'pac-ext-ap', ' data-p="' + esc(x.id) + '" data-v="0"' + (X.extVai() ? ' disabled' : '')) : '') : '') +
             (x.ap && x.d.envia && api.pode() && !X.entregue(m.n) && (!s9 || x.id === '06') ? up(x.id === '06' ? (x.d.arqs ? 'Trocar o PDF' : 'Enviar o PDF') : x.d.arqs && !x.d.mesmo ? 'Trocar os PDFs' : 'Enviar os PDFs', 'data-pac-ext="' + esc(x.id) + '"' + (x.id === '06' ? '' : ' multiple'), 'application/pdf,.pdf', !envia) : '') +
             (x.ap && s9 ? bt('Relatórios e anexos ›', 'pg', ' data-v="anx"') : '') + '</li>';   // v429 (A2): P09 e P14A não pedem mais o PDF de fora
@@ -663,7 +664,7 @@
         else falta.push('o Excel da planilha (não escolhido)');   // v391 (N21)
         if (!pl.pdf) falta.push('o PDF da planilha (não escolhido)');
         E.rel.rp.fora.forEach(function (x) { falta.push('relatório ' + x); });
-        if (E.rel.d14) falta.push('os Produtos 14C, 14D e 14E (contratos ainda não escolhidos em Nossa medição)');   // v446
+        if (E.rel.d14) falta.push('os Produtos 14C, 14D e 14E (demandas do mês ainda não decididas em Nossa medição)');   // v446
         if (!E.med.fech) falta.push('a ' + ordinal(m.n) + ' ainda não está fechada');
         if (pl.pdf) out.push({ nome: R + '02 Medição (Excel e PDF)/' + pl.pdf.name, blob: pl.pdf });
         var noZip = {};   // (Neon, v443) dois PDFs do mesmo envio com o mesmo nome visível: o segundo ganha (2), senão um apaga o outro ao abrir o .zip
@@ -699,7 +700,7 @@
           if (x.ap && x.d.arqs) { var gj = jun[x.d.mesmo || x.id]; if (gj[0] === x.id) baixa(x.d, '03 Relatórios/' + X.extPasta(gj) + '/', ''); }
           else if (x.id === '06' && x.ap) { if (!extOk(x)) falta.push('P06 (' + siteFalta(x, m.n) + ')'); }   // v457: o do site já entrou com os outros relatórios
           else if (x.ap && x.site) { if (!x.site.n) falta.push('P' + x.id + ' (' + siteFalta(x, m.n) + ')'); x.site.l.forEach(function (z) { if (z.st === 'pronto' && z.reg) umOae(x, z); else falta.push('P' + x.id + ' ' + z.rot + (z.st === 'velho' ? ' (PDF final velho: a OAE mudou depois)' : z.st === 'erro' || z.st === 'lendo' ? ' (não deu para conferir no banco agora)' : ' (sem PDF final)')); }); }
-          else if (x.ap !== false) falta.push('P' + x.id + (x.ap == null ? ' (decidir se se aplica)' : ''));
+          else if (x.ap !== false) falta.push('P' + X.extCod(x.id) + (x.ap == null ? ' (decidir se se aplica)' : ''));
         });
         E.ext.ev.forEach(function (x) { if (x.d.arqs) baixa(x.d, '07 Eventos do mês/', X.relRot ? X.relRot(x.c) : x.c.id); });
         return fila.then(function () {

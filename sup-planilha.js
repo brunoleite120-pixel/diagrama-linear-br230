@@ -581,9 +581,9 @@
             var total = 0;
             lista.forEach(function (o, i) {
               var nm = String(o.nome || '').toUpperCase().trim(), r2 = R0 + i;
-              if (!/^(PONTE|PONTILH[AÃ]O|VIADUTO|PASSAGEM|PASSARELA|BUEIRO|GALERIA)\b/.test(nm)) nm = 'PONTE ' + nm;
+              if (!o.dem && !/^(PONTE|PONTILH[AÃ]O|VIADUTO|PASSAGEM|PASSARELA|BUEIRO|GALERIA)\b/.test(nm)) nm = 'PONTE ' + nm;
               if (cf.t === 'p14' && lista.filter(function (z) { return z.nome === o.nome; }).length > 1 && o.data) nm += ' (' + dBr(o.data) + ')';
-              var qn = cf.t === 'p09' ? Number(o.area) || 0 : 1; total += qn;
+              var qn = cf.t === 'p09' ? Number(o.area) || 0 : o.q || 1;   /* v464: a vistoria das demandas leva a quantidade dela */ total += qn;
               xm = poe(xm, 'E' + r2, nm); xm = poe(xm, 'F' + r2, qn);
             });
             total = p15(total);

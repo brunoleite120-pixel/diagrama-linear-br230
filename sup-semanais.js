@@ -311,7 +311,7 @@
     }
     if (D.lendo) return h + '<p class="sup-nota">Conferindo o que já chegou de cada contrato…</p>';
     if (D.erro) h += '<p class="sup-nota sup-falta">' + esc0(D.erro) + '</p>';
-    if (D.dec) h += '<p class="sup-nota sup-falta">Os contratos dos Produtos 14C, 14D e 14E da ' + rf.n + 'ª ainda não foram escolhidos: as fotos deles só entram na lista depois. <button type="button" class="btn small" data-s="pg" data-v="medsup">Escolher em Nossa medição ›</button></p>';   // v446
+    if (D.dec) h += '<p class="sup-nota sup-falta">As demandas do mês (P14C, P14D e P14E) da ' + rf.n + 'ª ainda não foram decididas: as fotos desses contratos só entram na lista depois. <button type="button" class="btn small" data-s="pg" data-v="medsup">Decidir em Nossa medição ›</button></p>';   // v446
     var tf = 0, lin = [], usados = {};
     D.l.forEach(function (d) {
       var J = junto(x, d.cid, d.n, rf.iso), sa = x.salvo(d.cid, rf.iso), lido = sm.some(function (r) { return r.cts[d.n]; }); if (!J.fotos.length && !J.serv.length && !sa) return;
