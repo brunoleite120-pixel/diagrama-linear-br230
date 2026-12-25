@@ -42,8 +42,12 @@ eq(D.manda([ct('aaaa', '15E'), ct('bbbb', '17C', 0)]), { '17C': 1 });
 eq(D.listaFicha('15E,17C,15E,xx,'), ['15E', '17C']); eq(D.listaFicha('14C,14E'), ['14C']); eq(D.listaFicha(null), []);
 eq(D.sugereFicha({ tipo: 'conserva', superficie: 'pavimentada' }).mes, ['01', '02', '05A', '08A']); eq(D.sugereFicha({ tipo: 'conserva' }).mes, ['01', '02', '05B', '08B']);
 eq(D.sugereFicha({ objeto: 'Construção de muro de contenção' }).dem, ['14C']); eq(D.sugereFicha({ objeto: 'Obra' }, '14D').dem, ['14D']); eq(D.sugereFicha(null), null);
+const NUNCA = ['14B', '15A', '15B', '15F', '15G', '15H', '16', '18E', '18F', '18G', '18H', '18I', '18J', '18K'];
 // sugestão: a inspeção subaquática depende de quem fez
 eq(D.sugere({ o: 'rod', lt: 'oae', f: 'lev' }), null); eq(D.sugere({ o: 'rod', lt: 'oae', f: 'lev', fez: 'emp' }).cod, '13'); eq(D.sugere({ o: 'rod', lt: 'oae', f: 'lev', fez: 'nos' }).cod, '14A');
 eq(D.sugere({ o: 'ct', f: 'obra' }, 'conserva').cod, '14E'); eq(D.sugere({ o: 'ct', f: 'proj' }, '14E').cod, '15E'); eq(D.sugere({ o: 'ct', f: 'topo', pts: 1 }, 'conserva').cod, '17C'); eq(D.sugere({ o: 'ct', f: 'topo', pts: 0 }, 'conserva').cod, '17B');
-for (const o of ['ct', 'rod']) for (const f of D.FEITO) for (const lt of D.LOCAL) for (const tc of ['pas', 'rdc', 'sinal', 'conserva', 'oae', '14C', '14D', '14E']) for (const fez of ['nos', 'emp']) { const r = D.sugere({ o, f: f[0], lt: lt[0], fez, pts: 1 }, tc); ok(r && D.NOMES[r.cod] && r.por, [o, f[0], lt[0], tc].join()); }
+for (const o of ['ct', 'rod']) for (const f of D.FEITO) for (const lt of D.LOCAL) for (const tc of ['pas', 'rdc', 'sinal', 'conserva', 'oae', '14C', '14D', '14E']) for (const fez of ['nos', 'emp']) { for (const pts of [0, 1]) { const r = D.sugere({ o, f: f[0], lt: lt[0], fez, pts }, tc); ok(r && r.por && (r.cod === '' || D.NOMES[r.cod]), [o, f[0], lt[0], tc].join()); ok(NUNCA.indexOf(r.cod) < 0, 'nunca medido não se sugere: ' + r.cod + ' ' + [o, f[0], lt[0], tc, pts].join()); } }
+// v466: por que não sugere; como se mede (Termo de Referência)
+eq(D.sugere({ o: 'ct', f: 'obra' }, 'pas').cod, ''); eq(D.sugere({ o: 'ct', f: 'proj', pts: 0 }, 'conserva').cod, ''); ok(/suprimir em 2022/.test(D.sugere({ o: 'ct', f: 'proj', pts: 0 }, 'conserva').por)); eq(D.sugere({ o: 'ct', f: 'proj', pts: 2 }, 'conserva').cod, '15E'); eq(D.sugere({ o: 'rod', lt: 'tre', f: 'proj', fez: 'emp' }).cod, ''); eq(D.sugere({ o: 'ct', f: 'proj' }, 'oae').cod, '');
+eq(D.sugereFicha({ objeto: 'Construção de passarela' }), null); ok(/por km/.test(D.MEDE['15I']) && /por km/.test(D.MEDE['15J']) && /metro/.test(D.MEDE['18A']) && /60%/.test(D.MEDE['15G'])); ok(Object.keys(D.CUIDA).every(c => D.NOMES[c] && NUNCA.indexOf(c) >= 0));
 console.log('demandas: ' + n + ' conferências, tudo certo');

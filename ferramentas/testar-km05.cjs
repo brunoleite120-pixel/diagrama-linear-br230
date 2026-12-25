@@ -1,5 +1,5 @@
 // v465: as regras dos km do P05A e do P05B (sup-km05.js), sem navegador. Uso: node ferramentas/testar-km05.cjs
-const assert = require('assert'), K = require('../sup-km05.js'); let n = 0; const ig = (a, b, m) => { assert.deepStrictEqual(a, b, m); n++; };
+const assert = require('assert'), K = require('../sup-km05.js'); let n = 0; const ch = b => b && b.A && b.B && !b.C ? Object.assign({}, b, { C: [], D: [] }) : b, ig = (a, b, m) => { assert.deepStrictEqual(a, ch(b), m); n++; };   // v466: o esperado da v465 ganha os dois do P08, vazios
 const ct = (id, a, b, o) => Object.assign({ id, kmIni: a, kmFim: b }, o || {}), nada = () => null;
 // limpar, juntar, somar
 ig(K.limpa(null), null); ig(K.limpa({ A: [], B: [] }), null); ig(K.limpa({ A: [['x', 1]] }), null, 'id errado');
@@ -46,4 +46,18 @@ ig(kk(G({ A: [['ct-8', 12.3], ['ct-9', 12.3]] })), ['A|ct-8', 'A|ct-9'], 'os doi
 ig(kk(G({ A: [['ct-8', 12.3], ['ct-6', 17.7]] })), [], 'sobrepostos, com o desconto feito'); ig(kk(G({ A: [['ct-8', 10], ['ct-6', 20]] })), [], 'o desconto no outro'); ig(kk(G({ A: [['ct-8', 12.3], ['ct-6', 20]] })), ['A|ct-6', 'A|ct-8'], 'sem o desconto');
 x = K.caso(D2['ct-9'], 'A', { A: [['ct-7', 10]] }, d2, null, id => id === 'ct-7'); ig(x.sem, [{ id: 'ct-7', p: 'A' }], 'saiu e não tem trecho: diz'); ig(kk(G({ A: [['ct-8', 12.3], ['ct-9', 0]] })), []); ig(kk(G(null)), []);
 ig(K.dobro({ A: [['ct-5', 10]] }, () => ct('ct-5', 400, 410), null), { 'A|ct-5': [{ id: 'ct-310', p: 'A' }] }, 'por cima da base'); ig(kk(K.dobro({ A: [['ct-5', 13]] }, () => ct('ct-5', 1000, 1012, { kmIniContrato: 0, kmFimContrato: 13 }), null)), [], 'a extensão do contrato é maior');
-console.log('km do P05A e do P05B: ' + n + ' conferências, tudo certo');
+// v466: o P08A conta os dois sentidos e o P08B um; os pares não se misturam
+x = K.caso(ct('ct-9', 1000, 1012.3), 'C', null, nada, null); ig([x.st, x.livre, x.sug], ['livre', 12.3, 24.6], 'P08A: 2 x'); ig(K.caso(ct('ct-9', 1000, 1012.3), 'D', null, nada, null).sug, 12.3, 'P08B: 1 x');
+ig(K.caso(ct('ct-9', 1000, 1012.3), 'A', null, nada, null).sug, 12.3, 'P05A: 1 x');
+x = K.caso(ct('ct-9', 379.6, 389.6), 'C', null, nada, null); ig([x.st, x.por.map(y => y.p)], ['contado', ['C', 'C']], 'já contado no P08A');
+x = K.caso(ct('ct-9', 995, 1005), 'C', null, nada, null); ig([x.st, x.livre, x.sug, x.por], ['parte', 5.2, 10.4, [{ id: 'ct-438', p: 'D', km: 4.8 }]], 'parte dele é do P08B');
+ig(K.caso(ct('ct-9', 1000, 1012.3), 'C', { A: [['ct-9', 12.3]] }, d2, null).st, 'livre', 'estar no P05A não tira do P08A');
+ig(K.caso(ct('ct-731', 0, 15.22, { kmLocal: true }), 'C', null, nada, null).sug, 30.44, 'a travessia não está nos km fixos do P08A'); ig(K.limpa({ A: [['ct-731', 15]] }), null); ig(K.limpa({ C: [['ct-731', 30.44]] }).C, [['ct-731', 30.44]]);
+ig(K.soma({ A: [['ct-9', 1]], C: [['ct-9', 24.6]] }, 'C'), 24.6); ig(K.une({ A: [['ct-9', 1]] }, { C: [['ct-9', 2]] }), { A: [['ct-9', 1]], B: [], C: [['ct-9', 2]], D: [] }, 'o da v465 com o da v466');
+ig(kk(G({ C: [['ct-8', 24.6]] })), [], '2 x a extensão não é dobro'); ig(kk(G({ C: [['ct-8', 24.6], ['ct-9', 24.6]] })), ['C|ct-8', 'C|ct-9']); ig(kk(G({ A: [['ct-8', 12.3]], C: [['ct-8', 24.6]] })), [], 'no P05A e no P08A não é dobro'); ig(kk(G({ C: [['ct-8', 24.6]], D: [['ct-8', 12.3]] })), ['C|ct-8', 'D|ct-8']);
+// até quando dá o saldo (números do Boletim da 46ª)
+ig(K.ultima(47, '2026-06', '2027-08-14'), 61); ig(K.ultima(47, '2026-06', ''), 0); ig(K.ultima(47, '2026-06', '2026-05-01'), 0); ig(K.ultima(47, '2026-06', '2026-06-30'), 47);
+const du = (a, b, c, d) => { const z = K.dura(a, b, c, d); return z && [z.ate, +z.resto.toFixed(2), +z.falta.toFixed(2), +z.sobra.toFixed(2), +z.mes.toFixed(2)]; };
+ig(du(6843.84 - 451.92, 451.92, 47, 61), [61, 65.04, 0, 65.04, 4.65], 'P05A'); ig(du(4746.78 - 451.92, 451.92, 47, 61), [56, 227.58, 2032.02, 0, 0], 'P06'); ig(du(12, 1, 47, 61), [59, 0, 2, 0, 0], 'P07');
+ig(du(0, 5, 47, 61), [47, 0, 70, 0, 0], 'acabou nesta'); ig(du(10, 0, 47, 61), null, 'sem quantidade no mês'); ig(du(100, 10, 47, 0), [57, 0, 0, 0, 0], 'sem o fim do contrato'); ig(du(30.000000001, 10, 47, 50), [50, 0, 0, 0, 0]); ig(du(-3, 10, 61, 61), [61, 0, 0, 0, 0]);
+console.log('km do P05A e do P05B, do P08A e do P08B: ' + n + ' conferências, tudo certo');

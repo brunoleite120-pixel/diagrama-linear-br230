@@ -1810,8 +1810,8 @@
       P14_K.forEach(function (k) {
         o[k] = [];
         (Array.isArray(x[k]) ? x[k] : []).forEach(function (y) {   // um contrato entra num produto só
-          if (!Array.isArray(y) || !p14Cid(y[0]) || us[y[0]] || typeof y[1] !== 'number' || !isFinite(y[1]) || y[1] < 0 || y[1] >= 1000) return;
-          us[y[0]] = 1; tem = true; o[k].push([y[0], p15(y[1])]);
+          if (!Array.isArray(y) || !p14Cid(y[0]) || us[y[0]] || (y[1] !== null && (typeof y[1] !== 'number' || !isFinite(y[1]) || y[1] < 0 || y[1] >= 1000))) return;   // v466: null = juntado, ainda sem a quantidade
+          us[y[0]] = 1; tem = true; o[k].push([y[0], y[1] === null ? null : p15(y[1])]);
         });
         var l = x.l && typeof x.l === 'object' ? x.l[k] : null; if (typeof l === 'number' && l > 0 && l < 100000 && Math.floor(l) === l) { o.l = o.l || {}; o.l[k] = l; }
       });
@@ -7410,8 +7410,8 @@
       ['PRODUTO 05B -4ª e 5ª ETAPA', function (sel, rd, k5) { return p15(256 + window.SupKm05.soma(k5, 'B')); }, 'km fixos: 437 (123) + 438 (133)'],
       ['PRODUTO 06 -2ª ADEQUAÇÃO', function () { return KM05A; }, 'km fixos: o mesmo do 05A'],
       ['PRODUTO 07 -2ª ADEQUAÇÃO', function (sel, rd) { return (sel['ct-424'] || []).length || ((rd && rd.mao) || []).some(function (x) { return x.c === 'ct-424'; }) ? 1 : 0; }, '1 mês quando a medição da Plenus (424) entra nesta'],
-      ['PRODUTO 08A -4ª e 5ª ETAPA', function () { return 873.4; }, 'km fixos: (180,10 + 174,30 + 82,30) × 2'],
-      ['PRODUTO 08B -4ª e 5ª ETAPA', function () { return 256; }, 'km fixos: 437 + 438']
+      ['PRODUTO 08A -4ª e 5ª ETAPA', function (sel, rd, k5) { return p15(873.4 + window.SupKm05.soma(k5, 'C')); }, 'km fixos: (180,10 + 174,30 + 82,30) × 2'],
+      ['PRODUTO 08B -4ª e 5ª ETAPA', function (sel, rd, k5) { return p15(256 + window.SupKm05.soma(k5, 'D')); }, 'km fixos: 437 + 438']
     ];
     // v419 (F1, proposta final T04 e T12; decisões D1 e D2 de 14/12): P09 e P14A pelas OAEs do mês. A medição guarda em dados.oae as OAEs
     // escolhidas para o P09 (com a área e de onde veio, na hora da escolha) e as inspeções para o P14A, e em que item do Boletim cada um entra
@@ -7494,7 +7494,7 @@
       o.mem = msMemLimpa(d.mem); if (!o.mem) delete o.mem;   // v442
       o.p14x = p14Limpa(d.p14x); if (!o.p14x) delete o.p14x;   // v446
       o.km5 = window.SupKm05.limpa(d.km5); if (!o.km5) delete o.km5;   // v465
-      o.dem = window.SupDem.limpa(d.dem); if (!o.dem) delete o.dem; if (d.dv === 464 || d.dv === DEM_V) o.dv = d.dv;   // v464: dv = a cópia é de uma versão que conhece as demandas
+      o.dem = window.SupDem.limpa(d.dem); if (!o.dem) delete o.dem; if (typeof d.dv === 'number' && d.dv >= 464 && d.dv <= DEM_V) o.dv = d.dv;   // v464: dv = a cópia é de uma versão que conhece as demandas
       o.eqp = msEqpLimpa(d.eqp); if (!o.eqp) delete o.eqp;   // v455
       var nm = function (v) { return typeof v === 'number' && isFinite(v) && v >= 0; };   // (Neon, v438) a escolha medido × levantado vai junto
       Object.keys(d.lev && typeof d.lev === 'object' ? d.lev : {}).forEach(function (l) {
@@ -7610,7 +7610,7 @@
       if (msOaeSig(a.oae) !== msOaeSig(b.oae)) q++;   // v419 (F1)
       if (p14Sig(a.p14x) !== p14Sig(b.p14x)) q++;   // v446
       if (a.dv && window.SupDem.sig(a.dem) !== window.SupDem.sig(b.dem)) q++;
-      if (a.dv >= 465 && window.SupKm05.sig(a.km5) !== window.SupKm05.sig(b.km5)) q++;   // v465   // v464: a cópia de uma versão antiga não sabe das demandas
+      if (a.dv >= 465 && window.SupKm05.sig(a.dv >= 466 ? a.km5 : k5So(a.km5, 5)) !== window.SupKm05.sig(a.dv >= 466 ? b.km5 : k5So(b.km5, 5))) q++;   // v465; v466: a cópia da v465 não sabe do P08   // v464: a cópia de uma versão antiga não sabe das demandas
       var ea = (msEqpLimpa(a.eqp) || {}).man || {}, eb = (msEqpLimpa(b.eqp) || {}).man || {}, cfE = 0; un(ea, eb).forEach(function (l) { if (JSON.stringify(ea[l] || null) !== JSON.stringify(eb[l] || null)) cfE++; });   // v455: decisões da comparação com a equipe
       var ma = msMemLimpa(a.mem) || {}, mb = msMemLimpa(b.mem) || {}; un(ma, mb).forEach(function (c) { if (JSON.stringify(ma[c] || null) !== JSON.stringify(mb[c] || null)) q++; });   // v442
       un(a.lev, b.lev).forEach(function (l) { if (JSON.stringify((a.lev || {})[l] || null) !== JSON.stringify((b.lev || {})[l] || null)) q++; });   // v437
@@ -7892,7 +7892,7 @@
       var ls = p14Lin(u, k), l = ((e.dados.p14x || {}).l || {})[k]; if (l != null && ls.some(function (b) { return b.l === l; })) return l;
       var c = ls.filter(function (b) { return b.qc > 0 && p14Saldo(b) > 1e-9; })[0] || ls.filter(function (b) { return b.qc > 0; })[0] || ls[0]; return c ? c.l : null;
     }
-    function p14Soma(e, k) { return p15((((e.dados.p14x || {})[k]) || []).reduce(function (a, y) { return a + y[1]; }, 0)); }
+    function p14Soma(e, k) { return p15((((e.dados.p14x || {})[k]) || []).reduce(function (a, y) { return a + (y[1] || 0); }, 0)); }
     function p14Km(c) { return c && c.kmIni != null && c.kmFim != null ? 'km ' + kmTxt(c.kmIni) + ' a ' + kmTxt(c.kmFim) : ''; }
     function p14Rot(cid) { var c = ctX(cid); return 'CT ' + (c ? numCt(c) : cid.replace('ct-', '')); }
     function p14Qtd(u, e) {
@@ -7902,6 +7902,17 @@
         p14Lin(u, k).forEach(function (b) { delete e.dados.k[b.l]; delete e.dados.cop[b.l]; });
         if (q && l != null) e.dados.k[l] = q;
       });
+    }
+    // v466: o que o Termo de Referência daria (valor medido da obra no mês ÷ valor total contratado). O site mostra ao lado da prática (1 por mês) e não preenche
+    function p14Conta(cid, ref) {   // { st: 'ok' | 'lendo' | 'erro' | 'semmed' | 'semvalor', v, t, f }
+      var c = ctX(cid), o = { st: 'ok', v: 0, t: null, f: null }; if (!c) { o.st = 'semvalor'; return o; }
+      var ms = ((msD && msD.constr) || []).filter(function (m) { return m.c === cid && String(m.ref || '').slice(0, 7) === String(ref).slice(0, 7) && typeof m.total === 'number'; });
+      if (!ms.length) { o.st = 'semmed'; return o; }
+      o.v = r2(ms.reduce(function (a, m) { return a + m.total; }, 0)); var fx = fichaSiac(c);   // o valor vigente do SIAC (com os aditivos); sem ele, o do cadastro
+      if (!fx && !pvDados[cid] && !pvErr[cid] && api.medLer) { pvCarrega(cid); o.st = 'lendo'; return o; }
+      o.t = fx && Number(fx.pi_vigente) > 0 ? Number(fx.pi_vigente) : pvPi(c); if (o.t == null && !fx && pvErr[cid]) { o.st = 'erro'; return o; }
+      if (!(o.t > 0)) { o.st = 'semvalor'; return o; }
+      o.f = o.v / o.t; return o;
     }
     function p14Mem(e, k) {   // a linha do contrato na memória de cálculo; o que a pessoa escreveu (descrição e outras linhas) fica
       var v = e.dados.p14x[k], x = msMemObj(e, k), z;
@@ -7925,8 +7936,9 @@
       var nv = p14Copia(e), k, u = msUlt();
       if (t.hasAttribute('data-p14q')) {
         var pq = t.getAttribute('data-p14q').split('|'), y4 = (nv[k = pq[0]] || []).filter(function (y) { return y[0] === pq[1]; })[0], q4 = kmN(t.value); if (!y4) return;
-        if (q4 == null || !isFinite(q4) || q4 < 0 || q4 >= 1000) { t.value = qtd(y4[1]); api.toast('Quantidade inválida: use número com vírgula (ex.: 0,5). Com 0, o relatório sai sem ser medido.', 5000); return; }
-        y4[1] = p15(q4);
+        if (q4 == null) { if (y4[1] === null) return; y4[1] = null; }   // v466: apagar volta a ficar sem quantidade
+        else if (!isFinite(q4) || q4 < 0 || q4 >= 1000) { t.value = y4[1] === null ? '' : qtd(y4[1]); api.toast('Quantidade inválida: use número com vírgula (ex.: 0,5). Com 0, o relatório sai sem ser medido.', 5000); return; }
+        else y4[1] = p15(q4);
       } else {
         k = t.getAttribute('data-p14l'); var l4 = Number(t.value); if (!nv[k] || !u || !p14Lin(u, k).some(function (b) { return b.l === l4; })) return;
         nv.l = nv.l || {}; nv.l[k] = l4;
@@ -7939,7 +7951,7 @@
       if (!dmTl) dmTl = window.SupDem.tela({
         esc: esc, qtd: qtd, qtdMais: function (v) { return Math.abs(v - Math.round(v * 1e4) / 1e4) > 1e-9 ? String(Math.round(v * 1e8) / 1e8).replace('.', ',') : qtd(v); }, dinheiro: dinheiro, kmN: kmN, kmTxt: kmTxt, p15: p15, r2: r2, valorItem: valorItem, ordinal: ordinal, mesSoma: mesSoma, pCod: pCod,
         lista: lista, ctX: ctX, numCt: numCt, ctCor: ctCorDe, podeCt: function (c, iso) { return c.id !== 'ct-393' && !!n3(c) && !ctSaiu(c, iso); }, tec: function (cid) { return TEC_CTS[cid] || ''; },
-        p14Km: p14Km, p14Limpa: p14Limpa, p14Copia: p14Copia, p14Muda: p14Muda, p14Item: p14Item, p14Lin: p14Lin, H: demH, der: demDer, naFicha: demFicha, marcaFicha: demMarca, muda: demMuda, dispensa: demDispensa, oaes: demOaes,
+        p14Km: p14Km, p14Limpa: p14Limpa, p14Copia: p14Copia, p14Muda: p14Muda, p14Item: p14Item, p14Lin: p14Lin, p14Conta: p14Conta, refNome: refNome, H: demH, der: demDer, naFicha: demFicha, marcaFicha: demMarca, muda: demMuda, dispensa: demDispensa, oaes: demOaes,
         oaeAntes: oaeAntes, numUnico: numUnico, oaeNoMes: function (e, k) { return !!(e.dados.oae && (e.dados.oae.p14 || []).some(function (x) { return x.k === k; })); }, naoAplica: function (cod, iso) { var x = extDe(cod === '14A' ? '14A-F' : cod, iso); return !!(x && x.aplica === false); },
         ult: msUlt, edita: msEdita, itens: function (u, e) { return msConta(u, e.dados).itens; }, gravando: function () { return msGrav; }, toast: api.toast, desenha: function () { desenha('manter'); },
         mostra: function (q) { var x = f && f.querySelector(q); if (x) x.scrollIntoView({ block: 'nearest' }); }
@@ -7964,7 +7976,8 @@
     // o que falta confirmar na medição aberta (a conta é a mesma na tela, no Painel e ao fechar)
     function demPend(n) {
       var x = msR && msR.n === n ? msR : medN(n); if (!(n > 46) || !x || (x !== msR && x.estado !== 'rascunho')) return [];
-      return demDer(n, x.ref, x.dados).map(function (z) { return 'P' + z.cod + ' do ' + dmTela().rotCt(z.ct); }).concat(window.SupDem.semNumero((x.dados || {}).dem).map(function (d) { return 'P' + d.cod + ' (' + dmTela().origem(d) + ')'; }));
+      var v4 = p14Limpa((x.dados || {}).p14x), s4 = []; P14_K.forEach(function (k) { ((v4 && v4[k]) || []).forEach(function (y) { if (y[1] === null) s4.push('P' + k + ' do ' + dmTela().rotCt(y[0])); }); });   // v466
+      return demDer(n, x.ref, x.dados).map(function (z) { return 'P' + z.cod + ' do ' + dmTela().rotCt(z.ct); }).concat(s4,window.SupDem.semNumero((x.dados || {}).dem).map(function (d) { return 'P' + d.cod + ' (' + dmTela().origem(d) + ')'; }));
     }
     function demQtd(u, e, ks) {   // k guarda a soma no item de cada produto: quem lê k (um aparelho com a versão antiga, a comparação) vê o mesmo número
       var its = (u.dados && u.dados.itens) || [], dm = window.SupDem.mapa(its, e.dados.dem, demH(its, e.dados)); e.dados.k = e.dados.k || {}; e.dados.cop = e.dados.cop || {};
@@ -8130,17 +8143,29 @@
     // só vale para aqueles números: se o ICM ou a quantidade mudarem, o site pergunta de novo.
     var MS_LEV = { A: { tipo: 'pav', prod: '08A', tre: [[308.4, 390.7, 164.6], [390.7, 570.8, 360.2], [571.2, 745.5, 348.6]] }, B: { tipo: 'npav', prod: '08B', fix: { 'ct-437': 123, 'ct-438': 133 } } }, msLevAb = null, msLevTx = null;
     function msLevDe(it) { var m = it && msRegra(it) && /^PRODUTO\s*0?8([AB])(?![A-Z0-9])/i.exec(String(it.d || '').trim()); return m ? MS_LEV[m[1].toUpperCase()] : null; }
+    function icmPronto(iso, tipo) {   // 'ok' | 'lendo' | 'erro' | 'sem' (o mês não foi importado)
+      if (icmListaErr || icmMesErr[iso] && !icmMes[iso]) return 'erro';
+      if (!icmLista) { icmCarregaLista(); return 'lendo'; }
+      if (!icmTem(iso, tipo)) return 'sem';
+      if (!icmMes[iso]) { icmCarregaMes(iso); return 'lendo'; }
+      return 'ok';
+    }
+    // v466: os km levantados de um contrato que nenhum outro já contou (ja = as linhas contadas); primeiro os fixos, depois os novos confirmados, por fim os que esperam
+    function icm8Km(iso, c, tipo, ja) { return r2(icmRes((icmLinhasCt(iso, c, tipo) || []).filter(function (x) { var k = x[0] + '|' + Math.round(icmLo(x) * 100) + '|' + Math.round(icmHi(x) * 100); if (ja[k]) return false; ja[k] = 1; return true; })).tot); }
+    function icm8Novo(iso, L, p, id) { return !window.SupKm05.BASE[p][id] && relCts(L.prod, iso).indexOf(id) >= 0; }
+    function icm8Ord(iso, L, p, t) {
+      var g = [[], [], []]; icmCts(L.tipo, iso).forEach(function (c) { g[!icm8Novo(iso, L, p, c.id) ? 0 : window.SupKm05.acha(t, p, c.id) > 0 ? 1 : 2].push(c); }); return g[0].concat(g[1], g[2]);
+    }
     function msLev(ref, it) {   // { st: 'ok' | 'lendo' | 'erro' | 'sem', km, cts }
       var L = msLevDe(it); if (!L) return null;
       var iso = String(ref).slice(0, 7) + '-01', o = { L: L, iso: iso, km: 0, cts: [], st: 'ok' };
-      if (icmListaErr || icmMesErr[iso] && !icmMes[iso]) { o.st = 'erro'; return o; }
-      if (!icmLista) { icmCarregaLista(); o.st = 'lendo'; return o; }
-      if (!icmTem(iso, L.tipo)) { o.st = 'sem'; return o; }
-      if (!icmMes[iso]) { icmCarregaMes(iso); o.st = 'lendo'; return o; }
-      var ja = {};
-      icmCts(L.tipo, iso).forEach(function (c) {
-        var l = (icmLinhasCt(iso, c, L.tipo) || []).filter(function (x) { var k = x[0] + '|' + Math.round(icmLo(x) * 100) + '|' + Math.round(icmHi(x) * 100); if (ja[k]) return false; ja[k] = 1; return true; });
-        var q = r2(icmRes(l).tot); o.cts.push({ c: c, km: q }); o.km += q;
+      o.st = icmPronto(iso, L.tipo); if (o.st !== 'ok') return o;
+      var ja = {}, K = window.SupKm05, p = L === MS_LEV.A ? 'C' : 'D', t5 = k5TotN(mesMed(iso)); o.esp = [];
+      icm8Ord(iso, L, p, t5).forEach(function (c) {
+        var q = icm8Km(iso, c, L.tipo, ja);
+        // v466: o contrato novo só conta no levantado até os km confirmados: senão "Medir o levantado" o somaria sem ninguém confirmar
+        if (icm8Novo(iso, L, p, c.id)) { var d5 = K.acha(t5, p, c.id) || 0; if (!(d5 > 0)) { if (q) o.esp.push({ c: c, km: q }); return; } q = Math.min(q, d5); }
+        o.cts.push({ c: c, km: q }); o.km += q;
       });
       o.km = r2(o.km); return o;
     }
@@ -8172,7 +8197,7 @@
       var x = msLevEsc(e.dados, it, v), bV = '<button type="button" class="btn small" data-s="ms-lev-icm">Ver o ICM de ' + mes + '</button>';
       if (x && msLevAb !== it.l) return lin(' neu', '<p><b>Mantidos ' + qtd(it.k) + ' km; levantados em ' + mes + ': ' + qtd(v.km) + '.</b> Motivo: ' + esc(x.mot) + '</p>' + (pode ? '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="ms-lev-mot" data-l="' + it.l + '">Mudar</button></div>' : ''));
       var cab = v.st === 'sem' ? '<p><b>O levantamento de ' + mes + ' não está no site.</b> O ' + v.L.prod + ' mede ' + qtd(it.k) + ' km. Importe a planilha do ICMWeb, ou mantenha e diga por quê.</p>'
-        : '<p><b>Levantado em ' + mes + ': ' + qtd(v.km) + ' km, ' + qtd(r2(it.k - v.km)) + ' a menos que o medido.</b> ' + esc(msLevTre(v)) + '.</p>';
+        : '<p><b>Levantado em ' + mes + ': ' + qtd(v.km) + ' km, ' + qtd(r2(it.k - v.km)) + ' a menos que o medido.</b> ' + esc(msLevTre(v)) + '.' + (v.esp.length ? ' Fora desta conta: ' + esc(v.esp.map(function (x) { return qtd(x.km) + ' km do ' + ctCurto(x.c.id); }).join(' e ')) + ', que não ' + (v.esp.length > 1 ? 'estão somados' : 'está somado') + ' ao ' + v.L.prod + '.' : '') + '</p>';
       if (!pode) return lin('', cab);
       if (msLevAb === it.l) {
         var at = msLevTx != null ? msLevTx : ((e.dados.lev || {})[it.l] || {}).mot || '';
@@ -8201,16 +8226,30 @@
     }
     function k5Tot(u, d) { return window.SupKm05.une(k5Do(u), d && d.km5); }
     function k5TotN(n) { var x = msR && msR.n === n ? msR : null, b; if (x) return k5Tot(msBase(n - 1), x.dados); b = msD && msBase(n); return b && b.n === n ? k5Do(b) : null; }
-    function k5Foi(ref) { var iso = String(ref).slice(0, 7) + '-01', m = { A: relCts('05A', iso), B: relCts('05B', iso) }; return function (id, p) { return !ctX(id) || m[p].indexOf(id) < 0; }; }   // o contrato já não está no produto
+    function k5Nm(p) { return 'P' + window.SupKm05.NM[p]; }
+    function k5So(x, g) { x = window.SupKm05.limpa(x); if (!x) return null; window.SupKm05.PR.forEach(function (p) { if ((/[AB]/.test(p) ? 5 : 8) !== g) x[p] = []; }); return window.SupKm05.limpa(x); }   // só os do P05 (5) ou só os do P08 (8)
+    function k5Foi(ref) { var iso = String(ref).slice(0, 7) + '-01', m = {}; window.SupKm05.PR.forEach(function (p) { m[p] = relCts(window.SupKm05.NM[p], iso); }); return function (id, p) { return !ctX(id) || m[p].indexOf(id) < 0; }; }   // o contrato já não está no produto
     function k5Larga(id) { if (k5Ab) delete k5Ab[id]; if (k5Tx) delete k5Tx[id]; }
     function k5Dig() { return Object.keys(k5Tx || {}).filter(function (id) { return String(k5Tx[id]).trim() && k5Campo(id); })[0] || ''; }   // número digitado e ainda não confirmado
     function k5Dobro(tot) { return window.SupKm05.dobro(tot, ctX, k5Km); }
     function k5Km(km, c) { var v = k5Conv(c); return v ? v(km) : null; }   // cada contrato na régua da versão do SNV dele
-    function k5De(it) { var m = it && msRegra(it) && /^PRODUTO 05([AB]) -4ª/.exec(it.d); return m ? m[1] : ''; }
+    function k5De(it) { var m = it && msRegra(it) && /^PRODUTO 0([58])([AB]) -4ª/.exec(it.d); return m ? m[1] === '5' ? m[2] : m[2] === 'A' ? 'C' : 'D' : ''; }
+    // v466: o P08A e o P08B só somam o contrato novo com o ICM do trecho levantado no mês: { st: 'ok' | 'lendo' | 'erro' | 'sem', km: o levantado no trecho dele, liv: a parte que nenhum outro conta } (null = P05)
+    function k5Icm(c, p, ref, tot) {
+      var L = p === 'C' ? MS_LEV.A : p === 'D' ? MS_LEV.B : null; if (!L || !c) return null; var iso = String(ref).slice(0, 7) + '-01', st = icmPronto(iso, L.tipo);
+      var o = { st: st, km: 0, liv: 0 }, ja = {}; if (st !== 'ok') return o;
+      o.km = icm8Km(iso, c, L.tipo, {}); if (!o.km) return o;
+      icm8Ord(iso, L, p, tot).forEach(function (x) { if (x.id !== c.id && (!icm8Novo(iso, L, p, x.id) || window.SupKm05.acha(tot, p, x.id) > 0)) icm8Km(iso, x, L.tipo, ja); });
+      o.liv = icm8Km(iso, c, L.tipo, ja); return o;
+    }
     function k5Conv(c) { var R = window.SNV_CONVERSAO, v = R && R.versao(c.snvVersao); return v ? v.paraSite : null; }
     function k5Caso(c, p, tot, ref) { return window.SupKm05.caso(c, p, tot, ctX, k5Km, k5Foi(ref)); }
+    function k5Sug(c, p, tot, ref) {   // v466: { S: o caso, ic: o levantado, ch: a sugestão pelo trecho, so: levantado só em parte }; S.sug = o que o cartão sugere somar
+      var S = c ? k5Caso(c, p, tot, ref) : { st: 'semkm', por: [], sem: [], vel: [] }, ic = k5Icm(c, p, ref, tot), r = { S: S, ic: ic, ch: S.sug, so: false };
+      if (ic && S.sug && ic.liv < S.sug - 0.5) { r.so = true; S.sug = ic.liv; } return r;
+    }
     function k5Lista(ref, tot, eu, p) {   // os contratos fora da base: os que estão no produto (a ficha diz) e os que saíram dele com km ainda somado
-      var K = window.SupKm05, iso = String(ref).slice(0, 7) + '-01', no = relCts('05' + p, iso).filter(function (id) { return id !== 'ct-393' && !K.BASE[p][id] && ctX(id); });
+      var K = window.SupKm05, iso = String(ref).slice(0, 7) + '-01', no = relCts(K.NM[p], iso).filter(function (id) { return id !== 'ct-393' && !K.BASE[p][id] && ctX(id); });
       return no.map(function (id) { return { c: ctX(id), id: id, km: K.saiu(tot, p, id) ? null : K.acha(tot, p, id), aqui: K.acha(eu, p, id) != null }; })   // tirado quando saiu e agora de volta: pergunta de novo
        
         .concat((tot && tot[p] || []).filter(function (y) { return y[1] > 0 && no.indexOf(y[0]) < 0; }).map(function (y) { return { c: ctX(y[0]), id: y[0], km: y[1], saiu: true, fora: !ctX(y[0]) && !api.pode() }; }));   // fora: quem só lê pode não ter o contrato liberado
@@ -8218,19 +8257,19 @@
     function k5Pend(n) {   // { falta, saiu, dobro } da medição aberta, para as listas do que falta
       var o = { falta: [], saiu: [], dobro: [] }, x = msR && msR.n === n ? msR : medN(n); if (!(n > 46) || !msD || !x || (x !== msR && x.estado !== 'rascunho')) return o;
       var b = msBase(n - 1), t = k5Tot(b, x.dados);
-      ['A', 'B'].forEach(function (p) { k5Lista(x.ref, t, x.dados && x.dados.km5, p).forEach(function (y) { if (y.fora) return; if (y.saiu) o.saiu.push(ctCurto(y.id) + ' (' + qtd(y.km) + ' km no P05' + p + ')'); else if (y.km == null) o.falta.push(ctCurto(y.id) + ' no P05' + p); }); });
-      var D = k5Dobro(t), ja = {}; Object.keys(D).forEach(function (k) { D[k].forEach(function (y) { var a = [k, y.p + '|' + y.id].sort(); if (ja[a]) return; ja[a] = 1; o.dobro.push(a.map(function (z) { return ctCurto(z.slice(2)) + ' no P05' + z[0]; }).join(' e ')); }); });
+      window.SupKm05.PR.forEach(function (p) { k5Lista(x.ref, t, x.dados && x.dados.km5, p).forEach(function (y) { if (y.fora) return; if (y.saiu) o.saiu.push(ctCurto(y.id) + ' (' + qtd(y.km) + ' km no ' + k5Nm(p) + ')'); else if (y.km == null) { var ic = k5Icm(y.c, p, x.ref, t); if (!ic || ic.liv > 0) o.falta.push(ctCurto(y.id) + ' no ' + k5Nm(p)); } }); });   // v466: sem o ICM do trecho no mês, não há o que confirmar
+      var D = k5Dobro(t), ja = {}; Object.keys(D).forEach(function (k) { D[k].forEach(function (y) { var a = [k, y.p + '|' + y.id].sort(); if (ja[a]) return; ja[a] = 1; o.dobro.push(a.map(function (z) { return ctCurto(z.slice(2)) + ' no ' + k5Nm(z[0]); }).join(' e ')); }); });
       return o;
     }
-    function k5Nota(t, it) { var p = k5De(it), l = p && t ? t[p].filter(function (y) { return y[1] > 0; }) : []; return l.map(function (y) { return ' + ' + qtd(y[1]) + ' do ' + ctCurto(y[0]); }).join(''); }
+    function k5Nota(t, it) { var p = k5De(it), l = p && t ? (t[p] || []).filter(function (y) { return y[1] > 0; }) : []; return l.map(function (y) { return ' + ' + qtd(y[1]) + ' do ' + ctCurto(y[0]); }).join(''); }
     function k5Quem(l) {   // "8,7 km no CT 558 e 2 km no CT 310 (P05B)"
-      return l.map(function (x) { return kmTxt(x.km) + ' km no ' + ctCurto(x.id) + ' (P05' + x.p + ')'; }).join(' e ');
+      return l.map(function (x) { return kmTxt(x.km) + ' km no ' + ctCurto(x.id) + ' (' + k5Nm(x.p) + ')'; }).join(' e ');
     }
     function k5Cx(u, e, c, it, pode) {
       var p = e.n > 46 ? k5De(it) : ''; if (!p) return '';
-      var tr = msGrav ? ' data-trav-grav disabled' : '', prod = 'P05' + p, D = k5Dobro(c.km5t);
+      var tr = msGrav ? ' data-trav-grav disabled' : '', prod = k5Nm(p), D = k5Dobro(c.km5t), vzs = window.SupKm05.X[p];
       return k5Lista(e.ref, c.km5t, e.dados.km5, p).map(function (y) {
-        var id = p + '|' + y.id, at = ' data-p="' + p + '" data-c="' + esc(y.id) + '"', nome = esc(ctCurto(y.id)), S = y.c ? k5Caso(y.c, p, c.km5t, e.ref) : { st: 'semkm', por: [], sem: [], vel: [] }, ab = !!(k5Ab && k5Ab[id]), dig = k5Tx && k5Tx[id] != null ? k5Tx[id] : null; if (!api.pode()) S.sem = S.sem.filter(function (x) { return ctX(x.id); });
+        var id = p + '|' + y.id, at = ' data-p="' + p + '" data-c="' + esc(y.id) + '"', nome = esc(ctCurto(y.id)), G = k5Sug(y.c, p, c.km5t, e.ref), S = G.S, ab = !!(k5Ab && k5Ab[id]), dig = k5Tx && k5Tx[id] != null ? k5Tx[id] : null; if (!api.pode()) S.sem = S.sem.filter(function (x) { return ctX(x.id); });
         var bt = function (a, t, cl, km) { return '<button type="button" class="btn small' + (cl || '') + '" data-s="ms-k5-' + a + '"' + at + (km != null ? ' data-km="' + km + '"' : '') + tr + '>' + t + '</button>'; };
         var lin = function (cl, h) { return '<tr class="sup-ms-lev"><td colspan="5"><div class="sup-ms-lcx' + cl + '" data-k5c="' + esc(id) + '">' + h + '</div></td></tr>'; };
         var tre = S.fx ? 'km ' + kmTxt(S.fx[0]) + ' a ' + kmTxt(S.fx[1]) + (S.fx[2] ? ' da travessia de Altamira' : '') : '';
@@ -8239,18 +8278,20 @@
         if (y.fora) return lin(' neu', '<p><b>' + nome + ': ' + qtd(y.km) + ' km somados ao ' + prod + '.</b> O contrato não está liberado para este acesso.</p>');
         if (y.saiu) return lin('', '<p><b>O ' + nome + ' não está mais no ' + prod + ', mas ' + qtd(y.km) + ' km dele continuam somados.</b> Se o trecho saiu, tire os km.</p>' + (pode ? '<div class="sup-ms-lb">' + bt('tira', 'Tirar os ' + qtd(y.km) + ' km') + '</div>' : ''));
         if (y.km != null && !ab) {
-          var dd = D[id]; return lin(dd ? '' : ' neu', '<p><b>' + nome + ': ' + (y.km ? qtd(y.km) + ' km somados ao ' + prod : 'não soma km ao ' + prod) + '.</b> ' + (y.aqui ? 'Confirmado nesta medição.' : 'Vem da medição anterior.') + (tre ? ' Trecho: ' + tre + '.' : '') + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-k5-ab"' + at + tr + ' aria-label="Mudar os km do ' + nome + '">Mudar</button>' : '') + '</p>' + (dd ? '<p class="sup-falta">Este trecho também é contado no ' + esc(dd.map(function (x) { return ctCurto(x.id) + ' (P05' + x.p + ')'; }).join(' e no ')) + ': como está, mede em dobro. Confira os dois.</p>' : '') + (y.km ? preso : ''));
+          var dd = D[id]; return lin(dd ? '' : ' neu', '<p><b>' + nome + ': ' + (y.km ? qtd(y.km) + ' km somados ao ' + prod : 'não soma km ao ' + prod) + '.</b> ' + (y.aqui ? 'Confirmado nesta medição.' : 'Vem da medição anterior.') + (tre ? ' Trecho: ' + tre + '.' : '') + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-k5-ab"' + at + tr + ' aria-label="Mudar os km do ' + nome + '">Mudar</button>' : '') + '</p>' + (dd ? '<p class="sup-falta">Este trecho também é contado no ' + esc(dd.map(function (x) { return ctCurto(x.id) + ' (' + k5Nm(x.p) + ')'; }).join(' e no ')) + ': como está, mede em dobro. Confira os dois.</p>' : '') + (y.km ? preso : ''));
         }
+        var ic = G.ic, so = G.so, chS = G.ch, mI = MESES[Number(String(e.ref).slice(5, 7)) - 1];
+        if (ic && y.km == null && !(ic.liv > 0)) return lin(' neu', '<p><b>' + nome + ' no ' + prod + ':</b> ' + (ic.st === 'lendo' ? 'lendo o levantamento de ' + mI + '…' : ic.st === 'erro' ? 'não deu para ler o levantamento de ' + mI + '.' : ic.st === 'sem' ? 'o levantamento de ' + mI + ' ainda não está no site. Nada é somado sem ele.' : ic.km > 0 ? 'o que foi levantado em ' + mI + ' no trecho dele já conta em outro contrato' + (S.por.length ? ': ' + esc(k5Quem(S.por)) + '. Então nada é somado neste mês.' : ', então nada é somado neste mês.') : S.st === 'semkm' ? 'a ficha dele não tem um trecho, e sem isso o site não acha o levantamento. Nada é somado.' : 'o trecho dele não foi levantado em ' + mI + ', então nada é somado neste mês.') + '</p>');
         var h = '<p><b>' + (y.km != null ? 'Km do ' : 'Contrato novo no ' + prod + ': ') + nome + (y.km != null ? ' no ' + prod : '') + '.</b> ' + (tre ? 'Trecho: ' + tre + '. ' : '') + (
           S.st === 'semkm' ? 'A ficha do contrato não tem um trecho que o site consiga comparar' + (S.ext != null ? ' (o contrato tem ' + qtd(S.ext) + ' km)' : '') + '. Confira se ele já é medido em outro contrato e digite os km.'
           : S.st === 'contado' ? 'Todo ele já é contado: ' + esc(k5Quem(S.por)) + '. Somar mediria duas vezes.'
-          : S.st === 'parte' ? 'Uma parte já é contada: ' + esc(k5Quem(S.por)) + '. Sobram ' + qtd(S.livre) + ' km.'
-          : S.sem.length ? 'Os outros contratos com trecho na ficha não contam este.' : 'Nenhum outro contrato do P05A ou do P05B conta este trecho.') +
-          (S.sem.length ? ' <b>Não dá para comparar com o ' + esc(S.sem.map(function (x) { return ctCurto(x.id) + ' (P05' + x.p + ')'; }).join(' e o ')) + '</b>, que já soma km e está sem trecho na ficha: confira antes de somar.' : '') +
-          (S.vel.length ? ' O ' + esc(S.vel.map(function (x) { return ctCurto(x.id) + ' (P05' + x.p + ')'; }).join(' e o ')) + ' saiu do produto e ainda soma km deste trecho: tire os dele também.' : '') + '</p>' + (y.km == null ? '<p class="sup-cinza">Nada é somado até confirmar. O que ficar decidido vale também para as próximas medições.</p>' : '') + preso;
+          : S.st === 'parte' ? 'Uma parte já é contada: ' + esc(k5Quem(S.por)) + '. Sobram ' + qtd(S.livre) + ' km de estrada.'
+          : S.sem.length ? 'Os outros contratos com trecho na ficha não contam este.' : 'Nenhum outro contrato do ' + (/[AB]/.test(p) ? 'P05A ou do P05B' : 'P08A ou do P08B') + ' conta este trecho.') + (chS && p === 'C' ? ' No P08A contam os dois sentidos: ' + qtd(r2(chS / vzs)) + ' × 2 = ' + qtd(chS) + ' km.' : '') + (ic && ic.liv > 0 ? (so ? ' <b>Só ' + qtd(ic.liv) + ' km foram levantados em ' + mI + '.</b> A sugestão fica no levantado.' : ' Levantado em ' + mI + ': ' + qtd(ic.liv) + ' km.') : '') +
+          (S.sem.length ? ' <b>Não dá para comparar com o ' + esc(S.sem.map(function (x) { return ctCurto(x.id) + ' (' + k5Nm(x.p) + ')'; }).join(' e o ')) + '</b>, que já soma km e está sem trecho na ficha: confira antes de somar.' : '') +
+          (S.vel.length ? ' O ' + esc(S.vel.map(function (x) { return ctCurto(x.id) + ' (' + k5Nm(x.p) + ')'; }).join(' e o ')) + ' saiu do produto e ainda soma km deste trecho: tire os dele também.' : '') + '</p>' + (y.km == null ? '<p class="sup-cinza">Nada é somado até confirmar. O que ficar decidido vale também para as próximas medições.</p>' : '') + (S.sug && y.km == null ? sdSoma(e, it, S.sug, prod) : '') + preso;
         if (!pode) return lin('', h);
         if (ab || S.st === 'semkm') {
-          return lin('', h + '<label class="sup-k5-l">Quantos km somar <input data-k5="' + esc(id) + '" inputmode="decimal" autocomplete="off" value="' + esc(dig != null ? dig : y.km != null ? qtd(y.km) : S.sug ? qtd(S.sug) : '') + '"' + tr + '></label>' +
+          return lin('', h + '<label class="sup-k5-l">Quantos km somar' + (p === 'C' ? ' (já com os dois sentidos)' : '') + ' <input data-k5="' + esc(id) + '" inputmode="decimal" autocomplete="off" value="' + esc(dig != null ? dig : y.km != null ? qtd(y.km) : S.sug ? qtd(S.sug) : '') + '"' + tr + '></label>' +
             '<div class="sup-ms-lb">' + bt('ok', 'Confirmar', ' primary') + (y.km === 0 ? '' : bt('zero', 'Não somar')) + (ab ? bt('nao', 'Cancelar') : '') + '</div>');
         }
         return lin('', h + '<div class="sup-ms-lb">' + (S.sug ? bt('soma', 'Somar ' + qtd(S.sug) + ' km' + rs(S.sug), ' primary', S.sug) + bt('ab', 'Outro número') + bt('zero', 'Não somar') : bt('zero', 'Não somar', ' primary') + bt('ab', 'Outro número')) + '</div>');
@@ -8261,30 +8302,52 @@
       if (a === 'ms-k5-nao') { k5Larga(id); desenha('manter'); return; }
       if (a === 'ms-k5-ab') { k5Larga(id); (k5Ab = k5Ab || {})[id] = 1; desenha('manter'); var i0 = k5Campo(id); if (i0) { i0.focus(); i0.select(); } return; }
       var tot = k5Tot(u, e.dados), c = ctX(cid), S = c ? k5Caso(c, p, tot, e.ref) : null, km = 0;
-      if (a === 'ms-k5-soma') km = S ? S.sug : null;
+      if (a === 'ms-k5-soma') { km = c ? k5Sug(c, p, tot, e.ref).S.sug : null; if (!km) return; }   // o mesmo número do botão
       if (a === 'ms-k5-ok') {
         var i = k5Campo(id), t = i ? i.value.trim() : ''; km = t ? kmN(t) : NaN;
         if (!isFinite(km) || km == null || km < 0 || km > K.TETO) { api.toast('Digite os km com vírgula (ex.: 12,30), ou toque em Não somar.', 4500); if (i) i.focus(); return; }
         km = r2(km);
-        if (S && S.fx && km > S.livre + 0.05 && km > (S.st === 'livre' ? S.sug : S.livre) + 0.05 && !window.confirm((S.por.length ? 'Do trecho, só ' + qtd(S.livre) + ' km ainda não são contados: ' + k5Quem(S.por) + '. Somar ' + qtd(km) + ' km mede em dobro.' : 'O trecho do contrato tem ' + qtd(S.sug) + ' km, e o número digitado é ' + qtd(km) + '.') + ' Confirmar assim mesmo?')) return;
+        var lv5 = S ? r2(S.livre * K.X[p]) : 0;   // v466: no P08A, os dois sentidos
+        if (S && S.fx && km > lv5 + 0.05 && km > (S.st === 'livre' ? S.sug : lv5) + 0.05 && !window.confirm((S.por.length ? 'Do trecho, só ' + qtd(lv5) + ' km' + (p === 'C' ? ' (nos dois sentidos)' : '') + ' ainda não são contados: ' + k5Quem(S.por) + '. Somar ' + qtd(km) + ' km mede em dobro.' : 'O trecho do contrato tem ' + qtd(S.sug) + ' km' + (p === 'C' ? ' nos dois sentidos' : '') + ', e o número digitado é ' + qtd(km) + '.') + ' Confirmar assim mesmo?')) return;
+        var i8 = S && km <= lv5 + 0.05 ? k5Icm(c, p, e.ref, tot) : null;
+        if (i8 && i8.st === 'ok' && km > i8.liv + 0.5 && !window.confirm('Só ' + qtd(i8.liv) + ' km do trecho foram levantados neste mês, e o número digitado é ' + qtd(km) + '. Confirmar assim mesmo?')) return;   // v466
       }
       if (km == null) return;
       var tira = a === 'ms-k5-tira', her = K.acha(k5Do(u), p, cid) > 0;   // tirar o que veio da anterior pede o 0 (marcado); o que só esta decidiu, apaga a decisão
       e.dados.km5 = K.poe(e.dados.km5, p, cid, tira && !her ? null : km, tira ? 's' : ''); if (!e.dados.km5) delete e.dados.km5;
       k5Larga(id); msSujo = true; desenha('manter');
       var it = msConta(u, e.dados).itens.filter(function (x) { return k5De(x) === p; })[0];
-      api.toast((km ? qtd(km) + ' km do ' + ctCurto(cid) + ' somados ao P05' + p : 'O ' + ctCurto(cid) + ' não soma km ao P05' + p) + (it ? it.kr ? '. A quantidade do item continua a mudada à mão' : '. O item fica com ' + qtd(it.k) + ' km' : '') + '. Falta salvar.', 5000);
+      api.toast((km ? qtd(km) + ' km do ' + ctCurto(cid) + ' somados ao ' + k5Nm(p) : 'O ' + ctCurto(cid) + ' não soma km ao ' + k5Nm(p)) + (it ? it.kr ? '. A quantidade do item continua a mudada à mão' : '. O item fica com ' + qtd(it.k) + ' km' : '') + '. Falta salvar.', 5000);
     }
     function k5Campo(id) { return f ? [].filter.call(f.querySelectorAll('[data-k5]'), function (x) { return x.getAttribute('data-k5') === id; })[0] || null : null; }
     // o nome do contrato na memória (coluna C) fica na medição, em dados.km5n: no mês seguinte a linha é reconhecida mesmo que ele seja arquivado ou ganhe número
     function k5Num(c) { var m = /(\d{3})\/(20\d\d)/.exec(numCt(c)); return m ? m[1] + '/' + m[2] : ''; }
     function k5Rot(id, n) { for (; n > 46; n--) { var m = medN(n), l = m && m.dados && m.dados.km5n; if (l && typeof l[id] === 'string' && l[id]) return l[id]; } return ''; }
-    function k5Rots(t, n) { var o = {}; ['A', 'B'].forEach(function (p) { t[p].forEach(function (y) { var c = ctX(y[0]); o[y[0]] = (c ? k5Num(c) : k5Rot(y[0], n)) || ctCurto(y[0]); }); }); return o; }
+    function k5Rots(t, n) { var o = {}; window.SupKm05.PR.forEach(function (p) { (t[p] || []).forEach(function (y) { var c = ctX(y[0]); o[y[0]] = (c ? k5Num(c) : k5Rot(y[0], n)) || ctCurto(y[0]); }); }); return o; }
     function k5Excel(t, cit, n) {   // para a memória do 5A e do 5B na planilha
-      var o = []; ['A', 'B'].forEach(function (p) { (t && t[p] || []).forEach(function (y) {
+      var o = []; window.SupKm05.PR.forEach(function (p) { (t && t[p] || []).forEach(function (y) {
         var c = ctX(y[0]), g = c ? k5Num(c) : k5Rot(y[0], n), nu = /^\d{3}\/20\d\d$/.test(g) ? g : '', fx = c ? window.SupKm05.faixa(c, k5Conv(c)) : null, nc = c && typeof c.kmIniContrato === 'number' && typeof c.kmFimContrato === 'number';
         o.push({ p: p, id: y[0], km: y[1], num: nu, rot: c || !g ? ctCurto(y[0]) : nu ? 'CT ' + nu : g, ant: k5Rot(y[0], n - 1), sem: !c, emp: c ? String(c.executora || '').split(' (')[0].trim() : '', ini: nc ? c.kmIniContrato : fx ? fx[0] : null, fim: nc ? c.kmFimContrato : fx ? fx[1] : null, med: (cit || {})[y[0]] || null });
       }); }); return o;
+    }
+    // ---- v466: até que medição o saldo de cada produto de todo mês dá. Conta a quantidade da regra (a do mês pode ter sido mudada à mão) até o fim do contrato 393
+    function sdFim(e) { var c = ctX('ct-393'); if (c && !prazo(c, 'exec') && !fichaSiac(c)) pvCarrega(c.id); return window.SupKm05.ultima(e.n, e.ref, c ? prazo(c, 'exec') : ''); }
+    function sdMes(e, n) { return mesNome(mesSoma(String(e.ref).slice(0, 7) + '-01', n - e.n), true); }
+    function sdMensal(it) { var k = it.kRegra != null ? it.kRegra : it.k; return k > 0 ? k : /^PRODUTO 07 /.test(it.d) ? 1 : 0; }
+    function sdUn(it) { var t = String(it.un || '').toLowerCase(); return /km/.test(t) || /^PRODUTO 0[568]/.test(it.d) ? ' km' : /^PRODUTO 0[12] /.test(it.d) ? ' mês' : ' un.'; }
+    function sdQt(v, it) { var x = Math.round(v * 100) / 100, t = sdUn(it); return qtd(x) + (t === ' mês' && x >= 2 ? ' meses' : t); }
+    function sdCx(e, it) {
+      if (!(e.n > 46) || !(it.qc > 0)) return '';
+      var sd = Math.max(0, p15(it.qc - it.m)), nf = sdFim(e), D = window.SupKm05.dura(sd, sdMensal(it), e.n, nf); if (!D) return '';
+      if (sd < 1e-6) return '<small class="sup-sd' + (nf > e.n ? ' sup-falta">o saldo acaba nesta medição' : '">o saldo acaba nesta medição, a última do contrato') + '</small>';
+      if (D.falta || !nf) { var a = D.resto ? D.ate + 1 : D.ate; return '<small class="sup-sd' + (D.falta ? ' sup-falta' : '') + '">restam ' + sdQt(sd, it) + ': ' + (a === nf && D.falta ? 'na ' + ordinal(nf) + ' (' + sdMes(e, nf) + '), a última do contrato, faltam ' + sdQt(D.falta, it) : 'acaba na ' + ordinal(a) + ' (' + sdMes(e, a) + ')') + (D.falta && a !== nf ? '; faltam ' + sdQt(D.falta, it) + ' até o fim do contrato, na ' + ordinal(nf) : '') + '</small>'; }
+      return '<small class="sup-sd">restam ' + sdQt(sd, it) + ': dá até o fim do contrato, na ' + ordinal(nf) + ' (' + sdMes(e, nf) + ')' + (D.sobra >= 0.005 ? ', e sobram ' + sdQt(D.sobra, it) + (sdUn(it) === ' km' && nf > e.n ? ' (' + qtd(Math.floor(D.mes * 100) / 100) + ' por mês)' : '') : '') + '</small>';
+    }
+    function sdSoma(e, it, km, prod) {   // no cartão do contrato novo: o que a soma faz com o saldo
+      if (!(it.qc > 0)) return ''; var nf = sdFim(e), D = window.SupKm05.dura(p15(it.qc - it.m - km), sdMensal(it) + km, e.n, nf); if (!D || !nf) return '';
+      if (it.qc - it.m - km < -1e-6) return '<p class="sup-falta">Não cabe no saldo do ' + prod + ': com ' + qtd(km) + ' km a mais, já falta nesta medição.</p>';
+      if (!D.falta) return '<p class="sup-cinza">Com ele, o saldo do ' + prod + ' ainda dá até o fim do contrato, na ' + ordinal(nf) + '.</p>';
+      var a = D.resto ? D.ate + 1 : D.ate; if (a === nf) return '<p class="sup-falta">Com ele, o saldo do ' + prod + ' não dá para a última medição do contrato, a ' + ordinal(nf) + ' (' + sdMes(e, nf) + '): faltam ' + sdQt(D.falta, it) + '.</p>'; return '<p class="sup-falta">Com ele, o saldo do ' + prod + ' acaba na ' + ordinal(a) + ' (' + sdMes(e, a) + '), e o contrato vai até a ' + ordinal(nf) + '.</p>';
     }
     function msBoletim(u, e, c, pode) {
       var dmB = e.n > 46 ? window.SupDem.mapa(u.dados.itens, e.dados.dem, demH(u.dados.itens, e.dados)) : null;   // v464
@@ -8311,7 +8374,7 @@
         }
         var nB = gB ? window.SupDem.vale(e.dados.dem).filter(function (d) { return d.cod === cx && window.SupDem.item(u.dados.itens, d, demH(u.dados.itens, e.dados)) === it.l; }).length : 0;
         var q = gB ? '<b>' + qtd(it.k) + '</b><small>' + nB + (nB === 1 ? ' demanda' : ' demandas') + ' · <a href="#supMs14" class="sup-lnk">Demandas do mês</a></small>' : rg ? (pode ? '<input data-msr="' + it.l + '" inputmode="decimal" value="' + esc(qtd(it.k)) + '"' + (it.kr ? ' class="cop" title="Mudado à mão; a regra dá ' + esc(qtd(it.kRegra)) + '"' : '') + '>' : '<b>' + qtd(it.k) + '</b>') +
-            '<small>' + esc((/^PRODUTO 06 /.test(it.d) && window.SupKm05.soma(c.km5t, 'A') ? 'km fixos: os trechos fixos do 05A' : rg[2]) + k5Nota(c.km5t, it)) + (it.kr ? '</small><small class="sup-falta">' + (msLevIgual(e.dados, it) ? 'o levantado no mês' : 'mudado à mão') + ' (a regra dá ' + esc(qtd(it.kRegra)) + ')' + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-regra" data-l="' + it.l + '">voltar à regra</button>' : '') : '') + '</small>'
+            '<small>' + esc((/^PRODUTO 06 /.test(it.d) && window.SupKm05.soma(c.km5t, 'A') ? 'km fixos: os trechos fixos do 05A' : rg[2]) + k5Nota(c.km5t, it)) + (it.kr ? '</small><small class="sup-falta">' + (msLevIgual(e.dados, it) ? 'o levantado no mês' : 'mudado à mão') + ' (a regra dá ' + esc(qtd(it.kRegra)) + ')' + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-regra" data-l="' + it.l + '">voltar à regra</button>' : '') : '') + '</small>' + sdCx(e, it)
           : pode ? '<input data-msk="' + it.l + '" inputmode="decimal" value="' + esc(it.k ? qtd(it.k) : '') + '" placeholder="0"' + (cop ? ' class="cop" title="Copiado da ' + ordinal(u.n) + ': confira"' : '') + '>' + (cop ? '<small class="sup-falta">copiado da ' + ordinal(u.n) + ': confira</small>' : '')
           : qtd(it.k);
         var aX = anxDocs['ct-393|' + e.n];   // v463: feito fora do site: o PDF vai por Relatórios e anexos (só olha o Drive já lido)
@@ -8323,7 +8386,7 @@
       }).join('');
       return '<section class="sup-mes-sec"><div class="sup-mes-sh"><h4>Boletim do mês</h4><button type="button" class="btn sup-rel-pc" data-s="ms-eq">Comparar com a equipe</button><button type="button" class="btn" data-s="ms-todos">' + (msTodos ? 'Só os que mudam' : 'Todos os ' + c.itens.length + ' itens') + '</button></div>' +
         '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-ms-bol sup-fix1"><table><thead><tr><th>Item</th><th class="n">Un.</th><th class="n">Quantidade do mês</th><th class="n">Valor do mês</th><th class="n">Acumulado</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
-        '<p class="sup-nota">Valor = quantidade × preço unitário, com os centavos cortados nos itens em que a planilha corta. Executado anterior = acumulado da ' + ordinal(u.n) + '.</p></section>';
+        '<p class="sup-nota">Valor = quantidade × preço unitário, com os centavos cortados nos itens em que a planilha corta. Executado anterior = acumulado da ' + ordinal(u.n) + '.' + (e.n > 46 && sdFim(e) ? ' O saldo é o do item desta etapa, medindo a mesma quantidade todo mês até a ' + ordinal(sdFim(e)) + ' (' + sdMes(e, sdFim(e)) + ', contada inteira).' : '') + '</p></section>';
     }
     // v313: o Excel da medição, a partir da planilha oficial da anterior (sup-planilha.js, carregado só aqui)
     // v442: a descrição e as linhas das memórias por demanda (não saem de nenhum outro lugar do site; sem elas a planilha repetia o serviço de um mês antigo)
@@ -8488,7 +8551,7 @@
         : /medicao_entregue/.test(m) ? 'a medição já foi entregue: o Administrador desfaz a entrega no Pacote antes'
         : /sem_permissao/.test(m) ? 'sem permissão' : m || 'erro';
     }
-    var DEM_V = 465;   // a versão que gravou a medição: o banco recusa a gravação de um aparelho com o site mais antigo, que apagaria as demandas (464) e os km confirmados do P05A e do P05B (465)
+    var DEM_V = 466;   // a versão que gravou a medição: o banco recusa a gravação de um aparelho com o site mais antigo, que apagaria as demandas (464) e os km confirmados do P05A e do P05B (465), do P08A e do P08B e o P14 sem quantidade (466)
     function msDados(e, u) {   // o que vai para o banco: { dados, c } (v451: o mesmo para Salvar, Fechar e Trazer)
       msUneMao(e.dados);   // v389 (N12): uma vez só, antes da conta
       if (e.n > 46 && p14Limpa(e.dados.p14x)) p14Qtd(u, e);   // v446: a quantidade gravada é sempre a soma dos contratos escolhidos
@@ -8659,6 +8722,7 @@
         var bR = er0.dados, vR = !rc.dados.dv; msLevAb = null; msLevTx = null; k5Ab = ''; k5Tx = null; dmTela().larga(); er0.dados = msUneMao(JSON.parse(JSON.stringify(rc.dados)));
         if (vR) { if (bR.dem) er0.dados.dem = JSON.parse(JSON.stringify(bR.dem)); if (P14_K.some(function (k) { return ((bR.p14x || {})[k] || []).some(function (y) { return P14_CAND.indexOf(y[0]) < 0; }); })) er0.dados.p14x = JSON.parse(JSON.stringify(bR.p14x)); }   // v464: guardada por uma versão antiga do site, que não conhece as demandas: ficam as do banco
         if (!(rc.dados.dv >= 465) && bR.km5) er0.dados.km5 = JSON.parse(JSON.stringify(bR.km5));   // v465: idem, dos km confirmados
+        else if (!(rc.dados.dv >= 466) && bR.km5) { er0.dados.km5 = window.SupKm05.une(k5So(bR.km5, 8), k5So(rc.dados.km5, 5)); if (!er0.dados.km5) delete er0.dados.km5; }   // v466: a da v465 traz os do P05; os do P08 ficam os do banco
         msEq.us = {};   /* v455: o desfazer da comparação era da versão do banco */ if (rc.ini) er0.ini = rc.ini; if (rc.fim) er0.fim = rc.fim;
         msOaeLe = {};   // (Neon, v419) leitura de área pendente não cai na edição recuperada
         var dupR = msOaeDup(er0.dados.oae); if (dupR.length) { var usR = msOaeUsadas(), oR = msOaeLimpa(er0.dados.oae); oR.p09 = oR.p09.filter(function (x) { return !usR['p09|' + x.k]; }); oR.p14 = oR.p14.filter(function (x) { return !usR['p14|' + x.k + '|' + x.id]; }); er0.dados.oae = msOaeLimpa(oR); if (!er0.dados.oae) delete er0.dados.oae; api.toast('Saíram da edição guardada (já estão em outra medição): ' + dupR.join('; ') + '.', 8000); }
@@ -9029,7 +9093,7 @@
       var req = {}; pvVai[cid] = req; pvErr[cid] = '';   // (Neon, 2ª) a resposta de uma leitura antiga não sobrescreve a nova
       api.medLer(cid).then(function (r) { if (pvVai[cid] === req) pvDados[cid] = r || { mps: [] }; }, function (e) { if (pvVai[cid] === req) pvErr[cid] = String((e && e.message) || e || 'erro'); })
         .then(function () { if (pvVai[cid] !== req) return; pvVai[cid] = false; anxDfpMemo = {}; prNotaPoe();
-          var sl = f && f.isConnected && f.querySelector('.sup-ss-lendo[data-cid="' + cid + '"], .sup-ss-erro[data-cid="' + cid + '"]'); if (sl) { var rT = mesRow(cid, mesSel); sl.outerHTML = ssHtml(cid, mesR ? mesR.textos : rT && rT.dados && rT.dados.textos, ctNaTela() ? ctSiac && ctEdita() : !!mesR); var so = f.querySelector('[data-mt="oaeTeve"]'), soL = so && so.closest('label'); if (soL && mesR && !f.querySelector('#ssOae-' + cid)) soL.insertAdjacentHTML('afterend', ssOae(cid)); } /* v376/v434: só o quadro do SIAC, sem redesenhar o que está sendo digitado */ if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || (pg.indexOf('rel:') === 0 && !sujo) || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); });
+          var sl = f && f.isConnected && f.querySelector('.sup-ss-lendo[data-cid="' + cid + '"], .sup-ss-erro[data-cid="' + cid + '"]'); if (sl) { var rT = mesRow(cid, mesSel); sl.outerHTML = ssHtml(cid, mesR ? mesR.textos : rT && rT.dados && rT.dados.textos, ctNaTela() ? ctSiac && ctEdita() : !!mesR); var so = f.querySelector('[data-mt="oaeTeve"]'), soL = so && so.closest('label'); if (soL && mesR && !f.querySelector('#ssOae-' + cid)) soL.insertAdjacentHTML('afterend', ssOae(cid)); } /* v376/v434: só o quadro do SIAC, sem redesenhar o que está sendo digitado */ if (f && f.isConnected && (pg === 'prev:' + cid || pg === 'prev' || pg === 'siac' || (pg.indexOf('rel:') === 0 && !sujo) || anxNaTela() || pg === 'rel' || pg === 'painel' || pg === 'dmes' || pg === 'medsup' || (!sujo && !eqR && !mesR && !msSujo))) desenha('manter'); });
     }
     function pvMeses(ini, fim) { var d = Number(dias(ini, fim)); return d > 0 ? Math.max(1, Math.round(d / 30.4375)) : 0; }   // 558: 1.095 dias = 36 meses
     // v386 (N07): o ponto só é de milhar quando há vírgula ou mais de um ponto em grupos de 3; "1250.75" é decimal; "1.250" (sem vírgula) é ambíguo e é recusado
@@ -9717,8 +9781,8 @@
       if (c.id === 'ct-393') { if (!api.gravarSup || !api.gravarSup('ficha', fi)) { if (st) st.textContent = 'Não foi possível salvar agora.'; return; } }
       else { c.ficha = fi; api.salvar(c); }
       sujo = false; fiSug = null; relRes = {}; anxDfpMemo = {};   // (Neon, 6ª) a ficha mudou: as prévias montadas antes ficam velhas
-      var f5 = ['A', 'B'].filter(function (p) { return !window.SupKm05.BASE[p][c.id] && c.id !== 'ct-393' && relCts('05' + p, fiIso()).indexOf(c.id) >= 0 && k5Pend(+String(fiIso() && mesMed(fiIso()) || 0)).falta.some(function (t) { return t === ctCurto(c.id) + ' no P05' + p; }); });   // v465
-      api.toast('Ficha de ' + (api.ctNumero(c) || api.ctNome(c)) + ' salva (' + mud + (mud === 1 ? ' campo' : ' campos') + ').' + (f5.length ? ' Falta confirmar os km dele no P05' + f5.join(' e no P05') + ', em Nossa medição.' : ''), f5.length ? 7000 : undefined);
+      var f5 = window.SupKm05.PR.filter(function (p) { return !window.SupKm05.BASE[p][c.id] && c.id !== 'ct-393' && relCts(window.SupKm05.NM[p], fiIso()).indexOf(c.id) >= 0 && k5Pend(+String(fiIso() && mesMed(fiIso()) || 0)).falta.some(function (t) { return t === ctCurto(c.id) + ' no ' + k5Nm(p); }); });   // v465
+      api.toast('Ficha de ' + (api.ctNumero(c) || api.ctNome(c)) + ' salva (' + mud + (mud === 1 ? ' campo' : ' campos') + ').' + (f5.length ? ' Falta confirmar os km dele no ' + f5.map(k5Nm).join(' e no ') + ', em Nossa medição.' : ''), f5.length ? 7000 : undefined);
       desenha('manter');
     }
     function copiar() {
