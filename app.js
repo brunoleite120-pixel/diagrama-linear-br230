@@ -7030,13 +7030,13 @@
       // v458: as fotos de um contrato inteiro (as do mês do P06) e as miniaturas delas na tela
       ctFotos: function (cid) {
         if (!fotosEqPode()) return Promise.resolve(null);
-        return Promise.resolve(fotosEq.arr && !fotosEqVelha() ? fotosEq.arr : fotosPtLer(cid, '')).then(function (l) { return (l || []).filter(function (f) { return f && f.contrato_id === cid; }).map(function (f) { return { id: f.id, em: f.tirada_em || f.enviada_em || '', km: f.km != null && isFinite(Number(f.km)) ? Number(f.km) : null, desc: f.descricao || '', ponto: f.ponto_nome || '', pid: f.ponto_id || '', del: f.situacao === 'deletada' || !!f.deletada_em }; }); });
+        return Promise.resolve(fotosEq.arr && !fotosEqVelha() ? fotosEq.arr : fotosPtLer(cid, '')).then(function (l) { return (l || []).filter(function (f) { return f && f.contrato_id === cid; }).map(function (f) { return { id: f.id, em: f.tirada_em || f.enviada_em || '', km: f.km != null && isFinite(Number(f.km)) ? Number(f.km) : null, lat: f.lat, lng: f.lng, desc: f.descricao || '', ponto: f.ponto_nome || '', pid: f.ponto_id || '', del: f.situacao === 'deletada' || !!f.deletada_em }; }); });
       },
       // v467: as fotos tiradas perto de um km da rodovia (até 500 m), de qualquer contrato: as demandas que não são de contrato
       kmFotos: function (a, b) {
         if (!fotosEqPode()) return Promise.resolve(null);
         if (a == null) return Promise.resolve([]);
-        return Promise.resolve(fotosEq.arr && !fotosEqVelha() ? fotosEq.arr : fotosEqLer()).then(function (l) { return (l || fotosEq.arr || []).filter(function (f) { var k = f && f.km != null ? Number(f.km) : NaN; return isFinite(k) && k >= a - 0.5 && k <= (b == null ? a : b) + 0.5; }).map(function (f) { return { id: f.id, em: f.tirada_em || f.enviada_em || '', km: Number(f.km), desc: f.descricao || '', ponto: f.ponto_nome || '', pid: '', perto: 1, del: f.situacao === 'deletada' || !!f.deletada_em }; }); });
+        return Promise.resolve(fotosEq.arr && !fotosEqVelha() ? fotosEq.arr : fotosEqLer()).then(function (l) { return (l || fotosEq.arr || []).filter(function (f) { var k = f && f.km != null ? Number(f.km) : NaN; return isFinite(k) && k >= a - 0.5 && k <= (b == null ? a : b) + 0.5; }).map(function (f) { return { id: f.id, em: f.tirada_em || f.enviada_em || '', km: Number(f.km), lat: f.lat, lng: f.lng, desc: f.descricao || '', ponto: f.ponto_nome || '', pid: '', perto: 1, del: f.situacao === 'deletada' || !!f.deletada_em }; }); });
       },
       minis: function () { if (!ncMiniT) ncMiniT = setTimeout(ncMinis, 0); },
       oaeFotos: function (cid, pid, forca) {   // v381: forca = lê a Galeria agora (a NC não aceita foto apagada há pouco); a falha rejeita

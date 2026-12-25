@@ -1873,7 +1873,7 @@
     function MTT() {
       if (!mt9) mt9 = window.SupMont.tela({
         ctX: ctX, esc: esc, km: function (v) { return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }, dBr: dBr, dias: dias, mesNome: mesNome, prazo: prazo, qtd: qtd, descServ: descServ, montaMod: montaMod, serv14: serv14, modHtml: modHtml, erroTxt: erroTxt, tam: anxTam, toast: api.toast, nome: api.nome,
-        numCt: numCt, num3: function (cid) { var c = ctX(cid); return (c && n3(c)) || String(cid).replace(/^ct-/, ''); }, reg: function (id) { return MT[id] || null; }, snv: function () { return ((window.SNV_BR230 || {}).segmentos) || []; },
+        numCt: numCt, num3: function (cid) { var c = ctX(cid); return (c && n3(c)) || String(cid).replace(/^ct-/, ''); }, reg: function (id) { return MT[id] || null; }, snv: function () { return ((window.SNV_BR230 || {}).segmentos) || []; }, eixo: function () { var e9 = window.SNV_BR230 || {}; return { linha: e9.linha || [], versao: e9.versao || '' }; },
         valor: function (c) { var v = valor(c, 'vig'); return typeof v === 'number' ? dinheiro(v) : ''; },
         txt393: function () { var t = P01_TXT['ct-393']; return { tre: t.cx[0], sub: t.cx[1], seg: t.cx[2], ext: t.ext, obj: t.objeto }; },
         mes: mtMes, antes: function (iso, fn) { var v = null, i9 = ''; Object.keys(mesRows || {}).filter(function (k) { return k.indexOf('ct-393|') === 0 && k.slice(7) < iso; }).map(function (k) { return k.slice(7); }).sort().reverse().some(function (i) { v = fn(mtMes(i), i); i9 = i; return !!v; }); return v ? { v: v, iso: i9 } : null; },
