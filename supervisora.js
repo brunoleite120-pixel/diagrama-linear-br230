@@ -8755,15 +8755,21 @@
         if (vR) { if (bR.dem) er0.dados.dem = JSON.parse(JSON.stringify(bR.dem)); if (P14_K.some(function (k) { return ((bR.p14x || {})[k] || []).some(function (y) { return P14_CAND.indexOf(y[0]) < 0; }); })) er0.dados.p14x = JSON.parse(JSON.stringify(bR.p14x)); }   // v464: guardada por uma versão antiga do site, que não conhece as demandas: ficam as do banco
         if (!(rc.dados.dv >= 465) && bR.km5) er0.dados.km5 = JSON.parse(JSON.stringify(bR.km5));   // v465: idem, dos km confirmados
         else if (!(rc.dados.dv >= 466) && bR.km5) { er0.dados.km5 = window.SupKm05.une(k5So(bR.km5, 8), k5So(rc.dados.km5, 5)); if (!er0.dados.km5) delete er0.dados.km5; }
+        var p14A = JSON.stringify(p14Limpa(er0.dados.p14x)), p14B = '';
         if (!(rc.dados.dv >= 466) && !p14Limpa(er0.dados.p14x) && p14Limpa(bR.p14x)) er0.dados.p14x = JSON.parse(JSON.stringify(bR.p14x));   // v466: a cópia sem escolha do P14: vale a do banco
         else if (!(rc.dados.dv >= 466)) { var p46 = p14Copia({ dados: er0.dados }), h46 = false; P14_K.forEach(function (k) { ((p14Limpa(bR.p14x) || {})[k] || []).forEach(function (y) { if (y[1] === null && !P14_K.some(function (z) { return p46[z].some(function (w) { return w[0] === y[0]; }); })) { p46[k].push([y[0], null]); h46 = true; } }); }); if (h46) er0.dados.p14x = p14Limpa(p46); }   // v466: a cópia da v465 não sabe do contrato sem quantidade: volta o do banco
+        if (JSON.stringify(p14Limpa(er0.dados.p14x)) !== p14A) {   // o P14 que veio do banco: a memória de cálculo acompanha, e a mensagem diz
+          P14_K.forEach(function (k) { p14Mem(er0, k); });
+          var p14V = P14_K.map(function (k) { var l = er0.dados.p14x[k] || []; return l.length ? 'P' + k + ' do ' + l.map(function (y) { return ctCurto(y[0]) + (y[1] === null ? ' (sem quantidade)' : ' (' + qtd(y[1]) + ')'); }).join(', ') : ''; }).filter(Boolean);
+          p14B = ' O P14 veio da versão do banco: ' + (p14V.length ? p14V.join('; ') : 'nenhum neste mês') + '.';
+        }
         msEq.us = {};   /* v455: o desfazer da comparação era da versão do banco */ if (rc.ini) er0.ini = rc.ini; if (rc.fim) er0.fim = rc.fim;
         msOaeLe = {};   // (Neon, v419) leitura de área pendente não cai na edição recuperada
         var dupR = msOaeDup(er0.dados.oae); if (dupR.length) { var usR = msOaeUsadas(), oR = msOaeLimpa(er0.dados.oae); oR.p09 = oR.p09.filter(function (x) { return !usR['p09|' + x.k]; }); oR.p14 = oR.p14.filter(function (x) { return !usR['p14|' + x.k + '|' + x.id]; }); er0.dados.oae = msOaeLimpa(oR); if (!er0.dados.oae) delete er0.dados.oae; api.toast('Saíram da edição guardada (já estão em outra medição): ' + dupR.join('; ') + '.', 8000); }
         var saiR = [], ficaR = function (c, n) { var o = (msNoutra(c, n, er0.n) || {}).n || (msUsada(c, n) || {}).sup; if (o) saiR.push('a ' + ordinal(n) + ' do ' + ctCurto(c) + ' (na ' + ordinal(o) + ')'); return !o; };   // v451: a que foi para outra medição não volta
         Object.keys(er0.dados.sel || {}).forEach(function (c) { er0.dados.sel[c] = er0.dados.sel[c].filter(function (n) { return ficaR(c, n); }); }); er0.dados.mao = (er0.dados.mao || []).filter(function (x) { return ficaR(x.c, x.n); });
         if (saiR.length) api.toast('Saíram da edição guardada, porque já estão em outra medição: ' + saiR.join('; ') + '.', 9000);
-        msRecTira(rc.id); msSujo = true; api.toast('A sua edição voltou para a tela. Confira e toque em Salvar rascunho.', 6000); desenha('manter'); return;
+        msRecTira(rc.id); msSujo = true; api.toast('A sua edição voltou para a tela.' + p14B + ' Confira e toque em Salvar rascunho.', p14B ? 10000 : 6000); desenha('manter'); return;
       }
       if (a === 'ms-rec-desc') { if (!window.confirm('Descartar a sua edição guardada? Ela não volta mais.')) return; msRecTira(b.dataset.id); desenha('manter'); return; }
       if (a === 'ms-novo') {
