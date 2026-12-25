@@ -8278,7 +8278,7 @@
     function k5Campo(id) { return f ? [].filter.call(f.querySelectorAll('[data-k5]'), function (x) { return x.getAttribute('data-k5') === id; })[0] || null : null; }
     // o nome do contrato na memória (coluna C) fica na medição, em dados.km5n: no mês seguinte a linha é reconhecida mesmo que ele seja arquivado ou ganhe número
     function k5Num(c) { var m = /(\d{3})\/(20\d\d)/.exec(numCt(c)); return m ? m[1] + '/' + m[2] : ''; }
-    function k5Rot(id, n) { for (; n > 46; n--) { var m = medN(n), l = m && m.dados && m.dados.km5n; if (l && typeof l[id] === 'string' && l[id]) return l[id].slice(0, 60); } return ''; }
+    function k5Rot(id, n) { for (; n > 46; n--) { var m = medN(n), l = m && m.dados && m.dados.km5n; if (l && typeof l[id] === 'string' && l[id]) return l[id]; } return ''; }
     function k5Rots(t, n) { var o = {}; ['A', 'B'].forEach(function (p) { t[p].forEach(function (y) { var c = ctX(y[0]); o[y[0]] = (c ? k5Num(c) : k5Rot(y[0], n)) || ctCurto(y[0]); }); }); return o; }
     function k5Excel(t, cit, n) {   // para a memória do 5A e do 5B na planilha
       var o = []; ['A', 'B'].forEach(function (p) { (t && t[p] || []).forEach(function (y) {
