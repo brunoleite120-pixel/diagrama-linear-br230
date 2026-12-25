@@ -8156,6 +8156,17 @@
     function icm8Km(iso, c, tipo, ja, so) { return r2(icmRes((icmLinhasCt(iso, c, tipo) || []).filter(function (x) { var k = icm8Ch(x); if (ja[k] || (so && !so(x))) return false; ja[k] = 1; return true; })).tot); }
     function icm8Novo(p, id) { return !window.SupKm05.BASE[p][id]; }   // fora dos km fixos: só conta até os km confirmados
     function icm8Em(x, l) { var m = (x[1] + x[2]) / 2; return l.some(function (y) { return !y[2] && m >= y[0] && m < y[1]; }); }   // a linha do ICM cai num destes trechos (a régua do ICM e a do site diferem 0,2 km)
+    // o levantado de cada confirmado do produto (o que saiu não entra); fora = as linhas que já são de outro
+    function icm8Rep(iso, L, p, tot, fora) {
+      var K = window.SupKm05, foi = k5Foi(iso), g = {}, l = {}, cs = [];
+      (tot && tot[p] || []).forEach(function (y) {
+        var c = ctX(y[0]), v = {}, fx = c && K.faixa(c, k5Km); if (!c || !(y[1] > 0) || foi(y[0], p)) return;
+        (icmLinhasCt(iso, c, L.tipo) || []).forEach(function (x) { var k = icm8Ch(x); if (v[k] || fora(x)) return; v[k] = 1; (l[k] = l[k] || { km: icmRes([x]).tot, de: [] }).de.push(y[0]); });
+        cs.push({ id: y[0], km: y[1], pri: fx ? y[1] / ((fx[1] - fx[0]) * K.X[p]) : 0 });
+      });
+      Object.keys(l).forEach(function (k) { var a = l[k].de.join('|'); (g[a] = g[a] || { km: 0, de: l[k].de }).km += l[k].km; });
+      return K.reparte(Object.keys(g).map(function (a) { return g[a]; }), cs);
+    }
     function icm8Ord(iso, L, p, t) {   // os do ICM do mês e os que a ficha pôs no produto, mesmo com o cadastro sem "pavimentada": quem sugere e quem confere olham os mesmos contratos
       var cs = icmCts(L.tipo, iso), g = [[], [], []]; relCts(L.prod, iso).forEach(function (id) { var c = ctX(id); if (c && icm8Novo(p, id) && cs.indexOf(c) < 0 && !cs.some(function (x) { return x.id === id; })) cs.push(c); });
       cs.forEach(function (c) { g[!icm8Novo(p, c.id) ? 0 : window.SupKm05.acha(t, p, c.id) > 0 ? 1 : 2].push(c); }); return g[0].concat(g[1], g[2]);
@@ -8167,12 +8178,16 @@
       var ja = {}, K = window.SupKm05, p = L === MS_LEV.A ? 'C' : 'D', t5 = k5TotN(mesMed(iso)); o.esp = [];
       var os = icm8Ord(iso, L, p, t5), vago = Object.keys(K.BASE[p]).filter(function (id) { return !os.some(function (c) { return c.id === id; }); }).map(function (id) { return K.BASE[p][id]; });
       os.forEach(function (c) {
-        if (!icm8Novo(p, c.id)) { var q = icm8Km(iso, c, L.tipo, ja); o.cts.push({ c: c, km: q }); o.km += q; return; }
-        // v466: o contrato novo só conta no levantado até os km confirmados: senão "Medir o levantado" o somaria sem ninguém confirmar. O trecho fixo de um contrato
-        // que saiu já está medido nos km fixos: se quem entrou no lugar dele o levantou, conta
-        var fixo = icm8Km(iso, c, L.tipo, ja, function (x) { return icm8Em(x, vago); }), q1 = icm8Km(iso, c, L.tipo, ja), d5 = Math.min(q1, K.acha(t5, p, c.id) || 0), km = r2(fixo + d5), so = r2(q1 - d5);
-        if (km) { o.cts.push({ c: c, km: km }); o.km += km; } if (so > 0.05) o.esp.push({ c: c, km: so });
+        if (!icm8Novo(p, c.id)) { var q = icm8Km(iso, c, L.tipo, ja); o.cts.push({ c: c, km: q }); o.km += q; }
       });
+      // v466: o contrato novo só conta no levantado até os km confirmados: senão "Medir o levantado" o somaria sem ninguém confirmar. O trecho fixo de um contrato
+      // que saiu já está medido nos km fixos: se quem entrou no lugar dele o levantou, conta
+      var nv = os.filter(function (c) { return icm8Novo(p, c.id); }), fixo = {}, me = {}, rep, sb = 0;
+      nv.forEach(function (c) { fixo[c.id] = icm8Km(iso, c, L.tipo, ja, function (x) { return icm8Em(x, vago); }); });
+      rep = icm8Rep(iso, L, p, t5, function (x) { return !!ja[icm8Ch(x)]; });
+      nv.forEach(function (c) { me[c.id] = icm8Km(iso, c, L.tipo, {}, function (x) { return !ja[icm8Ch(x)]; }); });   // tudo o que foi levantado no trecho dele, fora dos fixos
+      nv.forEach(function (c) { var q = icm8Km(iso, c, L.tipo, ja), d5 = rep[c.id] || 0, km = r2(fixo[c.id] + d5), so; if (K.acha(t5, p, c.id) > 0) { sb += q - d5; so = 0; } else so = q; if (km) { o.cts.push({ c: c, km: km }); o.km += km; } if (so > 0.05) o.esp.push({ c: c, km: r2(so) }); });
+      nv.forEach(function (c) { var x = rep[c.id] == null ? 0 : r2(Math.min(sb, me[c.id] - rep[c.id])); if (x > 0.05) { o.esp.push({ c: c, km: x }); sb -= x; } });   // o que sobra dos confirmados
       o.km = r2(o.km); return o;
     }
     function msLevMais(v, it) { return !!v && (v.st === 'ok' || v.st === 'sem') && it.k - v.km > 0.05; }
@@ -8247,13 +8262,11 @@
       var o = { st: st, km: 0, liv: 0, meu: 0 }, ja = {}, foi = k5Foi(ref); if (st !== 'ok') return o;
       o.km = icm8Km(iso, c, L.tipo, {}); if (!o.km) return o;
       icm8Ord(iso, L, p, tot).forEach(function (x) { if (x.id !== c.id && (!icm8Novo(p, x.id) || (window.SupKm05.acha(tot, p, x.id) > 0 && !foi(x.id, p)))) icm8Km(iso, x, L.tipo, ja); });
-      var K = window.SupKm05, oc = [], fx0 = [], ot = []; K.par(p).forEach(function (q) {   // o que já conta no P08A ou no P08B: os km fixos e os confirmados dos outros
+      var K = window.SupKm05, oc = [], fx0 = []; K.par(p).forEach(function (q) {   // o que já conta no P08A ou no P08B: os km fixos e os confirmados dos outros
         Object.keys(K.BASE[q]).forEach(function (id) { oc.push(K.BASE[q][id]); fx0.push(K.BASE[q][id]); });
-        (tot && tot[q] || []).forEach(function (y) { if (!(y[1] > 0) || (y[0] === c.id && q === p) || foi(y[0], q)) return; var fx = K.faixa(ctX(y[0]), k5Km); if (fx) { oc.push(fx); if (q === p) ot.push(y); else fx0.push(fx); } });   // o que saiu do produto não desconta: o cartão manda tirar os dele
+        (tot && tot[q] || []).forEach(function (y) { if (!(y[1] > 0) || (y[0] === c.id && q === p) || foi(y[0], q)) return; var fx = K.faixa(ctX(y[0]), k5Km); if (fx) { oc.push(fx); if (q !== p) fx0.push(fx); } });   // o que saiu do produto não desconta: o cartão manda tirar os dele
       });
-      // já confirmado: de cada outro que divide o trecho, só sai o que não cabe na parte dele que é só dele
-      var ls = function (x, l) { return (icmLinhasCt(iso, x, L.tipo) || []).filter(function (y) { return !icm8Em(y, l); }); }, eu = ls(c, fx0), ch = {}; eu.forEach(function (x) { ch[icm8Ch(x)] = 1; }); o.meu = icmRes(eu).tot;
-      ot.forEach(function (y) { var lx = ls(ctX(y[0]), fx0), co = icmRes(lx.filter(function (x) { return ch[icm8Ch(x)]; })).tot; o.meu -= Math.min(co, Math.max(0, y[1] - (icmRes(lx).tot - co))); }); o.meu = r2(Math.max(0, o.meu));
+      o.meu = icm8Rep(iso, L, p, tot, function (x) { return icm8Em(x, fx0); })[c.id] || 0;
       o.liv = icm8Km(iso, c, L.tipo, ja, function (x) { return !icm8Em(x, oc); }); return o;
     }
     function k5Conv(c) { var R = window.SNV_CONVERSAO, v = R && R.versao(c.snvVersao); return v ? v.paraSite : null; }
@@ -8292,8 +8305,8 @@
         if (y.fora) return lin(' neu', '<p><b>' + nome + ': ' + qtd(y.km) + ' km somados ao ' + prod + '.</b> O contrato não está liberado para este acesso.</p>');
         if (y.saiu) return lin('', '<p><b>O ' + nome + ' não está mais no ' + prod + ', mas ' + qtd(y.km) + ' km dele continuam somados.</b> Se o trecho saiu, tire os km.</p>' + (pode ? '<div class="sup-ms-lb">' + bt('tira', 'Tirar os ' + qtd(y.km) + ' km') + '</div>' : ''));
         if (y.km != null && !ab) {
-          var dd = D[id], i1 = G.ic && G.ic.st === 'ok' && !it.kr && (y.km || !y.aqui) ? G.ic : null, m1 = MESES[Number(String(e.ref).slice(5, 7)) - 1], a1 = !i1 ? '' : !y.km ? '' : y.km > i1.meu + 0.05 ? '<p class="sup-falta">' + (!i1.km ? 'O trecho dele não foi levantado em ' + m1 : i1.km > i1.meu + 0.05 ? 'Em ' + m1 + ' foram levantados ' + qtd(i1.km) + ' km do trecho dele, mas só ' + qtd(i1.meu) + ' ainda não contam em outro contrato' : 'Só ' + qtd(i1.meu) + ' km do trecho dele foram levantados em ' + m1) + ', e ' + qtd(y.km) + ' km estão somados. Se for só neste mês, mude a quantidade do item; o que mudar aqui vale também para as próximas medições.</p>' : S.sug > y.km + 0.05 ? '<p class="sup-falta">Em ' + m1 + ' foram levantados ' + qtd(i1.liv) + ' km do trecho dele: dá para somar ' + qtd(S.sug) + ' km, e estão somados ' + qtd(y.km) + '.</p>' : '';   // v466: o confirmado vale para as próximas, e o levantado muda todo mês
-          var z1 = i1 && !y.km && S.sug > 0 ? '<p class="sup-cinza">Em ' + m1 + ' foram levantados ' + qtd(S.sug) + ' km do trecho dele que nenhum outro contrato conta, e nada é somado.</p>' : '';
+          var dd = D[id], i1 = G.ic && G.ic.st === 'ok' && !it.kr && (y.km || !y.aqui) ? G.ic : null, m1 = MESES[Number(String(e.ref).slice(5, 7)) - 1], a1 = !i1 ? '' : !y.km ? '' : y.km > i1.meu + 0.05 ? '<p class="sup-falta">' + (!i1.km ? 'O trecho dele não foi levantado em ' + m1 : i1.km > i1.meu + 0.05 ? 'Em ' + m1 + ' foram levantados ' + qtd(i1.km) + ' km do trecho dele, mas ' + (i1.meu ? 'só ' + qtd(i1.meu) + ' ainda não contam' : 'todos já contam') + ' em outro contrato' : 'Só ' + qtd(i1.meu) + ' km do trecho dele foram levantados em ' + m1) + ', e ' + qtd(y.km) + ' km estão somados. Se for só neste mês, mude a quantidade do item; o que mudar aqui vale também para as próximas medições.</p>' : !S.vel.length && S.sug > y.km + 0.05 ? '<p class="sup-falta">Em ' + m1 + ' foram levantados ' + qtd(i1.liv) + ' km do trecho dele: dá para somar ' + qtd(S.sug) + ' km, e estão somados ' + qtd(y.km) + '.</p>' : '';   // v466: o confirmado vale para as próximas, e o levantado muda todo mês
+          var z1 = i1 && !y.km && !S.vel.length && S.sug > 0 ? '<p class="sup-cinza">Em ' + m1 + ' foram levantados ' + qtd(S.sug) + ' km do trecho dele que nenhum outro contrato conta, e nada é somado.</p>' : '';
           return lin(dd || a1 ? '' : ' neu', '<p><b>' + nome + ': ' + (y.km ? qtd(y.km) + ' km somados ao ' + prod : 'não soma km ao ' + prod) + '.</b> ' + (y.aqui ? 'Confirmado nesta medição.' : 'Vem da medição anterior.') + (tre ? ' Trecho: ' + tre + '.' : '') + (pode ? ' <button type="button" class="sup-lnk" data-s="ms-k5-ab"' + at + tr + ' aria-label="Mudar os km do ' + nome + '">Mudar</button>' : '') + '</p>' + (dd ? '<p class="sup-falta">Este trecho também é contado no ' + esc(dd.map(function (x) { return ctCurto(x.id) + ' (' + k5Nm(x.p) + ')'; }).join(' e no ')) + ': como está, mede em dobro. Confira os dois.</p>' : '') + a1 + z1 + (y.km ? preso : ''));
         }
         var ic = G.ic, so = G.so, chS = G.ch, mI = MESES[Number(String(e.ref).slice(5, 7)) - 1];
@@ -8325,9 +8338,9 @@
         if (!isFinite(km) || km == null || km < 0 || km > K.TETO) { api.toast('Digite os km com vírgula (ex.: 12,30), ou toque em Não somar.', 4500); if (i) i.focus(); return; }
         km = r2(km);
         var lv5 = S ? r2(S.livre * K.X[p]) : 0;   // v466: no P08A, os dois sentidos
-        var i8 = c ? k5Icm(c, p, e.ref, tot) : null, perg = !!(S && S.fx && km > lv5 + 0.05 && km > (S.st === 'livre' ? S.sug : lv5) + 0.05);
-        if (perg && !window.confirm((S.por.length ? 'Do trecho, só ' + qtd(lv5) + ' km' + (p === 'C' ? ' (nos dois sentidos)' : '') + ' ainda não são contados: ' + k5Quem(S.por) + '. Somar ' + qtd(km) + ' km mede em dobro.' : 'O trecho do contrato tem ' + qtd(S.sug) + ' km' + (p === 'C' ? ' nos dois sentidos' : '') + ', e o número digitado é ' + qtd(km) + '.') + (i8 && i8.st === 'ok' && km > i8.liv + 0.05 ? ' Levantados neste mês: ' + qtd(i8.liv) + ' km.' : '') + ' Confirmar assim mesmo?')) return;
-        if (!perg && i8 && i8.st === 'ok' && km > i8.liv + 0.05 && !window.confirm('Só ' + qtd(i8.liv) + ' km do trecho foram levantados neste mês, e o número digitado é ' + qtd(km) + '. Confirmar assim mesmo?')) return;   // v466
+        var i8 = c ? k5Icm(c, p, e.ref, tot) : null, l8 = !i8 ? '' : i8.km > i8.liv + 0.05 ? 'Neste mês foram levantados ' + qtd(i8.km) + ' km do trecho, mas ' + (i8.liv ? 'só ' + qtd(i8.liv) + ' ainda não contam' : 'todos já contam') + ' em outro contrato' : 'Neste mês foram levantados só ' + qtd(i8.liv) + ' km do trecho', perg = !!(S && S.fx && km > lv5 + 0.05 && km > (S.st === 'livre' ? S.sug : lv5) + 0.05);
+        if (perg && !window.confirm((S.por.length ? 'Do trecho, só ' + qtd(lv5) + ' km' + (p === 'C' ? ' (nos dois sentidos)' : '') + ' ainda não são contados: ' + k5Quem(S.por) + '. Somar ' + qtd(km) + ' km mede em dobro.' : 'O trecho do contrato tem ' + qtd(S.sug) + ' km' + (p === 'C' ? ' nos dois sentidos' : '') + ', e o número digitado é ' + qtd(km) + '.') + (i8 && i8.st === 'ok' && km > i8.liv + 0.05 ? ' ' + l8 + '.' : '') + ' Confirmar assim mesmo?')) return;
+        if (!perg && i8 && i8.st === 'ok' && km > i8.liv + 0.05 && !window.confirm(l8 + ', e o número digitado é ' + qtd(km) + '. Confirmar assim mesmo?')) return;   // v466
       }
       if (km == null) return;
       var tira = a === 'ms-k5-tira', her = K.acha(k5Do(u), p, cid) > 0;   // tirar o que veio da anterior pede o 0 (marcado); o que só esta decidiu, apaga a decisão
@@ -8742,7 +8755,8 @@
         if (vR) { if (bR.dem) er0.dados.dem = JSON.parse(JSON.stringify(bR.dem)); if (P14_K.some(function (k) { return ((bR.p14x || {})[k] || []).some(function (y) { return P14_CAND.indexOf(y[0]) < 0; }); })) er0.dados.p14x = JSON.parse(JSON.stringify(bR.p14x)); }   // v464: guardada por uma versão antiga do site, que não conhece as demandas: ficam as do banco
         if (!(rc.dados.dv >= 465) && bR.km5) er0.dados.km5 = JSON.parse(JSON.stringify(bR.km5));   // v465: idem, dos km confirmados
         else if (!(rc.dados.dv >= 466) && bR.km5) { er0.dados.km5 = window.SupKm05.une(k5So(bR.km5, 8), k5So(rc.dados.km5, 5)); if (!er0.dados.km5) delete er0.dados.km5; }
-        if (!(rc.dados.dv >= 466)) { var p46 = p14Copia({ dados: er0.dados }), h46 = false; P14_K.forEach(function (k) { ((p14Limpa(bR.p14x) || {})[k] || []).forEach(function (y) { if (y[1] === null && !P14_K.some(function (z) { return p46[z].some(function (w) { return w[0] === y[0]; }); })) { p46[k].push([y[0], null]); h46 = true; } }); }); if (h46) er0.dados.p14x = p14Limpa(p46); }   // v466: a cópia da v465 não sabe do contrato sem quantidade: volta o do banco
+        if (!(rc.dados.dv >= 466) && !p14Limpa(er0.dados.p14x) && p14Limpa(bR.p14x)) er0.dados.p14x = JSON.parse(JSON.stringify(bR.p14x));   // v466: a cópia sem escolha do P14: vale a do banco
+        else if (!(rc.dados.dv >= 466)) { var p46 = p14Copia({ dados: er0.dados }), h46 = false; P14_K.forEach(function (k) { ((p14Limpa(bR.p14x) || {})[k] || []).forEach(function (y) { if (y[1] === null && !P14_K.some(function (z) { return p46[z].some(function (w) { return w[0] === y[0]; }); })) { p46[k].push([y[0], null]); h46 = true; } }); }); if (h46) er0.dados.p14x = p14Limpa(p46); }   // v466: a cópia da v465 não sabe do contrato sem quantidade: volta o do banco
         msEq.us = {};   /* v455: o desfazer da comparação era da versão do banco */ if (rc.ini) er0.ini = rc.ini; if (rc.fim) er0.fim = rc.fim;
         msOaeLe = {};   // (Neon, v419) leitura de área pendente não cai na edição recuperada
         var dupR = msOaeDup(er0.dados.oae); if (dupR.length) { var usR = msOaeUsadas(), oR = msOaeLimpa(er0.dados.oae); oR.p09 = oR.p09.filter(function (x) { return !usR['p09|' + x.k]; }); oR.p14 = oR.p14.filter(function (x) { return !usR['p14|' + x.k + '|' + x.id]; }); er0.dados.oae = msOaeLimpa(oR); if (!er0.dados.oae) delete er0.dados.oae; api.toast('Saíram da edição guardada (já estão em outra medição): ' + dupR.join('; ') + '.', 8000); }

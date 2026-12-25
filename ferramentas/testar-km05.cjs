@@ -55,6 +55,18 @@ ig(K.caso(ct('ct-9', 1000, 1012.3), 'C', { A: [['ct-9', 12.3]] }, d2, null).st, 
 ig(K.caso(ct('ct-731', 0, 15.22, { kmLocal: true }), 'C', null, nada, null).sug, 30.44, 'a travessia não está nos km fixos do P08A'); ig(K.limpa({ A: [['ct-731', 15]] }), null); ig(K.limpa({ C: [['ct-731', 30.44]] }).C, [['ct-731', 30.44]]);
 ig(K.soma({ A: [['ct-9', 1]], C: [['ct-9', 24.6]] }, 'C'), 24.6); ig(K.une({ A: [['ct-9', 1]] }, { C: [['ct-9', 2]] }), { A: [['ct-9', 1]], B: [], C: [['ct-9', 2]], D: [] }, 'o da v465 com o da v466');
 ig(kk(G({ C: [['ct-8', 24.6]] })), [], '2 x a extensão não é dobro'); ig(kk(G({ C: [['ct-8', 24.6], ['ct-9', 24.6]] })), ['C|ct-8', 'C|ct-9']); ig(kk(G({ A: [['ct-8', 12.3]], C: [['ct-8', 24.6]] })), [], 'no P05A e no P08A não é dobro'); ig(kk(G({ C: [['ct-8', 24.6]], D: [['ct-8', 12.3]] })), ['C|ct-8', 'D|ct-8']);
+// repartir o levantado entre os que dividem trecho: o total é o máximo, sem depender da ordem
+const g8 = { km: 10, de: ['8'] }, g89 = { km: 10, de: ['8', '9'] }, g9 = { km: 10, de: ['9'] }, c8 = { id: '8', km: 20, pri: 1 }, c9 = { id: '9', km: 10, pri: 0.5 };
+ig(K.reparte([g8, g89, g9], [c8, c9]), { 8: 20, 9: 10 }); ig(K.reparte([g9, g89, g8], [c9, c8]), { 8: 20, 9: 10 }, 'a ordem não muda'); ig(K.reparte([g8, g89], [c9, c8]), { 8: 20, 9: 0 }, 'falta a parte do 9: falta para o 9');
+ig(K.reparte([g89], [c8, { id: '9', km: 10, pri: 2 }]), { 8: 0, 9: 10 }); ig(K.reparte([], [c8]), { 8: 0 }); ig(K.reparte([g8], []), {}); ig(K.reparte([{ km: 5, de: ['8'] }, { km: 7, de: ['8', '9'] }], [{ id: '9', km: 7, pri: 1 }, { id: '8', km: 12, pri: 0.9 }]), { 8: 5, 9: 7 });
+{ // sorteios contra a conta por subconjuntos (o corte mínimo): o total repartido é sempre o máximo, e ninguém passa do teto
+  let sd = 7; const rn = k => (sd = (sd * 16807) % 2147483647) % k;
+  for (let i = 0; i < 3000; i++) {
+    const cs = ['a', 'b', 'c', 'd'].slice(0, 1 + rn(4)).map(id => ({ id, km: rn(30), pri: rn(10) })), gs = Array.from({ length: 1 + rn(6) }, () => ({ km: rn(20), de: cs.map(c => c.id).filter(() => rn(2)) })).filter(g => g.de.length), r = K.reparte(gs, cs);
+    let mx = Infinity; for (let m = 0; m < 1 << cs.length; m++) { let v = 0; cs.forEach((c, j) => { if (m >> j & 1) v += c.km; }); gs.forEach(g => { if (g.de.some(id => !(m >> cs.findIndex(c => c.id === id) & 1))) v += g.km; }); mx = Math.min(mx, v); }
+    assert.ok(Math.abs(cs.reduce((a, c) => a + r[c.id], 0) - mx) < 1e-6 && cs.every(c => r[c.id] <= c.km + 1e-6 && r[c.id] >= 0), JSON.stringify([gs, cs, r, mx])); n++;
+  }
+}
 // até quando dá o saldo (números do Boletim da 46ª)
 ig(K.ultima(47, '2026-06', '2027-08-14'), 61); ig(K.ultima(47, '2026-06', ''), 0); ig(K.ultima(47, '2026-06', '2026-05-01'), 0); ig(K.ultima(47, '2026-06', '2026-06-30'), 47);
 const du = (a, b, c, d) => { const z = K.dura(a, b, c, d); return z && [z.ate, +z.resto.toFixed(2), +z.falta.toFixed(2), +z.sobra.toFixed(2), +z.mes.toFixed(2)]; };

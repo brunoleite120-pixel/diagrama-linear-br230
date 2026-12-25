@@ -98,6 +98,30 @@
     }); });
     return r;
   }
+  // ---- v466: reparte o levantado entre os contratos confirmados que dividem trecho. gs = [{ km, de: [ids que passam ali] }]; cs = [{ id, km (o teto), pri }]
+  // devolve { id: km }: o total é o maior possível; quando falta, falta para quem tem a prioridade menor (quem soma só uma parte do trecho dele)
+  function reparte(gs, cs) {
+    var E = 1e-9, liv = gs.map(function (g) { return g.km; }), f = {}, o = {}, n = 0;
+    cs = cs.slice().sort(function (a, b) { return b.pri - a.pri || (a.id < b.id ? -1 : 1); });
+    cs.forEach(function (c) { f[c.id] = gs.map(function () { return 0; }); o[c.id] = 0; });
+    cs.forEach(function (c) {
+      while (c.km - o[c.id] > E && n++ < 5000) {
+        var fila = [{ id: c.id, cam: [] }], vG = {}, vC = {}, fim = null; vC[c.id] = 1;
+        while (fila.length && !fim) {
+          var a = fila.shift();
+          gs.forEach(function (g, i) {
+            if (fim || vG[i] || g.de.indexOf(a.id) < 0) return; vG[i] = 1; var cam = a.cam.concat([[a.id, i]]);
+            if (liv[i] > E) { fim = cam; return; }
+            g.de.forEach(function (id) { if (f[id] && !vC[id] && f[id][i] > E) { vC[id] = 1; fila.push({ id: id, cam: cam }); } });   // cheio: quem está ali pode ir para outro pedaço dele
+          });
+        }
+        if (!fim) break;
+        var q = Math.min(c.km - o[c.id], liv[fim[fim.length - 1][1]]); for (var j = 1; j < fim.length; j++) q = Math.min(q, f[fim[j][0]][fim[j - 1][1]]);
+        fim.forEach(function (x, k) { f[x[0]][x[1]] += q; if (k) f[x[0]][fim[k - 1][1]] -= q; }); liv[fim[fim.length - 1][1]] -= q; o[c.id] += q;
+      }
+    });
+    Object.keys(o).forEach(function (id) { o[id] = r2(o[id]); }); return o;
+  }
   // ---- v466: até que medição o saldo do item dá. sd = saldo depois desta; k = quanto se mede por mês; n = esta medição; nf = a última do contrato (0 = não se sabe)
   // { ate: última medição com saldo para o mês inteiro, resto: o que ainda sobra depois dela, falta: o que falta até nf, sobra: o que sobra em nf, mes: a sobra por mês }
   function dura(sd, k, n, nf) {
@@ -111,6 +135,6 @@
     var a = /^(\d{4})-(\d\d)/.exec(String(ref || '')), b = /^(\d{4})-(\d\d)/.exec(String(fim || '')); if (!a || !b || !(n > 0)) return 0;
     var d = (b[1] - a[1]) * 12 + (b[2] - a[2]); return d >= 0 ? n + d : 0;
   }
-  raiz.SupKm05 = { NM: NM, X: X, par: par, dura: dura, ultima: ultima, BASE: BASE, PR: PR, TETO: TETO, limpa: limpa, une: une, acha: acha, poe: poe, soma: soma, sig: sig, faixa: faixa, ext: ext, livre: livre, caso: caso, saiu: saiu, dobro: dobro };
+  raiz.SupKm05 = { NM: NM, X: X, par: par, reparte: reparte, dura: dura, ultima: ultima, BASE: BASE, PR: PR, TETO: TETO, limpa: limpa, une: une, acha: acha, poe: poe, soma: soma, sig: sig, faixa: faixa, ext: ext, livre: livre, caso: caso, saiu: saiu, dobro: dobro };
   if (typeof module !== 'undefined' && module.exports) module.exports = raiz.SupKm05;
 })(typeof window !== 'undefined' ? window : globalThis);
