@@ -191,11 +191,11 @@ window.SupMont = (function () {
       });
       o.soma = Math.round(o.soma * 1e4) / 1e4; o.dif = !o.falta && qt > 0 && Math.abs(o.soma - o.q) > 0.0051; o.chave = o.soma + '|' + o.q; o.ok = !o.dif || q.m.mok === o.chave; return o;
     }
-    // P13: a empresa que fez, as três propostas e a nota. O Termo de Referência pede; o site lembra e não trava
+    // P13: a empresa que fez, as três propostas e a nota. O Termo de Referência pede. v469: sem a empresa, o relatório sai com a marca amarela; as propostas e a nota só lembram
     function empresa(q) {
       var e = q.m.emp, l = [1, 2, 3].map(function (i) { return { n: e['p' + i] || '', v: e['v' + i] == null ? null : e['v' + i] }; }), f = [], np = l.filter(function (x) { return x.n && x.v != null; }).length;
       if (!l[0].n) f.push('a empresa que fez'); if (np < 3) f.push(np ? pl(3 - np, 'proposta', 'propostas') : 'as três propostas'); if (!e.nf || !e.nfd || e.nfv == null) f.push('a nota fiscal');
-      return { l: l, falta: f, maior: l[0].v != null && l.slice(1).some(function (x) { return x.v != null && x.v < l[0].v - 0.004; }), nf: e.nf || '', nfd: e.nfd || '', nfv: e.nfv == null ? null : e.nfv, tem: l.some(function (x) { return x.n || x.v != null; }) || !!(e.nf || e.nfv != null) };
+      return { l: l, falta: f, maior: l[0].v != null && l.slice(1).some(function (x) { return x.v != null && x.v < l[0].v - 0.004; }), nf: e.nf || '', nfd: e.nfd || '', nfv: e.nfv == null ? null : e.nfv };
     }
     // ---- as gavetas
     function anx(q, g, p) {   // o item do Word e a chave no Drive de um PDF: g = [chave, nome], p = o ponto (ou null, o do relatório todo)
@@ -258,7 +258,7 @@ window.SupMont = (function () {
         if (fF || r.semAm) PT[PT.length - 1].det += ' · sem ' + [fF ? 'fotos' : '', r.semAm ? 'amostras' : ''].filter(Boolean).join(' e sem ');
       });
       if (junta(q)) { var jB = docB(q, junta(q)); if (juntaVelha(q)) { jB.st = 'copia'; jB.rot = 'conferir'; jB.cls = 'az'; jB.det = 'os pontos da demanda mudaram: o PDF tem todos?'; } PT.push(jB); }
-      if (q.D.emp) { var em = empresa(q); B(O, 'mtemp', 'Empresa, propostas e nota', 'auto', em.maior ? 'há proposta menor que a escolhida' : em.falta.length ? 'sem ' + em.falta.join(', ').replace(/, ([^,]*)$/, ' e $1') : em.l[0].n, { rot: em.falta.length || em.maior ? 'lembrete' : 'preenchido', cls: em.falta.length || em.maior ? 'az' : 'ok' }); }
+      if (q.D.emp) { var em = empresa(q); B(O, 'mtemp', 'Empresa, propostas e nota', em.l[0].n ? 'auto' : 'mao', !em.l[0].n ? 'falta a empresa que fez o serviço' : em.maior ? 'há proposta menor que a escolhida' : em.falta.length ? 'sem ' + em.falta.join(', ').replace(/, ([^,]*)$/, ' e $1') : em.l[0].n, { rot: !em.l[0].n ? 'falta 1' : em.falta.length || em.maior ? 'lembrete' : 'preenchido', cls: !em.l[0].n ? 'lar' : em.falta.length || em.maior ? 'az' : 'ok' }); }
       if (q.R.ct && q.R.puxa.serv) { var sv = servs(q); B(O, 'mtserv', 'Serviços medidos no mês', sv.st === 'falta' ? 'mao' : 'auto', sv.det, { lendo: sv.st === 'lendo', naoLeu: sv.st === 'erro' }); }
       if (q.R.ct && q.R.puxa.chuva) X.chuva(q.c, iso, O, cd);
       var ds = docs(q); ds.forEach(function (g) { if (/^(rdo|ctrl|rel|nf)$/.test(g[0])) O.push(docB(q, g)); });
@@ -359,9 +359,9 @@ window.SupMont = (function () {
         if (junta(q)) juntoW(); else porPt('PRANCHAS E RESULTADOS', function (p) { return gavVai(q, p, q.D.gav[0]); }).forEach(function (p) { H(2, titPt(p)); ANX(q.D.gav[0], p); });
         if (u.fotos) porPt(q.pts.every(function (p) { var y = pt(m, p.id); return y.fora.ft || y.fotos.every(function (f) { return f.la != null; }); }) ? 'FOTOS GEORREFERENCIADAS' : 'REGISTRO FOTOGRÁFICO', function (p) { var y = pt(m, p.id); return y.fotos.length && !y.fora.ft; }).forEach(function (p) { fotos(p, 2); });
         if (txs(q).indexOf('co') >= 0) TX9('co', 1);
-        var eM = empresa(q); if (eM.tem) {
-          H(1, 'EMPRESA E PROPOSTAS'); if (eM.l[0].n) PP('O serviço foi feito pela empresa ' + eM.l[0].n + (eM.nf ? ', conforme a nota fiscal nº ' + eM.nf + (eM.nfd ? ', de ' + X.dBr(eM.nfd) : '') + (eM.nfv != null ? ', no valor de ' + din(eM.nfv) : '') : '') + '.');
-          var eL = eM.l.filter(function (x) { return x.n || x.v != null; }); if (eL.length) TB('Propostas apresentadas', tab(['EMPRESA', 'VALOR DA PROPOSTA', 'SITUAÇÃO'], [400, 170, 130], eL.map(function (x) { return [x.n || '—', x.v == null ? '—' : din(x.v), x === eM.l[0] ? 'fez o serviço' : '—']; }), { 0: 'l' }));
+        var eM = empresa(q); {
+          var temPr = eM.l.some(function (x, i) { return x.v != null || (i > 0 && x.n); }); H(1, temPr ? 'EMPRESA E PROPOSTAS' : 'EMPRESA QUE FEZ O SERVIÇO'); if (!eM.l[0].n) MAO('a empresa que fez o serviço'); else PP('O serviço foi feito por ' + eM.l[0].n + (eM.nf ? ', conforme a nota fiscal nº ' + eM.nf + (eM.nfd ? ', de ' + X.dBr(eM.nfd) : '') + (eM.nfv != null ? ', no valor de ' + din(eM.nfv) : '') : '') + '.');
+          var eL = eM.l.filter(function (x) { return x.n || x.v != null; }); if (temPr) TB('Propostas apresentadas', tab(['EMPRESA', 'VALOR DA PROPOSTA', 'SITUAÇÃO'], [400, 170, 130], eL.map(function (x) { return [x.n || '—', x.v == null ? '—' : din(x.v), x === eM.l[0] ? 'fez o serviço' : '—']; }), { 0: 'l' }));
         }
       } else if (R.cod === '17B') {
         if (!TX9('le', 1)) H(1, 'LEVANTAMENTO TOPOGRÁFICO'); TX9('me', 2); H(2, um ? 'LOCAL E ÁREA LEVANTADOS' : 'LOCAIS E ÁREAS LEVANTADOS'); TB(um ? 'Local e área levantados' : 'Locais e áreas levantados', quadro()); confMed();
@@ -400,7 +400,7 @@ window.SupMont = (function () {
       E.l.forEach(function (e) {
         var R2 = e.r, c = R2.ct ? X.ctX(R2.ct) : null, m2 = limpa(e.m), ps = pontos({ ct: R2.ct, loc: e.d.loc, todos: !(e.d.pts && e.d.pts.length), pts: e.d.pts || [] }, c, m2.n0), ks = ps.filter(function (p) { return p.a != null; });
         var g = ks.length ? { a: Math.min.apply(null, ks.map(function (p) { return p.a; })), b: Math.max.apply(null, ks.map(function (p) { return p.b; })) } : { a: null };
-        var nT = D.tipo ? m2.nm || (TIPOS.filter(function (z) { return z[0] === m2.tp; })[0] || [])[1] || '' : '';   // P13: o que foi feito
+        var nT = D.tipo ? m2.nm || (m2.tp === 'dro' ? TIPOS[0][1] : '') : '';   // P13: o que foi feito
         rows.push([e.n + 'ª', R2.ct ? 'CT ' + (c ? X.numCt(c) : e.d.cn || R2.ct.replace('ct-', '')) + (ps[0].id === 'T' ? '' : ', ' + pl(ps.length, 'ponto', 'pontos')) + (nT ? ' – ' + nT : '') : ps[0].nome + (nT ? ' – ' + nT : ''), g.a == null ? '—' : X.km(g.a) + (g.b - g.a > 0.004 ? ' a ' + X.km(g.b) : ''), snv(g) || '—'].concat(D.fase ? [fz(m2.fase)] : [], [m2.ped.ent ? X.dBr(m2.ped.ent) : '—', e.d.q > 0 ? qx(e.d.q) : 'sem medir']));
       });
       var tt = ['', 'TOTAL', '', ''].concat(D.fase ? [''] : [], ['', qx(E.acum)]); tt.b = 1; rows.push(tt);
@@ -449,8 +449,8 @@ window.SupMont = (function () {
         h += '<p class="sup-mt-solp">' + (md.un === 'km' ? 'Os locais somam ' : 'As áreas somam ') + '<b>' + nU(md.soma, md.un) + ' ' + md.un + '</b>' + (md.falta ? ', faltando ' + pl(md.falta, 'local', 'locais') : '') + '. A medição cobra <b>' + (md.q > 0 ? nU(md.q, md.un) + ' ' + md.un : 'zero (relatório sem medir)') + '</b>.</p>';
         if (md.dif && !md.falta) h += '<p class="' + (md.ok ? 'sup-nota' : 'sup-falta') + '">' + (md.ok ? 'A diferença foi conferida: o relatório explica quanto foi cobrado.' : 'As duas são diferentes: o produto é medido ' + (md.un === 'km' ? 'pelos km estudados' : 'pela área levantada') + '. Corrija ' + (md.un === 'km' ? 'a demanda' : 'a área ou a demanda') + ', ou confirme.') + '</p>' + (ed && !md.ok ? '<div class="sup-mt-b">' + bt('medcerto', md.chave, 'Está certo cobrar ' + nU(md.q, md.un) + ' ' + md.un, '', mudou(iso, id)) + '</div>' : '');
       } else if (k === 'mtemp') {
-        var em = empresa(q), e9 = q.m.emp; h = '<p class="sup-nota">O Termo de Referência só mede o P13 com autorização da fiscalização, três propostas (vale a menor) e a nota fiscal. O site lembra, mas não trava o relatório.</p>' + [1, 2, 3].map(function (i) { return '<div class="sup-mt-f">' + inp('emp|p' + i, e9['p' + i], i === 1 ? 'Empresa que fez o serviço' : 'Outra proposta (' + i + 'ª)', ed) + inp('emp|v' + i, cruN(q, 'emp|v' + i, e9['v' + i]), 'Valor da proposta (R$)', ed, 'dec') + '</div>'; }).join('') +
-          (em.maior ? '<p class="sup-falta">Há proposta menor que a da empresa que fez o serviço.</p>' : '') + '<div class="sup-mt-f">' + inp('emp|nf', e9.nf, 'Número da nota fiscal', ed) + inp('emp|nfd', e9.nfd, 'Data da nota', ed, 'date') + inp('emp|nfv', cruN(q, 'emp|nfv', e9.nfv), 'Valor da nota (R$)', ed, 'dec') + '</div>' + (em.falta.length ? '<p class="sup-nota">Ainda sem ' + esc(em.falta.join(', ').replace(/, ([^,]*)$/, ' e $1')) + '.</p>' : '') + '<ul class="sup-mt-l">' + docCx(q, docs(q).filter(function (g) { return g[0] === 'nf'; })[0], ed) + '</ul>';
+        var em = empresa(q), e9 = q.m.emp; h = '<p class="sup-nota">O Termo de Referência só mede o P13 com autorização da fiscalização, três propostas (vale a menor) e a nota fiscal. Sem a empresa que fez o serviço, o relatório sai com a marca amarela. As propostas e a nota só lembram, não travam. Se foi a nossa equipe que fez, escreva o nome do consórcio.</p>' + [1, 2, 3].map(function (i) { return '<div class="sup-mt-f">' + inp('emp|p' + i, e9['p' + i], i === 1 ? 'Empresa que fez o serviço' : 'Outra proposta (' + i + 'ª)', ed) + inp('emp|v' + i, cruN(q, 'emp|v' + i, e9['v' + i]), 'Valor da proposta (R$)', ed, 'dec') + '</div>'; }).join('') +
+          (em.maior ? '<p class="sup-falta">Há proposta menor que a da empresa que fez o serviço.</p>' : '') + '<div class="sup-mt-f">' + inp('emp|nf', e9.nf, 'Número da nota fiscal', ed) + inp('emp|nfd', e9.nfd, 'Data da nota', ed, 'date') + inp('emp|nfv', cruN(q, 'emp|nfv', e9.nfv), 'Valor da nota (R$)', ed, 'dec') + '</div>' + (em.falta.length ? '<p class="' + (em.l[0].n ? 'sup-nota' : 'sup-falta') + '">Ainda sem ' + esc(em.falta.join(', ').replace(/, ([^,]*)$/, ' e $1')) + '.</p>' : '') + '<ul class="sup-mt-l">' + docCx(q, docs(q).filter(function (g) { return g[0] === 'nf'; })[0], ed) + '</ul>';
       } else if (k === 'mtcap') {
         h = '<div class="sup-tab"><table class="sup-mt-t"><tbody>' + ficha393().map(function (x) { return '<tr><th scope="row">' + esc(x[0]) + '</th><td>' + (String(x[1] || '').trim() ? esc(x[1]) : '<b class="sup-falta">a preencher na ficha do 393</b>') + '</td></tr>'; }).join('') + '</tbody></table></div><p class="sup-nota">A capa, o sumário e estes dados saem das fichas. ' + (q.R.ct && q.R.puxa.dados ? 'Os dados do ' + esc(q.k3) + ' vêm numa página depois. ' : '') + (q.R.puxa.mapa ? 'O mapa de situação é desenhado pelo site com ' + (q.pts.length === 1 ? 'o local' : 'os ' + q.pts.length + ' pontos') + ' deste relatório.' : '') + '</p><p>' + '<button type="button" class="btn small" data-s="pg" data-v="fichas">Fichas dos contratos ›</button></p>';
       } else if (k === 'mttx') {
