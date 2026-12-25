@@ -107,17 +107,17 @@ window.SupDem = (function () {
     if (/geot[ée]cn|talude|estabiliza/.test(t)) return '14D';
     return '14E';
   }
-  var NAO15F = 'Projeto de restauração de trecho é o P15F, que o DNIT mandou suprimir em 2022: o site não sugere. Se foi de um ponto só, é o P15E.', NAO15G = 'Projeto de reabilitação de ponte é o P15G, que nunca foi medido: o site não sugere. Se o projeto foi pedido e aceito, escolha o P15G.';
+  var NAO15F = 'Projeto de restauração de trecho é o P15F, que o DNIT mandou suprimir em 2022: o site não sugere. Se foi de um ponto só, é o P15E.', NAO15G = 'Projeto de reabilitação de ponte é o P15G: o site não sugere. Se o projeto foi pedido e aceito, escolha o P15G.';
   function sugere(F, tc) {
     var r = function (cod, por) { return { cod: cod, por: por }; }, nao = function (por) { return { cod: '', por: por }; };   // nao: o site não sugere e diz por quê
     if (!F || !F.f) return null;
-    if (F.f === 'cons') return tc === 'rdc' && F.o === 'ct' ? nao('Análise de projeto de contrato integrado (RDC) é o P16, que nunca foi medido: o site não sugere. Se foi parecer de um especialista, é o P12.') : r('12', 'Parecer ou apoio de um especialista.');
+    if (F.f === 'cons') return tc === 'rdc' && F.o === 'ct' ? nao('Análise de projeto de contrato integrado (RDC) é o P16: o site não sugere. Se foi parecer de um especialista, é o P12.') : r('12', 'Parecer ou apoio de um especialista.');
     if (F.f === 'sond') return r('18B', 'Sondagem: o P18B é o furo em solo. Se o furo passou por pedregulho ou rocha, troque pelo P18C ou pelo P18D, conforme o boletim.');
     if (F.o === 'ct') {
       if (!tc) return null;
-      if (F.f === 'obra') return tc === 'pas' ? nao('Obra de passarela é o P14B, que nunca foi medido: o site não sugere.') : D14[tc] ? r(tc, tc === '14C' ? 'A obra do contrato é contenção.' : tc === '14D' ? 'A obra do contrato é geotécnica.' : 'O contrato é de pontos críticos.')
+      if (F.f === 'obra') return tc === 'pas' ? nao('Obra de passarela é o P14B: o site não sugere.') : D14[tc] ? r(tc, tc === '14C' ? 'A obra do contrato é contenção.' : tc === '14D' ? 'A obra do contrato é geotécnica.' : 'O contrato é de pontos críticos.')
         : r('14E', tc === 'conserva' || tc === 'sinal' ? 'O contrato já entra todo mês nos produtos dele. Uma obra num ponto localizado ou de emergência entra aqui.' : 'Obra num ponto localizado ou de emergência.');
-      if (F.f === 'proj') return tc === 'pas' ? nao('Projeto de passarela é o P15B, e o da fundação, o P15H. Nunca foram medidos: o site não sugere.') : tc === '14C' ? r('15C', 'O contrato é de contenção e o trabalho foi projeto.') : tc === '14D' ? r('15D', 'O contrato é geotécnico e o trabalho foi projeto.')
+      if (F.f === 'proj') return tc === 'pas' ? nao('Projeto de passarela é o P15B, e o da fundação, o P15H: o site não sugere.') : tc === '14C' ? r('15C', 'O contrato é de contenção e o trabalho foi projeto.') : tc === '14D' ? r('15D', 'O contrato é geotécnico e o trabalho foi projeto.')
         : tc === 'conserva' ? F.pts ? r('15E', 'Projeto num ponto localizado.') : nao(NAO15F) : tc === 'oae' ? nao(NAO15G) : r('15E', tc === '14E' ? 'O contrato é de pontos críticos e o trabalho foi projeto.' : 'Projeto num ponto localizado.');
       if (F.f === 'topo') return tc === 'conserva' && !F.pts ? r('17B', 'Topografia do trecho. Num ponto só, é o P17C; geotecnia é o P17D ou o P17E; hidrologia, o P17A.') : r('17C', 'Topografia num ponto localizado. Geotecnia num ponto é o P17E; hidrologia, o P17A.');
       return r('13', 'Levantamento ou ensaio: mede pela nota fiscal, com três cotações.');
@@ -192,8 +192,8 @@ window.SupDem.tela = function (X) {
   function contas(u, e, c, r, b) {
     var din = function (q) { return X.dinheiro(X.r2(X.valorItem(b, q))); }, mes = X.refNome(e.ref), k = X.p14Conta(r.ct, e.ref), f4 = function (v) { return String(Math.round(v * 1e4) / 1e4).replace('.', ','); };
     var h = '<small class="dm-ct"><b>Pela prática:</b> 1 por mês, ' + din(1) + '.</small><small class="dm-ct"><b>Pela norma:</b> ' + (k.st === 'ok' ? f4(k.f) + ', ' + din(Math.round(k.f * 1e4) / 1e4) + '. A obra mediu ' + X.dinheiro(k.v) + ' de ' + X.dinheiro(k.t) + ' em ' + mes + '.' :
-      k.st === 'lendo' ? 'lendo o valor do contrato…' : k.st === 'semmed' ? 'a medição da obra de ' + mes + ' ainda não está no site.' : k.st === 'erro' ? 'não deu para ler o valor do contrato.' : 'falta o valor do contrato no cadastro.') + '</small>';
-    var os = linhas(u, e, c).filter(function (x) { return x.cod === r.cod && x.t !== 'sem'; }), ks = os.map(function (x) { return X.p14Conta(x.ct, e.ref); });
+      k.st === 'lendo' ? 'lendo o valor do contrato…' : k.st === 'semmed' ? 'a medição da obra de ' + mes + ' ainda não está no site.' : k.st === 'erro' ? 'não deu para ler o valor do contrato.' : k.st === 'fora' ? 'o contrato não está liberado para este acesso, ou saiu do cadastro.' : 'falta o valor do contrato no cadastro.') + '</small>';
+    var os = linhas(u, e, c).filter(function (x) { return x.cod === r.cod && x.t !== 'sem' && x.q !== 0; }), ks = os.map(function (x) { return X.p14Conta(x.ct, e.ref); });
     if (os.length > 1 && os[os.length - 1].ct === r.ct && ks.every(function (x) { return x.st === 'ok'; })) {
       var q = Math.round(ks.reduce(function (a, x) { return a + x.v; }, 0) / ks.reduce(function (a, x) { return a + x.t; }, 0) * os.length * 1e4) / 1e4;
       h += '<small class="dm-ct">As ' + os.length + ' obras do P' + r.cod + ' juntas, pela norma: ' + f4(q) + ', ' + din(q) + '.</small>';
@@ -207,7 +207,7 @@ window.SupDem.tela = function (X) {
     var pr = '<b>P' + r.cod + '</b> · ' + esc(D.NOMES[r.cod]) +
       (!b ? '<small class="sup-falta">o Boletim da ' + X.ordinal(u.n) + ' não tem este item</small>' : passa ? '<small class="sup-falta">passa do saldo: restam ' + qtd(resta) + ' ' + esc(u0) + '</small>' : !(D.saldo(b) > 1e-9) ? '<small class="sup-falta">sem saldo neste item</small>' : '<small>restam ' + qtd(resta) + ' ' + esc(u0) + (r.t === 'dem' && D.MEDE[r.cod] ? ' · ' + esc(D.MEDE[r.cod]) : '') + '</small>');
     if (D.D14[r.cod] && r.t !== 'sem' && b) pr += contas(u, e, c, r, b);
-    if (cuida(u, r.cod) && r.t !== 'sem') pr += '<small class="sup-falta">' + esc(cuida(u, r.cod)) + '</small>';
+    if (cuida(u, r.cod)) pr += '<small class="sup-falta">' + esc(cuida(u, r.cod)) + '</small>';
     if (pode && b && r.t !== 'der' && r.t !== 'sem' && r.cod !== '14A' && (r.t !== '14' || r.pri) && (livre.length > 1 || (livre.length && !(D.saldo(b) > 1e-9))))
       pr += '<label class="sup-ms-oae-it">Entra no item <select ' + (r.t === '14' ? 'data-p14l="' + r.cod + '"' : 'data-dml="' + esc(r.d.id) + '"') + tr + '>' + ls.filter(function (x) { return x.qc > 0; }).map(function (x) { return '<option value="' + x.l + '"' + (x.l === r.l ? ' selected' : '') + '>' + esc(et(x) + ' · saldo ' + qtd(Math.max(0, D.saldo(x)))) + '</option>'; }).join('') + '</select></label>';
     var chave = r.t === '14' ? 'data-p14q="' + r.cod + '|' + esc(r.ct) + '"' : 'data-dmq="' + esc(r.t === 'der' ? 'f|' + r.ct + '|' + r.cod : 'd|' + (r.d ? r.d.id : '')) + '"';
