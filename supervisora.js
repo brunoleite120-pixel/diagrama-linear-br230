@@ -435,7 +435,7 @@
       // (3ª revisão) o dia do cadastro é o do lugar (não o UTC); e se a conhecida no dia estava válida na entrega, é ela, mesmo que depois se corrija a emissão
       var dia = function (t) { t = String(t); if (t.length <= 10) return t; var d = new Date(t); return isNaN(d) ? t.slice(0, 10) : d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
       var ul = ate.length ? ate[ate.length - 1] : null, sab = ate.filter(function (x) { return !x.em || dia(x.em) <= dE; }), ja = sab.length ? sab[sab.length - 1] : null;
-      return { at: ja && ((ja.desde || '') === (ul.desde || '') || isoDe(ja.v) >= dE) ? ja : ul, dE: dE };
+      return { at: ja && isoDe(ja.v) >= dE ? ja : ul, dE: dE };   // (4ª revisão) a do dia só manda se estava válida: validade vazia ou digitada errada pode ser corrigida depois
     }
     function certSit(k, n) {
       var ca = certAt(k, n), at = ca.at, dE = ca.dE, h = dE || hoje();
@@ -5986,7 +5986,7 @@
     // (Sol, 12ª rodada) a lista das assinaturas lida agora (só o Administrador as vê), antes do Word e na reconferência
     function assinFresca() {
       if (!api.assinLista || !api.admin || !api.admin()) return Promise.resolve();
-      return api.assinLista().then(function (r) { assin = {}; (r || []).forEach(function (x) { assin[x.pessoa] = x; }); assinErr = ''; });
+      var se = anxSess(); return api.assinLista().then(function (r) { if (anxSess() !== se) throw new Error('a pessoa entrando mudou'); assin = {}; (r || []).forEach(function (x) { assin[x.pessoa] = x; }); assinErr = ''; });
     }
     // (Sol, 14ª rodada) o que este módulo guarda em memória e entra nos relatórios, lido de novo do banco antes do Word e em toda
     // reconferência (junção, Baixar, .zip): assinaturas, ICM (o mês e os outros meses já lidos, e a lista), os meses das construtoras
@@ -6010,10 +6010,11 @@
     }
     function carregaAssin(forca) {
       if (assinVai || (assin && !forca) || (assinErr && !forca && Date.now() - assinErrEm < 15000) || !api.assinLista) return;   // v394 (N23): com erro, Tentar de novo; (3ª revisão da v478) ou sozinho, 15 s depois, quando a tela é desenhada: sem laço
-      assinVai = true;
+      assinVai = true; var se = anxSess();
       api.assinLista().then(function (r) {
+        if (anxSess() !== se) return;   // (4ª revisão da v478) a lista pedida por uma pessoa não fica para a outra: o desenho a seguir pede de novo
         assin = {}; (r || []).forEach(function (x) { assin[x.pessoa] = x; }); assinErr = ''; anxDfpMemo = {};   // (3ª revisão da v478) a impressão memorizada era sem as assinaturas
-      }, function (e) { assinErr = 'Não deu para ler as assinaturas agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; assinErrEm = Date.now(); })   // v394 (N23): assin fica como estava (null = não lida)
+      }, function (e) { if (anxSess() !== se) return; assinErr = 'Não deu para ler as assinaturas agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; assinErrEm = Date.now(); })   // v394 (N23): assin fica como estava (null = não lida)
         .then(function () { assinVai = false; if (pg === 'equipe' || pg === 'rel' || pg === 'painel' || pg === 'anx' || pg === 'pacote' || pg.indexOf('rel:') === 0) desenha('manter'); });
     }
     function assinSel(id) {
