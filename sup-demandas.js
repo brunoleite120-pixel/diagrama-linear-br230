@@ -224,7 +224,7 @@ window.SupDem.tela = function (X) {
     var v = X.p14Limpa(e.dados.p14x), rs = linhas(u, e, c), n = rs.filter(function (r) { return r.t !== 'sem'; }).length, tr = trav(), dec = !v;
     var cop = v ? [] : K14.map(function (k) { var q = X.p15(X.p14Lin(u, k).reduce(function (a, b) { return a + (Number((e.dados.k || {})[b.l]) || 0); }, 0)); return q ? 'P' + k + ' ' + qtd(q) : ''; }).filter(Boolean);
     var chip = n ? '<span class="sup-sel ok">' + pl(n, 'demanda', 'demandas') + '</span>' : dec ? '' : '<span class="sup-sel az">nenhuma neste mês</span>';
-    if (dec) chip += '<span class="sup-sel lar">' + (n ? 'P14 a decidir' : 'decidir') + '</span>';
+    if (dec) chip += '<span class="sup-sel ver">' + (n ? 'P14 a decidir' : 'decidir') + '</span>';
     var foraL = (D.limpa(e.dados.dem) || []).filter(function (d) { return d.nao && X.naFicha(d.ct, iso(e)).indexOf(d.cod) >= 0; });
     return '<section class="sup-mes-sec sup-ms-oae" id="supMs14"><div class="sup-mes-sh"><h4>Demandas do mês</h4>' + chip +
       (pode && dec ? '<button type="button" class="btn" data-s="ms-p14-nada"' + tr + '>Nenhum P14 neste mês</button>' : '') + (pode && !F ? '<button type="button" class="btn primary" data-s="ms-dm-abre"' + tr + '>Juntar demanda</button>' : '') + '</div>' +

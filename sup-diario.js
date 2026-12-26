@@ -13,7 +13,7 @@
   var RES = ['Equipamentos', 'Mão de obra', 'Infraestrutura', 'Climáticas / Meteorológicas', 'Financeira', 'Qualidade', 'Atendimento à Fiscalização', 'Prazo', 'Meio Ambiente', 'Outros'];
   var SEMN = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'], MES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
   var TEMPO = { s: 'Sol', c: 'Chuva', n: 'Sem registro' };
-  var SEMRDO = 'RDO ainda não disponível para download no SEI';
+  var SEMRDO = 'Sem registro neste dia';   // v480: antes dizia que o RDO não estava no SEI, sem ter conferido
   function obj(x) { return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; }
   function cp(x) { return JSON.parse(JSON.stringify(x)); }
   function p2(n) { return (n < 10 ? '0' : '') + n; }
@@ -129,7 +129,7 @@
   function titulo(x) {   // o alto da página: [título, frase, botões]
     css(); abre(x); var iso = x.iso(), n = nDias(iso), d = escolhe(x), w = SEMN[dow(data(iso, d))], f = faltam(x).length;
     if (x.cel()) return ['Diário · ' + d + ' de ' + MES[+iso.slice(5, 7) - 1], w.charAt(0).toUpperCase() + w.slice(1) + ' · ' + d + ' de ' + n + ' dias' + (f && f < n ? ' · ' + (n - f) + (n - f === 1 ? ' pronto' : ' prontos') : !f ? ' · todos prontos' : ''), ''];
-    return ['Diário de obra da supervisora · ' + x.mesNome(), 'Um lançamento por dia. O mesmo diário entra no P07 e nos P14. ' + (f === n ? 'Nenhum dia pronto.' : f ? (n - f) + ' de ' + n + ' dias prontos.' : '<b>Os ' + n + ' dias estão prontos.</b>'), '<div class="sup-hb di-hb"><button type="button" class="btn" data-s="di-ver"' + (S.vai || x.lendo() || x.semFicha() ? ' disabled' : '') + '>Ver as ' + n + ' folhas</button>' + btSalva(x) + '</div>'];
+    return ['Diário da supervisora · ' + x.mesNome(), 'Um lançamento por dia. O mesmo diário entra no P07 e nos P14. ' + (f === n ? 'Nenhum dia pronto.' : f ? (n - f) + ' de ' + n + ' dias prontos.' : '<b>Os ' + n + ' dias estão prontos.</b>'), '<div class="sup-hb di-hb"><button type="button" class="btn" data-s="di-ver"' + (S.vai || x.lendo() || x.semFicha() ? ' disabled' : '') + '>Ver as ' + n + ' folhas</button>' + btSalva(x) + '</div>'];
   }
   function pagina(x) {
     css(); abre(x); var iso = x.iso(), n = nDias(iso), d = escolhe(x), cel = x.cel(), nao = x.podeGravar(), ed = x.pode() && !nao, D = D0(x), cts = x.cts(), cab = x.cab(), mm9 = MES[+iso.slice(5, 7) - 1], i, h = '';

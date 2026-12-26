@@ -496,7 +496,7 @@ window.SupP06 = function (X) {
     var n = r.gal.length, h = n ? '<p><b>Da Galeria:</b> ' + pl(n, 'foto escolhida', 'fotos escolhidas') + '.</p>' : ''; if (!ed) return h;
     h += '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-gal" aria-expanded="' + galAb + '"' + (grav ? ' disabled' : '') + '>' + (galAb ? 'Fechar a Galeria' : 'Escolher na Galeria') + '</button></div>'; if (!galAb) return h;
     if (!GAL) { GAL = {}; var z9 = GAL; X.galeria(CT).then(function (l) { if (l == null) z9.sem = 1; else z9.l = l; }, function (e) { z9.erro = X.erroTxt(e); }).then(function () { X.redes(); }); }
-    if (GAL.erro) return h + '<p class="sup-falta">Não deu para ler a Galeria: ' + esc(GAL.erro) + '. ' + bt('ftenta', 'Tentar de novo') + '</p>'; if (GAL.sem) return h + '<p>Este acesso não vê a Galeria da equipe.</p>'; if (!GAL.l) return h + '<p role="status">Lendo a Galeria…</p>';
+    if (GAL.erro) return h + '<p class="sup-falta sup-imp">Não deu para ler a Galeria: ' + esc(GAL.erro) + '. ' + bt('ftenta', 'Tentar de novo') + '</p>'; if (GAL.sem) return h + '<p>Este acesso não vê a Galeria da equipe.</p>'; if (!GAL.l) return h + '<p role="status">Lendo a Galeria…</p>';
     var pe = periodo(m, iso), l = GAL.l.filter(function (z) { var d = dLoc(z.em); return !z.del && d >= pe[0] && d <= pe[1]; }), id = r.gal.map(function (z) { return z.id; });
     if (!l.length) return h + '<p>A Galeria não tem foto do 709 de ' + esc(X.dBr(pe[0])) + ' a ' + esc(X.dBr(pe[1])) + '.</p>';
     return h + '<div class="sup-p6-gal">' + l.map(function (z) { var on = id.indexOf(z.id) >= 0, tx = (z.desc || z.ponto || 'Foto') + (z.km != null ? ', km ' + br(z.km, 2) : '') + ', ' + X.dBr(dLoc(z.em)); return '<button type="button" data-s="p6-galf" data-v="' + esc(z.id) + '" aria-pressed="' + on + '" aria-label="' + esc(tx) + '"' + (grav ? ' disabled' : '') + '><span class="nc-ft" data-foto="' + esc(z.id) + '"><img alt=""></span><small>' + (z.km != null ? 'km ' + br(z.km, 2) + ' · ' : '') + esc(X.dBr(dLoc(z.em)).slice(0, 5)) + '</small></button>'; }).join('') + '</div>';
@@ -504,7 +504,7 @@ window.SupP06 = function (X) {
   // v459: as fotos do levantamento, por tipo e km (sup-p06-lev.js, carregado quando o bloco abre)
   function levFotos() {
     if (!X.levPode()) return '<p class="sup-nota">Este acesso não vê as fotos do levantamento, que ficam nos documentos do Drive.</p>';
-    if (LV) return LV.html(); if (lvErro) return '<p class="sup-falta">Não deu para abrir as fotos: ' + esc(lvErro) + '. ' + bt('lvabre', 'Tentar de novo') + '</p>';
+    if (LV) return LV.html(); if (lvErro) return '<p class="sup-falta sup-imp">Não deu para abrir as fotos: ' + esc(lvErro) + '. ' + bt('lvabre', 'Tentar de novo') + '</p>';
     if (!lvVai) { lvVai = true; X.levLib().then(function (F) { LV = F({ baixa: X.levBaixa, erroTxt: X.erroTxt, toast: X.toast, kmN: X.kmN });
       if (window.SupP06Novo) LN = window.SupP06Novo({ baixa: X.levBaixa, pede: LV.pede, ler: X.levNovo.ler, fechar: X.levNovo.fechar, podeAbrir: X.levNovo.podeAbrir, SNV: SNV, planilha: X.levNovo.planilha, salvar: X.levNovo.salvar, erroTxt: X.erroTxt, toast: X.toast, kmN: X.kmN, dBr: X.dBr,
         mudou: function (q) { nv.st = ''; X.desenha(); X.foco('.sup-p6-nl ' + q, true); }, redesenha: function (q) { X.desenha(); X.foco(q, true); } }); }).catch(function (e) { lvErro = X.erroTxt(e); }).then(function () { lvVai = false; X.redes(); }); }
@@ -555,9 +555,9 @@ window.SupP06 = function (X) {
   }
   function nvHtml() {
     var av = '<b>É de ' + LEV.ano + '.</b> O Termo de Referência pede ao menos uma inspeção por placa por ano.', cx = function (t) { return '<div class="sup-ms-lcx sup-p6-gx">' + t + '</div>'; };
-    nvLe(); var z = nvAberto(); if (z) return (nv.st === 'erro' ? '<p class="sup-falta">Não deu para reler o levantamento: ' + esc(nv.erro) + '. O Word espera. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>' : '') + nvAnda(z);
+    nvLe(); var z = nvAberto(); if (z) return (nv.st === 'erro' ? '<p class="sup-falta sup-imp">Não deu para reler o levantamento: ' + esc(nv.erro) + '. O Word espera. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>' : '') + nvAnda(z);
     if (nv.ab) return nvForm();
-    var u = nvUltimo(), ne = nv.st === 'erro' ? '<p class="sup-falta">Não deu para reler o levantamento: ' + esc(nv.erro) + '. O Word espera. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>' : ''; if (!u && nv.st === 'erro') return cx('<p>' + av + '</p><p class="sup-falta">Não deu para ver se há um levantamento novo: ' + esc(nv.erro) + '. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>');
+    var u = nvUltimo(), ne = nv.st === 'erro' ? '<p class="sup-falta sup-imp">Não deu para reler o levantamento: ' + esc(nv.erro) + '. O Word espera. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>' : ''; if (!u && nv.st === 'erro') return cx('<p>' + av + '</p><p class="sup-falta sup-imp">Não deu para ver se há um levantamento novo: ' + esc(nv.erro) + '. <button type="button" class="btn small" data-s="p6-nvrele">Tentar de novo</button></p>');
     if (u) return ne + nvAnda(u) + (X.levNovo.podeAbrir() && !(LN && LN.cmp()) ? '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-nvabre">Começar um levantamento novo</button></div>' : '');
     return cx('<p>' + av + ' Falta um levantamento novo.</p>' + (nv.st === 'ok' && X.levNovo.podeAbrir() ? '<div class="sup-ms-lb"><button type="button" class="btn small" data-s="p6-nvabre">Começar um levantamento novo</button></div>' : ''));
   }

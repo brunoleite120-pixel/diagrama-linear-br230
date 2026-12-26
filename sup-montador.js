@@ -676,7 +676,7 @@ window.SupMont = (function () {
     function dia(t) { var d = new Date(t); return isNaN(d) ? '' : d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
     function galeria(q, p, y) {
       var k = q.id + '|' + p.id, g = GAL[k]; if (!g) { g = GAL[k] = {}; X.galeria(q.R, p).then(function (l) { if (l == null) g.sem = 1; else g.l = l.filter(function (z) { return !z.del; }).sort(function (a, b) { return a.em < b.em ? 1 : -1; }); }, function (e) { g.erro = X.erroTxt(e); }).then(function () { X.redes(); }); }
-      if (g.erro) return '<p class="sup-falta">Não deu para ler a Galeria: ' + esc(g.erro) + '. ' + bt('gtenta', p.id, 'Tentar de novo') + '</p>'; if (g.sem) return '<p>Este acesso não vê a Galeria da equipe.</p>'; if (!g.l) return '<p role="status">Lendo a Galeria…</p>';
+      if (g.erro) return '<p class="sup-falta sup-imp">Não deu para ler a Galeria: ' + esc(g.erro) + '. ' + bt('gtenta', p.id, 'Tentar de novo') + '</p>'; if (g.sem) return '<p>Este acesso não vê a Galeria da equipe.</p>'; if (!g.l) return '<p role="status">Lendo a Galeria…</p>';
       X.minis(); var perto = g.l.filter(function (z) { return p.id === 'T' || z.pid === p.id || (p.a != null && z.km != null && z.km >= p.a - 0.3 && z.km <= p.b + 0.3) || (!q.R.ct && z.perto); }), l = galT || !perto.length ? g.l : perto, ids = y.fotos.map(function (z) { return z.id; }), mx = 60;
       if (!g.l.length) return '<p>A Galeria não tem foto ' + (q.R.ct ? 'do ' + esc(q.k3) : 'perto deste km') + '.</p>';
       var fora = y.fotos.filter(function (z) { return !g.l.some(function (w) { return w.id === z.id; }); }).length;
