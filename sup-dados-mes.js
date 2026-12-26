@@ -53,7 +53,15 @@
     return { st: 'copia', txt: (p.fonte && !d.copiadoDe ? 'importado' : p.de === '' ? 'em edição' : 'copiado') + ' · conferir' };
   }
   // a casa: estado, texto e para onde leva
+  // v475: a parte sem dado que já foi respondida com "Não tem" em todo relatório que a usa não falta
   function casa(x, cid, col, iso) {
+    var o = casa0(x, cid, col, iso), k = { equipe: 'equipe', aval: 'aval', tec: 'tec', txt: 'textos', chuva: 'chuva', icm: 'icm' }[col], l; if (o.st !== 'falta' || !x.ntParte || !(k || col === 'check')) return o;
+    if (k) l = [k]; else { var r = x.mesRow(cid, iso), d = r && r.dados, ps = x.partesDe(cid); l = CHECKS.filter(function (z) { return ps.indexOf(z) >= 0 && !(d && d[z]); }); }
+    if (!l.length || !l.every(function (z) { return x.ntParte(cid, z, iso); })) return o;
+    var c = col === 'check' ? o.ks || [] : [];
+    return c.length ? { st: 'copia', txt: 'conferir', tt: 'conferir: ' + c.map(function (z) { return x.PARTE_NOME[z]; }).join(', '), ir: o.ir, av: c[0], ks: c } : { st: 'auto', txt: 'não tem', tt: 'respondido com "Não tem" no relatório', ir: o.ir, av: o.av, pt: o.pt, ks: [] };
+  }
+  function casa0(x, cid, col, iso) {
     var r = x.mesRow(cid, iso), d = r && r.dados, ps = x.partesDe(cid), o;
     if (col === 'med') {
       var l = x.constr();
