@@ -320,7 +320,7 @@
       var cpP = pg === 'painel' ? corpo() : null;   // v452: o Painel primeiro: a conta dele vai no seletor da coluna
       var nm = (artRef() || {}).n, md = api.medicoes();   // v389 (N16): o título segue a medição de trabalho
       var aba = function (rot, attr, cur) { return '<button type="button" ' + attr + (cur ? ' aria-current="page"' : '') + '>' + rot + '</button>'; };
-      return '<div class="sup-top"><i class="sup-cor" aria-hidden="true"></i><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022</small></div>' +
+      return '<div class="sup-top"><div class="sup-tt"><h2 id="modalTitle">Supervisão 393</h2><small>CT 02 00393/2022</small></div>' +
         '<nav class="sup-abas" aria-label="Partes do contrato 393">' + aba('Visão geral', 'data-s="pg" data-v="geral"', ge) +
         (md ? aba('Medições', 'data-s="med"', false) : '') +
         aba('Medição da supervisora' + (nm ? ' <small>' + (msAbertas().length > 1 ? msPri().n + 'ª a ' + msFim().n + 'ª' : nm + 'ª') + '</small>' : ''), 'data-s="pg" data-v="painel"', !ge) + '</nav>' +
@@ -330,8 +330,9 @@
           return '<span class="sup-cap">' + esc(g[0]) + '</span>' + g[1].map(function (x) {
             if (!x[0]) return '<span class="sup-cap sup-cap-p">' + esc(x[1]) + '</span>';
             var nn = x[0] === 'medsup' ? '' : navNum(x[0]), rfN = relRef(), mN = rfN && msD && (msD.meds || []).filter(function (m) { return m.n === rfN.n; })[0];
-            var rot = x[0] === 'medsup' ? esc(x[1]) + (mN ? ' <small>' + (mN.estado === 'rascunho' ? 'rascunho' : 'fechada') + '</small>' : '') : esc(x[1]) + (nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');   // v373 (F1): sem os selos "novo"
-            return '<button type="button"' + (x[2] ? ' class="sup-nsub"' : '') + ' data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + navIc(x[0]) + '<span class="sup-nrot">' + rot + '</span></button>';
+            var ps = /^(\d) · /.exec(x[1]), nmN = ps ? x[1].slice(ps[0].length) : x[1];   // v479: o passo vem no círculo, não no texto
+            var rot = x[0] === 'medsup' ? esc(nmN) + (mN ? ' <small>' + (mN.estado === 'rascunho' ? 'rascunho' : 'fechada') + '</small>' : '') : esc(nmN) + (nn ? ' <small class="cz">' + esc(nn) + '</small>' : '');   // v373 (F1): sem os selos "novo"
+            return '<button type="button"' + (x[2] ? ' class="sup-nsub"' : '') + ' data-s="pg" data-v="' + x[0] + '"' + (on === x[0] ? ' aria-current="page"' : '') + '>' + (ps ? '<i class="sup-npas">' + ps[1] + '</i>' : navIc(x[0])) + '<span class="sup-nrot">' + rot + '</span></button>';
           }).join('');
         }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
         (ge ? '' : mbarHtml(on)) + '<div class="sup-pg">' + (cpP != null ? cpP : corpo()) + '</div></div>' + (pgFolha && !ge ? folhaHtml(on) : '');
@@ -4328,7 +4329,7 @@
       // v375 (F4 do caminho do mês, prancha Sup 30): Relatórios e Anexos numa página. Uma linha por relatório: dados, anexos, Word, PDF do
       // Word e final; abrir a linha mostra os anexos dele (o envio continua igual); a prévia bloco a bloco pelo botão da linha
       var topo = tit('Relatórios e anexos da ' + rf.n + 'ª · ' + mesNome(rf.iso, true), 'Uma linha por relatório, da esquerda para a direita: os dados, os anexos (o que entra no lugar de cada marca "[Anexo · …]"), o Word com as páginas reservadas, o PDF dele e o PDF final. Abra a linha para ver e enviar os anexos. O site só lê o Drive das construtoras; o da supervisão é enviado aqui.',
-        relAudBt()) + prAbas();
+        relAudBt(1)) + prAbas();
       if (!anxPode()) return topo + '<p class="sup-nota">Seu acesso não abre os documentos das medições no Drive (veem o Administrador, o engenheiro, o auxiliar e o analista liberado).</p>';
       var tot = 0, falt = 0, lendo = 0, erros = 0, h = '', semAnx = [], prods = [], laudos = {};
       rels4(rf.n).forEach(function (x) {
@@ -4450,9 +4451,9 @@
     var AUD_REGRAS = [['AUD-01', 'Número da medição (arquivo × abas)'], ['AUD-02', 'Período do mês'], ['AUD-03', 'Erros de fórmula nas abas visíveis'], ['AUD-04', 'Restos de outro contrato ou modelo antigo'],
       ['AUD-05', 'Valor por extenso × valor da medição'], ['AUD-06', 'Soma das linhas × TOTAL GERAL'], ['AUD-07', 'Executado anterior × acumulado da anterior'], ['AUD-08', 'Saldo negativo'],
       ['AUD-09', 'Anterior + mês = acumulado, linha a linha'], ['AUD-10', 'Memórias de cálculo × Boletim']];
-    function relAudBt() {
-      return '<p class="sup-nota sup-so-cel">A conferência é feita no computador: lá você escolhe o arquivo .xlsx da medição e o site passa as 10 regras. A planilha não é guardada: o resultado vale só na tela em que a conferência foi feita.</p>' +   // v406 (K3): no celular o botão some; agora diz por quê
-        '<details class="sup-so-cel sup-aud-regras"><summary>Ver as 10 verificações</summary><ol>' + AUD_REGRAS.map(function (x) { return '<li><b>' + x[0] + '</b> ' + esc(x[1]) + '</li>'; }).join('') + '</ol></details>' +
+    function relAudBt(so) {   // so: só o botão do computador (v479: as regras em texto, no celular, ficam em "Conferir uma planilha")
+      return (so ? '' : '<p class="sup-nota sup-so-cel">A conferência é feita no computador: lá você escolhe o arquivo .xlsx da medição e o site passa as 10 regras. A planilha não é guardada: o resultado vale só na tela em que a conferência foi feita.</p>' +   // v406 (K3): no celular o botão some; agora diz por quê
+        '<details class="sup-so-cel sup-aud-regras"><summary>Ver as 10 verificações</summary><ol>' + AUD_REGRAS.map(function (x) { return '<li><b>' + x[0] + '</b> ' + esc(x[1]) + '</li>'; }).join('') + '</ol></details>') +
         '<div class="sup-hb sup-rel-pc"><label class="btn sup-up"' + (relAudVai ? ' aria-disabled="true"' : '') + '>Conferir uma planilha (.xlsx)<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-rel-xlsx="1"' + (relAudVai ? ' disabled' : '') + '></label></div>';
     }
     function relAudHtml() {
@@ -5756,7 +5757,11 @@
         avLogo +   // v395 (N27)
         topo + porque + '<div class="sup-rb-g"><nav class="sup-rb-col" aria-label="Blocos do relatório">' + col + '</nav><div class="sup-rb-c">' + prev + '</div></div>' + rsd;
     }
-    function tit(t, d, bts) { return '<div class="sup-h"><div><h3>' + esc(t) + '</h3>' + (d ? '<p>' + d + '</p>' : '') + '</div>' + (bts || '') + '</div>'; }
+    // v479: a volta ("‹ …") fica sempre no alto, à esquerda, em cima do título; o lado direito é só das ações
+    function tit(t, d, bts) {
+      var vo = ''; bts = String(bts || '').replace(/<button type="button" class="btn(?: small)?"((?:(?!>)[^])*)>(‹ (?!Contrato<)[^<]*)<\/button>/, function (m, at, tx) { vo = '<button type="button" class="sup-volta"' + at + '>' + tx + '</button>'; return ''; }).replace(/<div class="sup-hb"><\/div>/, '');
+      return '<div class="sup-h"><div>' + vo + '<h3>' + esc(t) + '</h3>' + (d ? '<p>' + d + '</p>' : '') + '</div>' + bts + '</div>';
+    }
     function geral() {
       var cs = lista(), compl = cs.filter(function (c) { var x = cheios(c); return x.n === x.t; }).length, cons = cs.filter(api.conserva);
       var kmOk = cons.filter(function (c) { return String(val(c, 'kmRelIni')).trim() && String(val(c, 'kmRelFim')).trim(); }).length;
@@ -7111,15 +7116,15 @@
       mesCarrega(); msCarrega(); icmCarregaLista();
       if (mesSel) icmCarregaMes(mesSel);
       var c = ct(cid), r = mesRow(cid, mesSel), d = (r && r.dados) || {}, pode = api.pode(), ent = seiEnt(mesSel), nm = mesNome(mesSel), nm1 = nm.replace(/ de \d{4}$/, ''), rf = ctRf();
-      if (!c) return tit('Contrato no mês', 'Este contrato não está no site.', '<button type="button" class="btn" data-s="dm-volta">Dados do mês</button>');
+      if (!c) return tit('Contrato no mês', 'Este contrato não está no site.', '<button type="button" class="btn" data-s="dm-volta">‹ Dados do mês</button>');
       mesCid = cid;
       var cs = supConstr(mesSel), i = cs.indexOf(cid), viz = function (id, t, n) { return '<button type="button" class="btn" data-s="ct-vai" data-v="' + esc(id || '') + '"' + (id ? ' aria-label="' + n + ': ' + esc(ctRot(id)) + '" title="' + esc(ctRot(id)) + '"' : ' disabled') + '>' + t + '</button>'; };
       var kk = bdpKm(c), L = null, erG = dmErr && !window.SupDadosMes;
       if (mesRows && window.SupDadosMes) L = ctLinhas(cid, rf); else if (!window.SupDadosMes) p1Conta();
       var dec = p14So(cid, mesSel) && !p14Cod(cid) && p14De(p14N()).st === 'decidir', q = L ? L.reduce(function (s, x) { return s + x.q; }, 0) : 0;
-      var cab = '<div class="sup-h"><div><h3><i class="sup-ct-cor" style="background:' + ctCorDe(cid) + '"></i>' + esc(ctRot(cid)) + '</h3><p>' +
+      var cab = '<div class="sup-h"><div><button type="button" class="sup-volta" data-s="dm-volta">‹ Dados do mês</button><h3><i class="sup-ct-cor" style="background:' + ctCorDe(cid) + '"></i>' + esc(ctRot(cid)) + '</h3><p>' +
         esc([String(c.executora || '').split(' (')[0], kk ? 'km ' + km(kk[0]) + ' a ' + km(kk[1]) : '', nm].filter(Boolean).join(' · ')) + (L && !ent ? ' · <b>' + (q ? q + (q === 1 ? ' parte' : ' partes') + ' a resolver' : dec ? 'faltam as demandas do mês' : 'nada a resolver') + '</b>' : '') + '</p></div>' +
-        '<div class="sup-hb">' + viz(i > 0 ? cs[i - 1] : '', '‹ Contrato', 'Contrato anterior') + viz(i >= 0 && i < cs.length - 1 ? cs[i + 1] : '', 'Próximo ›', 'Próximo contrato') + '<button type="button" class="btn" data-s="dm-volta">Dados do mês</button></div></div>';
+        '<div class="sup-hb">' + viz(i > 0 ? cs[i - 1] : '', '‹ Contrato', 'Contrato anterior') + viz(i >= 0 && i < cs.length - 1 ? cs[i + 1] : '', 'Próximo ›', 'Próximo contrato') + '</div></div>';
       if (!mesRows) return cab + '<p class="sup-nota">' + mesEspera('Lendo…') + '</p>';
       if (!L) return cab + '<p class="sup-nota">' + (erG ? 'Não deu para abrir as partes do contrato (' + esc(dmErr) + '). <button type="button" class="btn small" data-s="dm-carrega">Tentar de novo</button>' : 'Carregando…') + '</p>';
       if (!L.some(function (x) { return x.k === ctSel; })) ctSel = (L.filter(function (x) { return x.q; })[0] || L[0]).k;

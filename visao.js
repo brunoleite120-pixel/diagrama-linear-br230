@@ -406,7 +406,7 @@
           ncFx.ci ? ncFxP(ncFx.ci, 'com correção informada', 'com correção informada') : ''].filter(Boolean).join(' · ');
         var ncFxD = ncFx.desde ? (ncFx.n === 1 ? 'aberta desde ' : 'a mais antiga desde ') + ncFx.desde + (ncFx.dias ? ' (' + (ncFx.dias === 1 ? '1 dia' : ncFx.dias + ' dias') + ')' : '')
           : '';   // v271 (D3): sem data de abertura, a faixa não diz "antes de…" (a nota da lista explica)
-        h += '<button type="button" class="vg-conf vg-nc' + (ncFx.pri ? ' dg' : '') + '" data-vg="lista-nc"><b>' + ncFx.n + (ncFx.n === 1 ? ' não conformidade' : ' não conformidades') + '</b><span class="vg-nc-t">· ' + esc(ncFxT) + '</span>' +
+        h += '<button type="button" class="vg-conf vg-nc' + (ncFx.pri ? ' dg' : '') + '" data-vg="lista-nc"><b>' + ncFx.n + (ncFx.n === 1 ? ' não conformidade' : ' não conformidades') + '</b><span class="vg-nc-t">' + esc(ncFxT) + '</span>' +
           (ncFxD ? '<span class="vg-nc-d">· ' + esc(ncFxD) + '</span>' : '') + '<span class="vg-conf-ir">Ver<span class="vg-nc-l"> a lista</span> ›</span></button>';   // v242 (C3): uma linha no celular
       }
 

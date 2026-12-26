@@ -20,8 +20,7 @@
     '.modal-box.ncp-box{position:relative;max-width:1280px;height:calc(100% - 24px);max-height:none;padding:0;gap:0;overflow:hidden;display:flex;flex-direction:column;background:var(--ground)}',
     '@media (min-width:701px){.modal:has(.ncp-box){left:var(--col-pag,var(--col-w));padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px);background:rgba(23,32,28,.18)}.modal-box.ncp-box{max-width:none;height:100%;border-radius:0;box-shadow:none}}',
     '@media (max-width:700px){.modal-box.ncp-box{max-width:none;height:100%;border-radius:0}.modal:has(.ncp-box){padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}}',
-    '.ncp-top{flex:none;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 0;background:#fff;border-bottom:1px solid var(--line-2)}',
-    '.ncp-cor{flex:none;align-self:stretch;width:6px;background:var(--dnit)}',
+    '.ncp-top{flex:none;display:flex;align-items:center;gap:12px;padding:12px 14px 12px 20px;background:#fff;border-bottom:1px solid var(--line-2)}','@media (max-width:700px){.ncp-top{padding-left:14px}}',
     '.ncp-tt{flex:1;min-width:0}.ncp-tt h2{margin:0;font-size:19px}.ncp-tt small{display:block;margin-top:2px;font-size:13px;color:var(--ink-3)}',
     '.ncp-volta{flex:none;min-height:44px;padding:0 12px 0 8px;border:0;background:none;font:inherit;font-size:14.5px;font-weight:700;color:var(--dnit);cursor:pointer}',
     '.ncp-x{flex:none;width:44px;height:44px;border:0;border-radius:8px;background:none;font-size:24px;line-height:1;color:var(--ink-2);cursor:pointer}.ncp-x:hover{background:var(--line-2)}',
@@ -340,7 +339,7 @@
       var det = ehCel() && st.ver;
       if (det) { detAtual = (st.aba === 'cartas' ? cartasFiltra() : st.aba === 'corr' ? corrigidas() : st.aba === 'ab' || st.aba === 'co' ? itensAba(todas) : []).filter(function (x) { return x.k === st.ver; })[0] || null; if (!detAtual) { st.ver = ''; det = ''; } }
       var sub = det ? '' : todas.length ? (ehCel() ? '' : todas.length + (todas.length === 1 ? ' não conformidade' : ' não conformidades') + ' · ') + ab + (ab === 1 ? ' aberta' : ' abertas') + ' · ' + co + ' em correção · só as aprovadas' : 'Nenhuma aberta ou em correção · só as aprovadas';
-      var h = '<div class="ncp-top"><span class="ncp-cor" aria-hidden="true"></span>' +
+      var h = '<div class="ncp-top">' +
         (det ? '<button type="button" class="ncp-volta" data-n="volta">‹ Voltar</button>' : '') +
         '<div class="ncp-tt"><h2 id="modalTitle">' + (det ? esc(detTitulo()) : 'Não conformidades') + '</h2>' + (sub ? '<small>' + esc(sub) + '</small>' : det ? '<small>' + esc(detSub()) + '</small>' : '') + '</div>' +
         (!det && (st.aba === 'ab' || st.aba === 'co') ? '<button type="button" class="btn ncp-copiar" data-n="copiar">Copiar lista</button>' : '') +
@@ -660,7 +659,7 @@
     }
     function relHtml() {
       var R = st.rel, K = relConta(), cel_ = ehCel(), p2 = cel_ && R.passo === 2, ci = api.ctInfo(K.cid) || {};
-      var h = '<div class="ncp-top"><span class="ncp-cor" aria-hidden="true"></span><button type="button" class="ncp-volta" data-n="rel-volta">‹ ' + (p2 ? 'Fotos' : cel_ ? 'Voltar' : 'Não conformidades') + '</button>' +
+      var h = '<div class="ncp-top"><button type="button" class="ncp-volta" data-n="rel-volta">‹ ' + (p2 ? 'Fotos' : cel_ ? 'Voltar' : 'Não conformidades') + '</button>' +
         '<div class="ncp-tt"><h2 id="modalTitle">' + (p2 ? 'As folhas' : 'Relatório fotográfico') + '</h2><small>' + esc(jn(ci.ct, ci.nome, 'modelo DNIT')) + '</small></div>' +
         '<button type="button" class="ncp-x" data-close aria-label="Fechar">×</button></div>';
       var esq = '', dir = '';

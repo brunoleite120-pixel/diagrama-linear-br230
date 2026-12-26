@@ -3259,7 +3259,7 @@
     function linha(c, tag) {
       tag = tag || (c.id === o.ultimo ? 'Último usado' : '');
       var sub = ehSup(c) ? [ctNumeroCT(c), 'sem construtora'].filter(Boolean).join(' · ') : ctSub(c);
-      return '<button type="button" class="esc-i" data-e="ct" data-cid="' + esc(c.id) + '"><span><b>' + esc(ctNome(c)) + '</b><small>' + esc(sub) + '</small></span>' +
+      return '<button type="button" class="esc-i esc-cor" style="--c:' + ctCor(c) + '" data-e="ct" data-cid="' + esc(c.id) + '"><span><b>' + esc(ctNome(c)) + '</b><small>' + esc(sub) + '</small></span>' +
         (tag ? '<span class="esc-t">' + esc(tag) + '</span>' : '<span class="esc-s" aria-hidden="true">›</span>') + '</button>';
     }
     var h = '<div class="esc-top"><div><h2 id="escT">' + esc(o.titulo) + '</h2>' + (o.sub ? '<p>' + esc(o.sub) + '</p>' : '') + '</div>' +
@@ -9222,9 +9222,10 @@
     colLargura();
     colBarra(pub ? null : cA, cur);
     if (!pub) h += '<button type="button" class="cn-busca" data-col="busca" title="Buscar km, ponto, OAE, contrato ou medição">' + ICON_LUPA + '<span>Buscar</span><kbd aria-hidden="true">Ctrl K</kbd></button>';
-    h += '<div class="cn-rola"><div class="cn-g"><span>Toda a rodovia</span></div>' + colItem('geral', colPgIc('geral'), 'Visão geral', !cA && !medicoesOn && cur === 'geral');
-    if (!pub && navMed()) h += colItem('med', colPgIc('medicoes'), 'Medições', medicoesOn && !cA);
-    if (!pub && galeriaOn()) h += colItem('gal', colPgIc('galeria'), 'Galeria', !cA && !medicoesOn && cur === 'galeria');
+    var jan = !!document.querySelector('#modal .sup-box') || !!(ncPag && ncPag.aberta());   // v479: com a Supervisão 393 ou a lista de NC por cima, só o item dela fica aceso
+    h += '<div class="cn-rola"><div class="cn-g"><span>Toda a rodovia</span></div>' + colItem('geral', colPgIc('geral'), 'Visão geral', !jan && !cA && !medicoesOn && cur === 'geral');
+    if (!pub && navMed()) h += colItem('med', colPgIc('medicoes'), 'Medições', !jan && medicoesOn && !cA);
+    if (!pub && galeriaOn()) h += colItem('gal', colPgIc('galeria'), 'Galeria', !jan && !cA && !medicoesOn && cur === 'galeria');
     if (!colNc) colNc = colNcConta();
     if (colNc.ve) h += colItem('nc', COL_IC.nc, 'Não conformidades', !!(ncPag && ncPag.aberta()), colNc.n ? String(colNc.n) : '', '', 'av');   // v293: abre a lista, de qualquer tela
     if (!pub) {

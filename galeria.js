@@ -45,7 +45,7 @@
     '.gl-tabs{display:flex;gap:6px;padding:10px 16px 0;overflow-x:auto;scrollbar-width:none}',
     '.gl-tabs::-webkit-scrollbar{display:none}',
     // v294: no computador, "Importar fotos" fica ao lado das abas da galeria em página (o.importar; no celular a Foto é o botão do meio da barra de baixo)
-    '.gl-imp{display:none}',
+    '.gl-imp,.gl-tit{display:none}@media (min-width:1101px){.gl-pag:not(.gl-rec) .gl-tit{display:block;flex:none;margin:10px 4px 0 16px;font-size:24px;line-height:1.25;letter-spacing:-.01em}}',   // v479: a Galeria também tem título
     '@media (min-width:1101px){.gl-pag .gl-tabl{display:flex;align-items:center;min-width:0}.gl-pag .gl-tabl > .gl-tabs{flex:1 1 auto;min-width:0}',
     '  .gl-pag:not(.gl-rec) .gl-imp:not([hidden]){display:inline-flex;align-items:center;gap:6px;flex:none;margin:10px 16px 0 0}}',
     '.gl-tab{flex:none;display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line,#D5DAD6);background:var(--panel,#fff);border-radius:999px;padding:6px 14px 6px 11px;font-size:13px;white-space:nowrap}',
@@ -4087,7 +4087,7 @@
         root.className = 'gl';
         root.setAttribute('aria-label', 'Fotos');
         root.innerHTML = '<div class="gl-top"><button type="button" class="btn small" data-g="fechar">← Voltar</button><h2>Fotos</h2></div>' +
-          '<div class="gl-mini"></div><div class="gl-tabl"><div class="gl-tabs" role="tablist"></div><button type="button" class="btn small primary gl-imp" data-g="importar" title="Trazer fotos de arquivos (ou da câmera do computador), com o carimbo de km, coordenadas e ponto" hidden>' +
+          '<div class="gl-mini"></div><div class="gl-tabl"><h2 class="gl-tit">Galeria</h2><div class="gl-tabs" role="tablist"></div><button type="button" class="btn small primary gl-imp" data-g="importar" title="Trazer fotos de arquivos (ou da câmera do computador), com o carimbo de km, coordenadas e ponto" hidden>' +
           '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 16V4"/><path d="m7 9 5-5 5 5"/><path d="M5 20h14"/></svg>Importar fotos</button></div><div class="gl-env"></div><div class="gl-cts" role="group" aria-label="Contrato"></div><div class="gl-fil"></div><div class="gl-info"></div><div class="gl-body"></div><div class="gl-barhost"></div>';
         root.addEventListener('click', onClick);
         // teclado e leitor de tela: a foto aberta ou a folha por cima recebe o foco, o que fica atrás não (inert), e ao
