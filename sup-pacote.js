@@ -375,12 +375,12 @@
     function relEscolhe(m, rp, ocupa) {
       var pdf = X.anxPdf(), rf = X.relRef(), pode = api.pode() && !X.entregue(m.n), trv = !!(X.anxEnv() || ocupa), xv = X.extVai() ? ' disabled' : '';
       return '<ul class="pac-sub">' + rp.ids.map(function (id) {
-        var e = pdf[id + '|' + m.n], d = drv('ext-' + id, m.n, false), fo = rp.fo[id], v = e && e.fim ? X.anxVelho(id, rf, e) : '';
-        var sS = !e || !e.fim ? 'não feito' : v === 'velho' ? 'desatualizado: refaça' : v === 'lendo' ? 'conferindo os anexos' : v ? 'os anexos não conferem' : e.fim.marcas == null ? 'sem conferir as marcas' : e.fim.marcas.length ? 'com marca "a preencher"' : !e.banco ? 'só no aparelho de quem montou' : 'pronto', pr = sS === 'pronto';
+        var e = pdf[id + '|' + m.n], d = drv('ext-' + id, m.n, false), fo = rp.fo[id], v = e && e.fim ? X.anxVelho(id, rf, e) : '', soA = v === 'incerto' && X.anxSoAssin(id, rf, e);
+        var sS = !e || !e.fim ? 'não feito' : v === 'velho' ? 'desatualizado: refaça' : v === 'lendo' ? 'conferindo os anexos' : soA ? 'não deu para ler as assinaturas' : v ? 'os anexos não conferem' : e.fim.marcas == null ? 'sem conferir as marcas' : e.fim.marcas.length ? 'com marca "a preencher"' : !e.banco ? 'só no aparelho de quem montou' : 'pronto', pr = sS === 'pronto';
         var sE = d.meio ? d.erro : d.arqs ? d.arqs.map(function (a) { return X.anxNomeVer(a.nome); }).join('; ') : d.lendo ? 'procurando no Drive…' : d.semAcesso ? 'seu acesso não abre o Drive' : d.erro ? 'o Drive não respondeu (' + d.erro + ')' : 'não enviado';
         var sel = fo === 'pdf' ? ['vai o da equipe', 'ok'] : fo === 'meio' ? ['envio parou no meio', 'lar'] : fo === 'lendo' ? ['procurando', 'cz'] : fo === 'erro' ? ['conferir', 'lar'] : pr ? ['vai o do site', 'ok'] : ['falta', 'lar'];
         return '<li data-rel="' + esc(id) + '"><span>P' + esc(X.relCod(id)) + ' · ' + esc(X.relTit(id)) + '<small>do site: ' + esc(sS) + ' · da equipe: ' + esc(sE) + '</small></span><span class="sup-sel ' + sel[1] + '">' + sel[0] + '</span>' +
-          '<span class="pac-ct">' + (pode && (fo === 'pdf' || fo === 'meio') ? bt('Usar o do site', 'pac-de', ' data-p="' + esc(id) + '" data-v="site"' + xv) : pode && d.arqs ? bt('Usar o da equipe', 'pac-de', ' data-p="' + esc(id) + '" data-v="equipe"' + xv) : '') +
+          '<span class="pac-ct">' + (soA ? bt('Tentar de novo', 'as-rele') : '') + (pode && (fo === 'pdf' || fo === 'meio') ? bt('Usar o do site', 'pac-de', ' data-p="' + esc(id) + '" data-v="site"' + xv) : pode && d.arqs ? bt('Usar o da equipe', 'pac-de', ' data-p="' + esc(id) + '" data-v="equipe"' + xv) : '') +
           (pode && d.envia ? up(d.arqs ? 'Trocar o da equipe' : 'Enviar o da equipe', 'data-pac-ext="' + esc(id) + '" multiple', 'application/pdf,.pdf', trv) : '') + '</span></li>';
       }).join('') + '</ul>';
     }
