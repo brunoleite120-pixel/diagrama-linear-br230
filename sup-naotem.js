@@ -54,7 +54,14 @@
     [/^serviços executados por trecho/i, ['p6fin'], 'Não houve serviço executado neste mês.']
   ];
   function linha(x) { for (var i = 0; i < TAB.length; i++) if (TAB[i][0].test(x)) return TAB[i]; return null; }
-  function frase(x) { var l = linha(String(x || '')); return l ? l[2] : ''; }
+  // v476: a marca do anexo e a frase dele (o nome entra como está; só a primeira letra desce, se não for sigla)
+  function anexo(nome, ct) { return 'anexo ' + nome + ' do CT ' + ct; }
+  var ANX = [[/^diários? de obras? da supervisora/i, 'Não há diário de obra da supervisora neste mês.'], [/^diários? de obras? da executora/i, 'Não há diário de obra da executora neste mês.'], [/^diário de obra/i, 'Não há diário de obra neste mês.'], [/^correspondência enviada/i, 'Não houve correspondência enviada neste mês.'], [/^correspondência recebida/i, 'Não houve correspondência recebida neste mês.'], [/^controle tecnológico/i, 'Os resultados dos ensaios não foram apresentados neste mês.']];   // esse anexo só existe quando alguém marcou que houve ensaio
+  function frase(x) {
+    var a = /^anexo (.+) do CT \S+$/.exec(String(x || '')), l, i; if (!a) { l = linha(String(x || '')); return l ? l[2] : ''; }
+    for (i = 0; i < ANX.length; i++) if (ANX[i][0].test(a[1])) return ANX[i][1];
+    return 'Não há ' + (/^[A-ZÀ-Ú]{2}/.test(a[1]) ? a[1] : a[1].charAt(0).toLowerCase() + a[1].slice(1)) + ' a apresentar neste mês.';
+  }
   // a marca é a deste bloco? num relatório de vários contratos (num), a marca traz o número do contrato; as que não trazem são da supervisora (sup)
   function doBloco(x, k, num, sup) { x = String(x || ''); var l = linha(x); return !!(l && l[1].indexOf(k) >= 0 && (!num || l[3] || x.indexOf(num) >= 0 || (sup && !/\d{2} \d{5}\/\d{4}/.test(x)))); }
   // o bloco ficou respondido? só quando nenhuma marca dele continua aberta. ms = [{ x, r }], r = a resposta ou null
@@ -92,7 +99,10 @@
   // o parágrafo que só apresenta a tabela sai com ela; o da chuva fica enquanto houver outra tabela embaixo
   var INTRO = /^(As tabelas seguintes apresentam|Na tabela (seguinte|a seguir) são apresentad|A seguir (são|é) apresentad)/, INTRO_CH = /^O controle pluviométrico objetiva/;
   var EMP = /^.+ Em seguida, a situação dos (Empenhos .+)$/;   // apresenta também a tabela do empenho: sem o financeiro, fica só essa parte
-  function intros(corpo, ids) { return ids.filter(function (i) { var p = corpo[i - 1]; return p && p.t === 'p' && INTRO.test(p.x) && !(EMP.test(p.x) && corpo[i + 1] && ids.indexOf(i + 1) < 0); }).map(function (i) { return i - 1; }); }
+  // o texto fixo que só existe por causa do anexo: sai com ele, se não sobrar mais nada no item. A frase da norma sai também quando o diário é explicado
+  var FIXO = /^(O diário de atividades é |O presente documento foi elaborado com base na norma DNIT 097|Observação: Estas são as informações disponíveis no SIAC|A medição de .+ é complementada neste relatório com: )/, NORMA = /^O presente documento foi elaborado com base na norma DNIT 097/;
+  function intros(corpo, ids) { return intros0(corpo, ids).concat(ids.filter(function (i) { var p = corpo[i - 1]; return p && p.t === 'p' && NORMA.test(p.x); }).map(function (i) { return i - 1; })); }
+  function intros0(corpo, ids) { return ids.filter(function (i) { var p = corpo[i - 1]; return p && p.t === 'p' && INTRO.test(p.x) && !(EMP.test(p.x) && corpo[i + 1] && ids.indexOf(i + 1) < 0); }).map(function (i) { return i - 1; }); }
   function encurta(corpo, ids) {   // corpo já com as frases no lugar das explicadas; a tirada ainda é marca
     var o = corpo.slice(), com = function (p, x) { var n = {}, q; for (q in p) n[q] = p[q]; n.x = x; return n; };
     ids.forEach(function (i) {
@@ -109,16 +119,16 @@
   }
   // tira os itens (índices) e, junto, o título que ficar sem nada embaixo, de baixo para cima: o item, o capítulo
   function tira(corpo, ids) {
-    var fora = {}, i, j, l, toca, resta;
+    var fora = {}, i, j, l, toca, resta, anx, fix;
     ids.concat(intros(corpo, ids)).forEach(function (x) { fora[x] = 1; });
     ids.forEach(function (x) { var p = corpo[x - 1], y = corpo[x + 1]; if (p && p.t === 'p' && INTRO_CH.test(p.x) && !(y && !fora[x + 1] && /^(leg|tab|mao|p)$/.test(y.t))) fora[x - 1] = 1; });
     for (i = corpo.length - 1; i >= 0; i--) {
       l = nivel(corpo[i]);
       if (corpo[i] && corpo[i].t === 'leg' && !fora[i] && fora[i + 1] && corpo[i + 1].t === 'mao' && !(i && /^(img|mapa|curva|tab|fotos)$/.test(corpo[i - 1].t))) fora[i] = 1;   // a legenda da marca que saiu
       if (!l) continue;
-      toca = false; resta = false;
-      for (j = i + 1; j < corpo.length && !(nivel(corpo[j]) && nivel(corpo[j]) <= l); j++) { if (fora[j]) toca = true; else if (!/^(paisagem|quebra)$/.test(corpo[j].t)) resta = true; }
-      if (toca && !resta) fora[i] = 1;
+      toca = false; resta = false; anx = false; fix = [];
+      for (j = i + 1; j < corpo.length && !(nivel(corpo[j]) && nivel(corpo[j]) <= l); j++) { if (fora[j]) { toca = true; if (corpo[j].t === 'anexo') anx = true; } else if (corpo[j].t === 'p' && !corpo[j].aj && FIXO.test(corpo[j].x || '')) fix.push(j); else if (!/^(paisagem|quebra)$/.test(corpo[j].t)) resta = true; }
+      if (toca && !resta && (anx || !fix.length)) { fora[i] = 1; fix.forEach(function (q) { fora[q] = 1; }); }
     }
     return refs(corpo, corpo.filter(function (x, k) { return !fora[k]; }));
   }
@@ -155,5 +165,5 @@
     return '<div class="snt" role="group" aria-label="Não tem: ' + esc(o.nome) + '"><b>Não tem: ' + esc(o.nome) + '</b>' + (o.aviso ? '<p class="av">' + esc(o.aviso) + '</p>' : '') + '<div class="snt-o">' + bt('ex', 'Explicar', esc(o.ex || 'Uma frase sai no lugar.')) + bt('ti', 'Tirar', esc(o.ti || 'O item some e os seguintes mudam de número.')) + '</div>' + h +
       (o.modo === 'ti' ? '<p>Continua fora nos próximos meses, e dá para mudar em qualquer um.</p>' : '') + '<div class="snt-b"><button type="button" class="btn small primary" data-s="nao-ok" ' + o.id + d + '>Guardar</button><button type="button" class="btn small" data-s="nao-sai" ' + o.id + d + '>Cancelar</button></div></div>';
   }
-  raiz.SupNT = { chave: chave, citaMes: citaMes, aceita: aceita, frase: frase, doBloco: doBloco, bloco: bloco, troca: troca, intros: intros, encurta: encurta, vale: vale, resp: resp, tira: tira, numera: numera, efeito: efeito, onde: onde, titulo: titulo, painel: painel };
+  raiz.SupNT = { anexo: anexo, chave: chave, citaMes: citaMes, aceita: aceita, frase: frase, doBloco: doBloco, bloco: bloco, troca: troca, intros: intros, encurta: encurta, vale: vale, resp: resp, tira: tira, numera: numera, efeito: efeito, onde: onde, titulo: titulo, painel: painel };
 })(window);

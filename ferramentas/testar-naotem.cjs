@@ -46,4 +46,14 @@ const l5 = [H(3, 'F'), { t: 'p', x: 'As tabelas seguintes apresentam os valores.
 // 3ª revisão: o empenho tirado some também da apresentação; o financeiro explicado vem antes dela; "6/26" é mês
 const l7 = [H(3, 'F'), l5[1], { t: 'leg' }, { t: 'tab' }, M('situação do empenho do 1 (a lista)')]; eq(N.encurta(l7, [4])[1].x, 'As tabelas seguintes apresentam os valores.'); eq(N.encurta([H(3, 'F'), l5[1], { t: 'leg' }, { t: 'tab' }, { t: 'p', aj: 1, x: 'Sem empenho.' }], [4])[1], l5[1]);
 const l8 = [H(3, 'F'), l5[1], { t: 'p', aj: 1, x: 'Sem medição.' }, { t: 'leg' }, { t: 'tab' }]; eq(N.encurta(l8, [2]).slice(1, 3).map(x => x.x), ['Sem medição.', 'A seguir, a situação dos Empenhos respectivos a este Contrato.']); eq(N.citaMes('até 6/26'), true); eq(N.citaMes('1/20'), false);
+// v476: a marca do anexo, a frase e a repetição
+const mA = N.anexo('Diário de obra', '709'); eq(mA, 'anexo Diário de obra do CT 709'); eq(N.frase(mA), 'Não há diário de obra neste mês.'); eq(N.frase(N.anexo('ART da obra', '558')), 'Não há ART da obra a apresentar neste mês.');
+eq(N.frase(N.anexo('Correspondência enviada', '393')), 'Não houve correspondência enviada neste mês.'); eq(N.frase(N.anexo('Ficha contratual', '315')), 'Não há ficha contratual a apresentar neste mês.');
+eq(N.chave(N.anexo('Diário de obra', '709')) === N.chave(N.anexo('Diário de obra', '558')), false); eq(N.citaMes('Complemento de jun/26'), true);
+// 1ª revisão da v476: o texto fixo do diário sai com ele; as frases por diário; o ensaio que houve
+eq(N.frase(N.anexo('Diário de obras da executora', '315')), 'Não há diário de obra da executora neste mês.'); eq(N.frase(N.anexo('Diário de obras da supervisora', '393')), 'Não há diário de obra da supervisora neste mês.'); eq(/Não houve ensaio/.test(N.frase(N.anexo('Controle tecnológico', '731'))), false);
+const PX = x => ({ t: 'p', x: x }), D1 = PX('O diário de atividades é utilizado para…'), D3 = PX('O presente documento foi elaborado com base na norma DNIT 097/2007 – PRO'), AX = { t: 'anexo', nome: 'Diário de obra', ct: '731' }, OB = PX('Observação: Estas são as informações disponíveis no SIAC em 1/6');
+const l9 = [H(1, 'C'), H(2, 'DIÁRIO DE OBRA'), D1, D3, AX, H(2, 'NC'), PX('Nada.')]; eq(N.tira(l9, [4]).map(x => x.x), ['C', 'NC', 'Nada.']); eq(N.efeito(l9, N.tira(l9, [4])).muda.length, 1);
+eq(N.tira([H(3, 'RDO'), AX, OB, H(3, 'Resumo'), PX('t'), OB], [1]).map(x => x.x), ['Resumo', 't', OB.x], 'a observação de outro item fica'); eq(N.tira([H(2, 'D'), D1, AX, PX('Texto da equipe.')], [2]).length, 3, 'texto próprio segura o item');
+const l10 = [H(2, 'D'), D1, D3, { t: 'p', aj: 1, x: 'Não há.' }]; eq(N.intros(l10, [3]), [2], 'explicado: sai só a frase da norma'); eq(N.tira([H(2, 'E'), PX('Foram realizados os ensaios: x.'), { t: 'anexo', nome: 'Controle tecnológico', ct: '1' }], [2]).length, 2);
 console.log(n + ' conferências, 0 falhas');
