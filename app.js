@@ -9241,7 +9241,7 @@
       var uC = cA && lista.indexOf(cA) >= 0 ? cA : null;
       h += '<div class="cn-g"><span>Contratos</span><button type="button" class="cn-todos" data-col="cts" title="Todos os contratos, com a busca">Todos (' + lista.length + ')</button></div>';
       // v432: a Supervisão 393 é o chapéu da régua (com a página dela aberta, fica destacada)
-      if (lista.length) h += colRegua(lista, uC, supVe(), !!document.querySelector('#modal .sup-box'));
+      if (lista.length) h += colRegua(lista, jan ? null : uC, supVe(), !!document.querySelector('#modal .sup-box'));
       if (!lista.length) h += '<div class="cn-nada">Nenhum contrato liberado</div>';
       // v305: a Supervisão 393, embaixo da régua; v432: só quando não há régua (sem contrato liberado)
       if (!lista.length && supVe()) h += '<div class="cn-rg-fora cn-sup-l"><button type="button" class="cn-rg-x cn-sup" data-col="sup" title="Supervisão 393: fichas e cadastros da nossa medição"><i class="cn-q"></i><span class="w">393 · Supervisão</span><span class="s">393</span></button></div>';

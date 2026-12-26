@@ -337,7 +337,7 @@
         }).join('') + '<p class="sup-ed">Editam: Administrador, engenheiro e auxiliar. Tudo fica com quem mudou e quando.</p></nav>') +
         (ge ? '' : mbarHtml(on)) + '<div class="sup-pg">' + (cpP != null ? cpP : corpo()) + '</div></div>' + (pgFolha && !ge ? folhaHtml(on) : '');
     }
-    function corpo() { var x = corpo0(); x = /^(painel|dmes|anx|rel)$/.test(pg) ? mpCartao() + x : x; if (/^(painel|dmes|anx|s393|medsup|pacote|mes|constr|aval|siac|textos|icm|semanais|perg)$|^(rel|mes|conc):/.test(pg)) x = faixaEntregue() + x; return ctVolta && !ctNaTela() ? ctBarra() + x : dmVolta && pg !== 'dmes' && !ctNaTela() ? dmBarra() + x : x; }
+    function corpo() { var x = corpo0(); x = /^(painel|dmes|anx|rel)$/.test(pg) ? mpCartao() + x : x; if (/^(painel|dmes|anx|s393|medsup|pacote|mes|constr|aval|siac|textos|icm|semanais|perg)$|^(rel|mes|conc):/.test(pg)) x = faixaEntregue() + x; if ((ctVolta || dmVolta) && pg === vtPg && pg !== 'dmes' && !ctNaTela()) x = x.replace(/<button type="button" class="sup-volta"[^]*?<\/button>/, '');   /* v479: uma volta só, a de onde a pessoa veio */ return ctVolta && !ctNaTela() ? ctBarra() + x : dmVolta && pg !== 'dmes' && !ctNaTela() ? dmBarra() + x : x; }
     // v376 (melhoria 6): a MP gravada relê o contrato aqui (previsto, controle físico, serviços), invalida o Word já montado dos produtos dela
     // e mostra o cartão "o que esta medição muda" no Painel, em Dados do mês e em Relatórios e anexos, até alguém dispensar
     function mpProds(cid) { return cid === 'ct-393' ? ['01'].concat(p14Ids()) : relProds(cid); }   // (Neon, 2ª) o 393 entra na seção 1.2 dos P14 (v446: os do mês)
@@ -6912,7 +6912,7 @@
     // do contrato, com o relatório em que cada uma entra e a situação; à direita, a parte aberta, pronta para editar, com o Salvar dela.
     // São as mesmas partes e as mesmas gravações das páginas de antes (sup_mes). A edição só começa (mesR) no primeiro toque num campo:
     // até lá, a página acompanha o que chega do banco, do SIAC e do Drive
-    var ctSel = '', ctAb = false, ctVolta = '', ctSiac = false;   // parte aberta; no celular, a parte cobre a lista; contrato para onde "‹" volta; quadro do SIAC aberto
+    var vtPg = '', ctSel = '', ctAb = false, ctVolta = '', ctSiac = false;   // parte aberta; no celular, a parte cobre a lista; contrato para onde "‹" volta; quadro do SIAC aberto
     var CT_ED = { equipe: 1, tec: 1, aval: 1, check: 1, km: 1, textos: 1, ensaios: 1 };
     function ctNaTela() { return pg.indexOf('mes:') === 0; }
     function ctCk() { return avTab === 'dren' || avTab === 'amb' ? avTab : 'check'; }
@@ -7162,8 +7162,8 @@
       if (a === 'ct-vai') { if (b.dataset.v) ir('mes:' + b.dataset.v); return; }
       if (a === 'ct-siac') { ctSiac = !ctSiac; desenha('manter'); return; }
       if (/^ct-sv-/.test(a)) { ctServMuda(a, i); return; }
-      if (a === 'ct-prev') { var p1 = b.dataset.p, c = ct(cid); if (!mesSai()) return; if (b.dataset.b && c) relSel[p1] = n3(c) + ':' + b.dataset.b; else delete relSel[p1]; ctVolta = cid; ir('rel:' + p1); return; }
-      if (a === 'ct-med') { if (!mesSai()) return; pvMarca(cid, window.SupDadosMes._t.casa(dmCtx(), cid, 'med', mesSel)); ctVolta = cid; ir('prev:' + cid); return; }
+      if (a === 'ct-prev') { var p1 = b.dataset.p, c = ct(cid); if (!mesSai()) return; if (b.dataset.b && c) relSel[p1] = n3(c) + ':' + b.dataset.b; else delete relSel[p1]; ctVolta = cid; vtPg = 'rel:' + p1; ir('rel:' + p1); return; }
+      if (a === 'ct-med') { if (!mesSai()) return; pvMarca(cid, window.SupDadosMes._t.casa(dmCtx(), cid, 'med', mesSel)); ctVolta = cid; vtPg = 'prev:' + cid; ir('prev:' + cid); return; }
       if (a === 'ct-icm') { if (!mesSai()) return; icmCt = cid; ctVolta = cid; ir('icm'); return; }
       if (a === 'ct-rele') { delete pvErr[cid]; delete pvDados[cid]; msErr = ''; msCarrega(true); desenha('manter'); return; }
       if (a === 'ct-conf' || a === 'ct-desconf') {
@@ -10108,7 +10108,7 @@
           if (o && o.ct && cid) { ctIr('', false); dmVolta = false; ctVolta = ''; ir('mes:' + cid); return; }
           if (o && o.pvN && cid) pvAte[cid] = o.pvN;
           else if (o && o.pvFalta && cid) { pvAte[cid] = o.pvAte || -1; pvMesFalta[cid] = mesNome(iso); api.toast(o.pvFalta, 8000); }   // (Sol, 18ª) sem a medição do mês: a tabela para antes dele (ou sem limite) e avisa   // (Sol, F3 2ª) a célula do SIAC abre o Previsto e realizado na medição daquele mês
-          dmVolta = true; ir(v);
+          dmVolta = true; vtPg = v; ir(v);
         }
       };
     }
@@ -10309,7 +10309,7 @@
         if (a === 'pg-folha-x') { fechaFolha(); return; }
         if (a === 'pg' && b.closest('.sup-folha')) { if (b.dataset.v === pg) { fechaFolha(); return; } var dv = dmVolta, cv0 = ctVolta, pg0 = pg; pgFolha = false; dmVolta = false; ctVolta = ''; ir(b.dataset.v); if (pg === pg0) { dmVolta = dv; ctVolta = cv0; fechaFolha(); } return; }   /* a página aberta: só fecha (N14); a de cima de uma subpágina volta a ela, como na coluna do computador; troca recusada: a folha fecha e nada mais muda */
         if (ctNaTela()) { var af = document.activeElement; if (af && af !== b && f.contains(af) && /^(INPUT|TEXTAREA)$/.test(af.tagName)) af.blur(); ctSolta(); if (/^(ss-|mes-(parte|add|rm|grava)$)/.test(a)) ctPega(); }   // v448
-        if (a === 'pg') { var cvA = ctVolta, pgA = pg; if (b.closest('.sup-nav, .sup-abas')) { dmVolta = false; ctVolta = ''; } else if (b.closest('.sup-ct1')) ctVolta = cidAt(); if (/^mes:/.test(b.dataset.v) && b.dataset.v !== pg) { ctVolta = ''; if (!ctNaTela()) ctIr(b.dataset.rola || '', !!b.dataset.rola); } if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) { ctVolta = cvA; return; } if (!relOcupado()) selMed(b.dataset.mes); } var ro = b.dataset.rola; ir(b.dataset.v); if (pg === pgA) ctVolta = cvA; if (ro && f) { var sc0 = f.querySelector('#supSec-' + ro), h40 = sc0 && sc0.querySelector('h4'); if (sc0) sc0.scrollIntoView({ block: 'start' }); if (h40) { h40.setAttribute('tabindex', '-1'); try { h40.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } } } }   // v434: o aviso do Painel abre já nos Textos do mês
+        if (a === 'pg') { var cvA = ctVolta, pgA = pg; if (b.closest('.sup-nav, .sup-abas')) { dmVolta = false; ctVolta = ''; } else if (b.closest('.sup-ct1')) { ctVolta = cidAt(); vtPg = b.dataset.v; } if (/^mes:/.test(b.dataset.v) && b.dataset.v !== pg) { ctVolta = ''; if (!ctNaTela()) ctIr(b.dataset.rola || '', !!b.dataset.rola); } if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) { ctVolta = cvA; return; } if (!relOcupado()) selMed(b.dataset.mes); } var ro = b.dataset.rola; ir(b.dataset.v); if (pg === pgA) ctVolta = cvA; if (ro && f) { var sc0 = f.querySelector('#supSec-' + ro), h40 = sc0 && sc0.querySelector('h4'); if (sc0) sc0.scrollIntoView({ block: 'start' }); if (h40) { h40.setAttribute('tabindex', '-1'); try { h40.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } } } }   // v434: o aviso do Painel abre já nos Textos do mês
         else if (a === 'gravar') gravar(b.dataset.cid);
         else if (a === 'fi-dem-t') { var mF = camposMexidos(), qF = [].map.call(f.querySelectorAll('[data-sp],[data-spd]'), function (i) { return i.dataset.mexeu ? (i.hasAttribute('data-sp') ? '[data-sp="' + i.getAttribute('data-sp') : '[data-spd="' + i.getAttribute('data-spd')) + '"]' : ''; }).filter(Boolean); fiDemT = true; desenha('manter'); camposDevolve(mF); qF.forEach(function (q) { var i = f.querySelector(q); if (i) i.dataset.mexeu = '1'; }); }   // v464
         else if (a === 'fi-usar') { var cF = ctX(b.dataset.cid), gF = cF && window.SupDem.sugereFicha(cF, TEC_CTS[cF.id] || ''); if (cF && gF && api.pode()) { fiDemT = false; ir('ficha:' + cF.id); if (pg === 'ficha:' + cF.id) { fiSug = { cid: cF.id, mes: gF.mes, dem: gF.dem }; desenha(); sujo = true; var sF = f.querySelector('.sup-st'); if (sF) sF.textContent = 'Sugestão marcada: confira e salve'; var xF = f.querySelector('[data-spd], [data-sp]'); if (xF) xF.closest('.sup-fprods').scrollIntoView({ block: 'center' }); } } }
