@@ -202,7 +202,7 @@
     comCss();
     x.msCarrega(); x.mesCarrega(); x.icmCarregaLista();
     var esc = x.esc, M = mesDaGrade(x);
-    if (!M) return x.tit('Dados do mês', x.msErr() ? '<span class="sup-falta">' + esc(x.msErr()) + '</span>' : 'Lendo a Nossa medição…');
+    if (!M) return x.tit('Dados do mês', x.msErr() ? '<span class="sup-falta sup-imp">' + esc(x.msErr()) + '</span>' : 'Lendo a Nossa medição…');
     if (!x.sei || !x.sup3) return x.tit('Dados do mês', 'O site foi atualizado enquanto esta página estava aberta. Recarregue a página para abrir a grade.');   // a grade nova com o resto do site ainda antigo
     if ((S.iso !== M.iso || !x.api.pode() || x.seiEnt(M.iso)) && !S.vai) { S.iso = M.iso; fechaQuadro(); }   // outro mês: o que foi escolhido no anterior não vale aqui
     var iso = M.iso, ant = x.mesSoma(iso, -1), nm = x.mesNome(iso), na = x.mesNome(ant).replace(/ de \d{4}$/, ''), pode = x.api.pode() && !x.seiEnt(iso);   // entregue: só leitura
@@ -219,7 +219,7 @@
     var h = x.tit('Dados do mês · ' + nm, sub, '<div class="sup-hb"><button type="button" class="btn" data-s="dm-ler" title="Lê de novo o que a rotina do SIAC, o ICM e as páginas do mês já gravaram">Ler de novo</button>' +
       (iniciados.length ? pqBotao(x, iso, pode) : '') + '</div>');   // v449
     // v394 (C4): sem uma leitura válida, a grade não abre (nada de "falta" nem de cópia sobre dados vazios); com a releitura falhando, mostra a última leitura com o aviso
-    if (x.mesErr()) h += '<p class="sup-nota sup-falta">' + esc(x.mesErr()) + (lido ? ' A grade mostra a última leitura.' : '') + ' Toque em "Ler de novo".</p>';
+    if (x.mesErr()) h += '<p class="sup-nota sup-falta sup-imp">' + esc(x.mesErr()) + (lido ? ' A grade mostra a última leitura.' : '') + ' Toque em "Ler de novo".</p>';
     if (!lido) return '<div class="sup-dm">' + h + (x.mesErr() ? '' : '<p class="sup-nota">Lendo os meses das construtoras…</p>') + '</div>';
 
     // antes de começar / o que ainda dá para copiar
@@ -616,9 +616,9 @@
   function perguntas(x) {
     comCss(); x.msCarrega(); x.mesCarrega(); x.icmCarregaLista();
     var M = pqIso(x), esc = x.esc, volta = '<button type="button" class="btn" data-s="dm-volta">‹ Dados do mês</button>';
-    if (!M) return x.tit('As perguntas do mês', x.msErr() ? '<span class="sup-falta">' + esc(x.msErr()) + '</span>' + ' <button type="button" class="btn small" data-s="ms-reler">Tentar de novo</button>' : 'Lendo a Nossa medição…', volta);
+    if (!M) return x.tit('As perguntas do mês', x.msErr() ? '<span class="sup-falta sup-imp">' + esc(x.msErr()) + '</span>' + ' <button type="button" class="btn small" data-s="ms-reler">Tentar de novo</button>' : 'Lendo a Nossa medição…', volta);
     var iso = M.iso, m = mesCurto(x, iso), semPdf = [], rf0 = x.relRef(); x.usarMes(iso);
-    var erro = x.mesErr() ? '<p class="sup-nota sup-falta">' + esc(x.mesErr()) + (x.mesLido() ? ' A página mostra a última leitura.' : '') + ' <button type="button" class="btn small" data-s="mes-rele">Tentar de novo</button></p>' : '';
+    var erro = x.mesErr() ? '<p class="sup-nota sup-falta sup-imp">' + esc(x.mesErr()) + (x.mesLido() ? ' A página mostra a última leitura.' : '') + ' <button type="button" class="btn small" data-s="mes-rele">Tentar de novo</button></p>' : '';
     if (!x.mesLido()) return x.tit('As perguntas de ' + m, erro ? '' : 'Lendo os meses das construtoras…', volta) + erro;
     var L = x.pq.cts(iso), ed = x.api.pode() && !x.seiEnt(iso), C = pqConta(x, iso), n = Object.keys(P.r).length, cel = x.pq.cel(), tr = P.vai || x.ocupado() ? ' disabled' : '', ed1 = ed && !P.vai;
     if (x.pq.anxPode() && rf0 && rf0.iso === iso) L.forEach(function (it) { [['ens', 'Controle tecnológico', it.ens], ['oae', 'Registro fotográfico', '07']].forEach(function (y) { if (!it[y[0]] || (y[0] === 'ens' && it.sei) || pqVe(x, it.cid, y[0], iso).v !== 'sim') return; var st = x.pq.anx(y[1], it.cid, y[2]); if (!st.ok && !st.lendo && !st.erro) semPdf.push(rotCt(x, it.cid) + (y[0] === 'ens' ? ' (ensaios)' : ' (fotos da OAE)')); }); });

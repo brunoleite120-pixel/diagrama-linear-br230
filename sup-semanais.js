@@ -289,7 +289,7 @@
     css(); if (S.ses !== x.sess()) zera(x.sess());
     var volta = '<button type="button" class="btn" data-s="pg" data-v="dmes">‹ Dados do mês</button>', rf = x.rf();
     if (!rf && x.msErr()) return x.tit('Relatórios semanais', '<span class="sup-falta sup-imp">Não deu para ler a medição (' + esc0(x.msErr()) + ').</span> <button type="button" class="btn small" data-s="sem-reler">Tentar de novo</button>', volta);
-    if (!rf || !x.mesLido()) return x.tit('Relatórios semanais', x.mesErr() ? '<span class="sup-falta">' + esc0(x.mesErr()) + '</span> <button type="button" class="btn small" data-s="mes-rele">Tentar de novo</button>' : 'Lendo a medição e os meses…', volta);
+    if (!rf || !x.mesLido()) return x.tit('Relatórios semanais', x.mesErr() ? '<span class="sup-falta sup-imp">' + esc0(x.mesErr()) + '</span> <button type="button" class="btn small" data-s="mes-rele">Tentar de novo</button>' : 'Lendo a medição e os meses…', volta);
     x.usarMes(rf.iso);
     var D = x.dest(rf);
     if (S.ab) { var d0 = D.l.filter(function (d) { return d.cid === S.ab; })[0]; if (d0 && !x.cel() && doMes(rf.iso).some(function (r) { return r.cts[d0.n]; })) return conferir(x, rf, d0); S.ab = ''; }
@@ -310,7 +310,7 @@
       }).join('') + '</tbody></table></div>';
     }
     if (D.lendo) return h + '<p class="sup-nota">Conferindo o que já chegou de cada contrato…</p>';
-    if (D.erro) h += '<p class="sup-nota sup-falta">' + esc0(D.erro) + '</p>';
+    if (D.erro) h += '<p class="sup-nota sup-falta sup-imp">' + esc0(D.erro) + '</p>';
     if (D.dec) h += '<p class="sup-nota sup-falta sup-imp">As demandas do mês (P14C, P14D e P14E) da ' + rf.n + 'ª ainda não foram decididas: as fotos desses contratos só entram na lista depois. <button type="button" class="btn small" data-s="pg" data-v="medsup">Decidir em Nossa medição ›</button></p>';   // v446
     var tf = 0, lin = [], usados = {};
     D.l.forEach(function (d) {

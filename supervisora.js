@@ -776,7 +776,7 @@
       var ent0 = pacEntregue(rf.n), pz = !f2 && !f3 && !ent0 && pnTela() ? pacResumo(rf.n) : null;   // (Neon, v391) entregue: não confere mais   // só na página do Painel (o número do menu não lê o Drive)
       var e4 = ent0 ? (ent0.gravando ? ['gravando…', 'az'] : ['entregue', 'ok']) : f2 || f3 ? ['espera ' + (f2 && f3 ? 'o 2 e o 3' : f2 ? 'o 2' : 'o 3'), ''] : !pz || pz.lendo ? (pacErr ? ['o Pacote não abriu', 'lar'] : ['conferindo…', '']) : pz.tudo ? ['pode montar', 'az'] : ['falta' + (pz.falta.length === 1 ? ' 1 peça' : 'm ' + pz.falta.length + ' peças'), 'lar'];
       return { p1: p1, p2: p2, cad: cad, m: m, rels: rels, prontos: prontos, okIds: rels.filter(okPdf), soAqui: soAqui, e1: e1, e2: e2, e3: e3, e4: e4, pz: pz, ent: ent,
-        feitos: [e1, e2, e3].filter(function (e) { return e[1] === 'ok'; }).length + (ent && !ent.gravando ? 2 : 0) };
+        feitos: [e1, e2, e3].filter(function (e) { return e[1] === 'ok'; }).length + (pnFoi(rf, ent) ? 2 : 0) };
     }
     // ---------------- v452 (23/12/2026, pranchas T01 e Celular 1 da proposta geral): o que falta, por causa. As mesmas três contas de sempre, juntas:
     // as casas de Dados do mês que faltam (SupDadosMes.faltas), as faltas de cada relatório (relPend) e os anexos que faltam (anxSit).
@@ -921,7 +921,7 @@
     function pcNotas(rf, K) {
       var l = [], aw = assinWord(rf.iso);
       if (K.erros.length) l.push('<span class="sup-falta sup-imp">Não deu para contar: ' + esc(pcE(K.erros)) + '.</span> <button type="button" class="btn small" data-s="pc-tenta">Tentar de novo</button>');
-      if (K.semResp) l.push('<span class="sup-falta">' + pcQ(K.semResp, 'anexo', 'anexos') + ' sem resposta do Drive.</span>' + (K.erros.length ? '' : ' <button type="button" class="btn small" data-s="pc-tenta">Tentar de novo</button>'));
+      if (K.semResp) l.push('<span class="sup-falta sup-imp">' + pcQ(K.semResp, 'anexo', 'anexos') + ' sem resposta do Drive.</span>' + (K.erros.length ? '' : ' <button type="button" class="btn small" data-s="pc-tenta">Tentar de novo</button>'));
       if (K.semDrive) l.push('Os anexos não entram na conta: o seu acesso não abre os documentos do Drive.');
       if (aw && !(api.admin && api.admin())) l.push('A assinatura da apresentação fica para o Word, por escolha de ' + esc(aw.por || '?') + '.' + (api.pode() && !medEntregue(rf.n) ? ' <button type="button" class="sup-lnk" data-s="pc-assin" data-v=""' + (pcOcup() ? ' disabled' : '') + '>Voltar a cobrar</button>' : ''));
       return l.map(function (t) { return '<p class="sup-nota">' + t + '</p>'; }).join('');
@@ -1110,8 +1110,8 @@
         (E.soAqui.length ? '<li>Guardado só neste aparelho (ainda não conta: ' + (api.medSupPdfPode && api.medSupPdfPode() ? 'toque em "Enviar ao Drive" em Relatórios e anexos' : 'quem envia ao Drive é o engenheiro ou o Administrador') + '): ' + esc(E.soAqui.map(function (id) { return 'P' + relCod(id); }).join(', ')) + '</li>' : '') +
         '<li>Cada relatório numa linha: dados, anexos, Word, PDF do Word e PDF final.</li></ul>';
       var c4 = '<ul class="sup-plist"><li>Relatórios, planilha, DIPs, carta, check list dos 21 itens, certidões e ART, com os nomes e as pastas do SEI.</li>' +
-        (E.pz && !E.pz.tudo && !E.pz.lendo && !ent ? '<li><b>Falta:</b> ' + esc(E.pz.falta.join('; ')) + '.</li>' : '') +   // v391 (N17)
-        (ent ? '<li><b>' + (ent.gravando ? 'Gravando a entrega' : 'Entregue') + '</b> · processo ' + esc(ent.processo) + (ent.data ? ' em ' + esc(dBr(ent.data)) : '') + '</li>' : '<li>Depois de protocolar, anote o processo SEI em "Entregue".</li>') + '</ul>';
+        (E.pz && !E.pz.tudo && !E.pz.lendo && !ent && !foi ? '<li><b>Falta:</b> ' + esc(E.pz.falta.join('; ')) + '.</li>' : '') +   // v391 (N17)
+        (ent ? '<li><b>' + (ent.gravando ? 'Gravando a entrega' : 'Entregue') + '</b> · processo ' + esc(ent.processo) + (ent.data ? ' em ' + esc(dBr(ent.data)) : '') + '</li>' : foi ? '<li>Entregue ao DNIT.</li>' : '<li>Depois de protocolar, anote o processo SEI em "Entregue".</li>') + '</ul>';
       var c2 = (m ? '<p class="sup-nota">A ' + rf.n + 'ª está ' + (m.estado === 'fechada' ? 'fechada' : 'em rascunho') + (m.por ? ' · ' + esc(m.por) : '') + '.</p>' : '') + lst(p2, 4, 'p2');
       var cel = anxCel(), pe = {}, K = foi ? null : pcConta(rf, pe);   // v452: entregue não tem o que resolver
       pcTot = K ? { n: rf.n, tot: K.tot, lendo: K.lendo, furo: pcFuro(K) } : null;
@@ -4454,7 +4454,7 @@
       if (!(L && L.toda) && M && Array.isArray(M.a)) M.a.forEach(function (k) { if (!(L && L.us[k]) && !(D[k] && D[k].r && String(D[k].em) > String(M.em))) ab[k] = 1; });
       s = Object.keys(ab).length;
       if (!c.length && !a.length && !m.length && !s && !velhas) return '';
-      return '<div class="sup-prov"><b>PDFs prontos:</b> ' + [s ? '<b class="sup-falta">' + s + ' sem resposta</b>' : '', c.length ? '<b class="sup-falta">' + c.length + ' para corrigir</b> (' + c.map(nm).join(', ') + ')' : '', a.length ? '<b class="sup-falta">' + a.length + ' para ajustar a quantidade</b> (' + a.map(nm).join(', ') + ')' : '',
+      return '<div class="sup-prov"><b>PDFs prontos:</b> ' + [s ? '<b class="sup-falta sup-imp">' + s + ' sem resposta</b>' : '', c.length ? '<b class="sup-falta">' + c.length + ' para corrigir</b> (' + c.map(nm).join(', ') + ')' : '', a.length ? '<b class="sup-falta">' + a.length + ' para ajustar a quantidade</b> (' + a.map(nm).join(', ') + ')' : '',
         m.length ? m.length + (m.length === 1 ? ' mantido' : ' mantidos') + ' com motivo' : '', velhas ? velhas + (velhas === 1 ? ' resposta de arquivo que não está mais na pasta' : ' respostas de arquivos que não estão mais na pasta') : '', !L && s && M && M.por ? 'leitura de ' + esc(M.por) + ' em ' + esc(msRecHora(M.em)) : ''].filter(Boolean).join(' · ') + '. <button type="button" class="sup-lnk" data-s="pr-abre">Abrir</button>' +
         (m.length ? '<ul class="sup-plist">' + m.map(function (d) { return '<li><b>' + nm(d) + '</b> ' + esc(d.mot || '') + ' <small class="sup-cinza">' + esc(d.por || '') + (d.em ? ', ' + esc(msRecHora(d.em)) : '') + '</small></li>'; }).join('') + '</ul>' : '') + '</div>';
     }
@@ -4755,7 +4755,7 @@
           (l.length ? '<ul class="sup-anx">' + l.map(function (x) { return a2Li(x, L, pode); }).join('') + '</ul>' : '<p class="sup-nota sup-cinza">' + esc(vazio) + '</p>') + '</section>';
       };
       return '<div class="sup-a2-g"><p class="sup-nota">P09 e P14A saem pelo site: "Montar o PDF ›" abre a OAE, monta o PDF e guarda o PDF final no Drive da medição (vale em qualquer aparelho). Se a OAE mudar depois, o PDF fica velho e precisa ser montado de novo.' + (pode ? '' : ' ' + a2PorQue(rf.n)) + '</p>' +
-        (L.erro ? '<p class="sup-nota sup-falta" role="alert">Não deu para ler as OAEs (' + esc(L.erro) + '). <button type="button" class="btn small" data-s="a2-reler">Tentar de novo</button></p>' : '') +
+        (L.erro ? '<p class="sup-nota sup-falta sup-imp" role="alert">Não deu para ler as OAEs (' + esc(L.erro) + '). <button type="button" class="btn small" data-s="a2-reler">Tentar de novo</button></p>' : '') +
         sec('p14', 'P14A · ' + x14[1], L.p14.concat(L.vol ? [L.vol] : []), 'Nenhuma inspeção escolhida na ' + rf.n + 'ª.') + sec('p09', 'P09 · ' + x09[1], L.p09, 'Nenhuma OAE escolhida na ' + rf.n + 'ª.') + '</div>';
     }
     // para o Pacote e o Painel: por produto, as linhas, quantas prontas e o que falta (pelo nome)
@@ -5668,7 +5668,7 @@
         var fo8 = relEq(p.id) ? '' : relFora(p.id, rf.iso, rf.n), nm8 = fo8 === 'pdf' ? relEqNomes(p.id, rf.n) : [], irP = ' <button type="button" class="btn small" data-s="pg" data-v="pacote">Trocar no Pacote ›</button>';
         if (fo8 === 'pdf') return { st: '<span class="sup-anx-ic ok" aria-label="pronto">✓</span>', det: '<small class="sup-anx-arq">No pacote vai o PDF da equipe: <b>' + esc(nm8.slice(0, 2).join(', ')) + (nm8.length > 2 ? ' e mais ' + (nm8.length - 2) : '') + '</b>.' + (pronto ? ' O do site também está pronto e fica guardado.' : '') + irP + '</small>', acoes: acoes, pronto: false };
         if (fo8 === 'meio') { pronto = false; det = '<small class="sup-anx-arq sup-falta">O envio do PDF da equipe parou no meio: envie de novo ou escolha o do site.' + irP + '</small>' + det; }
-        if (/erro|lendo/.test(fo8)) { pronto = false; if (fo8 === 'erro' && e.fim) det += '<small class="sup-anx-arq sup-falta">O Drive não respondeu: não dá para saber se vai o PDF da equipe.</small>'; }   // (2ª revisão da v478) a mesma conta do Pacote
+        if (/erro|lendo/.test(fo8)) { pronto = false; if (fo8 === 'erro' && e.fim) det += '<small class="sup-anx-arq sup-falta sup-imp">O Drive não respondeu: não dá para saber se vai o PDF da equipe.</small>'; }   // (2ª revisão da v478) a mesma conta do Pacote
         if (cel && !e.fim && e.fase !== 'pdf') det += '<small class="sup-anx-arq sup-cinza">Word e PDF no computador.</small>';   // v406 (C14); na fase pdf a frase de cima já diz
       return { st: st, det: det, acoes: acoes, pronto: pronto };
     }
@@ -5677,7 +5677,7 @@
       var dt = function (t) { var d = new Date(t); return isNaN(d) ? '' : d.toLocaleString('pt-BR').slice(0, 17); };
       if (e.sobe) return '<small class="sup-anx-arq sup-cinza" data-fim-sobe="' + esc(id + '|' + (relRef() || {}).n) + '">enviando ao Drive da medição' + (e.sobe !== 'começando' && e.sobe !== 'fila' ? ' · ' + esc(e.sobe) : '') + '…</small>';
       if (e.banco) return '<small class="sup-anx-arq sup-cinza">no Drive da medição · vale em qualquer aparelho · montado por ' + esc(e.banco.por || '—') + ' em ' + esc(dt(e.banco.em)) + (e.fim.blob ? '' : ' (os bytes vêm do Drive ao baixar)') + '</small>';
-      return '<small class="sup-anx-arq sup-falta">guardado só neste aparelho' + (e.guardado ? ' (desde ' + esc(dt(e.guardado)) + ')' : '') + (e.sobeErr ? ': não foi ao Drive (' + esc(e.sobeErr) + ')' : '') + '.' +
+      return '<small class="sup-anx-arq sup-falta' + (e.sobeErr ? ' sup-imp' : '') + '">guardado só neste aparelho' + (e.guardado ? ' (desde ' + esc(dt(e.guardado)) + ')' : '') + (e.sobeErr ? ': não foi ao Drive (' + esc(e.sobeErr) + ')' : '') + '.' +
         (e.fim.blob && !cel && anxPode() && api.medSupPdfPode && api.medSupPdfPode() && Array.isArray(e.fim.marcas) && !e.fim.marcas.length ? ' <button type="button" class="btn small" data-s="fim-sobe" data-p="' + esc(id) + '"' + (anxOcupa ? ' disabled' : '') + '>Enviar ao Drive</button>' : '') + '</small>';
     }
     function anxPdfHtml(rf, prods) {
@@ -6134,7 +6134,7 @@
           '<style>' + DIP_CSS + '</style><div class="sup-dipv-pg"><div class="sup-dipv-esc">' + dipHtml(e, pessoa(e, dipVer.p), dipVer.prod, adm ? imgs[dipVer.p] : null) + '</div></div></div>' : '');
       return tit('Equipe e DIPs', 'As pessoas do contrato 393, a empresa de cada uma e em que produtos assinam a Declaração Individual de Participação. ' +
           (e.fonte ? 'Base: ' + esc(e.fonte) + '. ' : '') + (nComImg != null ? nComImg + ' de ' + e.pessoas.length + ' com a imagem da assinatura.' : ''), bts) +
-        (assinErr ? '<p class="sup-nota sup-falta">' + esc(assinErr) + ' <button type="button" class="btn small" data-s="as-rele">Tentar de novo</button></p>' : '') +
+        (assinErr ? '<p class="sup-nota sup-falta sup-imp">' + esc(assinErr) + ' <button type="button" class="btn small" data-s="as-rele">Tentar de novo</button></p>' : '') +
         (!e.pessoas.length && !ed ? '<p class="sup-nota">Nenhuma pessoa cadastrada ainda.</p>' : corpoP) +
         '<h4 class="sup-sub">Equipamentos da supervisora</h4>' + eqp + dips +
         (ed ? '<div class="sup-pe"><span class="sup-st" role="status">' + (eqSujo ? 'Mudanças não salvas' : '') + '</span><button type="button" class="btn" data-s="eq-cancela">Cancelar</button><button type="button" class="btn primary" data-s="eq-grava">Salvar a equipe</button></div>' : '');
@@ -6710,7 +6710,7 @@
       if (!ssVale(cid, mesSel)) return '';
       var est = ed ? ssE(cid) : null, x = ssRascunho(cid, mesSel, est);   // (Neon, 2ª) o modo de ver não guarda estado: relê o salvo sempre
       if (x.lendo) return '<p class="sup-nota sup-cinza sup-ss-lendo" data-cid="' + esc(cid) + '">Lendo a medição do SIAC para montar a lista do mês…</p>';
-      if (x.erro) return '<p class="sup-nota sup-falta sup-ss-erro" data-cid="' + esc(cid) + '">Não deu para ler a medição do SIAC agora: fica o texto de baixo. <button type="button" class="btn small" data-s="pv-de-novo" data-cid="' + esc(cid) + '">Tentar de novo</button></p>';   // (Neon, 1ª)
+      if (x.erro) return '<p class="sup-nota sup-falta sup-imp sup-ss-erro" data-cid="' + esc(cid) + '">Não deu para ler a medição do SIAC agora: fica o texto de baixo. <button type="button" class="btn small" data-s="pv-de-novo" data-cid="' + esc(cid) + '">Tentar de novo</button></p>';   // (Neon, 1ª)
       if (x.sem || x.semSv) return ssFaixa(cid, mesSel, x, t);
       var txt = ssTexto(cid, mesSel), s = ssBate(x, txt), md = x.md, emp = ssEmp(cid);
       var cab = '<div class="sup-ss-h"><b id="ssT-' + esc(cid) + '">Medido no SIAC · ' + x.n + 'ª medição' + (emp ? ' da ' + esc(emp) : '') + (md.ini ? ' · ' + esc(dBr(md.ini).slice(0, 5)) + ' a ' + esc(dBr(md.fim || md.ini)) : '') + '</b>' +
@@ -7110,7 +7110,7 @@
     function ctAnxHtml(o, rf) {
       if (o.sem) return '<p class="sup-nota">' + (rf ? 'Seu acesso não abre os documentos das medições no Drive.' : 'Escolha no alto a medição de ' + esc(mesNome(mesSel)) + ' para ver os anexos.') + '</p>';
       var rep = o.l.some(function (y) { return y.p !== o.l[0].p; }), ruim = o.err || o.l.some(function (y) { return y.st.erro || y.st.incerto; });
-      return (o.l.length ? '<ul class="sup-anx">' + o.l.map(function (y) { return anxLi(y.p, rf, y.sl, y.st, rep ? ctProd(y.p) : ''); }).join('') + '</ul>' : '') + (o.err ? '<p class="sup-nota sup-falta">' + esc(o.err) + '.</p>' : o.lendo ? '<p class="sup-nota">Lendo os dados do relatório…</p>' : '') +
+      return (o.l.length ? '<ul class="sup-anx">' + o.l.map(function (y) { return anxLi(y.p, rf, y.sl, y.st, rep ? ctProd(y.p) : ''); }).join('') + '</ul>' : '') + (o.err ? '<p class="sup-nota sup-falta sup-imp">' + esc(o.err) + '.</p>' : o.lendo ? '<p class="sup-nota">Lendo os dados do relatório…</p>' : '') +
         '<div><button type="button" class="btn small" data-s="anx-tenta">' + (ruim ? 'Tentar de novo' : 'Ler o Drive de novo') + '</button></div>' + (anxEnv ? '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv) + '</p>' : '') + ftJanela(rf);
     }
     // o miolo da parte aberta. Nas que se editam, mesR está de pé (a edição de verdade ou uma cópia só para desenhar os campos)
@@ -7744,7 +7744,7 @@
         pode ? '<label class="btn primary sup-up"' + (icmGrav ? ' aria-disabled="true"' : '') + '>' + (icmGrav ? 'Importando…' : 'Importar planilha do ICMWeb') + '<input type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" data-icm-up' + (icmGrav ? ' disabled' : '') + '></label>' : '');
       var m = icmMes[mesSel];
       var guard = (icmLista || []).map(function (x) { return mesNome(String(x.mes).slice(0, 10), true) + ' ' + (x.tipo === 'pav' ? 'pavimentado' : 'não pavimentado'); });
-      return cab + mesNav() + (icmErr ? '<p class="sup-nota sup-falta">' + esc(icmErr) + '</p>' : '') +
+      return cab + mesNav() + (icmErr ? '<p class="sup-nota sup-falta sup-imp">' + esc(icmErr) + '</p>' : '') +
         (!m ? '<p class="sup-nota">Lendo…</p>' : icmBloco('pav', m.pav) + icmBloco('npav', m.npav)) +
         (guard.length ? '<p class="sup-nota">Guardados: ' + esc(guard.join(', ')) + '.</p>' : '');
     }
@@ -8932,7 +8932,7 @@
           (abA ? 'A ' + ord1 + ' ainda está aberta: monte a planilha dela, abra no Excel, salve e escolha aqui. Se a ' + ord1 + ' mudar depois, refaça as duas. Só desta vez:' : 'Escolha a planilha oficial da ' + ord1 + ', do jeito que foi enviada. Só desta vez:') + ' o site guarda neste computador e não pede de novo. Ele monta a da ' + ordinal(n)) + ' trocando só o que muda de um mês para o outro: ' +
         'capa, executado anterior e quantidade do mês no Boletim, valor por extenso, memórias de cálculo (só aparecem as do que foi medido) e a Curva S do mês. Também corrige as células velhas do modelo, tira o que está fora da área de impressão e mostra o que mudou. ' +
         'O resto (fórmulas, abas, formatação) fica igual e o Excel recalcula ao abrir.' + (fechada ? '' : ' Vale o que está na tela, mesmo antes de salvar.') + '</p>' +
-        (x && x.err ? '<p class="sup-nota sup-falta">' + esc(x.err) + '</p>' : '') +
+        (x && x.err ? '<p class="sup-nota sup-falta sup-imp">' + esc(x.err) + '</p>' : '') +
         (x && x.res ? '<p class="sup-nota"><b>' + esc(x.res.nome) + '</b> · total ' + dinheiro(x.res.total) + '</p><ul class="sup-ms-feito">' + x.res.trocas.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
           (x.res.avisos.length ? '<ul class="sup-ms-av">' + x.res.avisos.map(function (a) { return '<li>' + esc(a) + '</li>'; }).join('') + '</ul>' : '') : '') +
         '</section>';

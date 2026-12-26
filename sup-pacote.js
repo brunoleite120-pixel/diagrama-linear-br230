@@ -394,7 +394,7 @@
     function pagina() {
       sessao(); css(); X.msCarrega();
       var desc = 'O que vai para o processo, com os nomes do SEI. O .zip só sai com tudo pronto; o que falta diz onde resolver.';
-      if (X.msErr()) return X.tit('Pacote para o SEI', desc) + '<p class="sup-nota sup-falta">' + esc(X.msErr()) + '</p>';
+      if (X.msErr()) return X.tit('Pacote para o SEI', desc) + '<p class="sup-nota sup-falta sup-imp">' + esc(X.msErr()) + '</p>';
       if (!X.meds()) return X.tit('Pacote para o SEI', 'Lendo a medição…');
       // a medição do pacote: a escolhida (a mesma da página Anexos) ou a que está fechando
       // (Sol, F5 1ª rodada) a medição é só a do seletor do alto da coluna; desenhar a página não muda o mês
