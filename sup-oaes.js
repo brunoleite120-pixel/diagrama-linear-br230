@@ -309,7 +309,7 @@
     var os = oaes(x), carregada = !!S.lista;
     var bts = '<button type="button" class="btn" data-s="pg" data-v="oaes-vol">Volume e planilha resumo</button> ' + (x.api.pode() ? '<button type="button" class="btn" data-s="pg" data-v="oaes-carga">Conferir a carga das pastas</button>' : '');
     var h = x.tit('OAEs · P09 e P14A', 'As pontes da BR-230 com o cadastro (Anexo A), o croqui e as inspeções (Anexo B) da Norma DNIT 010/2024. Vale todo mês; a medição só escolhe quais entram.', bts);
-    if (S.listaErr) h += '<p class="sup-nota sup-falta">Não deu para ler o cadastro das OAEs (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
+    if (S.listaErr) h += '<p class="sup-nota sup-falta sup-imp">Não deu para ler o cadastro das OAEs (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
     var mt = naMed(x), fils = mt ? FILS.concat([['na', 'Na ' + mt.n + 'ª']]) : FILS;   // v419 (T12): filtro da medição de trabalho
     if (S.fil === 'na' && !mt) S.fil = 'todas';
     var cont = {}; fils.forEach(function (f) { cont[f[0]] = os.filter(function (o) { return passa(f[0], o, resumoDe(o.k), mt); }).length; });
@@ -339,7 +339,7 @@
 
   // v419 (F1, prancha T12): "Na 47ª · a equipe escolhe o que entra" (a escolha é na Nossa medição, passo 2)
   function naMedBox(x, mt, carregada) {
-    if (!mt) return x.medOae && x.medOae() && x.medOae().erro ? '<p class="sup-nota sup-falta">Não deu para ler a medição de trabalho (' + x.esc(x.medOae().erro) + '). <button type="button" class="btn small" data-s="ms-reler">Tentar de novo</button></p>' : '';
+    if (!mt) return x.medOae && x.medOae() && x.medOae().erro ? '<p class="sup-nota sup-falta sup-imp">Não deu para ler a medição de trabalho (' + x.esc(x.medOae().erro) + '). <button type="button" class="btn small" data-s="ms-reler">Tentar de novo</button></p>' : '';
     var o = mt.oae || { p09: [], p14: [] }, ar = o.p09.reduce(function (a, z) { return a + z.area; }, 0), n = mt.n + 'ª', MS = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
     var mes = mt.ref ? MS[Number(String(mt.ref).slice(5, 7)) - 1].slice(0, 3) + '/' + String(mt.ref).slice(2, 4) : '';
     var vale = {}; oaes(x).forEach(function (q) { if (!q.inc) vale[q.k] = 1; });   // só as OAEs do site, de cadastro completo (as mesmas da escolha)
@@ -392,7 +392,7 @@
     var sub = [i.sge || (/^\d{6}$/.test(o.codigo) ? o.codigo : ''), 'BR-230/PA km ' + (o.km != null ? nBr(o.km, 2) : '—'), i.material || o.material, (d.tramos || []).length ? d.tramos.length + (d.tramos.length === 1 ? ' tramo' : ' tramos') : '', o.ct].filter(Boolean).map(x.esc).join(' · ');
     var h = '<div class="sup-oa-volta"><button type="button" class="btn small" data-s="pg" data-v="oaes">‹ OAEs</button></div>' + x.tit(i.nome || o.nome, sub, x.api.pode() && st.rows && !S.ed && !S.ie ? '<button type="button" class="btn primary" data-s="oa-inova">Nova inspeção</button>' : '');
     if (o.inc) h += '<p class="sup-nota sup-falta sup-oa-inc" role="note">Cadastro incompleto: ' + x.esc(o.inc) + '. Até completar o ponto no diagrama do contrato, esta OAE fica fora das contas, do volume e da medição.</p>';   // v408 (F14)
-    if (st.erro) h += '<p class="sup-nota sup-falta">Não deu para ler esta OAE (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-rele-oae" data-v="' + x.esc(k) + '">Tentar de novo</button></p>';
+    if (st.erro) h += '<p class="sup-nota sup-falta sup-imp">Não deu para ler esta OAE (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-rele-oae" data-v="' + x.esc(k) + '">Tentar de novo</button></p>';
     if (!st.rows) return h + (st.erro ? '' : '<p class="sup-nota sup-cinza">Lendo o cadastro e as inspeções…</p>');   // sem ler, não mostra cadastro vazio nem "Editar"
     var nf = ins.length, nfotos = ins[0] && ins[0].dados && ins[0].dados.fotos ? ins[0].dados.fotos.length : 0;
     var ABAS = [['cad', 'Cadastro (Anexo A)'], ['croqui', 'Croqui'], ['insp', 'Inspeções (' + nf + ')']];
@@ -1166,7 +1166,7 @@
         return '<li><button type="button" class="sup-oa-fi" data-s="oa-cq-sel" data-v="' + z.n + '" aria-pressed="' + (C.sel === z.n) + '">' + (id ? '<span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span>' : '<span class="nc-ft sem"></span>') +
           '<span class="sup-oa-fit"><b>Fig. ' + z.n + '</b> · ' + x.esc(curta(z.legenda)) + '</span>' + pill + '</button></li>';
       }).join('') + '</ul>' : '<p class="sup-nota"><em class="sup-falta">Esta inspeção não tem fotos.</em>' + (x.api.pode() ? ' Elas entram pela aba Fotos da inspeção ("Editar a inspeção").' : '') + '</p>') +
-      (st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : st.sem ? '<p class="sup-nota sup-cinza">As miniaturas vêm da Galeria da equipe, que este acesso não vê.</p>' : '') + '</section>';
+      (st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta sup-imp">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : st.sem ? '<p class="sup-nota sup-cinza">As miniaturas vêm da Galeria da equipe, que este acesso não vê.</p>' : '') + '</section>';
     return h;
   }
 
@@ -1280,7 +1280,7 @@
       return '<figure class="sup-oa-fc">' + (id ? '<button type="button" class="sup-oa-fbig" data-s="oa-fver" data-v="' + x.esc(id) + '" aria-label="Ver a Fig. ' + f.n + ' na Galeria"><span class="nc-ft" data-foto="' + x.esc(id) + '"><img alt=""></span></button>' : '<span class="nc-ft sem sup-oa-fbig"></span>') +
         '<figcaption><b>Fig. ' + f.n + (lp.cat ? ' · ' + x.esc(lp.cat) : '') + '</b>' + x.esc(lp.tx) + '<small>' + (fotoApagada(f) ? '<span class="sup-falta">foto apagada da Galeria</span> · ' : '') + (f.lugar ? 'Local: ' + x.esc(lugarTxt(f.lugar)) + ' (' + x.esc(vistaTxt(f.lugar.vista).toLowerCase()) + ')' : antiga ? x.esc(f.arquivo || '') : 'sem lugar no croqui') + (f.km ? ' · km ' + x.esc(f.km) : '') + '</small>' +
         (!antiga ? '<button type="button" class="btn small" data-s="oa-cq-ir" data-v="' + x.esc(r.id) + '" data-ver="' + verTela(r.id) + '" data-n="' + f.n + '">' + (f.lugar ? 'Ver no croqui' : x.api.pode() ? 'Marcar no croqui' : 'Abrir o croqui') + '</button>' : '') + '</figcaption></figure>';
-    }).join('') + '</div>' + (antiga ? '<p class="sup-nota sup-cinza">As fotos das fichas antigas estão só nas pastas da equipe (não foram tiradas pelo site).</p>' : st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : '');
+    }).join('') + '</div>' + (antiga ? '<p class="sup-nota sup-cinza">As fotos das fichas antigas estão só nas pastas da equipe (não foram tiradas pelo site).</p>' : st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta sup-imp">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : '');
   }
   // v392 (N29): a mensagem final espera o salvamento: salvo, baixado, compartilhar oferecido, cancelado ou erro
   function salvou(x, nm, blob, toastTxt, oque, fim, txt) {
@@ -1423,7 +1423,7 @@
     var gal = dia.filter(function (z) { return !usados[z.id]; });
     return h + '<section class="sup-pcard"><div class="sup-oa-h"><b>Fotos desta inspeção</b><small>' + (s.fotos || []).length + '</small></div>' + (lst || '<p class="sup-nota"><em class="sup-falta">Nenhuma foto ainda.</em></p>') + '</section>' +
       '<section class="sup-pcard"><div class="sup-oa-h"><b>Na Galeria, desta OAE em ' + x.esc(campoTxt(s) || '—') + '</b><small>' + gal.length + ' sem uso</small> ' + (x.api.oaeFoto && x.api.pode() ? '<button type="button" class="btn small" data-s="oa-ftirar">Tirar foto</button>' : '') + '<button type="button" class="btn small" data-s="oa-fatual"' + (st.lendo ? ' disabled' : '') + '>Atualizar fotos</button></div>' +
-      (st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : st.sem ? '<p class="sup-nota sup-cinza">Este acesso não vê a Galeria da equipe.</p>' :
+      (st.lendo ? '<p class="sup-nota sup-cinza">Lendo as fotos da Galeria…</p>' : st.erro ? '<p class="sup-nota sup-falta sup-imp">Não deu para ler as fotos da Galeria (' + x.esc(st.erro) + '). <button type="button" class="btn small" data-s="oa-frele">Tentar de novo</button></p>' : st.sem ? '<p class="sup-nota sup-cinza">Este acesso não vê a Galeria da equipe.</p>' :
         gal.length ? '<div class="sup-oa-gal">' + gal.map(function (z, n) { return '<button type="button" data-s="oa-fadd" data-v="' + x.esc(z.id) + '"' + dis + '><span class="nc-ft" data-foto="' + x.esc(z.id) + '"><img alt=""></span><span>' + x.esc(diaRot(z, s) + hLoc(z.em) + (z.km != null ? ' · km ' + nBr(z.km, 2) : '')) + '</span><b>+ Fig. ' + prox + '</b></button>'; }).join('') + '</div>'
           : '<p class="sup-nota">Nenhuma foto desta OAE ' + (ateDe(s) !== s.data ? 'nesse período' : 'nesse dia') + ' na Galeria. Tire as fotos pelo botão Foto do site, na OAE: elas aparecem aqui com o km e a hora.</p>') + '</section>';
   }
@@ -1437,7 +1437,7 @@
     if (!x.api.pode()) return h + '<p class="sup-nota">Só Administrador, engenheiro e auxiliar gravam a carga.</p>';
     var C = S.carga;
     if (!C) return h + '<p class="sup-nota">Escolha o arquivo <b>carga-oaes.json</b>.</p>';
-    if (S.listaErr) h += '<p class="sup-nota sup-falta">Não deu para ler o que já está no site (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
+    if (S.listaErr) h += '<p class="sup-nota sup-falta sup-imp">Não deu para ler o que já está no site (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
     if (!S.lista && S.listaErr) return h;
     if (!S.lista) return h + '<p class="sup-nota sup-cinza">Lendo o que já está no site…</p>';
     var ja = {}; (S.lista || []).forEach(function (r) { ja[r.oae + '|' + r.id] = 1; });
@@ -2680,7 +2680,7 @@
     carregaLista(x);
     var h = '<div class="sup-oa-volta"><button type="button" class="btn small" data-s="pg" data-v="oaes">‹ OAEs</button></div>' +
       x.tit('Volume e planilha resumo', 'O relatório de várias OAEs num arquivo só (capa, índice, mapa de situação, quadro das OAEs, metodologia, a ficha, as fotos e a avaliação de cada uma e o resumo das patologias e intervenções) e a planilha resumo, no modelo do volume enviado em 01/12/2026.');
-    if (S.listaErr) return h + '<p class="sup-nota sup-falta">Não deu para ler o cadastro das OAEs (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
+    if (S.listaErr) return h + '<p class="sup-nota sup-falta sup-imp">Não deu para ler o cadastro das OAEs (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
     if (!S.lista) return h + '<p class="sup-nota sup-cinza">Lendo o cadastro e as inspeções…</p>';
     var l = volInsp(x);
     if (!l.length) return h + '<p class="sup-nota">Nenhuma inspeção na Norma 010/2024 no site ainda.</p>';

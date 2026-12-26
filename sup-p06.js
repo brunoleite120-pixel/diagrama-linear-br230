@@ -466,7 +466,7 @@ window.SupP06 = function (X) {
     if (a.lendo) return h + '<p class="sup-nota" role="status">Procurando o relatório fotográfico da Sinalisa na aba Arquivos…</p></div>';
     if (a.ok) {
       y = fotosLidas(iso, m, a);
-      if (y.erro) h += '<p class="sup-nota sup-falta" role="alert">Não deu para ler o relatório fotográfico da Sinalisa: ' + esc(y.erro) + '. ' + bt('ftenta', 'Tentar de novo') + '</p>';
+      if (y.erro) h += '<p class="sup-nota sup-falta sup-imp" role="alert">Não deu para ler o relatório fotográfico da Sinalisa: ' + esc(y.erro) + '. ' + bt('ftenta', 'Tentar de novo') + '</p>';
       else if (y.lendo) return h + '<p class="sup-nota" role="status">Lendo as fotos do relatório da ' + esc(t) + ' medição da Sinalisa…</p></div>';
     } else h += '<p class="sup-nota sup-falta">O relatório fotográfico da ' + esc(t) + ' medição da Sinalisa ' + esc(String(a.txt || 'não foi achado').replace(/;? ?(envie aqui|só o Administrador).*$/, '')) + '. ' + (f.ok ? 'O que já foi conferido continua valendo.' : a.erro ? '' : 'Sem ele, use as fotos da Galeria.') + '</p>' + (a.erro ? '<div class="sup-ms-lb">' + bt('ftenta', 'Tentar de novo') + '</div>' : '') +
       (!f.ok && !a.erro && r.x && g && g.mp === m.mp && (g.l || []).length ? '<p class="sup-nota sup-falta">Ao confirmar agora, os ' + pl(g.l.length, 'serviço', 'serviços') + ' da Sinalisa que estavam conferidos saem do relatório.</p>' : '');

@@ -212,7 +212,7 @@ window.SupP06Novo = function (X) {
     var tem = !!L && !!o.agora;   // já leu uma vez: a releitura não apaga o que está na tela
     if (cmp && tem) return cmpHtml();
     var h = Z.topo(tem ? conta() : Z.z.conta || {});
-    if (o.st === 'erro') h += '<p class="sup-falta" role="alert">Não deu para ler o levantamento: ' + esc(o.erro) + '. <button type="button" class="btn small" data-s="p6-nlrele">Tentar de novo</button></p>';
+    if (o.st === 'erro') h += '<p class="sup-falta sup-imp" role="alert">Não deu para ler o levantamento: ' + esc(o.erro) + '. <button type="button" class="btn small" data-s="p6-nlrele">Tentar de novo</button></p>';
     if (tem) h += tabela(); else if (o.st !== 'erro') h += '<p role="status">Lendo as vistas por trecho…</p>';
     if (conf) {
       var q = 0; if (tem) porTrecho().forEach(function (x) { q += x.n - x.v; });

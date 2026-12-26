@@ -138,7 +138,7 @@
       pq = velho ? mudou(env, cts, cab) : '';
     h += '<div class="di-tudo">';
     if (nao && x.pode()) h += '<p class="sup-nota">' + esc(nao) + '</p>';
-    if (x.semFicha()) h += '<p class="sup-nota sup-falta">Não deu para ler as datas do contrato no SIAC (' + esc(x.semFicha()) + '): as folhas ficam para depois. <button type="button" class="btn small" data-s="di-ficha">Tentar de novo</button></p>';
+    if (x.semFicha()) h += '<p class="sup-nota sup-falta sup-imp">Não deu para ler as datas do contrato no SIAC (' + esc(x.semFicha()) + '): as folhas ficam para depois. <button type="button" class="btn small" data-s="di-ficha">Tentar de novo</button></p>';
     if (!x.lendo() && !x.semFicha() && !(cab.ini && cab.fim && cab.prazo)) h += '<p class="sup-nota sup-falta">A ficha do contrato está sem ' + [cab.ini ? '' : 'o início dos serviços', cab.fim ? '' : 'o término da vigência', cab.prazo ? '' : 'o prazo'].filter(Boolean).join(', ') + ': o campo sai em branco nas folhas. As datas vêm do SIAC ou da ficha da supervisora.</p>';
     if (S.vai) h += '<p class="sup-nota" id="supDiVai" role="status">' + esc(S.vai) + '</p>'; if (S.msg) h += '<p class="sup-nota' + (S.ruim ? ' sup-falta' : '') + '" role="' + (S.ruim ? 'alert' : 'status') + '">' + esc(S.msg) + '</p>';
     h += '<div class="di-cal">' + ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map(function (t) { return '<span>' + t + '</span>'; }).join('') + new Array((dow(data(iso, 1)) + 6) % 7 + 1).join('<span></span>');

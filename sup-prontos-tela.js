@@ -204,7 +204,7 @@
       '<details class="pr-esc"><summary class="btn primary">Escolher pasta ou arquivos</summary><div><label class="btn sup-up">A pasta da ' + n + 'ª<input type="file" webkitdirectory multiple data-pr-arq="pasta"' + off + '></label><small>O site lê todos os relatórios de produto da pasta e das que estão dentro dela.</small><label class="btn sup-up">Só alguns arquivos<input type="file" multiple accept=".pdf,application/pdf,.doc,.docx" data-pr-arq="arqs"' + off + '></label><small>Entra na lista, ou troca o de mesmo nome.</small></div></details>') + abas;
     if (cel) h += '<p class="sup-nota">A leitura é feita no computador. Aqui aparece o que já foi respondido.</p>';
     if (lendo) h += '<p class="sup-nota" id="supPrProg" role="status">' + esc(texto()) + '</p>';
-    if (X.mesErro()) h += '<p class="sup-nota sup-falta">Não deu para ler do banco as respostas já dadas (' + esc(X.mesErro()) + ').</p>';
+    if (X.mesErro()) h += '<p class="sup-nota sup-falta sup-imp">Não deu para ler do banco as respostas já dadas (' + esc(X.mesErro()) + ').</p>';
     var U = lendo && lendo.n === n ? [] : unidades(X, n, iso), B = X.dados(iso), us = {};
     if (U.length) {
       var falta = X.entregue(n) ? 0 : abertos(U), sm = Object.keys(U.sem || {}), ld = Object.keys(U.lendo || {});
