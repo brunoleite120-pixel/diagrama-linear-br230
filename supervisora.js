@@ -166,11 +166,22 @@
       return m[1] === 'd' ? (/^\d{4}-\d{2}-\d{2}/.test(String(v)) ? dBr(String(v).slice(0, 10)) : '') : String(v);
     }
     function val(c, k) { return valDig(c, k) || valSiac(c, k); }
+    // v477: o campo da ficha que não existe. Fica no histórico do campo como { v: '', nt: 'ex' | 'ti', txt }: 'ex' = a frase sai na linha da tabela;
+    // 'ti' = a linha some. Se o valor aparecer depois (na ficha ou no SIAC), ele volta a mandar
+    var FI_NT = { edital: 'Não se aplica: contratação sem edital.', snvIni: 'Não se aplica a este contrato.', snvFim: 'Não se aplica a este contrato.', pontos: 'Não há ponto crítico neste contrato.', os: 'Não houve ordem de serviço.', processo: '', iniVig: '', prevTerm: '', dataBase: '', art: '', artResp: '', artTerm: '', cat: '', fiscal: '', resp: '', repNome: '', respReg: '' };
+    var FI_KV = { 'Nº do Edital': 'edital', 'Nº do edital': 'edital', 'Edital nº': 'edital', 'Processo SEI base': 'processo', 'Nº do Processo Administrativo Base': 'processo', 'SNV inicial': 'snvIni', 'SNV final': 'snvFim', 'Prev. inicial do término dos serviços': 'prevTerm', 'Ordem de serviços': 'os', 'Início da vigência': 'iniVig', 'Pontos críticos': 'pontos', 'Fiscais': 'fiscal', 'Fiscal do Contrato': 'fiscal', 'Responsável técnico': 'resp', 'Responsável Técnico': 'resp', 'Anotação de Responsabilidade Técnica – ART': 'art', 'Data Base': 'dataBase', 'Responsável': 'repNome', 'Nº de Registro Profissional': 'respReg' };
+    // o 393: quando a ficha está vazia, os relatórios usam o que já está no site. Aí não cabe "Não tem"
+    var FI_FIXO = { os: 'OS 12148934', art: 'ART PA20220872407', artResp: 'Bruno Cavalcante Marques', resp: 'Bruno Cavalcante Marques' }, FI_SO = { artResp: 1, artTerm: 1, cat: 1 };   // FI_SO: só a ficha usa, nenhuma tabela
+    function fiFixo(c, k) { return c && c.id === 'ct-393' ? FI_FIXO[k] || '' : ''; }
+    function fiNt(c, k) { if (fiFixo(c, k)) return null; var h = hist(c, k), u = h[h.length - 1]; return u && u.nt && !String(val(c, k) || '').trim() ? u : null; }
+    function valT(c, k) { var r; return val(c, k) || ((r = fiNt(c, k)) && r.nt === 'ex' ? r.txt : ''); }
+    function valQ(c, k) { var r; return val(c, k) || ((r = fiNt(c, k)) ? r.nt === 'ex' ? r.txt : '–' : ''); }   // no quadro com uma coluna ou uma linha por contrato, o tirado vira traço
+    function kvNt(kv, c) { return kv.map(function (x) { var k = FI_KV[x[0]], r = k && !String(x[1] == null ? '' : x[1]).trim() ? fiNt(c, k) : null; return !r ? x : r.nt === 'ti' ? null : [x[0], r.txt]; }).filter(Boolean); }
     function camposDe(c) { return CAMPOS.concat(api.conserva(c) ? KMREL : []).concat(P6_FI[c && c.id] || []); }
     // v457: o que só o Produto 06 pede (não entra na conta de "campos preenchidos" da ficha)
     var P6_FI = { 'ct-393': [['repNome', 'Representante da supervisora (Produto 06)', 'nome'], ['repFunc', 'Função do representante (Produto 06)', 'vazio: Representante Legal']],
       'ct-709': [['repNome', 'Responsável da empresa (Produto 06)', 'nome'], ['repFunc', 'Função do responsável (Produto 06)', 'vazio: Gerente Comercial'], ['respReg', 'Registro do responsável técnico (Produto 06)', 'nº no CREA']] };
-    function cheios(c) { var cs = CAMPOS.concat(api.conserva(c) ? KMREL : []); return { n: cs.filter(function (x) { return String(val(c, x[0]) || '').trim(); }).length, t: cs.length }; }
+    function cheios(c) { var cs = CAMPOS.concat(api.conserva(c) ? KMREL : []); return { n: cs.filter(function (x) { return String(val(c, x[0]) || '').trim() || fiNt(c, x[0]) || FI_SO[x[0]] && !String(val(c, 'art') || '').trim() && fiNt(c, 'art'); }).length, t: cs.length }; }
     // os prazos e valores que o site já tem (do SIAC): o início, o fim da execução e da vigência confirmados, o PI inicial e o vigente
     // v368: a data que vale é a mais recente entre a ficha do SIAC e os prazos confirmados do cadastro do contrato (a mesma regra da
     // aba Contrato em Medições); o cadastro pode estar à frente do SIAC (TA assinado e publicado que o SIAC ainda não lançou, como o
@@ -402,7 +413,9 @@
     }
     function artSit(c, ref) {
       var n = String(val(c, 'art') || '').trim(), t = isoDe(val(c, 'artTerm')), fim = prazo(c, 'exec'), h = hoje();
+      if (!n && fiNt(c, 'art')) return ['não tem ART (respondido na ficha)', 'cz'];
       if (!n) return ['sem ART no cadastro', 'lar'];
+      if (!t && fiNt(c, 'artTerm')) return ['ART sem término (respondido na ficha)', 'cz'];
       if (!t) return ['falta o término da ART', 'lar'];
       if (ref && t < ref.fim) return ['vencida antes da ' + ref.n + 'ª', 'lar'];
       if (t < h) return [ref ? 'vence depois da ' + ref.n + 'ª; hoje vencida' : 'vencida', ref ? 'az' : 'lar'];
@@ -568,8 +581,8 @@
       var s393 = api.sup393 ? api.sup393() : null, cs = (s393 ? [s393] : []).concat(lista().filter(function (c) { return !ctSaiu(c, iso) && relProds(c.id, iso).length; })), fimMes = iso.slice(0, 8) + String(new Date(+iso.slice(0, 4), +iso.slice(5, 7), 0).getDate()).padStart(2, '0');
       // fichas: o que a capa e a "Identificação dos contratos" pedem
       var OB = [['fiscal', 'fiscal'], ['resp', 'responsável'], ['iniVig', 'início da vigência'], ['prevTerm', 'previsão de término'], ['processo', 'processo']];
-      var semF = cs.filter(function (c) { return OB.some(function (k) { return !String(val(c, k[0]) || '').trim(); }); });
-      if (semF.length) add('Cadastros', 'erro', 'Fichas incompletas: ' + semF.map(function (c) { return relRot(c) + ' (falta ' + OB.filter(function (k) { return !String(val(c, k[0]) || '').trim(); }).map(function (k) { return k[1]; }).join(', ') + ')'; }).join('; ') + '.', relUne(semF, iso), 'fichas', 'ficha', semF.map(function (c) { return c.id; }));
+      var semF = cs.filter(function (c) { return OB.some(function (k) { return !String(val(c, k[0]) || '').trim() && !fiNt(c, k[0]); }); });
+      if (semF.length) add('Cadastros', 'erro', 'Fichas incompletas: ' + semF.map(function (c) { return relRot(c) + ' (falta ' + OB.filter(function (k) { return !String(val(c, k[0]) || '').trim() && !fiNt(c, k[0]); }).map(function (k) { return k[1]; }).join(', ') + ')'; }).join('; ') + '.', relUne(semF, iso), 'fichas', 'ficha', semF.map(function (c) { return c.id; }));
       else add('Cadastros', 'ok', 'Fichas dos ' + cs.length + ' contratos com fiscal, responsável, processo e datas.', ['01'], 'fichas');
       // prazos (conferência 13 do Elaborador): contrato que terminou antes do mês ou começa depois dele
       var fora = cs.filter(function (c) { var e = prazo(c, 'exec'), i = prazo(c, 'ini'); return (e && e < iso) || (i && i > fimMes); });
@@ -628,7 +641,7 @@
       // ART
       cs.forEach(function (c) {
         var st = artSit(c, ref);
-        if (st[1] === 'ok') return;
+        if (st[1] === 'ok' || st[1] === 'cz') return;
         add('ART', st[1] === 'lar' && !/^sem ART/.test(st[0]) ? 'erro' : 'aviso', (c.id === 'ct-393' ? 'ART da supervisão' : 'ART do ' + relRot(c)) + (val(c, 'art') ? ' (' + val(c, 'art') + ')' : '') + ': ' + st[0] + (val(c, 'artTerm') ? ' (término ' + val(c, 'artTerm') + ')' : '') + '.', relProds(c.id, iso), 'ficha:' + c.id, 'art', [c.id]);
       });
       if (!G[1][1].length) add('ART', 'ok', 'Todas as ARTs em dia.', ['01'], 'art');
@@ -1636,9 +1649,9 @@
       var s93 = ctX('ct-393') || {}, sup = c.id === 'ct-393', T = P01_TXT[c.id] || {}, sc = (r && r.base && r.base.siac) || {}, fx = sc.ficha || {}, p = pvParam(c, r);
       var w = [153, 119, 103, 183, 102, 151], L = [], az = function (t) { L.push({ h: 34, cels: [{ c: 0, cs: 6, t: t, fill: AZ01, cor: '#FFFFFF' }] }); };
       var lb = function (t, col, o) { var x = { c: col, t: t, b: 1 }; if (o) for (var q in o) x[q] = o[q]; return x; };
-      var ult = ls.length ? ls[ls.length - 1] : null, vig = prazo(c, 'vig') || fx.termino_vigencia || '', iniV = val(c, 'iniVig') || dBr(prazo(c, 'ini') || p.ini);
+      var ult = ls.length ? ls[ls.length - 1] : null, vig = prazo(c, 'vig') || fx.termino_vigencia || '', iniV = valQ(c, 'iniVig') || dBr(prazo(c, 'ini') || p.ini);
       az('Informações Administrativas');
-      L.push({ h: 46, cels: [lb('Processo N°', 0), { c: 1, cs: 2, t: val(c, 'processo') || sc.processo_base || '' }, lb('Mês do Relatório', 3), { c: 4, cs: 2, t: mesNome(iso, true) }] });
+      L.push({ h: 46, cels: [lb('Processo N°', 0), { c: 1, cs: 2, t: val(c, 'processo') || sc.processo_base || valQ(c, 'processo') }, lb('Mês do Relatório', 3), { c: 4, cs: 2, t: mesNome(iso, true) }] });
       az('Dados da Supervisora');
       L.push({ h: 46, cels: [lb('Contrato', 0), { c: 1, t: numCt(s93) || '02 00393/2022' }, lb('Empresa', 2), { c: 3, t: 'CONSÓRCIO\nMAGNA/ENECON' }, lb('Data de início', 4), { c: 5, t: dBr(prazo(s93, 'ini')) || '16/08/2022' }] });
       L.push({ h: alt01(P01_TXT['ct-393'].objeto, 658), cels: [lb('Objeto', 0), { c: 1, cs: 5, t: P01_TXT['ct-393'].objeto }] });
@@ -1652,10 +1665,10 @@
       L.push({ h: alt01(T.trecho, 658), cels: [lb('Trecho', 0), { c: 1, cs: 5, t: T.trecho || '', al: 'l' }] });
       var ex = ext01(c);
       L.push({ h: 18, cels: [lb('Extensão', 0), { c: 1, cs: 5, t: ex != null ? km(ex) + ' Km' : '', al: 'l' }] });
-      L.push({ h: 18, cels: [lb('Fiscal do Contrato', 0), { c: 1, cs: 5, t: String(val(c, 'fiscal') || '').split('/')[0].trim().toUpperCase(), al: 'l' }] });
+      if ((fiNt(c, 'fiscal') || {}).nt !== 'ti') L.push({ h: 18, cels: [lb('Fiscal do Contrato', 0), { c: 1, cs: 5, t: val(c, 'fiscal') ? String(val(c, 'fiscal')).split('/')[0].trim().toUpperCase() : valT(c, 'fiscal'), al: 'l' }] });
       var pi = p.pi, rj = ult ? ult.acR : 0;
       L.push({ h: 18, cels: [lb('Data Base', 0), lb('Valor PI+Aditivo', 1, { cs: 2 }), lb('Valor Reajuste', 3), lb('(PI+R)', 4, { cs: 2 })] });
-      L.push({ h: 22, cels: [{ c: 0, t: dataBase01(val(c, 'dataBase')) }, { c: 1, cs: 2, t: rs(pi) }, { c: 3, t: rs(rj), cor: rj < 0 ? '#FF0000' : null }, { c: 4, cs: 2, t: pi != null ? rs(r2(pi + rj)) : '' }] });
+      L.push({ h: 22, cels: [{ c: 0, t: val(c, 'dataBase') ? dataBase01(val(c, 'dataBase')) : valQ(c, 'dataBase') || dataBase01('') }, { c: 1, cs: 2, t: rs(pi) }, { c: 3, t: rs(rj), cor: rj < 0 ? '#FF0000' : null }, { c: 4, cs: 2, t: pi != null ? rs(r2(pi + rj)) : '' }] });
       L.push({ h: 24, cels: [lb('Última Medição', 0, { rs: 2 }), lb('Número', 1), lb('Mês/Ano', 2, { cs: 2 }), lb('Medição Valor (PI+ R)', 4, { cs: 2 })] });
       L.push({ h: 22, cels: [{ c: 1, t: ult ? String(ult.n) : '' }, { c: 2, cs: 2, t: ult ? mesNome(ult.ref + '-01', true) : '' }, { c: 4, cs: 2, t: ult ? rs(ult.t) : '' }] });
       return montaMod(w, L, 'Calibri');
@@ -1727,7 +1740,7 @@
       L.push({ h: 14, cels: [{ c: 0, cs: 13, t: '', fill: '#000000' }] });
       (ids || supCts(iso)).map(ctX).filter(Boolean).forEach(function (c) {
         var a = c.kmIniContrato != null ? c.kmIniContrato : c.kmIni, b = c.kmFimContrato != null ? c.kmFimContrato : c.kmFim, ini = prazo(c, 'ini'), fim = prazo(c, 'exec');
-        var tx = [String(c.executora || '').split(' (')[0].toUpperCase(), String(val(c, 'fiscal') || '').toUpperCase(), String(val(c, 'resp') || '').toUpperCase()];
+        var tx = [String(c.executora || '').split(' (')[0].toUpperCase(), val(c, 'fiscal') ? String(val(c, 'fiscal')).toUpperCase() : valQ(c, 'fiscal'), val(c, 'resp') ? String(val(c, 'resp')).toUpperCase() : valQ(c, 'resp')];
         var hh = Math.max(40, alt01(tx[0], 188), alt01(tx[1], 178), alt01(tx[2], 102));
         L.push({ h: hh, cels: ['BR-230', (P01_TXT[c.id] && P01_TXT[c.id].tipoM) || TIPO_M[c.id] || (api.conserva(c) ? 'MANUTENÇÃO (PATO)' : c.tipo === 'oae' ? 'MANUTENÇÃO (PROARTE)' : 'PONTO LOCALIZADO'), km(a), km(b), a != null && b != null ? km(Math.round(Math.abs(b - a) * 100) / 100) : '', numCt(c), tx[0], tx[1],
           dias(ini, fim), dBr(ini), dBr(fim), tx[2], !fim || fim.slice(0, 7) >= iso.slice(0, 7) ? 'EM ANDAMENTO' : 'CONCLUÍDO'].map(function (t, k) { return { c: k, t: t }; }) });
@@ -1984,9 +1997,9 @@
         ['Tipo de Intervenção', 'SUPERVISÃO'], ['Rodovia', 'BR-230/PA'], ['Objeto do Contrato', P01_TXT['ct-393'].objeto], ['Extensão total (km)', km(P01_TXT['ct-393'].ext)],
         ['Valor global (PI vigente)', fx393.pi_vigente != null ? dinheiro(Number(fx393.pi_vigente)) : ''], ['Valor medido até o mês (PI + reajuste)', ls393.length ? dinheiro(ls393[ls393.length - 1].acT) + ' (até a ' + ls393[ls393.length - 1].n + 'ª medição)' : ''],
         ['Fiscais', val(s393, 'fiscal')], ['Responsáveis Técnicos', val(s393, 'artResp') || val(s393, 'resp') || 'BRUNO CAVALCANTE MARQUES'], ['Anotação de Responsabilidade Técnica (ART)', val(s393, 'art') || 'PA20220872407'],
-        ['Data de início dos serviços', dBr(p393 && p393.ini)], ['Data de término dos serviços', dBr(p393 && p393.fim)], ['Vigência', (val(s393, 'iniVig') || '') + (fx393.termino_vigencia ? ' a ' + dBr(fx393.termino_vigencia) : '')],
+        ['Data de início dos serviços', dBr(p393 && p393.ini)], ['Data de término dos serviços', dBr(p393 && p393.fim)], ['Vigência', (val(s393, 'iniVig') || '') + ((fiNt(s393, 'iniVig') || {}).nt === 'ex' ? fiNt(s393, 'iniVig').txt + ' Término: ' + (dBr(fx393.termino_vigencia) || 'não informado') : '') + (((fiNt(s393, 'iniVig') || {}).nt !== 'ex') && fx393.termino_vigencia ? (!val(s393, 'iniVig') && fiNt(s393, 'iniVig') ? 'até ' : ' a ') + dBr(fx393.termino_vigencia) : '')],
         ['Ordem de serviços', val(s393, 'os') || '12148934']];   // v375 (Neon, melhoria 1): a mesma OS do anexo (SEI 12148934) quando a ficha não tem
-      var m1 = relModKv(kv1), f1 = kv1.filter(function (x) { return !String(x[1] || '').trim(); }).map(function (x) { return x[0]; });
+      kv1 = kvNt(kv1, s393); var m1 = relModKv(kv1), f1 = kv1.filter(function (x) { return !String(x[1] || '').trim(); }).map(function (x) { return x[0]; });
       TAB('Dados do contrato da supervisora', m1);
       B('sup', 'Dados do contrato da supervisora', r393 ? (f1.length ? 'mao' : 'auto') : pvErr['ct-393'] ? 'mao' : 'igual', !r393 ? (pvErr['ct-393'] ? 'não deu para ler o SIAC do 393' : 'lendo o SIAC do 393…') : 'ficha do 393 e SIAC' + (f1.length ? ' · sem: ' + f1.join(', ') + ' (sai "a preencher" em vermelho)' : ''), { m: m1, lendo: !r393 && !pvErr['ct-393'], naoLeu: !r393 && !!pvErr['ct-393'] });
       H2('RELAÇÃO DE CONTRATOS DE OBRAS SUPERVISIONADOS');
@@ -2021,7 +2034,7 @@
         ['Prev. inicial do término dos serviços', val(c, 'prevTerm')], ['Ordem de serviços', val(c, 'os')], ['Término dos serviços', dBr(prazo(c, 'exec') || fx.termino_execucao)], ['Início da vigência', val(c, 'iniVig')],
         ['Término da vigência', dBr(prazo(c, 'vig') || fx.termino_vigencia)], ['Pontos críticos', val(c, 'pontos')], ['Fiscais', val(c, 'fiscal')], ['Responsável técnico', val(c, 'resp')],
         ['Anotação de Responsabilidade Técnica – ART', val(c, 'art')], ['Valor do contrato (inicial)', fx.pi_inicial != null ? dinheiro(Number(fx.pi_inicial)) : ''], ['Valor do contrato (vigente)', fx.pi_vigente != null ? dinheiro(Number(fx.pi_vigente)) : '']];
-      var m2 = relModKv(kv2), f2 = kv2.filter(function (x) { return !String(x[1] || '').trim(); }).map(function (x) { return x[0]; });
+      kv2 = kvNt(kv2, c); var m2 = relModKv(kv2), f2 = kv2.filter(function (x) { return !String(x[1] || '').trim(); }).map(function (x) { return x[0]; });
       TAB('Dados do contrato ' + numCt(c), m2);
       B('ct', 'Dados do contrato da construtora', f2.length ? 'mao' : 'auto', 'ficha, prazos e SIAC' + (f2.length ? ' · sem: ' + f2.join(', ') + ' (sai "a preencher" em vermelho)' : ''), { m: m2, lendo: !r && !pvErr[c.id], naoLeu: !r && !!pvErr[c.id] });
       H2('MOBILIZAÇÃO DE EQUIPE DO CONTRATO');
@@ -2275,7 +2288,7 @@
       if (!p6) p6 = window.SupP06({
         ctX: ctX, val: val, prazo: prazo, dias: dias, dBr: dBr, dinheiro: dinheiro, kmN: kmN, numCt: numCt, fichaSiac: fichaSiac, mesNome: mesNome, esc: esc, p14: p14, descServ: descServ,
         dados: function (id) { return pvDados[id]; }, erro: function (id) { return pvErr[id]; }, carrega: pvCarrega, pvParam: pvParam, relLs: relLs, pvModFin: pvModFin, pvCurva: pvCurva, relPng: relPng, relObsSiac: relObsSiac,
-        relModKv: relModKv, montaMod: montaMod, serv14: serv14, mpRef: mpRef, parte: relParte, evtDe: evtDe, chuva: blChuva, corpoChuva: corpoChuva,
+        relModKv: relModKv, kvNt: kvNt, montaMod: montaMod, serv14: serv14, mpRef: mpRef, parte: relParte, evtDe: evtDe, chuva: blChuva, corpoChuva: corpoChuva,
         artLinha: function (c, rot) { var art = val(c, 'art') || 'PA20220872407', l = (artLinhas(c, art) || P14_ART[art] || []).filter(function (x) { return x[0] === rot; })[0]; return l ? l[1] : ''; },
         ocorr: function (cid, ki, kf) { return api.medOcorr ? api.medOcorr(cid, ki, kf) : Promise.reject(new Error('o site foi atualizado: recarregue a página')); },
         redes: function () { if (f && f.isConnected && (anxNaTela() || pg === 'painel' || pg.indexOf('rel:') === 0)) desenha('manter'); },
@@ -5649,7 +5662,7 @@
     function geral() {
       var cs = lista(), compl = cs.filter(function (c) { var x = cheios(c); return x.n === x.t; }).length, cons = cs.filter(api.conserva);
       var kmOk = cons.filter(function (c) { return String(val(c, 'kmRelIni')).trim() && String(val(c, 'kmRelFim')).trim(); }).length;
-      var semFiscal = cs.filter(function (c) { return !String(val(c, 'fiscal')).trim(); }).map(api.ctNumero);
+      var semFiscal = cs.filter(function (c) { return !String(val(c, 'fiscal')).trim() && !fiNt(c, 'fiscal'); }).map(api.ctNumero);
       var md = api.medicoes();
       var cartao = function (t, n, d, ir) { return '<button type="button" class="sup-card" data-s="pg" data-v="' + ir + '"><b>' + esc(t) + '</b><strong>' + esc(n) + '</strong><span>' + d + '</span></button>'; };
       return tit('Visão geral', 'O que a supervisora já tem no site para montar a medição. ' + (api.pode() ? 'Você pode editar.' : 'Só leitura: quem edita é o Administrador, o engenheiro ou o auxiliar.'),
@@ -5687,7 +5700,7 @@
       var lin = cs.map(function (c) {
         var x = cheios(c), fz = String(val(c, 'fiscal')).trim(), rs = String(val(c, 'resp')).trim();
         return '<tr data-s="pg" data-v="ficha:' + esc(c.id) + '" tabindex="0"><td><span class="sup-ct"><i style="background:' + api.ctCor(c) + '"></i><b>' + esc(api.ctNumero(c) || api.ctNome(c)) + '</b></span><small>' + esc(api.ctNome(c)) + '</small></td>' +
-          '<td>' + esc(c.executora || '') + '</td><td>' + fiEntra(c) + '</td><td>' + (fz ? esc(fz) : '<em class="sup-falta">a preencher</em>') + '</td><td>' + (rs ? esc(rs) : '<em class="sup-falta">a preencher</em>') + '</td>' +
+          '<td>' + esc(c.executora || '') + '</td><td>' + fiEntra(c) + '</td><td>' + (fz ? esc(fz) : fiNt(c, 'fiscal') ? '<span class="snt-f">não tem</span>' : '<em class="sup-falta">a preencher</em>') + '</td><td>' + (rs ? esc(rs) : fiNt(c, 'resp') ? '<span class="snt-f">não tem</span>' : '<em class="sup-falta">a preencher</em>') + '</td>' +
           '<td class="n">' + esc(dBr(prazo(c, 'exec'))) + (prazoInfo(c, 'exec').siac && prazoInfo(c, 'exec').data && !prazoInfo(c, 'exec').deSiac ? '<small class="sup-orig" title="' + esc(prazoNota(c, 'exec')) + '">fora do SIAC</small>' : '') + '</td><td class="n"><span class="sup-sel' + (x.n === x.t ? ' ok' : '') + '">' + x.n + ' de ' + x.t + '</span></td></tr>';
       }).join('');
       return tit('Fichas dos contratos', 'Uma por contrato. O que vem do SIAC continua vindo do SIAC (prazos e valores); o resto é cadastrado uma vez e cada troca fica guardada. Toque num contrato para abrir a ficha. <b>Cheio:</b> entra todo mês. <b>Contorno:</b> por demanda, aparece no mês para confirmar.',
@@ -5714,11 +5727,11 @@
       var ed = api.pode(), cs = camposDe(c);
       var campos = cs.map(function (x) {
         var h = hist(c, x[0]), at = h.length ? h[h.length - 1] : null, ant = h.slice(0, -1).reverse();
-        var id = 'sf-' + x[0];
+        var id = 'sf-' + x[0], nT = fiNt(c, x[0]);
         return '<div class="sup-f"><label for="' + id + '">' + esc(x[1]) + '</label>' +
           (ed ? '<input id="' + id + '" data-sf="' + x[0] + '" type="text" value="' + esc(at ? at.v : '') + '" placeholder="' + esc(valSiac(c, x[0]) ? 'SIAC: ' + valSiac(c, x[0]) : (x[2] || '')) + '" autocomplete="off">' +
             '<span class="sup-desde"><label>vale desde <input type="date" data-sd="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '"></label></span>'
-            : '<b>' + (at && at.v ? esc(at.v) : valSiac(c, x[0]) ? esc(valSiac(c, x[0])) + ' <small class="sup-orig az">SIAC</small>' : '<em class="sup-falta">a preencher</em>') + '</b>') +
+            : '<b>' + (at && at.v ? esc(at.v) : valSiac(c, x[0]) ? esc(valSiac(c, x[0])) + ' <small class="sup-orig az">SIAC</small>' : nT ? '' : '<em class="sup-falta">a preencher</em>') + '</b>') + fiNtHtml(c, x, nT, ed) +
           (at ? '<small class="sup-orig">' + esc((at.fonte || 'cadastro') + (at.desde ? ' · desde ' + dBr(at.desde) : '') + (at.por ? ' · ' + at.por : '')) + '</small>' : '') +
           (function () {   // v370: o valor da ficha do SIAC; vale quando o campo está vazio
             var sv = valSiac(c, x[0]), dg = at ? String(at.v || '').trim() : '';
@@ -5727,7 +5740,7 @@
             return dg.replace(/\s/g, '') === sv.replace(/\s/g, '') ? '' : '<small class="sup-orig">no SIAC: ' + esc(sv) + '</small>';
           })() +
           (ant.length ? '<details class="sup-hist"><summary>Histórico (' + ant.length + ')</summary>' + ant.map(function (y) {
-            return '<div>' + esc(y.v || '(vazio)') + ' <small>' + esc((y.desde ? 'desde ' + dBr(y.desde) : 'sem data') + ' · ' + (y.fonte || 'cadastro') + (y.por ? ' · ' + y.por : '')) + '</small></div>';
+            return '<div>' + esc(y.nt ? 'não tem' + (y.txt ? ': ' + y.txt : ' (fora do relatório)') : y.v || '(vazio)') + ' <small>' + esc((y.desde ? 'desde ' + dBr(y.desde) : 'sem data') + ' · ' + (y.fonte || 'cadastro') + (y.por ? ' · ' + y.por : '')) + '</small></div>';
           }).join('') + '</details>' : '') + '</div>';
       }).join('');
       var prev = api.conserva(c) ? '<div class="sup-prev"><b>Como o km sai no relatório</b><p>' + esc(kmTexto(c)) + '</p></div>' : '';
@@ -5737,6 +5750,35 @@
         '<h4 class="sup-sub">Do cadastro</h4>' + (ed ? '<p class="sup-nota">Mudou de verdade (novo fiscal, aditivo, ART nova)? Troque o valor e a data em "vale desde": o anterior fica no histórico. Só corrigindo um erro de digitação? Troque o valor e deixe a data como está.</p>' : '') +
         '<div class="sup-grid">' + campos + '</div>' + prev +
         (ed ? '<div class="sup-pe"><span class="sup-st" role="status"></span><button type="button" class="btn" data-s="pg" data-v="fichas">Cancelar</button><button type="button" class="btn primary" data-s="gravar" data-cid="' + esc(c.id) + '">Salvar a ficha</button></div>' : '');
+    }
+    // v477 (prancha F1): o "Não tem" de um campo da ficha. fiAb = { id: contrato|campo, m, txt }
+    var fiAb = null;
+    function fiNtHtml(c, x, nT, ed) {
+      var k = x[0], id = c.id + '|' + k, at = 'data-cid="' + esc(c.id) + '" data-k="' + k + '"', so = FI_SO[k]; if (FI_NT[k] == null) return '';
+      if (fiFixo(c, k)) return !String(val(c, k) || '').trim() ? '<small class="sup-orig az">vazio: os relatórios usam ' + esc(fiFixo(c, k)) + '</small>' : '';
+      if (ed && fiAb && fiAb.id === id) {
+        var fr = k === 'edital' && /emerg/i.test(String(c.objeto || '') + ' ' + String((fichaSiac(c) || {}).tipo_intervencao || '')) ? 'Não se aplica: contratação emergencial, sem edital.' : FI_NT[k], tx = fiAb.txt != null ? fiAb.txt : nT && nT.nt === 'ex' ? nT.txt : fr;
+        return SupNT.painel({ pre: 'fi-nao', nome: /^[A-ZÀ-Ú]{2}/.test(x[1]) ? x[1] : x[1].charAt(0).toLowerCase() + x[1].slice(1), modo: fiAb.m, txt: tx, sug: !!fr && tx === fr, ef: { sai: [], muda: [] }, off: false, id: at, campo: 'data-fin="' + k + '"', ex: so ? 'A frase fica na ficha.' : 'A frase sai na linha da tabela.', ti: so ? 'O campo deixa de ser cobrado.' : k === 'fiscal' || k === 'resp' || k === 'dataBase' || k === 'iniVig' ? 'A linha some. Nos quadros com vários dados na mesma linha, sai um traço.' : 'A linha some da tabela.', nota: ' Vale todo mês, até alguém mudar.', notaTi: 'Vale todo mês, até alguém mudar.' });
+      }
+      if (nT) return '<div class="snt-l"><span class="snt-f">não tem · ' + (nT.nt === 'ti' ? 'tirado' : 'explicado') + '</span>' + (nT.nt === 'ex' ? '<p>' + esc(nT.txt) + '</p>' : so ? '<p>O campo não é cobrado.</p>' : '<p>A linha não sai nas tabelas.</p>') + (ed ? '<button type="button" class="btn small" data-s="fi-nao-abre" data-nt="' + nT.nt + '" ' + at + '>Mudar</button><button type="button" class="btn small" data-s="fi-nao-pede" ' + at + '>Voltar a pedir</button>' : '') + '</div>';
+      return ed && !String(val(c, k) || '').trim() ? '<div class="snt-l"><button type="button" class="btn small" data-s="fi-nao-abre" ' + at + '>Não tem</button></div>' : '';
+    }
+    function fiNtToque(a, b) {
+      var cid = b.getAttribute('data-cid'), k = b.getAttribute('data-k'), c = ctX(cid), ta = f.querySelector('[data-fin="' + k + '"]'), id = cid + '|' + k; if (!c || !api.pode()) return;
+      if (ta && fiAb && fiAb.id === id) fiAb.txt = ta.value;
+      if (a === 'fi-nao-abre' && fiAb && fiAb.id !== id && fiAb.txt != null && !window.confirm('Há uma frase escrita em outro "Não tem" que ainda não foi guardada. Abrir este e perder a frase?')) return;
+      if (a === 'fi-nao-abre') fiAb = { id: id, m: b.getAttribute('data-nt') || 'ex' };
+      else if (a === 'fi-nao-modo') fiAb = { id: id, m: b.getAttribute('data-v'), txt: fiAb && fiAb.id === id ? fiAb.txt : null };
+      else if (a === 'fi-nao-sai') fiAb = null;
+      else {
+        var nt = a === 'fi-nao-pede' ? '' : fiAb ? fiAb.m : 'ex', t = nt === 'ex' ? String(ta ? ta.value : '').trim() : ''; if (nt === 'ex' && !t) { api.toast('Escreva a frase antes.', 3000); if (ta) ta.focus(); return; }
+        var fi = JSON.parse(JSON.stringify(c.ficha && typeof c.ficha === 'object' ? c.ficha : {})), h = Array.isArray(fi[k]) ? fi[k] : [], at = h[h.length - 1], nv = { v: '', desde: hoje(), fonte: 'cadastro', por: api.nome(), em: new Date().toISOString() }; if (nt) { nv.nt = nt; if (t) nv.txt = t; }
+        if (at && !String(at.v || '').trim() && !at.nt) h[h.length - 1] = nv; else h.push(nv); fi[k] = h;   // cada resposta fica no histórico
+        if (cid === 'ct-393') { if (!api.gravarSup || !api.gravarSup('ficha', fi)) { api.toast('Não foi possível guardar agora.', 5000); return; } } else { c.ficha = fi; api.salvar(c); }
+        relRes = {}; anxDfpMemo = {}; ntMemo = {}; fiAb = null; api.toast(nt ? 'Guardado: vale nos próximos relatórios.' : 'O campo voltou a ser pedido.', 3500);
+      }
+      var mx = camposMexidos().filter(function (m) { return !/data-fin|"sf-?' + k + '"/.test(m[0]); }); desenha('manter'); camposDevolve(mx); sujo = mx.length > 0 || !!(fiAb && fiAb.txt != null);   // o que foi escrito nos outros campos continua na tela
+      var fo = f.querySelector('.snt [aria-pressed="true"][data-k="' + k + '"]') || f.querySelector('[data-s="fi-nao-abre"][data-k="' + k + '"]'); if (fo) fo.focus({ preventScroll: true });
     }
     // v451: o mês de que a ficha fala: o do seletor, se for a primeira aberta ou uma depois dela
     function fiIso() { var a = artRef(), rf = relRef(); return rf && a && rf.ref > a.ref ? rf.iso : a ? a.ref + '-01' : mesPadrao(); }
@@ -5792,7 +5834,7 @@
       return lista().map(function (c) {
         var a = c.kmIniContrato != null ? c.kmIniContrato : c.kmIni, b = c.kmFimContrato != null ? c.kmFimContrato : c.kmFim, ini = prazo(c, 'ini'), fim = prazo(c, 'exec');
         return ['BR-230', tipoTxt(c).toUpperCase(), km(a), km(b), a != null && b != null ? km(Math.round((b - a) * 100) / 100) : '', String(c.numero || ''),
-          String(c.executora || '').split(' (')[0].toUpperCase(), dias(ini, fim), dBr(ini), dBr(fim), String(val(c, 'fiscal') || ''), String(val(c, 'resp') || '')];
+          String(c.executora || '').split(' (')[0].toUpperCase(), dias(ini, fim), dBr(ini), dBr(fim), String(valT(c, 'fiscal')), String(valT(c, 'resp'))];
       });
     }
     function mestra() {
@@ -9967,13 +10009,13 @@
       Array.prototype.forEach.call(f.querySelectorAll('.sup-pg input, .sup-pg select, .sup-pg textarea'), function (el) {
         if (el.type === 'file' || el.disabled) return;
         var k = focoChave(el, f); if (!k) return;
-        if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== el.defaultChecked) r.push([k, 'c', el.checked]); return; }
-        if (el.tagName === 'SELECT') { var d = Array.prototype.filter.call(el.options, function (o) { return o.defaultSelected; })[0]; if (d ? el.value !== d.value : el.selectedIndex > 0) r.push([k, 'v', el.value]); return; }
-        if (el.value !== el.defaultValue) r.push([k, 'v', el.value]);
+        if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== el.defaultChecked) r.push([k, 'c', el.checked, el.dataset.mexeu]); return; }
+        if (el.tagName === 'SELECT') { var d = Array.prototype.filter.call(el.options, function (o) { return o.defaultSelected; })[0]; if (d ? el.value !== d.value : el.selectedIndex > 0) r.push([k, 'v', el.value, el.dataset.mexeu]); return; }
+        if (el.value !== el.defaultValue) r.push([k, 'v', el.value, el.dataset.mexeu]);
       });
       return r;
     }
-    function camposDevolve(r) { r.forEach(function (m) { var l = f && f.querySelectorAll(m[0]); if (!l || l.length !== 1) return; if (m[1] === 'c') l[0].checked = m[2]; else if (l[0].tagName !== 'SELECT' || Array.prototype.some.call(l[0].options, function (o) { return o.value === m[2]; })) l[0].value = m[2]; }); }
+    function camposDevolve(r) { r.forEach(function (m) { var l = f && f.querySelectorAll(m[0]); if (!l || l.length !== 1) return; if (m[1] === 'c') l[0].checked = m[2]; else if (l[0].tagName !== 'SELECT' || Array.prototype.some.call(l[0].options, function (o) { return o.value === m[2]; })) l[0].value = m[2]; if (m[3]) l[0].dataset.mexeu = m[3]; }); }
     function focoChave(el, raiz) {   // só serve um seletor que ache um campo só
       var q = function (v) { return String(v).replace(/["\\]/g, '\\$&'); }, t = el.tagName.toLowerCase(), c = [];
       if (el.id) c.push('#' + (window.CSS && CSS.escape ? CSS.escape(el.id) : el.id));
@@ -10071,7 +10113,7 @@
       if (v !== pg && pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return; window.SupOaes.sai(); }   // v376
       ftAb = ''; ftMotAb = ''; ftMg++;   // v441: a janela das fotos não volta sozinha
       pcAb = ''; pcTodas = false;   // v452
-      sujo = false; fiSug = null; fiDemT = false; pg = v; desenha();
+      sujo = false; fiSug = null; fiAb = null; fiDemT = false; pg = v; desenha();
       var h = f && f.querySelector('.sup-pg h3'); if (h) { h.setAttribute('tabindex', '-1'); try { h.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } }
     }
     function gravar(cid) {
@@ -10084,8 +10126,10 @@
         var v = i.value.trim(), desde = d ? d.value : '', h = Array.isArray(fi[x[0]]) ? fi[x[0]] : [], at = h.length ? h[h.length - 1] : null;
         if (x[0] === 'kmRelIni' || x[0] === 'kmRelFim') { var n = kmN(v); if (v && !isFinite(n)) { err = x[1] + ': escreva só o número (ex.: 383,40).'; return; } }
         if (at && at.v === v && (at.desde || '') === desde) return;
+        if (at && at.nt && !v) return;   // v477: o "Não tem" só muda pelos botões dele
         if (!at && !v) return;
-        if (at && (at.desde || '') === desde) { h[h.length - 1] = { v: v, desde: desde, fonte: 'cadastro', por: por, em: em }; }   // correção: o mesmo "vale desde"
+        if (at && at.nt) h.push({ v: v, desde: desde && desde !== (at.desde || '') ? desde : hoje(), fonte: 'cadastro', por: por, em: em });   // a resposta fica no histórico
+        else if (at && (at.desde || '') === desde) { h[h.length - 1] = { v: v, desde: desde, fonte: 'cadastro', por: por, em: em }; }   // correção: o mesmo "vale desde"
         else h.push({ v: v, desde: desde || hoje(), fonte: 'cadastro', por: por, em: em });
         fi[x[0]] = h; mud++;
       });
@@ -10169,6 +10213,7 @@
         else if (/^ss-/.test(a)) ssAcao(a, b);   // v434
         else if (a === 'conc-dec') concGrava(b);
         else if (a === 'aj-usa' || a === 'aj-volta') ajGrava(b, a === 'aj-usa');
+        else if (/^fi-nao-/.test(a)) fiNtToque(a, b);   // v477
         else if (/^nao-(abre|modo|ok|sai)$/.test(a)) ntToque(a, b);   // v475
         else if (a === 'hist-ver') histVer(b.getAttribute('data-a'), b.getAttribute('data-k'));
         else if (a === 'evt-poe') { var cE = b.getAttribute('data-cid'), tp = f.querySelector('[data-evt="tipo"]'), tx = f.querySelector('[data-evt="txt"]'), vt = tx ? tx.value.trim() : '';
@@ -10349,6 +10394,7 @@
         if (e.target.hasAttribute('data-pv')) { sujo = true; var sp = f.querySelector('.sup-st'); if (sp) sp.textContent = 'Mudanças não salvas'; return; }   // (Sol, 18ª) conta como edição
         if (e.target.hasAttribute('data-sp') || e.target.hasAttribute('data-spd')) e.target.dataset.mexeu = '1';
         if (e.target.checked && window.SupDem.D14[e.target.getAttribute('data-spd')]) Object.keys(window.SupDem.D14).forEach(function (k) { var i4 = f.querySelector('[data-spd="' + k + '"]'); if (i4 && i4 !== e.target) i4.checked = false; });   // v464
+        if (e.target.hasAttribute('data-fin')) { if (fiAb) fiAb.txt = e.target.value; sujo = true; return; }   // v477
         if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd') || e.target.hasAttribute('data-sp') || e.target.hasAttribute('data-spd')) {
           sujo = true;
           var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';

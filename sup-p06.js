@@ -249,7 +249,7 @@ window.SupP06 = function (X) {
     var r = X.dados(CT), r3 = X.dados('ct-393'), er = X.erro(CT), er3 = X.erro('ct-393'), m = mes(iso), t = m.ns ? m.ns.map(function (n) { return n + 'ª'; }).join(' e ') : '';
     var lei = function (e, o) { o = o || {}; o.lendo = !e; o.naoLeu = !!e; return o; }, L3 = !r3 && (X.passado() || !X.fichaSiac(s)), L7 = !r && !X.fichaSiac(c);
     // 1) a supervisora
-    var b1 = [], d1 = { blocos: {} }, kv1 = dadosSup(s, X.fichaSiac(s) || {}), f1 = vazios(kv1);
+    var b1 = [], d1 = { blocos: {} }, kv1 = X.kvNt(dadosSup(s, X.fichaSiac(s) || {}), s), f1 = vazios(kv1);
     d1.sup = X.relModKv(kv1);
     b1.push(L3 ? lei(er3, { k: 'sup', nome: 'Capa, índice e dados da supervisora', st: er3 ? 'falta' : 'igual', det: er3 ? 'não deu para ler o SIAC do 393' : 'lendo o SIAC do 393…' })
       : { k: 'sup', nome: 'Capa, índice e dados da supervisora', st: f1.length ? 'mao' : 'auto', det: 'ficha do 393, com o prazo de hoje' + (f1.length ? ' · falta na ficha: ' + f1.join(', ') : ''), m: d1.sup });
@@ -268,7 +268,7 @@ window.SupP06 = function (X) {
     // 2) a sinalização (v458): o que mudou, as fotos do mês e o levantamento completo
     out.push(blSin(iso, s, m, M2));
     // 3) a executora
-    var b3 = [], d3 = { blocos: {} }, fx = X.fichaSiac(c) || {}, kv3 = dadosEmp(c, fx), f3 = vazios(kv3);
+    var b3 = [], d3 = { blocos: {} }, fx = X.fichaSiac(c) || {}, kv3 = X.kvNt(dadosEmp(c, fx), c), f3 = vazios(kv3);
     d3.emp = X.relModKv(kv3);
     b3.push(L7 ? lei(er, { k: 'ct', nome: 'Dados da empresa e do contrato', st: er ? 'falta' : 'igual', det: er ? 'não deu para ler o SIAC do 709' : 'lendo o SIAC do 709…' })
       : { k: 'ct', nome: 'Dados da empresa e do contrato', st: f3.length ? 'mao' : 'auto', det: 'ficha do SIAC' + (f3.length ? ' · falta na ficha: ' + f3.join(', ') : ''), m: d3.emp });
