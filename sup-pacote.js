@@ -777,7 +777,7 @@
         E.ext.ev.forEach(function (x) { if (x.d.arqs) baixa(x.d, '07 Eventos do mês/', X.relRot ? X.relRot(x.c) : x.c.id); });
         return fila.then(function () {
           confere();
-          var cod9 = function (t) { return String(t).replace(/^relatório /, '').split(/[ (]/)[0]; };
+          var cod9 = function (t) { return String(t).replace(/^relatório /, '').split(' (')[0]; };
           (velhos || []).forEach(function (v) { if (!falta.some(function (t) { return cod9(t) === cod9(v); })) falta.push('relatório ' + v); });
           // (Sol, 19ª) a lista do que ficou de fora vai dentro do .zip (o aviso de download apaga a mensagem da tela)
           if (falta.length) out.push({ nome: R + 'LEIA - o que ficou de fora.txt', blob: new Blob(['Pacote da ' + m.n + 'ª: ficaram de fora deste .zip\r\n\r\n' + falta.map(function (x) { return '- ' + x; }).join('\r\n') + '\r\n'], { type: 'text/plain' }) });
