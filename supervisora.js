@@ -6011,7 +6011,7 @@
     function carregaAssin(forca) {
       if (assinVai || (assin && !forca) || (assinErr && !forca && Date.now() - assinErrEm < 15000) || !api.assinLista) return;   // v394 (N23): com erro, Tentar de novo; (3ª revisão da v478) ou sozinho, 15 s depois, quando a tela é desenhada: sem laço
       assinVai = true; var se = anxSess();
-      api.assinLista().then(function (r) {
+      Promise.resolve().then(function () { return api.assinLista(); }).then(function (r) {   // (4ª revisão da v478) sem ninguém logado a chamada quebra na hora: vira erro comum, e não prende o assinVai
         if (anxSess() !== se) return;   // (4ª revisão da v478) a lista pedida por uma pessoa não fica para a outra: o desenho a seguir pede de novo
         assin = {}; (r || []).forEach(function (x) { assin[x.pessoa] = x; }); assinErr = ''; anxDfpMemo = {};   // (3ª revisão da v478) a impressão memorizada era sem as assinaturas
       }, function (e) { if (anxSess() !== se) return; assinErr = 'Não deu para ler as assinaturas agora (' + (e && e.message ? e.message : 'sem conexão') + ').'; assinErrEm = Date.now(); })   // v394 (N23): assin fica como estava (null = não lida)
