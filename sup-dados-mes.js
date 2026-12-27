@@ -643,9 +643,26 @@
     var car = L.map(function (it) { return qs.map(function (q) { var a = pqAbre(x, it, q[0], iso, ed1, false); return a ? '<section class="sup-pq-c" data-k="' + esc(it.cid + '|' + q[0]) + '"><h4>' + esc(rotCt(x, it.cid)) + ' · ' + TIT[q[0]] + '</h4>' + a + '</section>' : ''; }).join(''); }).join('');
     return '<div class="sup-pq">' + x.tit('As perguntas de ' + m, 'Entram ' + eJunta(prod) + '.', bts) + erro + av + tab + env + car + '</div>';
   }
+  // v482 (prancha PcP05A): a mesma pergunta dentro da página do produto, uma linha por contrato. O que se marca, o que se grava e a conferência
+  // com o que outra pessoa respondeu são os da página das perguntas (P, pqMarca, pqSalva). o: { tit, nao, outro(cid) → { tem, bt, cx } ou null }
+  var LP = null;
+  function lista(x, q, cids, o) {
+    comCss(); var M = pqIso(x), esc = x.esc; if (!M) return ''; var iso = M.iso; LP = { q: q, cids: cids, o: o }; x.usarMes(iso);
+    var Q = PQ.filter(function (y) { return y[0] === q; })[0], L = x.pq.cts(iso).filter(function (it) { return cids.indexOf(it.cid) >= 0; }), ed = x.api.pode() && !x.seiEnt(iso), ed1 = ed && !P.vai, n = Object.keys(P.r).length, cel = x.pq.cel(), tr = P.vai || x.ocupado() ? ' disabled' : '', ok = 0, tot = 0, vz = [];
+    var li = L.map(function (it) {
+      var ou = o.outro ? o.outro(it.cid) : null, s = pqSit(x, it, q, iso, pqVe(x, it.cid, q, iso)), a = pqAbre(x, it, q, iso, ed1, cel), tem = ou && ou.tem;
+      if (s.st !== 'sei' && s.st !== 'na') { tot++; if (tem || s.st === 'ok') ok++; }
+      if (!tem && s.st === 'falta' && !pqVe(x, it.cid, q, iso).v) vz.push(it.cid);
+      return '<li data-ct="' + esc(it.cid) + '"><div><span class="sup-ct"><i style="background:' + x.ctCorDe(it.cid) + '"></i><b>CT ' + esc(String(x.ctRot(it.cid) || it.cid).replace(/^CT\s*/i, '').replace(/^02\s*0*/, '')) + '</b></span>' + (tem ? '<span class="sup-sel az">texto próprio</span>' : '<span class="sup-pq-d1">' + (ou ? ou.bt : '') + pqBts(x, it, Q, iso, ed1) + '</span>') + '</div>' + (tem ? '' : pqAsk(x, it, q)) + (a && !tem ? '<div class="sup-pq-d">' + a + '</div>' : '') + (ou && ou.cx ? '<div class="sup-pq-d">' + ou.cx + '</div>' : '') + '</li>';
+    }).join('');
+    var av = P.msg || P.muda ? '<div class="sup-pq-av al" role="status"><span>' + esc(P.muda || '') + esc(P.msg || '') + '</span></div>' : '';
+    return '<div class="sup-pq rl' + (cel ? ' cel' : '') + '"><div class="sup-rp-h"><div><h4>' + esc(o.tit) + '</h4><p>A resposta entra no texto do relatório. Sem resposta, continua como falta.</p></div>' + (ed && vz.length > 1 ? '<button type="button" class="btn" data-s="dm-pq-todos" data-q="' + q + '" data-c="' + esc(vz.join(',')) + '"' + tr + '>' + esc(o.nao) + ' nos ' + vz.length + (vz.length < L.length ? ' que faltam' : '') + '</button>' : '') + '</div>' + av +
+      '<ul class="sup-pq-l">' + li + '</ul><p class="sup-nota" id="supAnxEnv" role="status">' + esc(x.pq.enviando() || '') + '</p>' +
+      '<div class="sup-pq-pe">' + (ed ? '<button type="button" class="btn primary" data-s="dm-pq-salva"' + (n ? tr : ' disabled') + '>' + (P.vai ? 'Salvando…' : 'Salvar as respostas') + '</button>' : '') + '<span>' + ok + ' de ' + tot + ' respondidas' + (n ? ' · ' + n + ' ainda não ' + (n === 1 ? 'salva' : 'salvas') + ' <button type="button" class="sup-lnk" data-s="dm-pq-desc"' + tr + '>Descartar</button>' : '') + '</span></div></div>';
+  }
   // atualiza a conta e os avisos sem trocar os botões de lugar
   function pqPinta(x, fim) {
-    var r = document.querySelector('.sup-pq'), h = document.createElement('div'); if (!r) return; h.innerHTML = perguntas(x);
+    var r = document.querySelector('.sup-pq'), h = document.createElement('div'); if (!r) return; if (r.classList.contains('rl') && !LP) return; h.innerHTML = r.classList.contains('rl') ? lista(x, LP.q, LP.cids, LP.o) : perguntas(x);
     var D = '[data-s="dm-pq-desc"]', a = r.querySelector('.sup-pq-av'), n = h.querySelector('.sup-pq-av'), l = r.querySelector('.sup-pq-l'), ad, nd;
     if (a && !n) a.remove(); else if (!a && n && l) l.parentNode.insertBefore(n, l);   // no celular a faixa só aparece quando tem o que dizer
     else if (a && n) {   // o botão Descartar não é trocado: quem chegou nele pelo teclado perderia o lugar
@@ -717,6 +734,14 @@
       var l = Object.keys(P.r).filter(function (y) { return !q || y.split('|')[1] === q; }), cel = x.pq.cel();
       pqSalva(x, iso, l, cel && q ? function () { P.passo++; return true; } : null); return;
     }
+    if (a === 'dm-pq-todos') {   // v482: só quem ainda não respondeu; onde o site viu sinal de "sim", pergunta de novo na linha
+      var du = 0; x.pq.cts(iso).forEach(function (it) {
+        if (String(cid || '').split(',').indexOf(it.cid) < 0 || pqVe(x, it.cid, q, iso).v || pqSit(x, it, q, iso, pqVe(x, it.cid, q, iso)).st !== 'falta') return;
+        var pT = q === 'ens' ? pqPede(x, it.cid, iso) : q === 'oae' ? x.pq.siac(it.cid, iso).oae || [] : [];
+        if (pT.length) { P.ask[it.cid + '|' + q] = pqDuvida(x, q, iso, pT); du++; } else pqMarca(x, it.cid, q, iso, 'nao');
+      });
+      x.desenha('manter'); if (du) { x.api.toast(du === 1 ? 'Um contrato precisa de confirmação: veja a linha dele.' : du + ' contratos precisam de confirmação: veja a linha de cada um.', 4500); pqFoco('.sup-pq-a button'); } else pqFoco('[data-s="dm-pq-salva"]'); return;
+    }
     if (a === 'dm-pq-ask') { pqMarca(x, cid, q, iso, v); }
     else {
       if (pqVe(x, cid, q, iso).v === v) v = '';   // tocar de novo tira a resposta
@@ -753,5 +778,5 @@
     return true;
   }
 
-  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, faltas: faltas, semSei: semSeiDe, avisarTodos: avisarTodos, abreSei: abreSei, perguntas: perguntas, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, zera: zera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, pqFora: PQ_FORA, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
+  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, faltas: faltas, semSei: semSeiDe, avisarTodos: avisarTodos, abreSei: abreSei, perguntas: perguntas, lista: lista, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, zera: zera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, pqFora: PQ_FORA, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
 })();
