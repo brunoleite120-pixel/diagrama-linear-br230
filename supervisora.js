@@ -2253,7 +2253,7 @@
         '<div class="sup-ms-lb">' + bt(colar, chGrav ? 'Gravando…' : 'Guardar a chuva de ' + nm, 1) + '<label class="btn small sup-up">Usar o arquivo do SIAC<input type="file" accept=".xlsx" data-chuva-up="' + esc(c.id) + '"' + (ant ? ' data-ant="' + ant + '"' : '') + (chGrav ? ' disabled' : '') + '></label>' + bt('fecha', 'Cancelar') + '</div>';
     }
     function chuvaAntCx(c, iso) {
-      if (!api.pode() || medEntregue(chuvaN(iso))) return '';
+      if (!api.pode() || a2Entregue(chuvaN(iso))) return '';
       var iA = mesSoma(iso, -1), nm = MESES[Number(iA.slice(5, 7)) - 1], tem = chuvaAntDe(c.id, iso), meu = relParte(c.id, iso, 'chuvaAnt');
       var bt = function (v, t, p) { return '<button type="button" class="btn small' + (p ? ' primary' : '') + '" data-s="ch-esc" data-c="' + esc(c.id) + '" data-v="' + v + '"' + (chGrav ? ' disabled' : '') + '>' + t + '</button>'; };
       if (tem) return meu && meu.mes === iA ? '<div class="sup-ms-lcx neu sup-ch-dec"><p><b>A chuva de ' + mesNome(iA) + ' entra neste relatório.</b> ' + esc(String(meu.arquivo || '')) + '</p><div class="sup-ms-lb">' + bt('tiraAnt', 'Tirar e pôr outra') + '</div></div>' : '';
@@ -3893,7 +3893,7 @@
     // a marca é deste bloco? A conta do "Não tem" (SupNT.doBloco) mais as marcas que nascem das perguntas de sim ou não
     var RP_MQ = { ctrl: /^controle tecnol[óo]gico de /i, oaeTeve: /^registro fotogr[áa]fico do .*\(marque em/i, oae: /^(descri[çc][ãa]o do )?servi[çc]o de reabilita[çc][ãa]o de OAE/i,
       mestra: /^na lista mestra/i, art: /^dados da ART/i, prazos: /^prazos do/i, fixos: /^(tabela|cadastro) das OAEs do lote/i, bdp: /^boletim de desempenho/i, intro: /^trecho do contrato/i, graficos: /^gr[áa]ficos do ICMNP/i };
-    function rpDoBloco(x, k, num, sup) { return !!(RP_MQ[k] && RP_MQ[k].test(x) && (!num || x.indexOf(num) >= 0 || (sup && !/\d{2} \d{5}\/\d{4}/.test(x)))) || (k === 'cad' && /^cap[íi]tulo do contrato/i.test(x) && (!num || x.indexOf('contrato ' + num.slice(5, 8) + ' ') >= 0)) || SupNT.doBloco(x, k, num, sup); }
+    function rpDoBloco(x, k, num, sup) { return !!(RP_MQ[k] && RP_MQ[k].test(x) && (!num || x.indexOf(num) >= 0 || (sup && !/\d{2} \d{5}\/\d{4}/.test(x)))) || (k === 'cad' && /^cap[íi]tulo do contrato/i.test(x) && (!num || x.indexOf('contrato ' + (num.length > 3 ? num.slice(5, 8) : num) + ' ') >= 0)) || SupNT.doBloco(x, k, num, sup); }
     function rpMai(t) { return String(t || '').replace(/^./, function (c) { return c.toUpperCase(); }); }
     function rpNum(prod, x) { return P14[prod] || prod === '06' || !x.c ? '' : numCt(x.c); }
     function ajGrava(b, usa, nt) {   // nt (v475): 'ex' | 'ti', a resposta do "Não tem"
@@ -4330,19 +4330,19 @@
     // v448: a linha de um anexo, igual em Relatórios e anexos e na página do contrato no mês (lá, com o relatório quando há mais de um)
     // v476: o anexo respondido com "Não tem", na mesma lista. Se um PDF chegou, avisa: a resposta deste mês continua valendo até a pessoa voltar a pedir
     function anxNtLi(id, rf, sl, st, pr) {
-      var r = st.nt, a = r.a || {}, x = itMarca(sl), at = ' data-p="' + esc(id) + '" data-k="' + ajChave(x) + '"' + (ajVai ? ' disabled' : ''), ed = api.pode() && !medEntregue(rf.n), pd = !r.de && anxPode() ? anxSit(sl, rf, id) : {};
+      var r = st.nt, a = r.a || {}, x = itMarca(sl), at = ' data-p="' + esc(id) + '" data-k="' + ajChave(x) + '"' + (ajVai ? ' disabled' : ''), ed = api.pode() && !a2Entregue(rf.n), pd = !r.de && anxPode() ? anxSit(sl, rf, id) : {};
       return '<li class="sup-anx-li"><span class="sup-anx-ic" aria-label="não tem">–</span><span class="sup-anx-t"><b>' + esc(sl.nome) + '</b> <small class="sup-cinza">' + (pr ? esc(pr) : 'CT ' + esc(sl.ct)) + '</small><small class="sup-anx-arq">' + (r.nt === 'ti' ? 'Saiu do relatório.' : esc(r.txt)) + '</small><small class="sup-anx-arq sup-cinza">' + (r.de ? 'repetido de ' + esc(mesNome(r.de, true)) + ' · ' : '') + esc(a.por || '') + ', ' + esc(new Date(a.em).toLocaleString('pt-BR').slice(0, 17)) + '</small>' +
         (pd.ok && !pd.ant ? '<small class="sup-anx-arq sup-falta">Há um PDF no site para este anexo (' + esc((pd.arqs || []).slice(0, 1).map(function (y) { return anxNomeVer(y.nome); }).join('')) + '). Para usar, toque em "Voltar a pedir".</small>' : '') + '</span><span class="snt-f">não tem · ' + (r.nt === 'ti' ? 'tirado' : 'explicado') + '</span>' +
         (ed ? '<button type="button" class="btn small" data-s="nao-abre" data-nt="' + r.nt + '"' + at + '>Mudar</button><button type="button" class="btn small" data-s="aj-volta"' + at + '>Voltar a pedir</button>' : '') + '</li>';
     }
     function anxLi(id, rf, sl, st, pr) {
       var xN = MT[id] ? '' : itMarca(sl), kN = xN ? ajChave(xN) : '', idN = rf.iso + '|' + id + '|' + kN, bN = '', dN = '', pN = '';   // v476
-      if (xN && ntAb && ntAb.id === idN && api.pode() && !medEntregue(rf.n)) { var vN = ajVale(id, rf.iso), qN = vN[SupNT.chave(xN)]; pN = ntPainel(id, rf, { k: kN, x: xN, nome: sl.nome.charAt(0).toLowerCase() + sl.nome.slice(1) }, relCorpo0(id, relBlocos(id, rf.iso), rf) || [], st.nt || null, qN && qN.duv ? qN : null); }
+      if (xN && ntAb && ntAb.id === idN && api.pode() && !a2Entregue(rf.n)) { var vN = ajVale(id, rf.iso), qN = vN[SupNT.chave(xN)]; pN = ntPainel(id, rf, { k: kN, x: xN, nome: sl.nome.charAt(0).toLowerCase() + sl.nome.slice(1) }, relCorpo0(id, relBlocos(id, rf.iso), rf) || [], st.nt || null, qN && qN.duv ? qN : null); }
       else if (st.nt) return anxNtLi(id, rf, sl, st, pr);
       if (st.nt) return '<li class="sup-anx-li sup-anx-nt"><span class="sup-anx-ic" aria-hidden="true">–</span><span class="sup-anx-t"><b>' + esc(sl.nome) + '</b> <small class="sup-cinza">' + (pr ? esc(pr) : 'CT ' + esc(sl.ct)) + '</small></span>' + pN + '</li>';
       var ic = st.lendo ? '<span class="sup-anx-ic">…</span>' : st.incerto ? '<span class="sup-anx-ic" aria-label="o 393 não respondeu">?</span>' : st.ok ? '<span class="sup-anx-ic ok" aria-label="tem">✓</span>' : st.erro ? '<span class="sup-anx-ic" aria-label="sem resposta do Drive">?</span>' : '<span class="sup-anx-ic falta" aria-label="falta"></span>';
       var arqs = (st.arqs || []).map(function (a) { return esc(anxNomeVer(a.nome)) + ' · ' + anxTam(a.tamanho || 0); }).join('<br>');
-      var ed = api.pode() && !medEntregue(rf.n);   // v448 (Neon): medição entregue é só leitura
+      var ed = api.pode() && !a2Entregue(rf.n);   // v448 (Neon): medição entregue é só leitura
       var up = st.envia && ed ? '<label class="btn small sup-anx-up">' + (st.ok && !st.ant ? 'Trocar' : 'Enviar') + '<input type="file" accept="application/pdf,.pdf" multiple data-anx-up="' + esc(st.key) + '" data-anx-nome="' + esc(sl.nome) + '"></label>' : '';
       if (up && !anxCel() && anxTipo(sl.nome) === 'fotos-sem') up = '<button type="button" class="btn small" data-s="pg" data-v="semanais">Montar dos semanais ›</button> ' + up;   // v445
       if (xN && ed && !pN && !st.ok && !st.lendo) {
@@ -5832,11 +5832,11 @@
     // "Outro texto" na linha de um contrato: a marca do relatório, no lugar da resposta de sim ou não
     function rpOutroDe(prod, rf, bs, ms, o, q) {
       return function (cid) {
-        var x = bs.filter(function (y) { return y.c.id === cid; })[0], num = x ? rpNum(prod, x) : '', l = ms.filter(function (m) { return (q === 'ens' ? RP_MQ.ctrl : q === 'oae' ? RP_MQ.oaeTeve : /(?!)/).test(m.x) && (!num || m.x.indexOf(num) >= 0); }), m = l[0]; if (!m) return null;
+        var x = bs.filter(function (y) { return y.c.id === cid; })[0], num = x ? rpNum(prod, x) : '', l = ms.filter(function (m) { return (q === 'ens' ? RP_MQ.ctrl : q === 'oae' ? RP_MQ.oaeTeve : /(?!)/).test(m.x) && (!num || m.x.indexOf(num) >= 0); }), ds = false; if (q === 'oae' && !l.length) { l = ms.filter(function (m) { return /^descri/i.test(m.x) && RP_MQ.oae.test(m.x) && (!num || m.x.indexOf(num) >= 0); }); ds = l.length > 0; } var m = l[0]; if (!m) return null;
         var r = m.r, at = ' data-p="' + esc(prod) + '" data-k="' + m.k + '"' + (ajVai ? ' disabled' : ''), id = rf.iso + '|' + prod + '|' + m.k, ab = o.ed && !r && (rpOutro === id || ajR[id]);
         if (r) return { tem: true, bt: '', cx: '<div class="sup-rp-r"><p>' + esc(r.txt) + '</p><small class="sup-cinza">texto próprio neste relatório · ' + esc(r.a.por || '') + ', ' + esc(new Date(r.a.em).toLocaleString('pt-BR').slice(0, 17)) + '</small>' + (o.ed ? '<div class="snt-b"><button type="button" class="btn small" data-s="aj-volta"' + at + '>Voltar à pergunta</button></div>' : '') + '</div>' };
         return { tem: false, bt: o.ed && !ab ? '<button type="button" class="sup-lnk" data-s="rp-outro" data-v="' + esc(id) + '" data-c="' + esc(cid) + '" data-q="' + q + '">Outro texto</button>' : '', ab: ab,
-          cx: ab ? '<textarea data-aj="' + m.k + '" data-p="' + esc(prod) + '" rows="2" aria-label="Texto que entra no relatório"' + (ajVai ? ' disabled' : '') + '>' + esc(ajR[id] || '') + '</textarea><div class="sup-rp-b"><button type="button" class="btn small" data-s="aj-usa" data-pq9="' + esc(cid + '|' + q) + '"' + at + '>Usar este texto</button><button type="button" class="btn small" data-s="rp-outro" data-v="" data-k="' + esc(id) + '" data-c="' + esc(cid) + '" data-q="' + q + '"' + (ajVai ? ' disabled' : '') + '>Cancelar</button><span>' + (q === 'oae' ? 'Entra no lugar do registro fotográfico deste contrato, só no P' + prod + '.' : 'Entra no lugar da resposta deste contrato, só no P' + prod + '.') + '</span></div>' : '' };
+          cx: ab ? '<textarea data-aj="' + m.k + '" data-p="' + esc(prod) + '" rows="2" aria-label="Texto que entra no relatório"' + (ajVai ? ' disabled' : '') + '>' + esc(ajR[id] || '') + '</textarea><div class="sup-rp-b"><button type="button" class="btn small" data-s="aj-usa" data-pq9="' + esc(cid + '|' + q) + '"' + at + '>Usar este texto</button><button type="button" class="btn small" data-s="rp-outro" data-v="" data-k="' + esc(id) + '" data-c="' + esc(cid) + '" data-q="' + q + '"' + (ajVai ? ' disabled' : '') + '>Cancelar</button><span>' + (ds ? 'Entra no lugar da descrição do serviço deste contrato, só no P' + prod + '.' : q === 'oae' ? 'Entra no lugar do registro fotográfico deste contrato, só no P' + prod + '.' : 'Entra no lugar da resposta deste contrato, só no P' + prod + '.') + '</span></div>' : '' };
       };
     }
     function rpCartao(prod, rf, bs, r, ms, o, n) {
@@ -5936,7 +5936,8 @@
           (relCorte.modo === 'epoca' ? '<label class="sup-rb-mes">medições processadas até <input type="date" data-rel-corte="data" value="' + esc(cte) + '"></label>' : '') +
           '<span class="sup-cinza">' + (relCorte.modo === 'epoca' ? 'como a equipe viu no fechamento: medições processadas no SIAC depois dessa data ficam de fora' : 'tudo desta competência que o SIAC tem hoje, inclusive o processado depois') + '.' + (function () { var rt = relRef() && retratoDe(relRef().iso); return rt ? ' Retrato guardado no fechamento em ' + dBr(rt.corte) + ' por ' + esc(rt.por || '') + (prod === '01' ? ': no retrato da época o empenho é o daquele dia.' : '.') : prod === '01' ? ' Esta medição foi fechada antes do retrato guardado (v376): o empenho é o da última consulta.' : ''; })() + '</span></div>';
         var li = [], P = function (t) { li.push('<li>' + t + '</li>'); };
-        if (zero && trv && !trL.erro) P('<b class="sup-falta">O Word libera quando terminar a leitura (' + trv + (trv === 1 ? ' item ainda não lido).</b>' : ' itens ainda não lidos).</b>'));
+        if (zero && trL.erro) P('<b class="sup-falta sup-imp">O Word não sai agora: uma leitura não respondeu.</b> Use “Tentar de novo”, no alto da página.');
+        else if (zero && trv) P('<b class="sup-falta">O Word libera quando terminar a leitura (' + trv + (trv === 1 ? ' item ainda não lido).</b>' : ' itens ainda não lidos).</b>'));
         else if (zero && nB) P('<b class="sup-falta">O Word sai mesmo com falta:</b> ' + (nB === 1 ? '1 bloco vai' : nB + ' blocos vão') + ' com a marca amarela "[A preencher no Word]" no lugar. O PDF que ainda tiver marca não entra no pacote.');
         else if (!zero && nF) P('<b class="sup-falta">O Word libera quando não faltar nada (' + nF + ' ' + (nF === 1 ? 'bloco' : 'blocos') + ' em âmbar).</b>');
         else if (mod || zero) P(faAss ? 'Pronto para montar. <b class="sup-falta">A assinatura da apresentação sai com a marca amarela</b>, para completar no Word.' : 'Pronto para montar.');
