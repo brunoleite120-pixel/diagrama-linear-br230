@@ -5677,7 +5677,7 @@
       var anexos = temAnx ? function () { return bt(ab ? 'Fechar os anexos' : pode ? 'Pôr os anexos' : 'Ver os anexos', 'anx-abre', P + ' aria-expanded="' + !!ab + '"'); } : null;
       if (e.fim && soA) A.assin = bt('Ler as assinaturas de novo', 'as-rele', '');
       // refaz: o PDF deste Word seria recusado (saiu com anexo faltando, ou um dado mudou depois dele)
-      var uw = anxUltW[p.id + '|' + rf.n], mud = false; if (uw && uw.dfp && uw.dfp !== 'x' && /^(erro|pdf)$/.test(e.fase || '')) { var d9 = anxDfp(p.id, rf); mud = d9 !== 'x' && String(d9).split('~')[0] !== String(uw.dfp).split('~')[0]; }
+      var uw = anxUltW[p.id + '|' + rf.n], mud = false; if (uw && uw.dfp && uw.dfp !== 'x' && /^(erro|pdf)$/.test(e.fase || '')) { var d9 = anxDfp(p.id, rf); mud = d9 !== 'x' && !dfpIgual(uw.dfp, /@\?$/.test(d9) ? d9.split('~')[0] : d9); }   // a mesma conta de anxJunta; assinatura ainda não lida (@?) não decide
       var refaz = mud || !!(uw && uw.falA) || /baixe o Word de novo/i.test(e.erro || ''), denovo = bt('Baixar o Word de novo', 'anx-word', P, trava || anxOcupa ? ' disabled' : '');
       var semR = p.erros || (p.err && !/^lendo/.test(p.err)), lend = p.lendo || p.err, poe = function () { vai('anx', anexos(), ab || !pode ? 0 : 1); }, ver9 = pode ? 'Preencher o que falta' : 'Ver o que falta';   // semR: o Drive ou o banco não respondeu; p.av: envio que parou no meio (o de antes não serve)
       var fin = ['ainda não', ''], k = 'rel', m = null, faz = false, vai = function (chave, f1, a) { k = chave; m = f1; faz = a !== 0; };
@@ -9143,6 +9143,7 @@
       if (!fcAb) return ''; if (fcAb.e !== e || !api.pode() || msGrav) { fcAb = null; return ''; }   // outra edição na tela: o quadro era da de antes
       var l = fcLista(e, u, c), ok = fcPode(l), le = l.some(function (x) { return x.g === 'l'; }), IC = { x: ['x', '!', 'Impede fechar: '], l: ['l', '…', 'Lendo: '], a: ['', 'i', 'Só avisa: '], o: ['o', '✓', 'Certo: '] }; var sb = fcSig(e, l, c), sf = fcFal(l), sg = sb + sf;
       if (sg !== fcAb.sig) { if (fcAb.sig) fcAb.t = Date.now(); fcAb.sig = sg; }   // t: quando a lista mudou na tela
+      if (!l.conta) fcAb.conta = false;   // a resposta vale só para a contagem em que foi dada
       if (ok && !fcAb.vis) fcAb.vis = sb; if (ok && sf && !fcAb.visF) fcAb.visF = sf;   // o que a pessoa leu primeiro; se mudar depois, mesmo com uma leitura no meio, o "Fechar" pede para conferir
       clearTimeout(fcT); if (le || l.conta) { var ab = fcAb; fcT = setTimeout(function () { if (fcAb === ab && f && f.isConnected && pg === 'medsup') desenha('manter'); }, 1200); }   // o que está lendo redesenha ao chegar; isto é só a garantia
       return '<div class="sup-ft sup-fq" role="dialog" aria-modal="true" aria-labelledby="supFqT"><div class="sup-ft-f" data-s="ms-fc-x"></div><div class="sup-ft-c"><div class="sup-ft-h"><div><h4 id="supFqT">Para fechar a ' + ordinal(e.n) + '</h4><p>' + dinheiro(c.total) + ' · ' + esc(dBr(e.ini)) + ' a ' + esc(dBr(e.fim)) + '</p></div><button type="button" class="sup-fq-x" data-s="ms-fc-x" aria-label="Voltar para a medição, sem fechar a ' + ordinal(e.n) + '">×</button></div>' +
@@ -9182,7 +9183,7 @@
         var L9 = fcLista(e, u, c), viu = fcAb && fcAb.e === e ? fcAb.sig : null;
         if (viu == null) { fcAbre(); return; }
         var s9 = fcSig(e, L9, c), f9 = fcFal(L9), mudou = viu !== s9 + f9 || !fcPode(L9) || (fcAb.vis && fcAb.vis !== s9) || (f9 && fcAb.visF && fcAb.visF !== f9);
-        if (!mudou && L9.conta && !fcAb.conta) { fcAb.conta = true; api.toast('Ainda contando o que falta nos dados e relatórios. Espere terminar ou toque de novo para fechar assim mesmo.', 7000); return; }
+        if (!mudou && L9.conta && !fcAb.conta) { fcAb.conta = true; fcAb.t = Date.now(); /* o segundo toque de um toque duplo não vale como resposta */ api.toast('Ainda contando o que falta nos dados e relatórios. Espere terminar ou toque de novo para fechar assim mesmo.', 7000); return; }
         if (mudou) { api.toast('Algo mudou enquanto o quadro estava aberto: confira a lista e toque de novo.', 6000); fcAbre(); return; }
         fcAb = null;
       }
