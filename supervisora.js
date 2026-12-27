@@ -3784,7 +3784,7 @@
         var nome = relNomeBase(prod, rf) + ' (site' + (soLer ? ', só para leitura' : zero ? '' : ', ' + (modo === 'tab' ? 'tabelas do Word' : 'tabelas em imagem')) + ').docx';
         relRes[prod] = { r: r, modo: modo, nome: nome, de: mod ? mod.name : '', ler: soLer };
         api.salvarArq(nome, new Blob([r.bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' }), 'Produto ' + (MT[prod] ? relCod(prod) : prod) + ' da ' + rf.n + 'ª montado: ' + nome + (r.nMarcas ? '. Tem ' + relMarcasTxt(r.nMarcas) + ': complete no Word.' : ''));
-      }, function (e) { relRes[prod] = { erro: e && e.message ? e.message : 'erro' }; }).then(function () { relGera = ''; if (calma()) desenha('manter'); });
+      }, function (e) { relRes[prod] = { erro: e && e.message ? e.message : 'erro' }; if (pg !== 'rel:' + prod) api.toast('P' + relCod(prod) + ': o Word não saiu (' + relRes[prod].erro + ').', 6000); }).then(function () { relGera = ''; if (calma()) desenha('manter'); });
     }
     function relIcmLado(c, iso) {
       var tipo = c.superficie === 'pavimentada' ? 'pav' : 'npav', T = ICM_TIPO[tipo], m = iso, k, l = null;
@@ -4366,7 +4366,7 @@
         else its.forEach(function (y) {
           var sl = y.sl, st = y.st; if (st.nt) { pr.nt = (pr.nt || 0) + 1; lin += anxLi(id, rf, sl, st); return; }   // v476: respondido não entra na conta
           if (pr.eq) { lin += anxLi(id, rf, sl, st); return; }   // v478: com o PDF da equipe, os anexos já vêm nele
-          var ja8 = sl.camp && laudos[st.key]; if (sl.camp) laudos[st.key] = 1; if (!ja8) tot++; pr.n++; if (st.lendo) { lendo++; pr.lendo++; } else if (st.erro || st.incerto) { pr.erros = (pr.erros || 0) + 1; } else if (!st.ok) { if (!ja8) falt++; pr.falt++; } if (st.erro || st.incerto) erros++; if (st.incerto) pr.err = 'o Drive do 393 não respondeu: tente de novo';   // v396 (C3): sem resposta do Drive não é "falta"
+          var ja8 = sl.camp && laudos[st.key]; if (sl.camp) laudos[st.key] = 1; if (!ja8) tot++; pr.n++; if (st.lendo) { lendo++; pr.lendo++; } else if (st.erro || st.incerto) { pr.erros = (pr.erros || 0) + 1; } else if (!st.ok) { if (!ja8) falt++; pr.falt++; } else if (st.aviso) pr.av = (pr.av || 0) + 1; if (st.erro || st.incerto) erros++; if (st.incerto) pr.err = 'o Drive do 393 não respondeu: tente de novo';   // v396 (C3): sem resposta do Drive não é "falta"
           lin += anxLi(id, rf, sl, st);
         });
         if (sls && !anxCel() && sls.some(function (sl) { return FT_TIPO[anxTipo(sl.nome)] && anxSit(sl, rf, id).ok; })) lin += '<li class="sup-anx-li sup-ft-bt"><span class="sup-anx-t"><small class="sup-anx-arq sup-cinza">As fotos são comparadas com as das três medições anteriores ao baixar o Word.</small></span><button type="button" class="btn small" data-s="ft-confere" data-p="' + esc(id) + '"' + (anxOcupa ? ' disabled' : '') + '>Conferir as fotos agora</button></li>';   // v441
@@ -4881,7 +4881,9 @@
     var anxAberto = {}, anxTodos = false;
     var raMais = '';   // v481: de que relatório o "…" está aberto
     function raMenu(id) {   // abre e fecha sem redesenhar a página
-      raMais = id; if (f) [].forEach.call(f.querySelectorAll('.sup-mais'), function (m) { var b = m.querySelector('[data-s="ra-mais"]'), l = m.querySelector('.sup-mais-l'), on = b.dataset.p === id; b.setAttribute('aria-expanded', on); l.hidden = !on; });
+      raMais = id; if (f) [].forEach.call(f.querySelectorAll('.sup-mais'), function (m) { var b = m.querySelector('[data-s="ra-mais"]'), l = m.querySelector('.sup-mais-l'), on = b.dataset.p === id; b.setAttribute('aria-expanded', on); l.hidden = !on; l.classList.remove('cima');
+        if (on) { var y = f.querySelector('.sup-pg').getBoundingClientRect(), z = l.getBoundingClientRect(), w = b.getBoundingClientRect(); if (z.bottom > Math.min(y.bottom, window.innerHeight) && w.top - y.top > z.height + 8) l.classList.add('cima'); l.scrollIntoView({ block: 'nearest' }); }
+      });
     }
     function raCel(k, rot, h) { return '<span class="sup-ra-c ' + k + '"><i>' + rot + '</i>' + h + '</span>'; }   // o nome da coluna: lido pelo leitor de tela, e à vista no celular
     function relAnxHtml(rf, prods) {
@@ -4893,7 +4895,7 @@
         var anx = !p.n ? (p.err ? '<span class="sup-cinza">' + esc(/^lendo/.test(p.err) ? 'lendo…' : 'não deu para montar a lista') + '</span>' : '<span class="sup-cinza">nenhum</span>') : p.lendo ? '<span class="sup-cinza">lendo…</span>' : p.erros ? '<span class="sup-sel ver">' + p.erros + ' não deu para conferir</span>' + (p.falt ? ' <span class="sup-sel lar">' + p.falt + (p.falt === 1 ? ' falta' : ' faltam') + '</span>' : '') : '<span class="sup-sel ' + (p.falt ? 'lar' : 'ok') + '">' + (p.n - p.falt) + ' de ' + p.n + '</span>'; if (p.nt) anx = (p.n || p.err ? anx + ' ' : '') + '<span class="snt-f">' + p.nt + ' não tem</span>';   // v396 (C3, C19)
         var pri = L.faz && !azul; if (pri) azul = true;   // v481: um azul só, na primeira linha com algo a fazer
         h += '<li class="sup-anx-li sup-ra-li sup-ra-g' + (ab ? ' on' : '') + '" data-ra="' + esc(p.id) + '"><span class="sup-anx-t"><b>P' + esc(p.x[0]) + ' · ' + esc(p.x[1]) + '</b>' + L.det + '</span>' +
-          raCel('d', 'Dados', p.eq ? '<span class="sup-cinza">—</span>' : dados) + raCel('a', 'Anexos', p.eq ? '<span class="sup-cinza">—</span>' : anx) + raCel('f' + (L.fin[1] ? '' : ' nada'), 'PDF final', L.fin[1] ? '<span class="sup-sel ' + L.fin[1] + '">' + esc(L.fin[0]) + '</span>' : '<span class="sup-cinza">' + esc(L.fin[0]) + '</span>') +
+          raCel('d', 'Dados', p.eq ? '<span class="sup-cinza">—</span>' : dados) + raCel('a', 'Anexos', p.eq ? '<span class="sup-cinza">—</span>' : anx) + raCel('f' + (L.fin[0] === 'ainda não' ? ' nada' : ''), 'PDF final', L.fin[1] ? '<span class="sup-sel ' + L.fin[1] + '">' + esc(L.fin[0]) + '</span>' : '<span class="sup-cinza">' + esc(L.fin[0]) + '</span>') +
           '<span class="sup-ra-bts">' + L.main(pri) + L.word + (L.mais ? '<span class="sup-mais"><button type="button" class="btn small sup-mais-b" data-s="ra-mais" data-p="' + esc(p.id) + '" aria-expanded="' + (raMais === p.id) + '" aria-label="Mais ações do P' + esc(p.x[0]) + '" title="Mais ações">…</button><span class="sup-mais-l"' + (raMais === p.id ? '' : ' hidden') + '>' + L.mais + '</span></span>' : '') + '</span></li>' +
           (ab && (tem || p.lin) ? '<li class="sup-ra-anx"><ul class="sup-anx">' + (tem ? p.lin : '<li class="sup-anx-li">' + p.lin + '</li>') + '</ul></li>' : '');
       });
@@ -5673,35 +5675,44 @@
       if (e.fim && !e.banco && !e.sobe && e.fim.blob && !cel && anxPode() && api.medSupPdfPode && api.medSupPdfPode() && Array.isArray(e.fim.marcas) && !e.fim.marcas.length) A.sobe = bt('Enviar ao Drive', 'fim-sobe', P, off);
       var tenta = bt('Tentar de novo', 'anx-tenta', ''), espera = function (t) { return function () { return '<button type="button" class="btn small" disabled>' + t + '</button>'; }; };
       var anexos = temAnx ? function () { return bt(ab ? 'Fechar os anexos' : pode ? 'Pôr os anexos' : 'Ver os anexos', 'anx-abre', P + ' aria-expanded="' + !!ab + '"'); } : null;
+      if (e.fim && soA) A.assin = bt('Ler as assinaturas de novo', 'as-rele', '');
+      var semR = p.erros || (p.err && !/^lendo/.test(p.err)), lend = p.lendo || p.err, poe = function () { vai('anx', anexos(), ab || !pode ? 0 : 1); }, ver9 = pode ? 'Preencher o que falta' : 'Ver o que falta';   // semR: o Drive ou o banco não respondeu; p.av: envio que parou no meio (o de antes não serve)
       var fin = ['ainda não', ''], k = 'rel', m = null, faz = false, vai = function (chave, f1, a) { k = chave; m = f1; faz = a !== 0; };
-      if (fo8 === 'pdf') { fin = ['da equipe', 'ok']; vai('', bt('Trocar no Pacote ›', 'pg', ' data-v="pacote"'), 0); }
+      if (fo8 === 'pdf') { fin = ['da equipe', 'ok']; vai('', bt(pode ? 'Trocar no Pacote ›' : 'Ver no Pacote ›', 'pg', ' data-v="pacote"'), 0); }
       else if (e.fase === 'word' || e.fase === 'juntando') { fin = [e.fase === 'word' ? 'montando o Word…' : 'montando…', '']; vai('', espera('Montando…'), 0); }
-      else if (fo8 === 'meio') { fin = ['envio parou no meio', 'lar']; vai('', bt('Resolver no Pacote ›', 'pg', ' data-v="pacote"')); }
+      else if (fo8 === 'meio') { fin = ['envio parou no meio', 'lar']; vai('', bt(pode ? 'Resolver no Pacote ›' : 'Ver no Pacote ›', 'pg', ' data-v="pacote"')); }
       else if (fo8 === 'erro' && e.fim) { fin = ['não deu para conferir', 'ver']; vai('', tenta); }
       else if (e.fim) {
         fin = velho ? ['desatualizado', 'lar'] : nM ? [nM + (nM === 1 ? ' marca' : ' marcas'), 'lar'] : vst === 'lendo' || fo8 === 'lendo' ? ['conferindo…', ''] : vst ? ['anexos não conferem', 'lar'] : mq === 'sem' ? ['sem conferir', 'lar'] : e.sobe ? ['enviando…', 'az'] : !e.banco ? ['só neste aparelho', 'lar'] : ['pronto', 'ok'];
-        if (ent) { if (A.baixa) vai('baixa', A.baixa, 0); }
-        else if (soA) vai('', bt('Tentar de novo', 'as-rele', ''));
-        else if (vst === 'incerto') { if (p.falt && anexos) vai('anx', anexos()); else vai('', tenta); }
+        if (ent) { if (A.baixa) vai('baixa', A.baixa, 0); else if (A.assin) vai('assin', A.assin, 0); else if (vst === 'incerto') vai('', tenta, 0); }
+        else if (soA) vai('assin', A.assin);
+        else if (vst === 'incerto') { if ((p.falt || p.av) && anexos) poe(); else vai('', tenta); }
         else if (vst === 'lendo' || fo8 === 'lendo') vai('', espera('Conferindo…'), 0);
         else if (cel) k = 'rel';
-        else if (velho) { if (ne) vai('rel', bt('Preencher o que falta', 'pg', ' data-v="rel:' + esc(p.id) + '"')); else vai('word', bt('Refazer o Word', 'anx-word', P, trava || anxOcupa ? ' disabled' : '')); }
+        else if (velho) { if (ne) vai('rel', bt(ver9, 'pg', ' data-v="rel:' + esc(p.id) + '"')); else if (semR) vai('', tenta); else if (lend) vai('', espera('Lendo…'), 0); else if (p.av && anexos) poe(); else vai('word', bt('Refazer o Word', 'anx-word', P, trava || anxOcupa ? ' disabled' : '')); }
+        else if (nM && semR) vai('', tenta);
+        else if (nM && lend) vai('', espera('Lendo…'), 0);
+        else if (nM && trava2 && anexos) poe();
         else if (nM) vai('pdf', A.pdf);
         else if (A.mk) vai('mk', A.mk);
         else if (A.sobe) vai('sobe', A.sobe);
         else if (A.baixa) vai('baixa', A.baixa, 0);
       }
-      else if (e.fase === 'erro') { fin = ['não deu certo', 'ver']; if (cel) k = 'rel'; else if (e.word && A.pdf && !trava2) vai('pdf', A.pdf); else vai('word', A.word); }
+      else if (!cel && /^(erro|pdf)$/.test(e.fase || '') && (semR || lend || (p.av && !ent))) {   // antes do Word e do PDF: sem a leitura dos anexos os dois ficam desligados
+        fin = e.fase === 'pdf' ? ['Word baixado', 'az'] : ['não deu certo', 'ver'];
+        if (semR) vai('', tenta); else if (lend) vai('', espera('Lendo…'), 0); else if (anexos) poe(); else vai('word', A.word);
+      }
+      else if (e.fase === 'erro') { fin = ['não deu certo', 'ver']; if (cel) k = 'rel'; else if (e.word && A.pdf && !trava2 && !/baixe o Word de novo/i.test(e.erro || '')) vai('pdf', A.pdf); else vai('word', A.word); }
       else if (e.fase === 'pdf' && !cel && !ent) {
         fin = e.falA && !falA ? ['refazer o Word', 'lar'] : ['Word baixado', 'az'];
-        if (falA && anexos) vai('anx', anexos()); else if (e.falA) vai('word', bt('Baixar o Word de novo', 'anx-word', P, trava || anxOcupa ? ' disabled' : '')); else vai('pdf', A.pdf);
+        if (falA && anexos) poe(); else if (e.falA) vai('word', bt('Baixar o Word de novo', 'anx-word', P, trava || anxOcupa ? ' disabled' : '')); else vai('pdf', A.pdf);
       }
       else if (!ent) {
         if (e.fase === 'pdf') fin = ['Word baixado', 'az'];
-        if (pd.erro || p.erros || (p.err && !/^lendo/.test(p.err))) vai('', tenta);
-        else if (ne) vai('rel', bt(pode ? 'Preencher o que falta' : 'Ver o que falta', 'pg', ' data-v="rel:' + esc(p.id) + '"'));
+        if (pd.erro || semR) vai('', tenta);
+        else if (ne) vai('rel', bt(ver9, 'pg', ' data-v="rel:' + esc(p.id) + '"'));
         else if (pd.lendo || p.lendo || p.err) vai('', espera('Lendo…'), 0);
-        else if (falA && anexos) vai('anx', anexos());
+        else if ((falA || p.av) && anexos) poe();
         else if (!cel) vai('word', A.word);
       }
       if (!m) { k = 'rel'; m = A.rel; }
@@ -5719,7 +5730,7 @@
       if (/pdf|meio|erro|lendo/.test(fo8)) pronto = false;
       return { fin: fin, det: det, pronto: pronto, faz: faz && pode, main: function (azul) { return m(azul ? ' primary' : ''); },
         word: k === 'word' ? '' : A.word().replace('>Baixar o Word<', ' aria-label="Baixar o Word do P' + esc(p.x[0]) + '">Word<'),
-        mais: ['rel', 'anx', 'pdf', 'baixa', 'sobe', 'mk'].filter(function (q) { return q !== k && A[q]; }).map(function (q) { return A[q](); }).join('') };
+        mais: ['rel', 'anx', 'pdf', 'baixa', 'sobe', 'mk', 'assin'].filter(function (q) { return q !== k && A[q]; }).map(function (q) { return A[q](); }).join('') };
     }
     // v421 (C5): onde está o PDF final (banco e Drive, para qualquer aparelho; ou só neste aparelho)
     function fimOnde(e, id) {
@@ -9067,7 +9078,7 @@
     // ---------------- v481 (26/12/2026, prancha PcFecha): "Para fechar a 47ª". Tudo o que impede (x) e tudo o que só avisa (a) numa lista só, cada um
     // com o botão que resolve; o que ainda está lendo (l) segura o "Fechar" e se resolve sozinho. Antes cada toque mostrava um impedimento, num aviso
     // que sumia, e vinham até quatro perguntas seguidas. A lista só olha: nada da medição muda até o "Fechar" do quadro.
-    var fcAb = null, fcT = 0;   // { e: a edição da tela, ver: a lista do que falta aberta, sig: o que a pessoa está vendo }
+    var fcAb = null, fcT = 0;   // { e: a edição da tela, ver: a lista do que falta aberta, sig: o que está na tela, visto: a lista pronta que a pessoa leu, t: quando ela mudou }
     function fcEmp(e) {   // os contratos do P01, para o retrato dos empenhos: os que faltam ler e os que não responderam
       var c = relCts('01', e.ref.slice(0, 7) + '-01').filter(function (cid) { return ctX(cid); });
       return { c: c, lendo: c.filter(function (cid) { return !pvDados[cid] && !pvErr[cid]; }), err: c.filter(function (cid) { return pvErr[cid]; }) };
@@ -9115,16 +9126,19 @@
       var or = { x: 0, l: 1, a: 2, o: 3 }, cont = !!l.conta, r = l.map(function (x, i) { return [x, i]; }).sort(function (p, q) { return or[p[0].g] - or[q[0].g] || p[1] - q[1]; }).map(function (x) { return x[0]; }); r.conta = cont; return r;
     }
     function fcPode(l) { return !l.some(function (x) { return x.g === 'x' || x.g === 'l'; }); }
-    function fcSig(e, l, c) { return JSON.stringify([e.n, e.ini, e.fim, c.total, c.acum, l.map(function (x) { return [x.g, x.k].concat(x.g === 'x' || /^(cop|emp|dm)/.test(x.k) ? [x.t, x.s] : []); })]); }
+    // tudo o que a pessoa confirma: a edição, o valor, as medições presas a ela e cada linha. A conta que ainda está subindo fica de fora até parar.
+    function fcSig(e, l, c) { return JSON.stringify([e.n, e.versao, e.ini, e.fim, c.total, c.acum, e.dados.sel, e.dados.mao, l.map(function (x) { return x.k === 'fal' && l.conta ? [x.g, x.k] : [x.g, x.k, x.t, x.s, x.x]; })]); }
     function fcAbre() {
       var e = msEdita(), u = msUlt(); if (!e || !u || msGrav || !api.pode()) return;
-      fcAb = { e: e, ver: !!(fcAb && fcAb.e === e && fcAb.ver), sig: '' }; fcLe(e); desenha('manter');
+      fcAb = { e: e, ver: !!(fcAb && fcAb.e === e && fcAb.ver), sig: '', visto: '', t: Date.now() }; fcLe(e); desenha('manter');
       var x = f && f.querySelector('.sup-fq [data-s="ms-fc-x"]'); if (x) x.focus({ preventScroll: true });
     }
     function fcFecha(k) { fcAb = null; clearTimeout(fcT); desenha('manter'); if (!k) { var b = f && f.querySelector('[data-s="ms-fechar"]'); if (b) b.focus({ preventScroll: true }); } }
     function fcHtml(e, u, c) {
       if (!fcAb) return ''; if (fcAb.e !== e || !api.pode() || msGrav) { fcAb = null; return ''; }   // outra edição na tela: o quadro era da de antes
-      var l = fcLista(e, u, c), ok = fcPode(l), le = l.some(function (x) { return x.g === 'l'; }), IC = { x: ['x', '!', 'Impede fechar: '], l: ['l', '…', 'Lendo: '], a: ['', 'i', 'Só avisa: '], o: ['o', '✓', 'Certo: '] }; fcAb.sig = fcSig(e, l, c);
+      var l = fcLista(e, u, c), ok = fcPode(l), le = l.some(function (x) { return x.g === 'l'; }), IC = { x: ['x', '!', 'Impede fechar: '], l: ['l', '…', 'Lendo: '], a: ['', 'i', 'Só avisa: '], o: ['o', '✓', 'Certo: '] }; var sg = fcSig(e, l, c);
+      if (sg !== fcAb.sig) { if (fcAb.sig) fcAb.t = Date.now(); fcAb.sig = sg; }   // t: quando a lista mudou na tela
+      if (!ok || l.conta) fcAb.visto = ''; else if (!fcAb.visto) fcAb.visto = sg;   // visto: a lista pronta que a pessoa leu; se mudar depois, o "Fechar" pede para conferir
       clearTimeout(fcT); if (le || l.conta) { var ab = fcAb; fcT = setTimeout(function () { if (fcAb === ab && f && f.isConnected && pg === 'medsup') desenha('manter'); }, 1200); }   // o que está lendo redesenha ao chegar; isto é só a garantia
       return '<div class="sup-ft sup-fq" role="dialog" aria-modal="true" aria-labelledby="supFqT"><div class="sup-ft-f" data-s="ms-fc-x"></div><div class="sup-ft-c"><div class="sup-ft-h"><div><h4 id="supFqT">Para fechar a ' + ordinal(e.n) + '</h4><p>' + dinheiro(c.total) + ' · ' + esc(dBr(e.ini)) + ' a ' + esc(dBr(e.fim)) + '</p></div><button type="button" class="sup-fq-x" data-s="ms-fc-x" aria-label="Voltar para a medição, sem fechar a ' + ordinal(e.n) + '">×</button></div>' +
         '<ul class="sup-fq-l">' + l.map(function (x) {
@@ -9147,7 +9161,7 @@
       if (k === 'cop') { rola('.sup-ms-bol input.cop', 1); return; }
       if (k === 'tenta') { mesCarrega(true); icmCarregaLista(true); desenha('manter'); return; }
       if (k === 'levr') { icmCarregaLista(true); icmCarregaMes(e.ref.slice(0, 7) + '-01', true); desenha('manter'); return; }
-      if (k === 'emp') { fcEmp(e).err.forEach(function (cid) { delete pvErr[cid]; pvCarrega(cid); }); desenha('manter'); return; }
+      if (k === 'emp') { fcAb.visto = ''; fcEmp(e).err.forEach(function (cid) { delete pvErr[cid]; pvCarrega(cid); }); desenha('manter'); return; }
       if (/^lev\d+$/.test(k)) rola('#supMsLev' + k.slice(3));
     }
     function msGrava(fechar) {
@@ -9161,7 +9175,9 @@
       // v481 (prancha PcFecha): fechar só pelo quadro "Para fechar", com a lista que a pessoa viu; mudou alguma coisa no meio, o quadro mostra de novo
       if (fechar) {
         var L9 = fcLista(e, u, c), viu = fcAb && fcAb.e === e ? fcAb.sig : null;
-        if (viu == null || viu !== fcSig(e, L9, c) || !fcPode(L9)) { if (viu != null) api.toast('Algo mudou enquanto o quadro estava aberto: confira a lista e toque de novo.', 6000); fcAbre(); return; }
+        if (viu == null) { fcAbre(); return; }
+        var s9 = fcSig(e, L9, c), mudou = viu !== s9 || !fcPode(L9) || (fcAb.visto && fcAb.visto !== s9);
+        if (mudou) { api.toast('Algo mudou enquanto o quadro estava aberto: confira a lista e toque de novo.', 6000); fcAbre(); return; }
         fcAb = null;
       }
       var dados = G0.dados;
@@ -9305,6 +9321,7 @@
       }   // v389 (Neon): o seletor vai junto para a seguinte
       else if (a === 'ms-salvar') msGrava(false);
       else if (a === 'ms-fechar') fcAbre();
+      else if (/^ms-fc-(ok|x)$/.test(a) && fcAb && Date.now() - fcAb.t < 600) return;   // v481: o segundo toque de um toque duplo caía no "Fechar" do quadro (no celular os dois ficam no mesmo lugar), sem a pessoa ler
       else if (a === 'ms-fc-ok') msGrava(true);
       else if (/^ms-fc-/.test(a)) fcAcao(a.slice(6), b);
       else if (a === 'ms-descartar') {
@@ -10293,7 +10310,7 @@
     function desenha(foco) {
       if (!f || !f.isConnected) return;
       if (foco !== 'manter') dedo = false;
-      if (dedo && pg === 'perg') { dedoFica = true; return; }
+      if (dedo && (pg === 'perg' || fcAb)) { dedoFica = true; return; }
       if (pg === 'perg' && foco === 'manter' && (compoe || Date.now() - tecla < 700) && document.activeElement && document.activeElement.hasAttribute('data-pq')) {   // leitura por trás no meio da digitação: espera a pessoa parar (o acento pela metade se perderia)
         clearTimeout(teclaT); teclaT = setTimeout(function () { if (pg === 'perg') desenha('manter'); }, 750); return;
       }
@@ -10317,7 +10334,9 @@
       var dmF = (pg === 'dmes' || pg === 'rel:06' || mtPg()) && foco === 'manter' && ae && ae.tagName === 'BUTTON' && ae.getAttribute('data-s') && ae.closest('.sup-dm, .sup-p6, .sup-mt') ? ['data-s', 'data-v', 'data-cid', 'data-k', 'data-t'].map(function (k) { return ae.hasAttribute(k) ? '[' + k + '="' + String(ae.getAttribute(k)).replace(/["\\]/g, '\\$&') + '"]' : ':not([' + k + '])'; }).join('') : '';   // v450 (Opus): a releitura da grade não tira o teclado do botão em que ele estava
       var dpY = foco === 'manter' ? (f.querySelector('.dm-pts') || {}).scrollTop || 0 : 0;   // v464: a lista dos pontos do contrato fica onde estava
       var fcF = fcAb && ae && ae.closest && ae.closest('.sup-fq') ? '[data-s="' + ae.getAttribute('data-s') + '"]' + (ae.hasAttribute('data-v') ? '[data-v="' + ae.getAttribute('data-v') + '"]' : '.' + ae.className.split(' ')[0]) : '', fcY = (f.querySelector('.sup-fq-l') || {}).scrollTop || 0;   // v481
+      var raF = raMais && pg === 'anx' && ae && ae.closest && f.contains(ae) && ae.closest('.sup-mais');   // v481
       f.innerHTML = html();
+      if (raMais && pg === 'anx') { raMenu(raMais); var raB = raF && f.querySelector('[data-s="ra-mais"][data-p="' + raMais + '"]'); if (raB) raB.focus({ preventScroll: true }); }
       var fcL = fcY && f.querySelector('.sup-fq-l'); if (fcL) fcL.scrollTop = fcY;
       var dp2 = dpY && f.querySelector('.dm-pts'); if (dp2) dp2.scrollTop = dpY;
       var dmB = dmF && f.querySelector((pg === 'rel:06' ? '.sup-p6 button' : mtPg() ? '.sup-mt button' : '.sup-dm button') + dmF); if (dmB && !dmB.disabled) dmB.focus({ preventScroll: true });
@@ -10450,7 +10469,7 @@
         tecla = 0; compoe = false;   // o toque num botão responde na hora
         if (pg === 'perg' && e.target.hasAttribute && e.target.hasAttribute('data-pq-up')) window.SupDadosMes.pqEscolhe(e.target, dmCtx);
       }, true);
-      f.addEventListener('pointerdown', function (e) { if (pg === 'perg' && e.target.closest && e.target.closest('.sup-pq button, .sup-pq label.btn')) { clearTimeout(dedoT); dedo = true; } }, true);
+      f.addEventListener('pointerdown', function (e) { if ((pg === 'perg' || fcAb) && e.target.closest && e.target.closest('.sup-pq button, .sup-pq label.btn, .sup-fq button')) { clearTimeout(dedoT); dedo = true; } }, true);
       f.addEventListener('click', function () { if (dedo) { dedo = false; if (dedoFica) setTimeout(function () { if (dedoFica) { dedoFica = false; desenha('manter'); } }, 0); } }, true);   // o toque chegou: a ação redesenha; se não redesenhar, o que esperava entra agora
       ['pointerup', 'pointercancel'].forEach(function (t) { f.addEventListener(t, function () { clearTimeout(dedoT); dedoT = setTimeout(dedoSai, 350); }, true); }); f.addEventListener('pointerleave', function (e) { if (!dedo) return; clearTimeout(dedoT); if (e.pointerType === 'mouse') dedoSai(); else dedoT = setTimeout(dedoSai, 350); });   // no toque, o pointerleave vem antes do clique
       f.addEventListener('click', function (e) {
