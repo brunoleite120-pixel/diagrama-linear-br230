@@ -650,15 +650,21 @@
     comCss(); var M = pqIso(x), esc = x.esc; if (!M) return ''; var iso = M.iso; LP = { q: q, cids: cids, o: o }; x.usarMes(iso);
     var Q = PQ.filter(function (y) { return y[0] === q; })[0], L = x.pq.cts(iso).filter(function (it) { return cids.indexOf(it.cid) >= 0; }), ed = x.api.pode() && !x.seiEnt(iso), ed1 = ed && !P.vai, n = Object.keys(P.r).length, cel = x.pq.cel(), tr = P.vai || x.ocupado() ? ' disabled' : '', ok = 0, tot = 0, vz = [];
     var li = L.map(function (it) {
-      var ou = o.outro ? o.outro(it.cid) : null, s = pqSit(x, it, q, iso, pqVe(x, it.cid, q, iso)), a = pqAbre(x, it, q, iso, ed1, cel), tem = ou && ou.tem;
+      var ou = o.outro ? o.outro(it.cid) : null, s = pqSit(x, it, q, iso, pqVe(x, it.cid, q, iso)), a = pqAbre(x, it, q, iso, ed1, cel), tem = ou && ou.tem, ab = ou && ou.ab;
       if (s.st !== 'sei' && s.st !== 'na') { tot++; if (tem || s.st === 'ok') ok++; }
-      if (!tem && s.st === 'falta' && !pqVe(x, it.cid, q, iso).v) vz.push(it.cid);
-      return '<li data-ct="' + esc(it.cid) + '"><div><span class="sup-ct"><i style="background:' + x.ctCorDe(it.cid) + '"></i><b>CT ' + esc(String(x.ctRot(it.cid) || it.cid).replace(/^CT\s*/i, '').replace(/^02\s*0*/, '')) + '</b></span>' + (tem ? '<span class="sup-sel az">texto próprio</span>' : '<span class="sup-pq-d1">' + (ou ? ou.bt : '') + pqBts(x, it, Q, iso, ed1) + '</span>') + '</div>' + (tem ? '' : pqAsk(x, it, q)) + (a && !tem ? '<div class="sup-pq-d">' + a + '</div>' : '') + (ou && ou.cx ? '<div class="sup-pq-d">' + ou.cx + '</div>' : '') + '</li>';
+      if (!tem && !ab && s.st === 'falta' && !pqVe(x, it.cid, q, iso).v) vz.push(it.cid);
+      return '<li data-ct="' + esc(it.cid) + '"><div><span class="sup-ct"><i style="background:' + x.ctCorDe(it.cid) + '"></i><b>CT ' + esc(String(x.ctRot(it.cid) || it.cid).replace(/^CT\s*/i, '').replace(/^02\s*0*/, '')) + '</b></span>' + (tem ? '<span class="sup-sel az">texto próprio</span>' : '<span class="sup-pq-d1">' + (ou ? ou.bt : '') + (ab ? '' : pqBts(x, it, Q, iso, ed1)) + '</span>') + '</div>' + (tem || ab ? '' : pqAsk(x, it, q)) + (a && !tem && !ab ? '<div class="sup-pq-d">' + a + (P.r[it.cid + '|' + q] && /data-pq-up/.test(a) ? '<p class="sup-nota">Enviar o PDF já salva a resposta deste contrato.</p>' : '') + '</div>' : '') + (ou && ou.cx ? '<div class="sup-pq-d">' + ou.cx + '</div>' : '') + '</li>';
     }).join('');
     var av = P.msg || P.muda ? '<div class="sup-pq-av al" role="status"><span>' + esc(P.muda || '') + esc(P.msg || '') + '</span></div>' : '';
     return '<div class="sup-pq rl' + (cel ? ' cel' : '') + '"><div class="sup-rp-h"><div><h4>' + esc(o.tit) + '</h4><p>A resposta entra no texto do relatório. Sem resposta, continua como falta.</p></div>' + (ed && vz.length > 1 ? '<button type="button" class="btn" data-s="dm-pq-todos" data-q="' + q + '" data-c="' + esc(vz.join(',')) + '"' + tr + '>' + esc(o.nao) + ' nos ' + vz.length + (vz.length < L.length ? ' que faltam' : '') + '</button>' : '') + '</div>' + av +
       '<ul class="sup-pq-l">' + li + '</ul><p class="sup-nota" id="supAnxEnv" role="status">' + esc(x.pq.enviando() || '') + '</p>' +
       '<div class="sup-pq-pe">' + (ed ? '<button type="button" class="btn primary" data-s="dm-pq-salva"' + (n ? tr : ' disabled') + '>' + (P.vai ? 'Salvando…' : 'Salvar as respostas') + '</button>' : '') + '<span>' + ok + ' de ' + tot + ' respondidas' + (n ? ' · ' + n + ' ainda não ' + (n === 1 ? 'salva' : 'salvas') + ' <button type="button" class="sup-lnk" data-s="dm-pq-desc"' + tr + '>Descartar</button>' : '') + '</span></div></div>';
+  }
+  // "Outro texto" no lugar da resposta: a que estava só marcada sai (com o texto dela, pergunta antes)
+  function pqSolta(cid, q) {
+    var k = cid + '|' + q, o = P.r[k]; if (P.vai) return false; delete P.ask[k]; if (!o) return true;
+    if (o.v === 'sim' && pqCampos(q).some(function (c) { return String(o[c] || '').trim() && o[c] !== o.b[c]; }) && !window.confirm('A resposta que você marcou neste contrato, com o texto dela, ainda não foi salva e sai para dar lugar ao outro texto. Continuar?')) return false;
+    delete P.r[k]; return true;
   }
   // atualiza a conta e os avisos sem trocar os botões de lugar
   function pqPinta(x, fim) {
@@ -778,5 +784,5 @@
     return true;
   }
 
-  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, faltas: faltas, semSei: semSeiDe, avisarTodos: avisarTodos, abreSei: abreSei, perguntas: perguntas, lista: lista, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, zera: zera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, pqFora: PQ_FORA, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
+  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, faltas: faltas, semSei: semSeiDe, avisarTodos: avisarTodos, abreSei: abreSei, perguntas: perguntas, lista: lista, pqSolta: pqSolta, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, zera: zera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, pqFora: PQ_FORA, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
 })();
