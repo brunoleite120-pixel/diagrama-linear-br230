@@ -515,7 +515,7 @@
   // e os relatórios leem a mesma. O que a pessoa marca fica em P.r até salvar; sem resposta não vira "não".
   // P.r['ct-558|ens'] = { v: ''|'nao'|'sim', txt | fd, veg, dren, b: como estava no banco quando ela mexeu }
   var PQ = [['km', 'Ficou km sem atender?', 'P02'], ['ens', 'Houve ensaio?', 'P05A e no P05B'], ['oae', 'Houve serviço de OAE?', 'P07']];
-  var P = { iso: '', r: {}, ask: {}, msg: '', vai: false, passo: 0 };
+  var P = { iso: '', r: {}, ask: {}, lado: {}, msg: '', vai: false, passo: 0 };
   var KMC = [['fd', 'Faixa de domínio'], ['veg', 'Controle da vegetação'], ['dren', 'Dispositivos de drenagem']];
   // serviços que pedem ensaio: só servem para perguntar de novo, nunca para responder
   var PEDE = [[/cbuq|concreto (betuminoso|asf[aá]ltico)/i, 'CBUQ'], [/compacta[cç][aã]o|compactad/i, 'compactação'], [/tratamento superficial|\bT\.?S\.?D\b/i, 'tratamento superficial'], [/micro ?-?revestimento/i, 'microrrevestimento'], [/imprima[cç][aã]o/i, 'imprimação'], [/sub-? ?base/i, 'sub-base'], [/reciclagem/i, 'reciclagem']];
@@ -527,7 +527,7 @@
       P.muda = 'A medição de trabalho agora é a de ' + x.mesNome(M.iso) + ', mas você ainda está em ' + mesCurto(x, P.iso) + '' + (x.seiEnt(P.iso) ? ', que já foi entregue: descarte o que marcou. ' : ': salve ou descarte o que marcou. '); return { n: x.mesMed(P.iso), iso: P.iso };
     }
     if (M && P.iso === M.iso && pqSujo() && x.seiEnt(P.iso)) P.muda = 'A medição de ' + x.mesNome(P.iso) + ' já foi entregue: descarte o que marcou. ';   // v451: com várias abertas o mês da tela não muda sozinho
-    if (M && P.iso !== M.iso) { P.iso = M.iso; P.r = {}; P.ask = {}; P.msg = ''; P.passo = 0; }
+    if (M && P.iso !== M.iso) { P.iso = M.iso; P.r = {}; P.ask = {}; P.lado = {}; P.msg = ''; P.passo = 0; }
     return M;
   }
   // o que está no banco
@@ -562,8 +562,8 @@
     var c = pqConta(x, iso, true), n = c.tot - c.ok; if (!c.tot) return '';
     return '<button type="button" class="btn' + (n && pode ? ' primary' : '') + '" data-s="pg" data-v="perg">' + (n && pode ? n === 1 ? 'Responder à pergunta que falta' : 'Responder às ' + n + ' perguntas' : 'Ver as perguntas do mês') + '</button>';
   }
-  function pqSujo() { return Object.keys(P.r).length > 0; }
-  function pqZera() { if (!S.vai) fechaQuadro(); P = { iso: '', r: {}, ask: {}, msg: '', vai: false, passo: 0 }; }
+  function pqSujo() { return Object.keys(P.r).length > 0 || Object.keys(P.lado).some(function (k) { return P.lado[k].r; }); }
+  function pqZera() { if (!S.vai) fechaQuadro(); P = { iso: '', r: {}, ask: {}, lado: {}, msg: '', vai: false, passo: 0 }; }
   function pqPede(x, cid, iso) {
     var r = x.mesRow(cid, iso), t = r && r.dados && r.dados.textos, s = ((t && t.servicos) || []).join(' \n ');
     return PEDE.filter(function (p) { return p[0].test(s); }).map(function (p) { return p[1]; });
@@ -648,24 +648,21 @@
   var LP = null;
   function lista(x, q, cids, o) {
     comCss(); var M = pqIso(x), esc = x.esc; if (!M) return ''; var iso = M.iso; LP = { q: q, cids: cids, o: o }; x.usarMes(iso);
-    var Q = PQ.filter(function (y) { return y[0] === q; })[0], L = x.pq.cts(iso).filter(function (it) { return cids.indexOf(it.cid) >= 0; }), ed = x.api.pode() && !x.seiEnt(iso), ed1 = ed && !P.vai, n = Object.keys(P.r).length, cel = x.pq.cel(), tr = P.vai || x.ocupado() ? ' disabled' : '', ok = 0, tot = 0, vz = [];
+    var Q = PQ.filter(function (y) { return y[0] === q; })[0], L = x.pq.cts(iso).filter(function (it) { return cids.indexOf(it.cid) >= 0; }), ed = o.ed && x.api.pode() && !x.seiEnt(iso), ed1 = ed && !P.vai, n = Object.keys(P.r).length, cel = x.pq.cel(), tr = P.vai || x.ocupado() ? ' disabled' : '', ok = 0, tot = 0, vz = [];
     var li = L.map(function (it) {
       var ou = o.outro ? o.outro(it.cid) : null, s = pqSit(x, it, q, iso, pqVe(x, it.cid, q, iso)), a = pqAbre(x, it, q, iso, ed1, cel), tem = ou && ou.tem, ab = ou && ou.ab;
       if (s.st !== 'sei' && s.st !== 'na') { tot++; if (tem || s.st === 'ok') ok++; }
       if (!tem && !ab && s.st === 'falta' && !pqVe(x, it.cid, q, iso).v) vz.push(it.cid);
-      return '<li data-ct="' + esc(it.cid) + '"><div><span class="sup-ct"><i style="background:' + x.ctCorDe(it.cid) + '"></i><b>CT ' + esc(String(x.ctRot(it.cid) || it.cid).replace(/^CT\s*/i, '').replace(/^02\s*0*/, '')) + '</b></span>' + (tem ? '<span class="sup-sel az">texto próprio</span>' : '<span class="sup-pq-d1">' + (ou ? ou.bt : '') + (ab ? '' : pqBts(x, it, Q, iso, ed1)) + '</span>') + '</div>' + (tem || ab ? '' : pqAsk(x, it, q)) + (a && !tem && !ab ? '<div class="sup-pq-d">' + a + (P.r[it.cid + '|' + q] && /data-pq-up/.test(a) ? '<p class="sup-nota">Enviar o PDF já salva a resposta deste contrato.</p>' : '') + '</div>' : '') + (ou && ou.cx ? '<div class="sup-pq-d">' + ou.cx + '</div>' : '') + '</li>';
+      return '<li data-ct="' + esc(it.cid) + '"><div><span class="sup-ct"><i style="background:' + x.ctCorDe(it.cid) + '"></i><b>CT ' + esc(String(x.ctRot(it.cid) || it.cid).replace(/^CT\s*/i, '').replace(/^02\s*0*/, '')) + '</b></span>' + (tem ? '<span class="sup-sel az">texto próprio</span>' : '<span class="sup-pq-d1">' + (ou ? ou.bt : '') + (ab ? '' : pqBts(x, it, Q, iso, ed1)) + '</span>') + '</div>' + (tem || ab ? '' : pqAsk(x, it, q)) + (a && !tem && !ab ? '<div class="sup-pq-d">' + a + (/data-pq-up/.test(a) ? '<p class="sup-nota">Enviar o PDF já salva a resposta deste contrato.</p>' : '') + '</div>' : '') + (ou && ou.cx ? '<div class="sup-pq-d">' + ou.cx + '</div>' : '') + '</li>';
     }).join('');
     var av = P.msg || P.muda ? '<div class="sup-pq-av al" role="status"><span>' + esc(P.muda || '') + esc(P.msg || '') + '</span></div>' : '';
     return '<div class="sup-pq rl' + (cel ? ' cel' : '') + '"><div class="sup-rp-h"><div><h4>' + esc(o.tit) + '</h4><p>A resposta entra no texto do relatório. Sem resposta, continua como falta.</p></div>' + (ed && vz.length > 1 ? '<button type="button" class="btn" data-s="dm-pq-todos" data-q="' + q + '" data-c="' + esc(vz.join(',')) + '"' + tr + '>' + esc(o.nao) + ' nos ' + vz.length + (vz.length < L.length ? ' que faltam' : '') + '</button>' : '') + '</div>' + av +
       '<ul class="sup-pq-l">' + li + '</ul><p class="sup-nota" id="supAnxEnv" role="status">' + esc(x.pq.enviando() || '') + '</p>' +
       '<div class="sup-pq-pe">' + (ed ? '<button type="button" class="btn primary" data-s="dm-pq-salva"' + (n ? tr : ' disabled') + '>' + (P.vai ? 'Salvando…' : 'Salvar as respostas') + '</button>' : '') + '<span>' + ok + ' de ' + tot + ' respondidas' + (n ? ' · ' + n + ' ainda não ' + (n === 1 ? 'salva' : 'salvas') + ' <button type="button" class="sup-lnk" data-s="dm-pq-desc"' + tr + '>Descartar</button>' : '') + '</span></div></div>';
   }
-  // "Outro texto" no lugar da resposta: a que estava só marcada sai (com o texto dela, pergunta antes)
-  function pqSolta(cid, q) {
-    var k = cid + '|' + q, o = P.r[k]; if (P.vai) return false; delete P.ask[k]; if (!o) return true;
-    if (o.v === 'sim' && pqCampos(q).some(function (c) { return String(o[c] || '').trim() && o[c] !== o.b[c]; }) && !window.confirm('A resposta que você marcou neste contrato, com o texto dela, ainda não foi salva e sai para dar lugar ao outro texto. Continuar?')) return false;
-    delete P.r[k]; return true;
-  }
+  // "Outro texto" no lugar da resposta: a que estava só marcada fica de lado; Cancelar a devolve, usar o texto a descarta
+  function pqSolta(cid, q) { var k = cid + '|' + q; if (P.vai) return false; if (P.r[k] || P.ask[k]) P.lado[k] = { r: P.r[k], a: P.ask[k] }; delete P.r[k]; delete P.ask[k]; return true; }
+  function pqVolta(k, usou) { var g = P.lado[k]; if (!g) return; delete P.lado[k]; if (usou || P.r[k]) return; if (g.r) P.r[k] = g.r; if (g.a) P.ask[k] = g.a; }
   // atualiza a conta e os avisos sem trocar os botões de lugar
   function pqPinta(x, fim) {
     var r = document.querySelector('.sup-pq'), h = document.createElement('div'); if (!r) return; if (r.classList.contains('rl') && !LP) return; h.innerHTML = r.classList.contains('rl') ? lista(x, LP.q, LP.cids, LP.o) : perguntas(x);
@@ -732,7 +729,7 @@
     if (P.iso !== iso) return;
     var cid = b.dataset.c, q = b.dataset.q, k = cid + '|' + q, v = b.dataset.v;
     if (a === 'dm-pq-passo') { P.passo += v === '1' ? 1 : -1; x.desenha(); return; }
-    if (a === 'dm-pq-desc') { P.r = {}; P.ask = {}; P.msg = ''; x.desenha('manter'); return; }
+    if (a === 'dm-pq-desc') { P.r = {}; P.ask = {}; P.lado = {}; P.msg = ''; x.desenha('manter'); return; }
     if (a === 'dm-pq-abre') { x.abreParte(cid, q === 'km' ? 'aval' : 'textos'); return; }
     if (a === 'dm-pq-foto') { if (!x.api.ctFoto(cid, function () { x.pq.re('manter'); })) x.api.toast('Não deu para abrir a câmera aqui. Use o botão Foto da tela inicial.', 5000); return; }
     if (P.vai || !x.api.pode() || x.seiEnt(iso)) return;
@@ -784,5 +781,5 @@
     return true;
   }
 
-  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, faltas: faltas, semSei: semSeiDe, avisarTodos: avisarTodos, abreSei: abreSei, perguntas: perguntas, lista: lista, pqSolta: pqSolta, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, zera: zera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, pqFora: PQ_FORA, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
+  window.SupDadosMes = { pagina: pagina, acao: acao, mesDaGrade: mesDaGrade, conta: conta, faltas: faltas, semSei: semSeiDe, avisarTodos: avisarTodos, abreSei: abreSei, perguntas: perguntas, lista: lista, pqSolta: pqSolta, pqVolta: pqVolta, pqCampo: pqCampo, pqSujo: pqSujo, pqZera: pqZera, zera: zera, pqLivre: pqLivre, pqEscolhe: pqEscolhe, pqFora: PQ_FORA, _t: { casa: casa, intacto: intacto, impressao: impressao, estavel: estavel } };
 })();
