@@ -10597,11 +10597,11 @@
       for (var j = 0; j < c.length; j++) { try { var l = raiz.querySelectorAll(c[j]); if (l.length === 1 && l[0] === el) return c[j]; } catch (er) { /* seletor inválido */ } }
       return null;
     }
-    var dtUso = false, dtFica = false;   // v483: a data em uso (teclado ou calendário) em ART e certidões e na ficha
+    var artArq = null, dtAp = false, dtUso = false, dtFica = false;   // v483: a data em uso (teclado ou calendário) em ART e certidões e na ficha
     function dtPg() { return pg === 'art' || pg.indexOf('ficha:') === 0; }
     function dtSolta() {   // saiu da data: o que esperava entra, depois que o toque chegar ao botão. A ficha com mudança não salva não é refeita (a de ART devolve o digitado)
       dtUso = false; if (!dtFica) return;
-      setTimeout(function () { if (!dtFica || dtUso || !f || !f.isConnected) return; dtFica = false; if (dtPg() && !(sujo && pg !== 'art')) desenha('manter', 1); }, 250);
+      setTimeout(function () { if (!dtFica || dtUso || dtAp || !f || !f.isConnected) return; dtFica = false; if (dtPg() && !(sujo && pg !== 'art')) desenha('manter', 1); }, 250);
     }
     var tecla = 0, teclaT = 0, compoe = false;   // v449: a última letra digitada nas Perguntas do mês, e o acento em composição
     var desN = null, dedo = false, dedoFica = false, dedoT = 0;   // v449: nas Perguntas do mês, uma leitura por trás que chega com o dedo no botão espera ele sair (o toque se perdia)
@@ -10781,19 +10781,24 @@
       if (window.SupDadosMes) window.SupDadosMes.zera();   // v450
       msEq = { on: false }; mesR = null; mesR0 = null; mesSujo = false; mesGrav = false; mesDepois = null; eqLendo = false; mesFila = false; mesRows = null; mesLeu = false; mesErr = ''; icmLista = null; icmMes = {}; icmErr = ''; icmCt = ''; msD = null; msLida = false; msR = null; if (dmTl) dmTl.larga(); msSujo = false; msErr = ''; msGrav = false; msFazV = false; msXl = null; msAbre++; msOaeAb = false; msOaeCand = null; msOaeVai = false; msOaeErr = ''; msOaeLe = {}; msLevAb = null; msLevTx = null; k5Ab = ''; k5Tx = null; icmListaErr = false; chCola = ''; chColaT = ''; chTodos = false; chGrav = false; ftAb = ''; ftMotAb = ''; ftVai = false; ftMg++; pvDados = {}; pvErr = {}; pvVai = {}; ssEst = {}; if (!mesSel) { mesSel = mesPadrao(); mesAuto = true; } dipAuto = true; oaErr = ''; if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.pqZera();
       // v402 (C15): virou o aparelho ou mudou a largura da janela: a página se refaz no jeito certo (celular ou computador), sem perder rolagem nem o que se digita
-      mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
+      mqSolta(); mqF = function () { if (!f) return; if (pgFolha && !mqC.matches) { pgFolha = false; var fo8 = f.querySelector('.sup-folha'); if (fo8) fo8.remove(); } if (pg === 's393') s3Captura(); if (pg === 'art') artIx(); if (pg !== 's393' && (sujo || eqR || mesR || msSujo || oaEd())) return; var mods = camposMexidos(); desenha('manter'); camposDevolve(mods); };   /* (Astra, v402) com edição aberta a página não se refaz (só o CSS muda); a chuva é guardada antes, como nas leituras por trás */
       try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
       pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; clearTimeout(dedoT); clearTimeout(teclaT); dedo = false; dedoFica = false; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { if (window.SupOaes && window.SupOaes.janela && window.SupOaes.janela()) return false;   /* v411: a janela do croqui fecha sozinha */ if (raMais && f && f.querySelector('.sup-mais-l:not([hidden])')) { raMenu(''); return false; }   /* v481: o Esc com o foco fora da página (o Safari não foca o botão tocado) */ if (ftAb && f && f.querySelector('.sup-ft')) { ftFecha(); return false; } if (fcAb && f && f.querySelector('.sup-fq')) { fcFecha(); return false; }   /* v481 */ var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
-      dedo = false; dedoFica = false; tecla = 0; compoe = false; dtUso = false; dtFica = false;
+      dedo = false; dedoFica = false; tecla = 0; compoe = false; dtUso = false; dtFica = false; dtAp = false; artArq = null;
       f.addEventListener('compositionstart', function () { compoe = true; }); f.addEventListener('compositionend', function () { compoe = false; }); f.addEventListener('focusout', function () { compoe = false; });
+      f.addEventListener('pointerdown', function (e) {   // com o botão apertado a página não é refeita: o clique se perderia
+        if (!dtPg() || e.target.type === 'date') return; dtAp = true;
+        var so = function () { document.removeEventListener('pointerup', so, true); document.removeEventListener('pointercancel', so, true); dtAp = false; if (dtFica && !dtUso) dtSolta(); };
+        document.addEventListener('pointerup', so, true); document.addEventListener('pointercancel', so, true);
+      }, true);
       f.addEventListener('focusin', function (e) { dtUso = dtPg() && e.target.type === 'date'; });
       f.addEventListener('focusout', function (e) { if (e.target.type === 'date' && document.activeElement !== e.target) dtSolta(); });   // o calendário do sistema pode tirar o foco da janela, com o campo ainda em uso
       f.addEventListener('click', function (e) {
         tecla = 0; compoe = false;   // o toque num botão responde na hora
         if (e.target.type !== 'date') dtSolta(); else if (dtPg()) dtUso = true;
         if (pg === 'art' && e.target.type === 'file' && !e.target.__v) {   // a página foi refeita com a janela de escolher arquivo aberta: o PDF escolhido segue pela página de agora
-          var tF = e.target; tF.__v = 1;
+          var tF = artArq = e.target; tF.__v = 1;   // artArq: sem ninguém apontando para ele, o navegador poderia descartar o campo
           tF.addEventListener('change', function () { var pF = f && pg === 'art' && !tF.isConnected && f.querySelector('.sup-pg'); if (!pF) return; tF.hidden = true; pF.appendChild(tF); tF.dispatchEvent(new Event('change', { bubbles: true })); });
         }
         if (rpPg() && window.SupDadosMes && e.target.hasAttribute && e.target.hasAttribute('data-pq-up')) window.SupDadosMes.pqEscolhe(e.target, dmCtx);

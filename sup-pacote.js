@@ -259,6 +259,7 @@
     function drvTxt(d, n) {
       if (d.semAcesso) return 'seu acesso não abre os documentos no Drive';
       if (d.lendo) return 'procurando no Drive…';
+      if (d.meio) return d.erro;   // v483: o envio parou no meio: o que resolve é enviar de novo
       if (d.erro) return 'o Drive não respondeu (' + d.erro + ')';
       if (d.arqs) return d.arqs.map(function (a) { return X.anxNomeVer(a.nome) + ' · ' + X.anxTam(a.tamanho || 0); }).join('; ') + (d.ant ? ' (enviado na ' + d.n + 'ª)' : d.n !== n ? '' : '');
       return 'sem PDF';
