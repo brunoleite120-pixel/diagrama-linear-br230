@@ -477,7 +477,7 @@
           (C.art.envia && api.pode() ? up(C.art.arqs ? 'Trocar o PDF' : 'Enviar o PDF', 'data-pac-art="1"', 'application/pdf,.pdf', !!X.anxEnv() || !!ocupa) : '') + '</li></ul>';
       }
       l += linha(C.ok ? 'ok' : C.lendo ? 'lendo' : 'falta', 'Certidões Magna e Enecon e ART', 'a validade e o PDF de cada uma', (C.cs.length - C.semPdf) + ' de ' + C.cs.length + ' com PDF.',
-        [cTxt, C.ok ? 'ok' : C.lendo ? 'cin' : 'lar'], bt(st.verCert ? 'Fechar a lista' : 'Ver as ' + C.cs.length + ' e enviar os PDFs', 'pac-cert-ver') + bt('ART e certidões ›', 'pg', ' data-v="art"'), sub);
+        [cTxt, C.ok ? 'ok' : C.lendo ? 'cin' : 'lar'], bt(st.verCert ? 'Fechar a lista' : 'Ver as ' + C.cs.length + ' e enviar os PDFs', 'pac-cert-ver') + bt('ART e certidões ›', 'pg', ' data-v="art:cert"'), sub);
       var num = numC(m.n);
       l += linha(E.of.ok ? 'ok' : 'falta', 'Ofício de encaminhamento (carta ALT)', 'leva o número da carta e o valor ' + (E.med.fech ? 'fechado' : 'da medição') + (m.total != null ? ' (' + esc(dinheiro(m.total)) + (E.med.fech ? '' : ', ainda de rascunho') + ')' : ''), '',
         E.of.ok ? ['o site gera', 'az'] : [m.estado === 'rascunho' ? 'valor ainda de rascunho' : 'falta fechar a medição', 'lar'],
@@ -913,6 +913,9 @@
       }
     }
     function resumo(n) { sessao(); if (!X.meds()) return null; var m = med(n), E = estado(m); return { tudo: E.tudo, falta: faltaDe(m, E), lendo: !!(gdLe(n).lendo || (st.xlsx[n] && st.xlsx[n].audVai) || E.rel.rp.lendo || E.cert.lendo || E.ext.lendo || (E.dip.d && E.dip.d.lendo)) }; }   // (Neon, v391) a pessoa de agora; lendo = conferindo   // v391 (N17): o Painel usa a mesma conta
-    return { pagina: pagina, acao: acao, muda: muda, entregue: entLer, resumo: resumo, ocupado: function () { return !!st.dipVai; }, digitado: function () { return stSe === X.anxSess() && Object.keys(st.cd).length > 0; }, _t: { oficioTxt: oficioTxt, cartaDoc: cartaDoc, checkBytes: checkBytes, cartaBytes: cartaBytes, dipPdf: dipPdf, med: med, estado: estado, extras: extras } };
+    // v483: os mesmos PDFs na página ART e certidões. certDe leva as datas digitadas lá até o envio; se não gravou, o que estava digitado aqui volta
+    function certPdfs(n) { sessao(); return certs(n).map(function (c) { var d = c.d; return { k: c.k, tem: !!d.arqs, ok: !!d.arqs && !c.velho, lendo: !!d.lendo, erro: !!d.erro, envia: !!d.envia, txt: c.velho || drvTxt(d, n) }; }); }
+    function certDe(k, e, v, fn) { sessao(); var a = st.cd[k], s0 = st; st.cd[k] = { e: e, v: v }; fn(); if (st === s0 && st.cd[k]) { if (a) st.cd[k] = a; else delete st.cd[k]; } }
+    return { pagina: pagina, acao: acao, muda: muda, certPdfs: certPdfs, certDe: certDe, entregue: entLer, resumo: resumo, ocupado: function () { return !!st.dipVai; }, digitado: function () { return stSe === X.anxSess() && Object.keys(st.cd).length > 0; }, _t: { oficioTxt: oficioTxt, cartaDoc: cartaDoc, checkBytes: checkBytes, cartaBytes: cartaBytes, dipPdf: dipPdf, med: med, estado: estado, extras: extras } };
   };
 })(window);

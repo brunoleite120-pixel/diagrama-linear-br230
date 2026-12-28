@@ -308,7 +308,7 @@
     carregaLista(x);
     var os = oaes(x), carregada = !!S.lista;
     var bts = '<button type="button" class="btn" data-s="pg" data-v="oaes-vol">Volume e planilha resumo</button> ' + (x.api.pode() ? '<button type="button" class="btn" data-s="pg" data-v="oaes-carga">Conferir a carga das pastas</button>' : '');
-    var h = x.tit('OAEs · P09 e P14A', 'As pontes da BR-230 com o cadastro (Anexo A), o croqui e as inspeções (Anexo B) da Norma DNIT 010/2024. Vale todo mês; a medição só escolhe quais entram.', bts);
+    var h = x.tit('OAEs · P09 e P14A', '', '<div class="sup-hb">' + bts + '</div>', '', x.comoF('oaes', ['As pontes da BR-230 com o cadastro (Anexo A), o croqui e as inspeções (Anexo B) da Norma DNIT 010/2024.', 'Vale todo mês; a medição só escolhe quais entram.']));
     if (S.listaErr) h += '<p class="sup-nota sup-falta sup-imp">Não deu para ler o cadastro das OAEs (' + x.esc(S.listaErr) + '). <button type="button" class="btn small" data-s="oa-rele">Tentar de novo</button></p>';
     var mt = naMed(x), fils = mt ? FILS.concat([['na', 'Na ' + mt.n + 'ª']]) : FILS;   // v419 (T12): filtro da medição de trabalho
     if (S.fil === 'na' && !mt) S.fil = 'todas';

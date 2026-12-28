@@ -181,7 +181,8 @@
     // v457: o que só o Produto 06 pede (não entra na conta de "campos preenchidos" da ficha)
     var P6_FI = { 'ct-393': [['repNome', 'Representante da supervisora (Produto 06)', 'nome'], ['repFunc', 'Função do representante (Produto 06)', 'vazio: Representante Legal']],
       'ct-709': [['repNome', 'Responsável da empresa (Produto 06)', 'nome'], ['repFunc', 'Função do responsável (Produto 06)', 'vazio: Gerente Comercial'], ['respReg', 'Registro do responsável técnico (Produto 06)', 'nº no CREA']] };
-    function cheios(c) { var cs = CAMPOS.concat(api.conserva(c) ? KMREL : []); return { n: cs.filter(function (x) { return String(val(c, x[0]) || '').trim() || fiNt(c, x[0]) || FI_SO[x[0]] && !String(val(c, 'art') || '').trim() && fiNt(c, 'art'); }).length, t: cs.length }; }
+    function fiCheio(c, k) { return !!(String(val(c, k) || '').trim() || fiNt(c, k) || FI_SO[k] && !String(val(c, 'art') || '').trim() && fiNt(c, 'art')); }
+    function cheios(c) { var cs = CAMPOS.concat(api.conserva(c) ? KMREL : []); return { n: cs.filter(function (x) { return fiCheio(c, x[0]); }).length, t: cs.length }; }
     // os prazos e valores que o site já tem (do SIAC): o início, o fim da execução e da vigência confirmados, o PI inicial e o vigente
     // v368: a data que vale é a mais recente entre a ficha do SIAC e os prazos confirmados do cadastro do contrato (a mesma regra da
     // aba Contrato em Medições); o cadastro pode estar à frente do SIAC (TA assinado e publicado que o SIAC ainda não lançou, como o
@@ -451,6 +452,17 @@
       var d = Math.round((Date.parse(v) - Date.parse(h)) / 864e5);
       return d <= 15 ? ['vence em ' + d + (d === 1 ? ' dia' : ' dias'), 'az'] : ['em dia', 'ok'];
     }
+    // v483 (prancha PcArt): três abas, cada uma com a sua pendência. As três ficam na página (a troca só mostra e esconde): o que foi digitado numa não se perde na outra
+    var artAb = 'ct';
+    function artAbre(v) {
+      artAb = v; if (!f) return;
+      [].forEach.call(f.querySelectorAll('[data-s="art-ab"]'), function (b) { var on = b.dataset.v === v; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
+      [].forEach.call(f.querySelectorAll('[data-art-p]'), function (p) { p.hidden = p.getAttribute('data-art-p') !== v; });
+    }
+    function artPdfs(n) {   // os PDFs das certidões, pela mesma leitura do Pacote; null = ainda carregando
+      if (!n) return null; if (!pacObj()) { if (!pacPgEsp) { pacPgEsp = true; pacCarrega().then(function () { pacPgEsp = false; if (pg === 'art' || pg === 'pacote') desenha('manter'); }, function () { pacPgEsp = false; }); } return null; }
+      try { var o = {}; pacX.certPdfs(n).forEach(function (x) { o[x.k] = x; }); return o; } catch (e) { return null; }
+    }
     function artPg() {
       msCarrega();
       var ref = relRef() || artRef(), s393 = api.sup393 ? api.sup393() : null, cs = (s393 ? [s393] : []).concat(lista()), ed = api.pode();
@@ -462,24 +474,38 @@
           '<td>' + esc(dBr(prazo(c, 'exec')) || '—') + '</td><td><span class="sup-sel ' + selV(sit) + '">' + esc(sit[0]) + '</span></td></tr>';
       }).join('');
       var dEnt = ref && ref.n ? entData(ref.n) : '';   // v391 (N22): a medição escolhida já foi entregue: vale a validade na data do protocolo
+      if (!s393 && artAb === 'sup') artAb = 'ct';
+      var pds = artPdfs(ref && ref.n), nVe = 0, nSe = 0, nPd = 0, nLe = 0;
       var s = s393, cert = CERTS.map(function (x) {
         var at = s ? hist(s, 'cert_' + x[0]).slice(-1)[0] : null, sit = certSit(x[0]), sitE = dEnt ? certSit(x[0], ref.n) : null;   // v391 (N22): hoje e na entrega
-        return '<tr><td>' + esc(x[1]) + '<small>' + esc(x[2]) + '</small></td>' +
-          (ed ? '<td><input type="date" data-ce="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '" aria-label="Emissão: ' + esc(x[1] + ' ' + x[2]) + '"></td><td><input type="date" data-cv="' + x[0] + '" value="' + esc(at ? isoDe(at.v) : '') + '" aria-label="Validade: ' + esc(x[1] + ' ' + x[2]) + '"></td>'
-            : '<td>' + esc(at && at.desde ? dBr(at.desde) : '—') + '</td><td>' + esc(at ? at.v : '—') + '</td>') +
-          '<td><span class="sup-sel ' + selV(sit) + '">' + esc(sit[0]) + '</span></td>' + (dEnt ? '<td><span class="sup-sel ' + selV(sitE) + '">' + esc(sitE[0]) + '</span></td>' : '') + '</tr>';
+        var pd = pds && pds[x[0]], nm = esc(x[1] + ' ' + x[2]), entC = ref && a2Entregue(ref.n);
+        if (sit[1] === 'lar') { if (/^vencida/.test(sit[0])) nVe++; else nSe++; } if (pd && !pd.lendo && !pd.ok) nPd++; if (pd && pd.lendo) nLe++;
+        return '<tr><td data-r="">' + esc(x[1]) + '<small>' + esc(x[2]) + '</small></td>' +
+          (ed ? '<td data-r="Emissão"><input type="date" data-ce="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '" aria-label="Emissão: ' + esc(x[1] + ' ' + x[2]) + '"></td><td data-r="Validade"><input type="date" data-cv="' + x[0] + '" value="' + esc(at ? isoDe(at.v) : '') + '" aria-label="Validade: ' + esc(x[1] + ' ' + x[2]) + '"></td>'
+            : '<td data-r="Emissão">' + esc(at && at.desde ? dBr(at.desde) : '—') + '</td><td data-r="Validade">' + esc(at ? at.v : '—') + '</td>') +
+          '<td data-r="' + (dEnt ? 'Hoje' : 'Situação') + '"><span class="sup-sel ' + selV(sit) + '">' + esc(sit[0]) + '</span></td>' + (dEnt ? '<td data-r="Na ' + ref.n + 'ª"><span class="sup-sel ' + selV(sitE) + '">' + esc(sitE[0]) + '</span></td>' : '') +
+          '<td data-r="PDF" class="sup-ce-pdf">' + (!pd ? '<small>' + (ref ? 'carregando…' : '—') + '</small>' : '<small' + (pd.ok || pd.lendo ? '' : ' class="sup-falta' + (pd.erro ? ' sup-imp' : '') + '"') + '>' + esc(pd.txt) + '</small>' +
+            (ed && pd.envia && !entC ? '<label class="btn small sup-anx-up' + (anxEnv || anxOcupa ? ' sup-anx-off' : '') + '">' + (pd.tem ? 'Trocar o PDF' : 'Enviar o PDF') + '<input type="file" accept="application/pdf,.pdf" data-pac-cert="' + x[0] + '" aria-label="' + (pd.tem ? 'Trocar' : 'Enviar') + ' o PDF: ' + nm + '"' + (anxEnv || anxOcupa ? ' disabled' : '') + '></label>' : '')) + '</td></tr>';
       }).join('');
-      return tit('ART e certidões', 'A ART de cada contrato com o término previsto' + (ref ? ', comparado com a ' + ref.n + 'ª medição (' + esc(mesNome(ref.ref)) + ')' : '') + ' e com o fim da execução. Toque num contrato para mudar a ART na ficha (a anterior fica no histórico).' +
-        (vencidas ? ' <b>' + vencidas + (vencidas === 1 ? ' contrato pede' : ' contratos pedem') + ' atenção.</b>' : '')) +
-        '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-fix1"><table><thead><tr><th>Contrato</th><th>ART</th><th>Responsável</th><th>Término na ART</th><th>Fim da execução</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
-        artSupHtml(s, ed) +
-        '<section class="sup-sec"><h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4><p class="sup-nota">Anexo do Produto 01. Escreva a emissão e a validade de cada certidão; cada troca fica no histórico. Para mandar o PDF junto com a validade, use a lista de certidões do <button type="button" class="btn small" data-s="pg" data-v="pacote">Pacote para o SEI ›</button></p>' +
+      var artC = s ? artSupCheio(s) : 0, cel = cs.map(function (c) {
+        var sit = artSit(c, ref); return cadCel('ficha:' + c.id, '<i style="background:' + (c.id === 'ct-393' ? 'var(--dnit)' : api.ctCor(c)) + '"></i>' + esc(api.ctNumero(c) || api.ctNome(c)), (val(c, 'art') ? 'ART ' + val(c, 'art') + ' · ' : '') + 'execução até ' + (dBr(prazo(c, 'exec')) || '—'), '<span class="sup-sel ' + selV(sit) + '">' + esc(sit[0]) + '</span>');
+      }).join('');
+      var pend = [nVe ? nVe + (nVe === 1 ? ' vencida' : ' vencidas') : '', nSe ? nSe + ' sem validade' : ''].filter(Boolean).join(', ') || (nPd ? nPd + ' sem PDF' : nLe || !pds ? '' : 'em dia');
+      var aba = function (v, t, d) { return '<button type="button" role="tab" id="artT-' + v + '" aria-controls="artP-' + v + '" data-s="art-ab" data-v="' + v + '" aria-selected="' + (artAb === v) + '" tabindex="' + (artAb === v ? 0 : -1) + '">' + t + (d ? '<small>' + d + '</small>' : '') + '</button>'; };
+      var painel = function (v, h) { return '<div role="tabpanel" id="artP-' + v + '" aria-labelledby="artT-' + v + '" data-art-p="' + v + '"' + (artAb === v ? '' : ' hidden') + '>' + h + '</div>'; };
+      return tit('ART e certidões', '', '', '', comoF('art', ['<b>ART dos contratos:</b> o término previsto na ART' + (ref ? ', comparado com a ' + ref.n + 'ª medição (' + esc(mesNome(ref.ref)) + ')' : '') + ' e com o fim da execução. Toque num contrato para mudar a ART na ficha (a anterior fica no histórico).',
+          '<b>ART da supervisão:</b> os dados do quadro técnico dos P14.', '<b>Certidões:</b> anexo do Produto 01. Escreva a emissão e a validade; cada troca fica no histórico. O PDF escolhido aqui grava as duas datas antes de subir, e é o mesmo do Pacote para o SEI.'])) +
+        '<div class="sup-ix" role="tablist" aria-label="Partes de ART e certidões">' + aba('ct', 'ART dos contratos', vencidas ? vencidas + (vencidas === 1 ? ' pede' : ' pedem') + ' atenção' : 'em dia') + (s ? aba('sup', 'ART da supervisão', artC + ' de ' + ART_CAMPOS.length) : '') + aba('cert', 'Certidões', pend) + '</div>' +
+        painel('ct', '<ul class="cad-l">' + cel + '</ul><div class="sup-tab sup-fix1 cad-pc"><table><thead><tr><th>Contrato</th><th>ART</th><th>Responsável</th><th>Término na ART</th><th>Fim da execução</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>') +
+        (s ? painel('sup', artSupHtml(s, ed)) : '') +
+        painel('cert', '<section class="sup-sec"><h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4>' +
         (dEnt ? '<p class="sup-nota">A ' + ref.n + 'ª foi entregue em ' + esc(dBr(dEnt)) + ': para ela vale a validade nessa data (a mesma do Pacote); "Hoje" é para a próxima medição.</p>' : '') +
-        '<div class="sup-tab"><table class="sup-cert"><thead><tr><th>Certidão</th><th>Emissão</th><th>Validade</th><th>' + (dEnt ? 'Hoje' : 'Situação') + '</th>' + (dEnt ? '<th>Na ' + ref.n + 'ª</th>' : '') + '</tr></thead><tbody>' + cert + '</tbody></table></div>' +
+        '<div class="sup-tab sup-ce-c"><table class="sup-cert"><thead><tr><th>Certidão</th><th>Emissão</th><th>Validade</th><th>' + (dEnt ? 'Hoje' : 'Situação') + '</th>' + (dEnt ? '<th>Na ' + ref.n + 'ª</th>' : '') + '<th>PDF</th></tr></thead><tbody>' + cert + '</tbody></table></div>' +
         '<div class="sup-pe"><span class="sup-st sup-st-cert" role="status"></span>' + (api.medicoes() ? '<button type="button" class="btn" data-s="med">Arquivos do 393 ›</button>' : '') +
-        (ed ? '<button type="button" class="btn primary" data-s="cert-salvar">Salvar as certidões</button>' : '') + '</div></section>';
+        (ed ? '<button type="button" class="btn primary" data-s="cert-salvar">Salvar as certidões</button>' : '') + '</div></section>');
     }
     // v376 (melhoria 5): os dados da ART da supervisão (11.1 dos quatro P14), preenchidos uma vez na ficha do 393; sem eles a ART antiga usa a tabela da 46ª
+    function artSupCheio(s) { var n = ART_CAMPOS.filter(function (x) { return String(val(s, x[0]) || '').trim(); }).length; return n && String(val(s, 'artDadosNum') || '') !== (val(s, 'art') || 'PA20220872407') ? 0 : n; }
     function artSupHtml(s, ed) {
       if (!s) return '';
       var art = val(s, 'art') || 'PA20220872407', velho = P14_ART[art] || [], vel = {};
@@ -519,6 +545,7 @@
       if (!mud) { if (st) st.textContent = 'Nada mudou.'; return; }
       var guard = artGuarda('[data-ce],[data-cv]');
       if (!api.gravarSup || !api.gravarSup('ficha', fi)) { if (st) st.textContent = 'Não foi possível salvar agora.'; return; }
+      [].forEach.call(f.querySelectorAll('[data-af]'), function (i) { delete i.dataset.mexeu; });
       sujo = false; api.toast('ART da supervisão salva (' + mud + (mud === 1 ? ' campo' : ' campos') + ').'); artVolta(guard);
     }
     // v478: a data grava antes de o PDF subir (Pacote para o SEI); sem mudança, não grava. Devolve se a certidão está gravada
@@ -545,6 +572,7 @@
       if (err) { if (st) st.textContent = err; return; }
       if (!mud) { if (st) st.textContent = 'Nada mudou.'; return; }
       if (!api.gravarSup || !api.gravarSup('ficha', fi)) { if (st) st.textContent = 'Não foi possível salvar agora.'; return; }
+      [].forEach.call(f.querySelectorAll('[data-ce],[data-cv]'), function (i) { delete i.dataset.mexeu; });
       sujo = false;
       api.toast('Certidões salvas (' + mud + (mud === 1 ? ' certidão' : ' certidões') + ').');
       artVolta(artGuarda('[data-af]'));
@@ -652,7 +680,7 @@
       carregaAssin();
       if (assin) { var semA = eqAtual().pessoas.filter(function (p) { return !assin[p.id]; }); if (semA.length) add('Cadastros', 'aviso', 'Assinaturas da equipe: ' + semA.length + ' de ' + eqAtual().pessoas.length + ' pessoas sem imagem (as DIPs saem sem assinatura).', ['01'], 'equipe'); }
       var cv = CERTS.filter(function (x) { return certSit(x[0], ref && ref.n)[1] === 'lar'; });
-      if (cv.length) add('Cadastros', 'erro', 'Certidões vencidas ou sem validade: ' + cv.map(function (x) { return x[1].replace(/ \(.*\)/, '') + ' ' + x[2]; }).join(', ') + '.', ['01'], 'art', 'cert');
+      if (cv.length) add('Cadastros', 'erro', 'Certidões vencidas ou sem validade: ' + cv.map(function (x) { return x[1].replace(/ \(.*\)/, '') + ' ' + x[2]; }).join(', ') + '.', ['01'], 'art:cert', 'cert');
       // ART
       cs.forEach(function (c) {
         var st = artSit(c, ref);
@@ -890,7 +918,7 @@
       } else if (g.id === 'extpdf') { r.tit = 'Relatórios feitos fora, sem PDF'; r.curto = r.tit; var tq = prods.every(function (p) { return extQt(p, iso, rf.n) > 1e-9; }); r.sub = nP + (tq ? (prods.length > 1 ? ' têm' : ' tem') + ' quantidade' : prods.length > 1 ? ' entram' : ' entra') + ' na ' + rf.n + 'ª'; r.bt = BT(env ? 'Enviar' : 'Ver', 'anx', prods[0]);
       } else if (g.id === 'pdfart') { r.tit = 'PDF da ART da obra'; r.sub = ns; r.bt = anx(); }
       else if (g.id === 'cartas') { var tc = {}; its.forEach(function (i) { tc[i.k] = 1; }); r.curto = tc['corr-env'] || tc['corr-rec'] ? tc.decl ? 'Cartas e declaração' : '' : ''; r.tit = tc['corr-env'] || tc['corr-rec'] ? tc.decl ? 'Cartas do mês e declaração' : 'Cartas do mês' : 'Declaração de participação'; r.sub = pcE([tc['corr-env'] ? 'enviadas' : '', tc['corr-rec'] ? 'recebidas' : '', tc.decl ? 'declaração de participação' : ''].filter(Boolean)); r.bt = anx(); }
-      else if (g.id === 'cert') { var nv = CERTS.filter(function (x) { return certSit(x[0], rf.n)[1] === 'lar'; }).length; r.tit = 'Certidões Magna e Enecon'; r.sub = nv + ' sem validade em dia'; r.bt = BT(pode ? 'Atualizar' : 'Ver as certidões', 'art'); }
+      else if (g.id === 'cert') { var nv = CERTS.filter(function (x) { return certSit(x[0], rf.n)[1] === 'lar'; }).length; r.tit = 'Certidões Magna e Enecon'; r.sub = nv + ' sem validade em dia'; r.bt = BT(pode ? 'Atualizar' : 'Ver as certidões', 'art:cert'); }
       else if (g.id === 'rdosup') { r.tit = 'Diário de obra da supervisora'; r.sub = 'entra no ' + nP; r.quem = 'Campo'; r.bt = BT('Fazer o diário', 's393'); }
       else if (g.id === 'ficha') { r.tit = 'Fichas incompletas'; r.sub = cts.length ? nCt : nP; r.bt = BT('Abrir as fichas', 'fichas'); }
       else if (g.id === 'txt') { r.tit = 'Textos do mês a corrigir'; r.bt = BT('Abrir os textos', 'textos'); }
@@ -3946,7 +3974,7 @@
     function anxSlug(t) { return anxSemAc(t).replace(/^\[\d+\]-\d+_/, '').replace(/\.pdf$/, '').replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, ''); }
     function anxNum(nm) { var m = /^\[(\d+)\]/.exec(nm || ''); return m ? Number(m[1]) : 0; }
     function anxTam(b) { return b >= 1048576 ? String(Math.round(b / 104857.6) / 10).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
-    function anxNaTela() { return pg === 'anx' || pg === 'rel' || pg === 'pacote' || (ctNaTela() && !mesR && /^(fotos|anexos|art|ensaios)$/.test(ctSel)); }   // (Neon) 'rel' abre a mesma página   // v373: o Pacote para o SEI usa as mesmas leituras
+    function anxNaTela() { return pg === 'anx' || pg === 'rel' || pg === 'pacote' || pg === 'art' || (ctNaTela() && !mesR && /^(fotos|anexos|art|ensaios)$/.test(ctSel)); }   // (Neon) 'rel' abre a mesma página   // v373: o Pacote para o SEI usa as mesmas leituras
     function anxPode() { return !!(api.docs && api.docs.pode && api.docs.pode()); }
     // um redesenho só para várias respostas do Drive que chegam juntas
     function anxRedes() { if (anxTimer) return; anxTimer = setTimeout(function () { anxTimer = 0; if (f && f.isConnected && (anxNaTela() || pg === 's393' || pg === 'rel' || pg === 'rel:06' || mtPg() || pnTela() || pg === 'dmes' || (!sujo && !eqR && !mesR && !msSujo))) { if (pg === 's393') s3Captura(); desenha('manter'); } }, 150); }
@@ -5987,6 +6015,9 @@
     // v481: as explicações da página, recolhidas embaixo do título ("Como funciona"); fica aberta ou fechada como a pessoa deixou
     var cfAb = {};
     function comoF(k, l) { return '<details class="sup-cf"' + (cfAb[k] ? ' open' : '') + '><summary data-s="cf" data-v="' + k + '"><i aria-hidden="true">?</i>Como funciona</summary><ul>' + l.filter(Boolean).map(function (x) { return '<li>' + x + '</li>'; }).join('') + '</ul></details>'; }
+    // v483: no celular, um cartão por linha no lugar da tabela (a tabela escondia a coluna que importa)
+    function cadCel(v, t, d, selo) { return '<li><button type="button" class="cad-b" data-s="pg" data-v="' + esc(v) + '"><span><b>' + t + '</b><small>' + esc(d) + '</small></span>' + selo + '<i aria-hidden="true">›</i></button></li>'; }
+    function eJunta(l) { return l.length > 1 ? l.slice(0, -1).join(', ') + ' e ' + l[l.length - 1] : l[0] || ''; }
     function tit(t, d, bts, selo, cf) {
       var vo = ''; bts = String(bts || '').replace(/<button type="button" class="btn(?: small)?"((?:(?!>)[^])*)>(‹ (?!Contrato<)[^<]*)<\/button>/, function (m, at, tx) { vo = '<button type="button" class="sup-volta"' + at + '>' + tx + '</button>'; return ''; }).replace(/<div class="sup-hb"><\/div>/, '');
       return '<div class="sup-h"><div>' + vo + '<h3>' + esc(t) + (selo || '') + '</h3>' + (d ? '<p>' + d + '</p>' : '') + (cf || '') + '</div>' + bts + '</div>';
@@ -6074,12 +6105,17 @@
           '<td>' + esc(c.executora || '') + '</td><td>' + fiEntra(c) + '</td><td>' + (fz ? esc(fz) : fiNt(c, 'fiscal') ? '<span class="snt-f">não tem</span>' : '<em class="sup-falta">a preencher</em>') + '</td><td>' + (rs ? esc(rs) : fiNt(c, 'resp') ? '<span class="snt-f">não tem</span>' : '<em class="sup-falta">a preencher</em>') + '</td>' +
           '<td class="n">' + esc(dBr(prazo(c, 'exec'))) + (prazoInfo(c, 'exec').siac && prazoInfo(c, 'exec').data && !prazoInfo(c, 'exec').deSiac ? '<small class="sup-orig" title="' + esc(prazoNota(c, 'exec')) + '">fora do SIAC</small>' : '') + '</td><td class="n"><span class="sup-sel' + (x.n === x.t ? ' ok' : '') + '">' + x.n + ' de ' + x.t + '</span></td></tr>';
       }).join('');
-      return tit('Fichas dos contratos', 'Uma por contrato. O que vem do SIAC continua vindo do SIAC (prazos e valores); o resto é cadastrado uma vez e cada troca fica guardada. Toque num contrato para abrir a ficha. <b>Cheio:</b> entra todo mês. <b>Contorno:</b> por demanda, aparece no mês para confirmar.',
-          '<button type="button" class="btn primary" data-s="pg" data-v="mestra">Gerar a lista mestra</button>') +
-        '<p class="sup-desliza">Deslize a tabela para o lado para ver todas as colunas.</p><div class="sup-tab sup-fichas sup-fix1"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Entra nos produtos</th><th>Fiscal</th><th>Responsável técnico</th><th class="n">Término da execução</th><th class="n">Ficha</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
+      var cel = cs.map(function (c) {
+        var x = cheios(c), fa = [], vz = function (k) { return !String(val(c, k)).trim() && !fiNt(c, k); };
+        if (/>escolher</.test(fiEntra(c))) fa.push('escolher os produtos'); if (vz('fiscal')) fa.push('fiscal'); if (vz('resp')) fa.push('responsável');
+        return cadCel('ficha:' + c.id, '<i style="background:' + api.ctCor(c) + '"></i>' + esc(api.ctNumero(c) || api.ctNome(c)), (fa.length ? 'falta ' + eJunta(fa) : api.ctNome(c)) + ' · até ' + (dBr(prazo(c, 'exec')) || '—'), '<span class="sup-sel' + (x.n === x.t ? ' ok' : '') + '">' + x.n + ' de ' + x.t + '</span>');
+      }).join('');
+      return tit('Fichas dos contratos', '', '<div class="sup-hb cad-hb"><button type="button" class="btn primary" data-s="pg" data-v="mestra">Gerar a lista mestra</button></div>', '', comoF('fichas', [
+          'Uma ficha por contrato. Toque num contrato para abrir a dele.', 'O que vem do SIAC continua vindo do SIAC (prazos e valores). O resto é cadastrado uma vez, e cada troca fica guardada.', '<b>Produto cheio:</b> entra todo mês. <b>Produto com contorno:</b> por demanda, aparece no mês para confirmar.'])) +
+        '<ul class="cad-l">' + cel + '</ul><div class="sup-tab sup-fichas sup-fix1 cad-pc"><table><thead><tr><th>Contrato</th><th>Empresa</th><th>Entra nos produtos</th><th>Fiscal</th><th>Responsável técnico</th><th class="n">Término da execução</th><th class="n">Ficha</th></tr></thead><tbody>' + lin + '</tbody></table></div>' +
         '<div class="sup-kmrel">' + kmRel() + '</div>';   // v336: sup-sub punha tudo em maiúsculas
     }
-    function siacHtml(c) {
+    function siacXs(c) {
       var xs = [['Nº do contrato', c.numero || ''], ['Empresa executora', c.executora || ''], ['Km do contrato', c.kmIniContrato != null ? km(c.kmIniContrato) + ' a ' + km(c.kmFimContrato) : c.kmIni != null ? km(c.kmIni) + ' a ' + km(c.kmFim) : ''],
         ['Início dos serviços', dBr(prazo(c, 'ini')), prazoNota(c, 'ini')], ['Fim da execução', dBr(prazo(c, 'exec')), prazoNota(c, 'exec')], ['Fim da vigência', dBr(prazo(c, 'vig')), prazoNota(c, 'vig')],
         ['PI inicial', valor(c, 'ini') != null ? dinheiro(valor(c, 'ini')) : ''], ['PI vigente', valor(c, 'vig') != null ? dinheiro(valor(c, 'vig')) : '']];
@@ -6090,20 +6126,40 @@
       if (fs.gestor || fs.gestor_sub) xs.push(['Gestor do contrato', dup(fs.gestor, fs.gestor_sub), 'SIAC']);
       if (fs.fiscal_adm || fs.fiscal_adm_sub) xs.push(['Fiscal administrativo', dup(fs.fiscal_adm, fs.fiscal_adm_sub), 'SIAC']);
       if (fs.tipo_intervencao) xs.push(['Tipo de intervenção', fs.tipo_intervencao, 'SIAC']);
-      return '<div class="sup-grid">' + xs.map(function (x) { var o = x.length > 2 ? x[2] : 'site / SIAC'; return '<div class="sup-f ro"><span>' + esc(x[0]) + '</span><b>' + (x[1] ? esc(x[1]) : '<em class="sup-falta">não há no site</em>') + '</b><small class="sup-orig' + (o && o !== 'SIAC' && o !== 'site / SIAC' ? '' : ' az') + '">' + esc(o || 'site / SIAC') + '</small></div>'; }).join('') + '</div>';
+      return xs;
     }
+    // v483: os dados do SIAC numa linha; a lista inteira abre no "Ver os N dados"
+    var fiSi = false;
+    function siacHtml(c) {
+      var xs = siacXs(c), v = function (i, r, sem) { return xs[i][1] ? (r ? r + ' ' : '') + esc(xs[i][1]) : '<b class="sup-falta">sem ' + sem + '</b>'; };
+      var lin = [v(1, '', 'empresa'), v(2, 'km', 'km'), v(3, 'início', 'início'), v(4, 'fim', 'fim da execução'), v(7, 'PI', 'PI vigente')].join(' · ');
+      return '<div class="sup-tira sup-fi-si"><span><b>Do SIAC:</b> ' + lin + '</span> <button type="button" class="sup-lnk" data-s="fi-siac" aria-expanded="' + fiSi + '">' + (fiSi ? 'Fechar os dados' : 'Ver os ' + xs.length + ' dados') + '</button></div>' + (!fiSi ? '' :
+        '<div class="sup-grid">' + xs.map(function (x) { var o = x.length > 2 ? x[2] : 'site / SIAC'; return '<div class="sup-f ro"><span>' + esc(x[0]) + '</span><b>' + (x[1] ? esc(x[1]) : '<em class="sup-falta">não há no site</em>') + '</b><small class="sup-orig' + (o && o !== 'SIAC' && o !== 'site / SIAC' ? '' : ' az') + '">' + esc(o || 'site / SIAC') + '</small></div>'; }).join('') + '</div>');
+    }
+    // v483: "vale desde" aparece quando o valor muda (ou em "mudar a data"); o campo da data fica na página, para o Salvar ler o mesmo de antes
+    function fiDesde() {
+      if (!f || pg.indexOf('ficha:') !== 0) return;
+      Array.prototype.forEach.call(f.querySelectorAll('[data-sd]'), function (d) { var w = d.closest('.sup-desde'), i = f.querySelector('[data-sf="' + d.getAttribute('data-sd') + '"]'); if (w && i) w.hidden = !(w.dataset.ab || i.value !== i.defaultValue || d.value !== d.defaultValue); });
+    }
+    function fiVazio() {   // o próximo campo vazio depois de onde a pessoa está; no fim, volta ao primeiro
+      var l = [].filter.call(f.querySelectorAll('.sup-f[data-vz] [data-sf]'), function (i) { return !i.value.trim(); }), ae = document.activeElement, de = ae && ae.closest && f.contains(ae) && ae.closest('.sup-f') || fiUlt, p;
+      if (!l.length) { api.toast('Nenhum campo vazio nesta ficha.', 3000); return; }
+      p = l.filter(function (i) { return de && de.isConnected && !de.contains(i) && de.compareDocumentPosition(i) & 4; })[0] || l[0]; fiUlt = p.closest('.sup-f');
+      p.focus({ preventScroll: true }); fiUlt.scrollIntoView({ block: 'center' });
+    }
+    var fiUlt = null;
     function ficha(c) {
       if (!c) return tit('Ficha', 'Contrato não encontrado.');
       msCarrega();   // (Neon, 6ª) o "vale desde" parte da medição em montagem
-      var ed = api.pode(), cs = camposDe(c);
+      var ed = api.pode(), cs = camposDe(c), ch = cheios(c), nVz = ch.t - ch.n, conta = CAMPOS.concat(api.conserva(c) ? KMREL : []);
       var campos = cs.map(function (x) {
         var h = hist(c, x[0]), at = h.length ? h[h.length - 1] : null, ant = h.slice(0, -1).reverse();
         var id = 'sf-' + x[0], nT = fiNt(c, x[0]);
-        return '<div class="sup-f"><label for="' + id + '">' + esc(x[1]) + '</label>' +
+        return '<div class="sup-f"' + (conta.indexOf(x) >= 0 && !fiCheio(c, x[0]) ? ' data-vz="1"' : '') + '><div class="sup-f-t"><label for="' + id + '">' + esc(x[1]) + '</label>' + fiNtBt(c, x, nT, ed) + '</div>' +
           (ed ? '<input id="' + id + '" data-sf="' + x[0] + '" type="text" value="' + esc(at ? at.v : '') + '" placeholder="' + esc(valSiac(c, x[0]) ? 'SIAC: ' + valSiac(c, x[0]) : (x[2] || '')) + '" autocomplete="off">' +
-            '<span class="sup-desde"><label>vale desde <input type="date" data-sd="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '"></label></span>'
+            '<span class="sup-desde" hidden><label>vale desde <input type="date" data-sd="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '"></label></span>'
             : '<b>' + (at && at.v ? esc(at.v) : valSiac(c, x[0]) ? esc(valSiac(c, x[0])) + ' <small class="sup-orig az">SIAC</small>' : nT ? '' : '<em class="sup-falta">a preencher</em>') + '</b>') + fiNtHtml(c, x, nT, ed) +
-          (at ? '<small class="sup-orig">' + esc((at.fonte || 'cadastro') + (at.desde ? ' · desde ' + dBr(at.desde) : '') + (at.por ? ' · ' + at.por : '')) + '</small>' : '') +
+          (at ? '<small class="sup-orig">' + esc((at.fonte || 'cadastro') + (at.desde ? ' · desde ' + dBr(at.desde) : '') + (at.por ? ' · ' + at.por : '')) + (ed && at.v ? ' <button type="button" class="sup-lnk" data-s="fi-data" data-k="' + x[0] + '" aria-label="' + (at.desde ? 'Mudar' : 'Pôr') + ' a data de ' + esc(x[1]) + '">' + (at.desde ? 'mudar' : 'pôr') + ' a data</button>' : '') + '</small>' : '') +
           (function () {   // v370: o valor da ficha do SIAC; vale quando o campo está vazio
             var sv = valSiac(c, x[0]), dg = at ? String(at.v || '').trim() : '';
             if (!sv) return '';
@@ -6116,9 +6172,10 @@
       }).join('');
       var prev = api.conserva(c) ? '<div class="sup-prev"><b>Como o km sai no relatório</b><p>' + esc(kmTexto(c)) + '</p></div>' : '';
       prev += c.id === 'ct-393' ? '' : fiProdsHtml(c, ed);
-      return tit(api.ctNome(c) + ' · ficha', esc(api.ctNumero(c) + ' · ' + tipoTxt(c)), '<button type="button" class="btn" data-s="pg" data-v="fichas">‹ Fichas</button>') +
-        '<h4 class="sup-sub">Do SIAC, já no site</h4>' + siacHtml(c) +
-        '<h4 class="sup-sub">Do cadastro</h4>' + (ed ? '<p class="sup-nota">Mudou de verdade (novo fiscal, aditivo, ART nova)? Troque o valor e a data em "vale desde": o anterior fica no histórico. Só corrigindo um erro de digitação? Troque o valor e deixe a data como está.</p>' : '') +
+      var ls = lista(), ix = ls.map(function (y) { return y.id; }).indexOf(c.id), viz = function (o, an) { return o ? '<button type="button" class="btn" data-s="pg" data-v="ficha:' + esc(o.id) + '" aria-label="Ficha do ' + esc(api.ctNumero(o) || api.ctNome(o)) + '">' + (an ? '‹ ' : '') + esc(n3(o) || api.ctNome(o)) + (an ? '' : ' ›') + '</button>' : ''; };
+      var bts = '<button type="button" class="btn" data-s="pg" data-v="fichas">‹ Fichas dos contratos</button>' + (ix < 0 ? '' : viz(ls[ix - 1], 1) + viz(ls[ix + 1])) + (ed && nVz ? '<button type="button" class="btn" data-s="fi-vazio">Ir ao próximo vazio</button>' : '');
+      return tit(api.ctNome(c) + ' · ficha', esc(api.ctNumero(c) + ' · ' + tipoTxt(c)) + ' · ' + (nVz ? nVz + (nVz === 1 ? ' campo vazio' : ' campos vazios') : 'ficha completa'), '<div class="sup-hb">' + bts + '</div>') + siacHtml(c) +
+        '<h4 class="sup-sub">Do cadastro</h4>' + (ed ? comoF('ficha', ['<b>Mudou de verdade</b> (novo fiscal, aditivo, ART nova)? Troque o valor e a data em "vale desde", que aparece quando você muda o campo: o anterior fica no histórico.', '<b>Só corrigindo um erro de digitação?</b> Troque o valor e deixe a data como está.', '<b>O contrato não tem aquele dado?</b> Toque em "não tem", no canto do campo.']) : '') +
         '<div class="sup-grid">' + campos + '</div>' + prev +
         (ed ? '<div class="sup-pe"><span class="sup-st" role="status"></span><button type="button" class="btn" data-s="pg" data-v="fichas">Cancelar</button><button type="button" class="btn primary" data-s="gravar" data-cid="' + esc(c.id) + '">Salvar a ficha</button></div>' : '');
     }
@@ -6132,7 +6189,12 @@
         return SupNT.painel({ pre: 'fi-nao', nome: /^[A-ZÀ-Ú]{2}/.test(x[1]) ? x[1] : x[1].charAt(0).toLowerCase() + x[1].slice(1), modo: fiAb.m, txt: tx, sug: !!fr && tx === fr, ef: { sai: [], muda: [] }, off: false, id: at, campo: 'data-fin="' + k + '"', ex: so ? 'A frase fica na ficha.' : 'A frase sai na linha da tabela.', ti: so ? 'O campo deixa de ser cobrado.' : k === 'fiscal' || k === 'resp' || k === 'dataBase' || k === 'iniVig' ? 'A linha some. Nos quadros com vários dados na mesma linha, sai um traço.' : 'A linha some da tabela.', nota: ' Vale todo mês, até alguém mudar.', notaTi: 'Vale todo mês, até alguém mudar.' });
       }
       if (nT) return '<div class="snt-l"><span class="snt-f">não tem · ' + (nT.nt === 'ti' ? 'tirado' : 'explicado') + '</span>' + (nT.nt === 'ex' ? '<p>' + esc(nT.txt) + '</p>' : so ? '<p>O campo não é cobrado.</p>' : '<p>A linha não sai nas tabelas.</p>') + (ed ? '<button type="button" class="btn small" data-s="fi-nao-abre" data-nt="' + nT.nt + '" ' + at + '>Mudar</button><button type="button" class="btn small" data-s="fi-nao-pede" ' + at + '>Voltar a pedir</button>' : '') + '</div>';
-      return ed && !String(val(c, k) || '').trim() ? '<div class="snt-l"><button type="button" class="btn small" data-s="fi-nao-abre" ' + at + '>Não tem</button></div>' : '';
+      return '';
+    }
+    // v483: o "não tem" fica no canto do campo; as mesmas condições de antes
+    function fiNtBt(c, x, nT, ed) {
+      var k = x[0]; if (!ed || nT || FI_NT[k] == null || fiFixo(c, k) || String(val(c, k) || '').trim() || (fiAb && fiAb.id === c.id + '|' + k)) return '';
+      return '<button type="button" class="sup-lnk" data-s="fi-nao-abre" data-cid="' + esc(c.id) + '" data-k="' + k + '" aria-label="Não tem: ' + esc(x[1]) + '">não tem</button>';
     }
     function fiNtToque(a, b) {
       var cid = b.getAttribute('data-cid'), k = b.getAttribute('data-k'), c = ctX(cid), ta = f.querySelector('[data-fin="' + k + '"]'), id = cid + '|' + k; if (!c || !api.pode()) return;
@@ -6294,6 +6356,24 @@
       if (!assin) return assinErr ? '<span class="sup-sel cin">não lida</span>' : '<span class="sup-cinza">…</span>';
       return assin[id] ? '<span class="sup-sel ok">com imagem</span>' : '<span class="sup-sel lar">sem imagem</span>';
     }
+    // v483 (prancha PcEquipe): a busca só esconde linhas; não redesenha (o cursor fica onde está) e não muda o número de cada pessoa
+    var eqF = { q: '', emp: '', as: '' }, eqAb = '';
+    function eqPassa(d) { return (!eqF.q || zSemAc(eqF.q).split(/\s+/).every(function (t) { return d.q.indexOf(t) >= 0; })) && (!eqF.emp || d.emp === eqF.emp) && (!eqF.as || !assin || d.as === eqF.as); }
+    function eqDe(p) { return { q: zSemAc([p.nome, p.local, p.funcao].filter(Boolean).join(' ')), emp: p.empresa || '', as: assin && assin[p.id] ? 'com' : 'sem' }; }
+    function eqTemF() { return !!(eqF.q.trim() || eqF.emp || eqF.as); }
+    function eqFiltra() {
+      var e = eqT(), por = {}, n = 0; e.pessoas.forEach(function (p) { por[p.id] = eqPassa(eqDe(p)); if (por[p.id]) n++; });
+      [].forEach.call(f.querySelectorAll('[data-eqp-l]'), function (x) { x.hidden = !por[x.getAttribute('data-eqp-l')]; });
+      [].forEach.call(f.querySelectorAll('.sup-eq-g:not(.fixa)'), function (g) { g.hidden = ![].some.call(g.querySelectorAll('[data-eqp-l]'), function (x) { return !x.hidden; }); });
+      var r = f.querySelector('.sup-eq-r'); if (r) { r.hidden = !eqTemF(); r.firstChild.textContent = n ? 'Mostrando ' + n + ' de ' + e.pessoas.length + '. ' : 'Nenhuma pessoa com esse filtro. '; }
+    }
+    function eqBarra(e, nCom) {
+      var sel = function (k, r, l, off) { var v = l.filter(function (x) { return x[0] === eqF[k]; })[0] || l[0]; return '<label class="bf-p"><span class="bf-t"><span class="bf-r">' + r + '</span><span class="bf-v">' + v[1] + '</span></span><i class="bf-s"></i><select class="bf-sel" data-eqf="' + k + '" aria-label="' + r + '"' + (off ? ' disabled' : '') + '>' + l.map(function (x) { return '<option value="' + x[0] + '"' + (x[0] === eqF[k] ? ' selected' : '') + '>' + x[1] + '</option>'; }).join('') + '</select></label>'; };
+      return '<div class="bf cheia sup-eq-bf"><label class="bf-p fl"><span class="bf-t" style="flex:1"><span class="bf-r">Buscar pessoa</span><input class="bf-in" type="search" data-eqf="q" value="' + esc(eqF.q) + '" placeholder="Nome ou função" aria-label="Buscar pessoa pelo nome ou função"></span></label>' +
+        sel('emp', 'Empresa', [['', 'Todas'], ['magna', 'Magna'], ['enecon', 'Enecon']]) + sel('as', 'Assinatura', [['', 'Todas'], ['com', 'Com imagem'], ['sem', 'Sem imagem']], !assin) +
+        '<span class="bf-p sup-eq-n">' + (nCom != null ? nCom + ' de ' + e.pessoas.length + ' com assinatura' : assinErr ? 'assinaturas sem conferir' : 'lendo as assinaturas…') + '</span></div>' +
+        '<p class="sup-nota sup-eq-r"' + (eqTemF() ? '' : ' hidden') + '><span>' + (function () { var n = e.pessoas.filter(function (p) { return eqPassa(eqDe(p)); }).length; return n ? 'Mostrando ' + n + ' de ' + e.pessoas.length + '. ' : 'Nenhuma pessoa com esse filtro. '; })() + '</span><button type="button" class="sup-lnk" data-s="eq-limpa">Limpar</button></p>';
+    }
     function equipe() {
       var e = eqT(), ed = !!eqR, adm = api.admin && api.admin(), cods = codigos(e);
       msCarrega();
@@ -6301,14 +6381,23 @@
       carregaAssin();
       var nComImg = assin ? e.pessoas.filter(function (p) { return assin[p.id]; }).length : null;
       var bts = ed ? '' : (api.pode() ? '<button type="button" class="btn" data-s="eq-ed">Editar a equipe</button>' : '');
+      var asBts = function (p) {   // v483: "Enviar" parecia mandar algo para alguém
+        var tem = assin && assin[p.id];
+        return '<span class="sup-as"><label class="btn small">' + (tem ? 'Trocar' : 'Pôr a assinatura') + '<input type="file" accept="image/png,image/jpeg" data-assin-up="' + esc(p.id) + '" aria-label="' + (tem ? 'Trocar' : 'Pôr') + ' a assinatura de ' + esc(p.nome) + '" hidden></label>' +
+          (tem ? '<button type="button" class="btn small" data-s="as-ver" data-p="' + esc(p.id) + '">Ver</button><button type="button" class="btn small" data-s="as-rm" data-p="' + esc(p.id) + '">Apagar</button>' : '') + '</span>';
+      };
+      var cartao = function (p) {   // v483 (prancha CelEquipe): no celular, um cartão por pessoa; o Administrador toca para pôr, ver ou apagar a assinatura
+        var pr = prodsDe(e, p.id), emp = p.empresa === 'enecon' ? 'Enecon' : p.empresa === 'magna' ? 'Magna' : '', ab = adm && eqAb === p.id, d = [[p.local, p.funcao].filter(Boolean).join(', '), emp, pr.length ? 'DIP ' + pr.join(', ') : 'nenhuma DIP'].filter(Boolean).join(' · ');
+        var m = '<span><b>' + esc(p.nome) + '</b><small>' + esc(d) + '</small></span>' + assinSel(p.id);
+        return '<li data-eqp-l="' + esc(p.id) + '"' + (eqPassa(eqDe(p)) ? '' : ' hidden') + '>' + (adm ? '<button type="button" class="cad-b" data-s="eq-abre" data-p="' + esc(p.id) + '" aria-expanded="' + ab + '">' + m + '<i aria-hidden="true">' + (ab ? '⌄' : '›') + '</i></button>' + (ab ? asBts(p) : '') : '<div class="cad-b">' + m + '</div>') + '</li>';
+      };
       var linha = function (p, i) {
         var pr = prodsDe(e, p.id);
         if (!ed) {
           var emp = p.empresa === 'enecon' ? 'Enecon' : p.empresa === 'magna' ? 'Magna' : '';
-          return '<tr><td class="n">' + (i + 1) + '</td><td><b>' + esc(p.nome) + '</b>' + (p.campo ? '<small>' + esc([p.local, p.funcao].filter(Boolean).join(' · ')) + '</small>' : '') + (emp ? '<small class="sup-cel">' + esc(emp) + '</small>' : '') + '</td>' +
+          return '<tr data-eqp-l="' + esc(p.id) + '"' + (eqPassa(eqDe(p)) ? '' : ' hidden') + '><td class="n">' + (i + 1) + '</td><td><b>' + esc(p.nome) + '</b>' + (p.campo ? '<small>' + esc([p.local, p.funcao].filter(Boolean).join(' · ')) + '</small>' : '') + (emp ? '<small class="sup-cel">' + esc(emp) + '</small>' : '') + '</td>' +
             '<td>' + esc(p.empresa === 'enecon' ? 'Enecon' : p.empresa === 'magna' ? 'Magna' : '—') + '</td><td>' + (pr.length ? esc(pr.join(', ')) : '<span class="sup-cinza">nenhuma</span>') + '</td>' +
-            '<td>' + assinSel(p.id) + (adm ? '<span class="sup-as"><label class="btn small">Enviar<input type="file" accept="image/png,image/jpeg" data-assin-up="' + esc(p.id) + '" hidden></label>' +
-              (assin && assin[p.id] ? '<button type="button" class="btn small" data-s="as-ver" data-p="' + esc(p.id) + '">Ver</button><button type="button" class="btn small" data-s="as-rm" data-p="' + esc(p.id) + '">Apagar</button>' : '') + '</span>' : '') + '</td></tr>';
+            '<td>' + assinSel(p.id) + (adm ? asBts(p) : '') + '</td></tr>';
         }
         return '<tr><td class="n">' + (i + 1) + '</td><td><input type="text" data-eq="nome" data-i="' + i + '" value="' + esc(p.nome) + '" aria-label="Nome"></td>' +
           '<td><select data-eq="empresa" data-i="' + i + '" aria-label="Empresa"><option value="magna"' + (p.empresa === 'magna' ? ' selected' : '') + '>Magna</option><option value="enecon"' + (p.empresa === 'enecon' ? ' selected' : '') + '>Enecon</option></select></td>' +
@@ -6317,11 +6406,11 @@
           '<td><div class="sup-prods">' + cods.map(function (k) { return '<label><input type="checkbox" data-eqp="' + esc(k) + '" data-i="' + i + '"' + (pr.indexOf(k) >= 0 ? ' checked' : '') + '>' + esc(k) + '</label>'; }).join('') + '</div></td>' +
           '<td><button type="button" class="btn small" data-s="eq-rm" data-i="' + i + '">Tirar</button></td></tr>';
       };
-      var tabela = function (l, off) { return '<div class="sup-tab sup-eq"><table><thead><tr><th class="n">Nº</th><th>Nome</th><th>Empresa</th><th>' + (ed ? 'Equipe de campo' : 'DIPs (produtos)') + '</th>' + (ed ? '<th>DIPs (produtos)</th>' : '') + '<th>' + (ed ? '' : 'Assinatura') + '</th></tr></thead><tbody>' + l.map(function (p, i) { return linha(p, off + i); }).join('') + '</tbody></table></div>'; };
+      var tabela = function (l, off) { return '<div class="sup-tab sup-eq cad-pc"><table><thead><tr><th class="n">Nº</th><th>Nome</th><th>Empresa</th><th>' + (ed ? 'Equipe de campo' : 'DIPs (produtos)') + '</th>' + (ed ? '<th>DIPs (produtos)</th>' : '') + '<th>' + (ed ? '' : 'Assinatura') + '</th></tr></thead><tbody>' + l.map(function (p, i) { return linha(p, off + i); }).join('') + '</tbody></table></div>'; };
       // fora da edição, a equipe de campo primeiro
-      var corpoP = ed ? '' :
-        '<h4 class="sup-sub">Equipe de campo (Produto 01, item 2.4)</h4>' + tabela(e.pessoas.filter(function (p) { return p.campo; }), 0) +
-        '<h4 class="sup-sub">Outras pessoas que assinam DIP</h4>' + tabela(e.pessoas.filter(function (p) { return !p.campo; }), e.pessoas.filter(function (p) { return p.campo; }).length);
+      var grupo = function (t, l, off, bar) { return !l.length ? bar || '' : '<section class="sup-eq-g' + (bar ? ' fixa' : '') + '"' + (bar || l.some(function (p) { return eqPassa(eqDe(p)); }) ? '' : ' hidden') + '><h4 class="sup-sub">' + t + '</h4>' + (bar || '') + '<ul class="cad-l">' + l.map(cartao).join('') + '</ul>' + tabela(l, off) + '</section>'; };
+      var deC = e.pessoas.filter(function (p) { return p.campo; });
+      var corpoP = ed ? '' : grupo('Equipe de campo (Produto 01, item 2.4)', deC, 0, eqBarra(e, nComImg)) + grupo('Outras pessoas que assinam DIP', e.pessoas.filter(function (p) { return !p.campo; }), deC.length);
       if (ed) {   // na edição a tabela é uma só: a linha i é e.pessoas[i]
         corpoP = '<div class="sup-tab sup-eq ed"><table><thead><tr><th class="n">Nº</th><th>Nome</th><th>Empresa</th><th>Equipe de campo</th><th>DIPs (produtos)</th><th></th></tr></thead><tbody>' +
           e.pessoas.map(function (p, i) { return linha(p, i); }).join('') + '</tbody></table></div><div><button type="button" class="btn" data-s="eq-add">+ Pessoa</button></div>';
@@ -6344,8 +6433,8 @@
         }).join('') + '</div>' +
         (dipVer && pessoa(e, dipVer.p) ? '<div class="sup-dipv"><div class="sup-dipv-h"><b>DIP · ' + esc(pessoa(e, dipVer.p).nome) + ' · ' + esc(dipVer.prod) + '</b><button type="button" class="btn small" data-s="dip-x">Fechar</button></div>' +
           '<style>' + DIP_CSS + '</style><div class="sup-dipv-pg"><div class="sup-dipv-esc">' + dipHtml(e, pessoa(e, dipVer.p), dipVer.prod, adm ? imgs[dipVer.p] : null) + '</div></div></div>' : '');
-      return tit('Equipe e DIPs', 'As pessoas do contrato 393, a empresa de cada uma e em que produtos assinam a Declaração Individual de Participação. ' +
-          (e.fonte ? 'Base: ' + esc(e.fonte) + '. ' : '') + (nComImg != null ? nComImg + ' de ' + e.pessoas.length + ' com a imagem da assinatura.' : ''), bts) +
+      return tit('Equipe e DIPs', '', bts && '<div class="sup-hb cad-hb">' + bts + '</div>', '', comoF('equipe', ['As pessoas do contrato 393, a empresa de cada uma e em que produtos assinam a Declaração Individual de Participação (DIP).', e.fonte ? 'Base: ' + esc(e.fonte) + '.' : '',
+          adm ? '<b>Pôr a assinatura:</b> escolha a imagem (PNG ou JPG). Ela fica guardada e entra nas DIPs e nos relatórios.' : 'A imagem da assinatura só o Administrador vê e troca.'])) +
         (assinErr ? '<p class="sup-nota sup-falta sup-imp">' + esc(assinErr) + ' <button type="button" class="btn small" data-s="as-rele">Tentar de novo</button></p>' : '') +
         (!e.pessoas.length && !ed ? '<p class="sup-nota">Nenhuma pessoa cadastrada ainda.</p>' : corpoP) +
         '<h4 class="sup-sub">Equipamentos da supervisora</h4>' + eqp + dips +
@@ -6490,6 +6579,8 @@
       if (a === 'dip') { if (api.admin && api.admin()) assinVer(b.dataset.p, b.dataset.prod); else { dipVer = { p: b.dataset.p, prod: b.dataset.prod }; desenha('manter'); } return; }
       if (a === 'dip-x') { dipVer = null; desenha('manter'); return; }
       if (a === 'dip-imp') { dipImprimir(); return; }
+      if (a === 'eq-limpa') { eqF = { q: '', emp: '', as: '' }; desenha('manter'); var qL = f.querySelector('[data-eqf="q"]'); if (qL) qL.focus({ preventScroll: true }); return; }   // v483
+      if (a === 'eq-abre') { var pA = b.getAttribute('data-p'); eqAb = eqAb === pA ? '' : pA; desenha('manter'); var bA = f.querySelector('[data-s="eq-abre"][data-p="' + pA + '"]'); if (bA) bA.focus({ preventScroll: true }); return; }
       if (a === 'as-rele') { assinErr = ''; carregaAssin(true); desenha('manter'); return; }   // v394 (N23)
       if (a === 'as-ver') { assinVer(b.dataset.p); return; }
       if (a === 'as-rm') { assinApagar(b.dataset.p); return; }
@@ -7490,12 +7581,12 @@
       var r = mesRow(cid, mesSel), ed = !!mesR, d = ed ? mesR : r ? r.dados || {} : null, c = ct(cid), ks = partesPg(tipo, cid);
       var bts = tipo === 'aval' && !ed && !anxCel() ? '<button type="button" class="btn" data-s="nt-todos">Os contratos juntos</button>' : '';
       if (tipo !== 'siac' && pode && mesRows && ctsPg(tipo).some(function (x) { return !comecouEm(x, mesSel) && comecouEm(x, mesAntDe(x, mesSel)); }))
-        bts += '<button type="button" class="btn" data-s="mes-comeca"' + (mesGrav ? ' disabled' : '') + '>Começar ' + esc(mesNome(mesSel)) + ' (copia ' + esc(mesNome(antG, true)) + ')</button>';
+        bts += '<button type="button" class="btn" data-s="mes-comeca"' + (mesGrav ? ' disabled' : '') + '>Começar todos os contratos (copia ' + esc(mesNome(antG, true)) + ')</button>';
       if (tipo === 'constr' && !ed && pode && d && d.equipe && !d.equipe.conf) bts += '<button type="button" class="btn primary" data-s="mes-conf" data-k="equipe" data-cid="' + esc(cid) + '">Sem mudança neste mês</button>';
       if (tipo !== 'siac' && !ed && pode && comecou(cid, d) && ks.length) bts += '<button type="button" class="btn' + (tipo === 'constr' && d && d.equipe && !d.equipe.conf ? '' : ' primary') + '" data-s="mes-ed" data-cid="' + esc(cid) + '">Editar</button>';
       if (tipo === 'siac' && pode && !ed && mesRows) bts += '<label class="btn primary sup-up"' + (chGrav ? ' aria-disabled="true"' : '') + '>' + (chGrav ? 'Importando…' : 'Importar arquivo do SIAC') +
         '<input type="file" multiple accept=".xlsx" data-chuva-up="' + esc(cid) + '"' + (chGrav ? ' disabled' : '') + '></label>';
-      var cab = tit(info[0] + ' · ' + mesNome(mesSel), info[1], bts) + mesNav() + lst;
+      var cab = (tipo === 'textos' ? tit(info[0], '', bts, '', comoF('textos', info[1].split('. ').map(function (x, i, l) { return i < l.length - 1 ? x + '.' : x; }))) : tit(info[0] + ' · ' + mesNome(mesSel), info[1], bts)) + mesNav() + lst;
       if (!mesRows) return cab + '<p class="sup-nota">' + mesEspera('Lendo os meses…') + '</p>';
       var sub = '<div class="sup-ctsub"><b>' + esc(ctRot(cid)) + '</b><span>' + esc([c ? String(c.executora || '').split(' (')[0] : '', mesMed(mesSel) + 'ª medição'].filter(Boolean).join(' · ')) +
         (r && r.por ? ' · salvo por ' + esc(r.por) + (r.em ? ' em ' + esc(dBr(String(r.em))) : '') : '') + '</span></div>';
@@ -7503,7 +7594,7 @@
       if (tipo === 'siac') corpoP = chuvaSecao(cid, d, true) + siacArqs();   // v373 (F1, Neon): sem a tabela de previsto repetida
       else if (!ks.length) corpoP = '<p class="sup-nota">' + esc(ctRot(cid)) + ' não tem avaliação, check list nem texto de serviços nos relatórios deste mês (veja a ficha · Produtos e vigência).</p>';
       else if (!ed && !comecou(cid, d)) corpoP = (tipo === 'textos' ? seiHtml(cid) : '') + '<p class="sup-nota">Este mês ainda não começou para este contrato.</p>' + (pode ? '<div class="sup-mesbts">' +
-          (comecouEm(cid, ant) ? '<button type="button" class="btn primary" data-s="mes-comeca1" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Começar copiando ' + esc(mesNome(ant)) + '</button>' : '') +
+          (comecouEm(cid, ant) ? '<button type="button" class="btn primary" data-s="mes-comeca1" data-cid="' + esc(cid) + '"' + (mesGrav ? ' disabled' : '') + '>Começar só o ' + esc(n3(ct(cid) || {}) || ctRot(cid)) + ' (copia ' + esc(mesNome(ant, true)) + ')</button>' : '') +
           '<button type="button" class="btn" data-s="mes-novo">Começar em branco</button></div>' : '');
       else {
         if (tipo === 'aval') corpoP += '<div class="sup-seg" role="group" aria-label="Avaliação ou check list">' + AV_TABS.map(function (x) {
@@ -10366,7 +10457,7 @@
       return tit('OAEs · P09 e P14A', 'Carregando…');
     }
     function oaCtx() {
-      return { api: api, esc: esc, tit: tit, erroTxt: erroTxt, histHtml: histHtml, pg: function () { return pg; },
+      return { api: api, esc: esc, tit: tit, comoF: comoF, erroTxt: erroTxt, histHtml: histHtml, pg: function () { return pg; },
         histLimpa: function (a, k) { histCk(); delete histC[a + '|' + k]; },
         erroOae: function (e) { var m = e && e.message ? String(e.message) : ''; return /conflito/.test(m) ? 'outra pessoa salvou esta OAE antes' : erroTxt(e); },
         redesenha: function () { if (f && f.isConnected && pg.indexOf('oae') === 0) desenha('manter'); },
@@ -10461,7 +10552,7 @@
       });
       return r;
     }
-    function camposDevolve(r) { r.forEach(function (m) { var l = f && f.querySelectorAll(m[0]); if (!l || l.length !== 1) return; if (m[1] === 'c') l[0].checked = m[2]; else if (l[0].tagName !== 'SELECT' || Array.prototype.some.call(l[0].options, function (o) { return o.value === m[2]; })) l[0].value = m[2]; if (m[3]) l[0].dataset.mexeu = m[3]; }); }
+    function camposDevolve(r) { r.forEach(function (m) { var l = f && f.querySelectorAll(m[0]); if (!l || l.length !== 1) return; if (m[1] === 'c') l[0].checked = m[2]; else if (l[0].tagName !== 'SELECT' || Array.prototype.some.call(l[0].options, function (o) { return o.value === m[2]; })) l[0].value = m[2]; if (m[3]) l[0].dataset.mexeu = m[3]; }); fiDesde(); }
     function focoChave(el, raiz) {   // só serve um seletor que ache um campo só
       var q = function (v) { return String(v).replace(/["\\]/g, '\\$&'); }, t = el.tagName.toLowerCase(), c = [];
       if (el.id) c.push('#' + (window.CSS && CSS.escape ? CSS.escape(el.id) : el.id));
@@ -10480,6 +10571,7 @@
       if (rpPg() && foco === 'manter' && (compoe || Date.now() - tecla < 700) && document.activeElement && (document.activeElement.hasAttribute('data-pq') || document.activeElement.hasAttribute('data-aj'))) {   // leitura por trás no meio da digitação: espera a pessoa parar (o acento pela metade se perderia)
         clearTimeout(teclaT); teclaT = setTimeout(function () { if (rpPg()) desenha('manter'); }, 750); return;
       }
+      if (pg === 'art' && foco === 'manter' && document.activeElement && document.activeElement.type === 'date' && Date.now() - tecla < 1500) { clearTimeout(teclaT); teclaT = setTimeout(function () { if (pg === 'art') desenha('manter'); }, 1600); return; }   // v483: a data pela metade se perderia
       clearTimeout(teclaT); tecla = 0;
       dedoFica = false;
       anxSess();   // (Sol, 16ª rodada) trocou a pessoa: o que a anterior montou some antes de qualquer página ler
@@ -10504,7 +10596,10 @@
       var raF = raMais && pg === 'anx' && ae && ae.closest && f.contains(ae) && ae.closest('.sup-mais');   // v481
       var rbY = foco === 'manter' ? (f.querySelector('.sup-rb-col') || {}).scrollTop || 0 : 0;   // v482
       var paV = foco === 'manter' && f.querySelector('.sup-pap'), paY = paV ? paV.scrollTop : 0, paK = paV && paV.getAttribute('data-k');
+      var arG = pg === 'art' && foco === 'manter' ? artGuarda('[data-af],[data-ce],[data-cv]') : [];   // v483: a leitura do Drive que chega por trás não apaga o que foi digitado
       f.innerHTML = html();
+      arG.forEach(function (x) { var i = f.querySelector('[' + x[0] + '="' + x[1] + '"]'); if (!i) return; if (i.value !== x[2]) { i.value = x[2]; i.dataset.mexeu = '1'; sujo = true; } });
+      if (arG.length && sujo) [['.sup-st-af', '[data-af]'], ['.sup-st-cert', '[data-ce],[data-cv]']].forEach(function (x) { var e9 = f.querySelector(x[0]); if (e9 && [].some.call(f.querySelectorAll(x[1]), function (i) { return i.dataset.mexeu; })) e9.textContent = 'Mudanças não salvas'; });
       var rbC = f.querySelector('.sup-rb-col.alta'), rbO = rbC && rbC.querySelector('.on'); if (rbC) { if (rbY) rbC.scrollTop = rbY; else if (rbO && rbO.offsetTop + rbO.offsetHeight > rbC.scrollTop + rbC.clientHeight) rbC.scrollTop = rbO.offsetTop - 60; }   // o item aberto aparece na lista
       var paN = paY && f.querySelector('.sup-pap'); if (paN && paN.getAttribute('data-k') === paK) paN.scrollTop = paY;
       var fcL = fcY && f.querySelector('.sup-fq-l'); if (fcL) fcL.scrollTop = fcY;
@@ -10557,6 +10652,7 @@
       return 'Esta página tem mudanças não salvas. Sair sem salvar?';
     }
     function ir(v) {
+      var abA = /^art:(ct|sup|cert)$/.exec(v); if (abA) { v = 'art'; if (pg === 'art') { artAbre(abA[1]); return; } }   // v483: o atalho abre a aba dele
       // v383 (N14): tocar de novo na página aberta só volta ao alto; refazer a página apagava o que estava digitado
       if (v === 'medsup' && pg === v && msEq.on && !msGrav) { msEq.on = false; desenha(); return; }   // v455: o menu volta da comparação para a medição; o que mudou fica
       if (v === 'anx' && prAba) { prAba = false; if (pg === v) { desenha(); return; } }   // v456: o menu e os atalhos abrem a aba dos relatórios
@@ -10570,6 +10666,7 @@
       if (eqR && eqSujo && v !== pg && !window.confirm('A equipe tem mudanças não salvas. Sair sem salvar?')) return;
       if (v !== pg && !mesSai()) return;
       if (v !== pg && pg === 'medsup' && !msSai()) return;
+      if (v !== pg && v === 'art') artAb = abA ? abA[1] : 'ct'; if (v !== pg) eqAb = '';
       if (v !== pg) { ctSiac = false; eqR = null; eqSujo = false; dipVer = null; mesR = null; mesSujo = false; msEq.on = false; if (pg === 'medsup') msLarga(); }
       if (v !== pg && pg.indexOf('oae') === 0 && window.SupOaes) { if (!window.SupOaes.podeSair()) return; window.SupOaes.sai(); }   // v376
       ftAb = ''; ftMotAb = ''; ftMg++; fcAb = null; raMais = '';   // v441: a janela das fotos não volta sozinha
@@ -10664,6 +10761,10 @@
         if (ctNaTela()) { var af = document.activeElement; if (af && af !== b && f.contains(af) && /^(INPUT|TEXTAREA)$/.test(af.tagName)) af.blur(); ctSolta(); if (/^(ss-|mes-(parte|add|rm|grava)$)/.test(a)) ctPega(); }   // v448
         if (a === 'pg') { var cvA = ctVolta, pgA = pg; if (b.closest('.sup-nav, .sup-abas')) { dmVolta = false; ctVolta = ''; } else if (b.closest('.sup-ct1')) { ctVolta = cidAt(); vtPg = b.dataset.v; } else vtPg = ''; if (/^mes:/.test(b.dataset.v) && b.dataset.v !== pg) { ctVolta = ''; if (!ctNaTela()) ctIr(b.dataset.rola || '', !!b.dataset.rola); } if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) { ctVolta = cvA; return; } if (!relOcupado()) selMed(b.dataset.mes); } var ro = b.dataset.rola; ir(b.dataset.v); if (pg === pgA) ctVolta = cvA; if (ro && f) { var sc0 = f.querySelector('#supSec-' + ro), h40 = sc0 && sc0.querySelector('h4'); if (sc0) sc0.scrollIntoView({ block: 'start' }); if (h40) { h40.setAttribute('tabindex', '-1'); try { h40.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } } } }   // v434: o aviso do Painel abre já nos Textos do mês
         else if (a === 'gravar') gravar(b.dataset.cid);
+        else if (a === 'fi-vazio') fiVazio();   // v483
+        else if (a === 'fi-data') { var dF = f.querySelector('[data-sd="' + b.dataset.k + '"]'), wF = dF && dF.closest('.sup-desde'); if (wF) { wF.dataset.ab = '1'; wF.hidden = false; dF.focus(); } }
+        else if (a === 'fi-siac') { var mSi = camposMexidos(), qSi = [].map.call(f.querySelectorAll('.sup-pg [data-mexeu]'), function (i) { return focoChave(i, f); }).filter(Boolean); fiSi = !fiSi; desenha('manter'); camposDevolve(mSi); qSi.forEach(function (q) { var i = f.querySelector(q); if (i) i.dataset.mexeu = '1'; }); var bSi = f.querySelector('[data-s="fi-siac"]'); if (bSi) bSi.focus({ preventScroll: true }); }
+        else if (a === 'art-ab') artAbre(b.dataset.v);
         else if (a === 'fi-dem-t') { var mF = camposMexidos(), qF = [].map.call(f.querySelectorAll('[data-sp],[data-spd]'), function (i) { return i.dataset.mexeu ? (i.hasAttribute('data-sp') ? '[data-sp="' + i.getAttribute('data-sp') : '[data-spd="' + i.getAttribute('data-spd')) + '"]' : ''; }).filter(Boolean); fiDemT = true; desenha('manter'); camposDevolve(mF); qF.forEach(function (q) { var i = f.querySelector(q); if (i) i.dataset.mexeu = '1'; }); }   // v464
         else if (a === 'fi-usar') { var cF = ctX(b.dataset.cid), gF = cF && window.SupDem.sugereFicha(cF, TEC_CTS[cF.id] || ''); if (cF && gF && api.pode()) { fiDemT = false; ir('ficha:' + cF.id); if (pg === 'ficha:' + cF.id) { fiSug = { cid: cF.id, mes: gF.mes, dem: gF.dem }; desenha(); sujo = true; var sF = f.querySelector('.sup-st'); if (sF) sF.textContent = 'Sugestão marcada: confira e salve'; var xF = f.querySelector('[data-spd], [data-sp]'); if (xF) xF.closest('.sup-fprods').scrollIntoView({ block: 'center' }); } } }
         else if (a === 'cert-salvar') certSalvar();
@@ -10807,7 +10908,7 @@
         if (t.hasAttribute && t.hasAttribute('data-icm-up')) { var fi = t.files && t.files[0]; t.value = ''; icmImporta(fi); return; }
         if (t.hasAttribute && t.hasAttribute('data-me-xlsx')) { var fe = t.files && t.files[0]; t.value = ''; eqImporta(fe); return; }
         if (t.hasAttribute && t.hasAttribute('data-ms-xlsx')) { var fx = t.files && t.files[0]; t.value = ''; msExcel(Number(t.getAttribute('data-ms-xlsx')), fx); return; }
-        if (t.attributes && [].some.call(t.attributes, function (x) { return x.name.indexOf('data-pac-') === 0; })) { if (pacObj()) pacObj().muda(t); return; }   // v373 (F5)
+        if (t.attributes && [].some.call(t.attributes, function (x) { return x.name.indexOf('data-pac-') === 0; })) { if (pacObj()) { if (pg === 'art' && t.hasAttribute('data-pac-cert')) { var kA = t.getAttribute('data-pac-cert'); pacX.certDe(kA, (f.querySelector('[data-ce="' + kA + '"]') || {}).value || '', (f.querySelector('[data-cv="' + kA + '"]') || {}).value || '', function () { pacX.muda(t); }); } else pacObj().muda(t); } return; }   // v373 (F5)
         if (t.hasAttribute && t.hasAttribute('data-anx-pdf')) { raMenu(''); var fp = t.files && t.files[0]; t.value = ''; anxJunta(t.getAttribute('data-anx-pdf'), fp); return; }   // v372
         if (t.hasAttribute && t.hasAttribute('data-anx-ext')) { var rX = relRef(), iX = t.getAttribute('data-anx-ext'); if (rX && a2Entregue(rX.n)) api.toast('A ' + rX.n + 'ª já foi entregue: só leitura.', 5000); else anxEnviar('ext-' + iX, 'Produto ' + extCod(iX), t.files, { soPacote: true, n: Number(t.getAttribute('data-n')) }).then(function (okX) { if (okX) relDeEquipe(iX, rX); }); t.value = ''; return; }   // v463: não está em relatório do site: não derruba os PDFs finais
         if (t.hasAttribute && t.hasAttribute('data-anx-up')) { var rU = relRef(); if (rU && medEntregue(rU.n)) { api.toast('A ' + rU.n + 'ª já foi entregue: só leitura.', 5000); t.value = ''; return; } anxEnviar(t.getAttribute('data-anx-up'), t.getAttribute('data-anx-nome'), t.files); t.value = ''; return; }   // v370
@@ -10818,6 +10919,8 @@
         if (t.hasAttribute && t.hasAttribute('data-dc')) { dipCfg = dipCfg || cfgPadrao(); dipAuto = false; dipCfg[t.getAttribute('data-dc')] = t.value; if (dipVer) desenha('manter'); }
       });
       f.addEventListener('keydown', function (e) {
+        if (pg === 'art' && e.target.type === 'date') tecla = Date.now();   // v483
+        if (e.target.getAttribute && e.target.getAttribute('role') === 'tab' && e.target.getAttribute('data-s') === 'art-ab' && /^Arrow(Left|Right)$/.test(e.key)) { var tA = [].slice.call(f.querySelectorAll('[data-s="art-ab"]')), iA = (tA.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : tA.length - 1)) % tA.length; e.preventDefault(); artAbre(tA[iA].dataset.v); tA[iA].focus(); return; }
         // v410: o croqui em tela cheia: Esc sai dela (não fecha a Supervisão) e o Tab não vai para trás dela
         var cqC = f.querySelector('.sup-oa-cheia');
         if (cqC && e.key === 'Escape') { var cqB = cqC.querySelector('[data-s="oa-cq-cheia"]'); e.preventDefault(); e.stopPropagation(); if (cqB && window.SupOaes) window.SupOaes.acao(oaCtx(), 'oa-cq-cheia', cqB); return; }
@@ -10856,6 +10959,7 @@
         if (e.target.hasAttribute('data-pr-mot')) { if (window.SupProntosTela) window.SupProntosTela.campo(prCtx(), e.target); return; }   // v456
         if (e.target.hasAttribute('data-pac-ent')) { if (pacObj()) pacObj().muda(e.target); return; }   // v392 (N15): o processo SEI fica guardado a cada letra
         if (e.target.hasAttribute('data-oa')) { if (window.SupOaes) window.SupOaes.campo(oaCtx(), e.target); return; }   // v376
+        if (e.target.hasAttribute('data-eqf')) { eqF[e.target.getAttribute('data-eqf')] = e.target.value; if (e.target.tagName === 'SELECT') { var vF9 = e.target.parentNode.querySelector('.bf-v'); if (vF9) vF9.textContent = e.target.options[e.target.selectedIndex].text; } eqFiltra(); return; }   // v483
         if (e.target.hasAttribute('data-eq') && e.target.type !== 'checkbox' || e.target.hasAttribute('data-eqq')) { eqCampo(e.target); return; }
         if (e.target.hasAttribute('data-me') && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') || e.target.hasAttribute('data-mbd') || e.target.hasAttribute('data-mt') || e.target.hasAttribute('data-mtc') || e.target.hasAttribute('data-mtp')) { mesCampo(e.target); if (ctNaTela() && e.target.getAttribute('data-mt') === 'servicos') ctServPinta(); return; }
         if (e.target.hasAttribute('data-dmf')) { if (api.pode()) dmTela().campo(e.target, false); return; }   // v464: o formulário guarda cada letra
@@ -10870,7 +10974,7 @@
         if (e.target.checked && window.SupDem.D14[e.target.getAttribute('data-spd')]) Object.keys(window.SupDem.D14).forEach(function (k) { var i4 = f.querySelector('[data-spd="' + k + '"]'); if (i4 && i4 !== e.target) i4.checked = false; });   // v464
         if (e.target.hasAttribute('data-fin')) { if (fiAb) fiAb.txt = e.target.value; sujo = true; return; }   // v477
         if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd') || e.target.hasAttribute('data-sp') || e.target.hasAttribute('data-spd')) {
-          sujo = true;
+          sujo = true; if (e.target.hasAttribute('data-sf') || e.target.hasAttribute('data-sd')) fiDesde();
           var st = f.querySelector('.sup-st'); if (st) st.textContent = 'Mudanças não salvas';
           if (/^kmRel/.test(e.target.getAttribute('data-sf') || '')) {
             var c = ctX(pg.slice(6)), p = f.querySelector('.sup-prev p'), ki = f.querySelector('[data-sf="kmRelIni"]'), kf = f.querySelector('[data-sf="kmRelFim"]');
