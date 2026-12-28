@@ -250,7 +250,7 @@
           if (b.estado === 'lendo') return { lendo: 1 };
           if (b.estado !== 'ok') return { erro: 'o Drive da ' + (n - k) + 'ª não respondeu (' + (b.erro || 'erro') + '): tente de novo', envia: envia };   // (Sol, F5 1ª rodada) não pula para uma mais antiga
           var fa = X.anxDaSup(key, b.l);
-          if (fa.aviso) return { erro: fa.aviso, envia: envia };
+          if (fa.aviso) return { erro: fa.aviso, meio: 1, envia: envia };
           if (fa.length) return { arqs: fa, n: n - k, ant: 1, envia: envia, dono: s };
         }
       }

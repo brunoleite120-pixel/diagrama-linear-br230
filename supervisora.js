@@ -460,7 +460,7 @@
       [].forEach.call(f.querySelectorAll('[data-art-p]'), function (p) { p.hidden = p.getAttribute('data-art-p') !== v; });
       artIx();
     }
-    function artIx() { var ix = f && f.querySelector('.sup-ix'), on = ix && ix.querySelector('[aria-selected="true"]'); if (!on) return; var a = ix.getBoundingClientRect(), b = on.getBoundingClientRect(); if (b.left < a.left) ix.scrollLeft -= a.left - b.left + 24; else if (b.right > a.right) ix.scrollLeft += Math.min(b.right - a.right + 24, b.left - a.left); }
+    function artIx(so) { var ix = f && f.querySelector('.sup-ix'), on = ix && ix.querySelector('[aria-selected="true"]'); if (!on) return; var a = ix.getBoundingClientRect(), b = on.getBoundingClientRect(); if (so) return b.left >= a.left - 1 && b.right <= a.right + 1; if (b.left < a.left) ix.scrollLeft -= a.left - b.left + 24; else if (b.right > a.right) ix.scrollLeft += Math.min(b.right - a.right + 24, b.left - a.left); }
     var artPE = '';
     function artPdfs(n) {   // os PDFs das certidões, pela mesma leitura do Pacote; null = ainda carregando
       if (!n) return null; if (!pacObj()) { if (!pacPgEsp && !artPE) { pacPgEsp = true; pacCarrega().then(function () { pacPgEsp = false; if (pg === 'art' || pg === 'pacote') desenha('manter'); }, function (e) { pacPgEsp = false; artPE = (e && e.message) || 'erro'; if (pg === 'art') desenha('manter'); }); } return null; }
@@ -10599,17 +10599,21 @@
     }
     var dtUso = false, dtFica = false;   // v483: a data em uso (teclado ou calendário) em ART e certidões e na ficha
     function dtPg() { return pg === 'art' || pg.indexOf('ficha:') === 0; }
+    function dtSolta() {   // saiu da data: o que esperava entra, depois que o toque chegar ao botão. A ficha com mudança não salva não é refeita (a de ART devolve o digitado)
+      dtUso = false; if (!dtFica) return;
+      setTimeout(function () { if (!dtFica || dtUso || !f || !f.isConnected) return; dtFica = false; if (dtPg() && !(sujo && pg !== 'art')) desenha('manter', 1); }, 250);
+    }
     var tecla = 0, teclaT = 0, compoe = false;   // v449: a última letra digitada nas Perguntas do mês, e o acento em composição
     var desN = null, dedo = false, dedoFica = false, dedoT = 0;   // v449: nas Perguntas do mês, uma leitura por trás que chega com o dedo no botão espera ele sair (o toque se perdia)
     function dedoSai() { if (!dedo) return; dedo = false; if (dedoFica) { dedoFica = false; desenha('manter'); } }
-    function desenha(foco) {
+    function desenha(foco, solto) {
       if (!f || !f.isConnected) return;
       if (foco !== 'manter') dedo = false;
       if (dedo && (rpPg() || pg === 'anx' || fcAb)) { dedoFica = true; return; }
       if (rpPg() && foco === 'manter' && (compoe || Date.now() - tecla < 700) && document.activeElement && (document.activeElement.hasAttribute('data-pq') || document.activeElement.hasAttribute('data-aj'))) {   // leitura por trás no meio da digitação: espera a pessoa parar (o acento pela metade se perderia)
         clearTimeout(teclaT); teclaT = setTimeout(function () { if (rpPg()) desenha('manter'); }, 750); return;
       }
-      if (dtUso && dtPg() && foco === 'manter' && document.activeElement && document.activeElement.type === 'date' && f.contains(document.activeElement)) { dtFica = true; return; }   // v483: a data pela metade, ou o calendário aberto, se perderia
+      if (dtUso && !solto && dtPg() && foco === 'manter' && document.activeElement && document.activeElement.type === 'date' && f.contains(document.activeElement)) { dtFica = true; return; }   // v483: a data pela metade, ou o calendário aberto, se perderia
       dtUso = false; dtFica = false;
       clearTimeout(teclaT); tecla = 0;
       dedoFica = false;
@@ -10617,7 +10621,7 @@
       var pgEl = f.querySelector('.sup-pg'), y = pgEl ? pgEl.scrollTop : 0;
       // v400 (C11): a rolagem de lado das tabelas e da fileira das páginas volta como estava (antes ia para o começo a cada leitura)
       // (Astra, v400) cada tabela é reconhecida pelo que é (classe, 1ª linha e largura): outra tabela no mesmo lugar abre como abriria
-      if (pg === 'art') var ixX = foco === 'manter' && (f.querySelector('.sup-ix') || {}).scrollLeft || 0;   // v483
+      if (pg === 'art') var ixX = foco === 'manter' ? (f.querySelector('.sup-ix') || {}).scrollLeft || 0 : null, ixV = artIx(1);   // v483: a fileira só anda sozinha se a aba aberta já estava à vista
       var LADO = '.sup-nav, .sup-abas, .sup-tab, .sup-mes-g, .sup-pv-curva, .sup-rb-tab, .sup-mp-pn, .sup-dipv-pg, .sup-oa-svgw, .sup-oa-tira', lados = {};   // v410: o croqui ampliado e a faixa das fotos também
       var sigL = function (g) { var r = g.querySelector('tr'); return g.className + '|' + (g.getAttribute('data-k') || '') + '|' + (r ? r.textContent.replace(/\s+/g, ' ').slice(0, 200) : '') + '|' + g.scrollWidth; };
       if (foco === 'manter') Array.prototype.forEach.call(f.querySelectorAll(LADO), function (g) { var k = sigL(g); (lados[k] = lados[k] || []).push(g.scrollLeft); });
@@ -10639,7 +10643,7 @@
       var arG = pg === 'art' && foco === 'manter' ? artGuarda('[data-af],[data-ce],[data-cv]') : [];   // v483: a leitura do Drive que chega por trás não apaga o que foi digitado
       var arF = pg === 'art' && foco === 'manter' && ae && f.contains(ae) && ae.hasAttribute && ae.hasAttribute('data-s') && ae.closest('.sup-pg') ? ae.tagName.toLowerCase() + '[data-s="' + ae.getAttribute('data-s') + '"]' + (ae.hasAttribute('data-v') ? '[data-v="' + ae.getAttribute('data-v') + '"]' : '') : '';
       f.innerHTML = html();
-      if (pg === 'art') { var ixE = f.querySelector('.sup-ix'); if (ixE && ixX) ixE.scrollLeft = ixX; artIx(); }
+      if (pg === 'art') { var ixE = f.querySelector('.sup-ix'); if (ixE && ixX) ixE.scrollLeft = ixX; if (ixX == null || ixV) artIx(); }
       if (arF) { var arB = [].filter.call(f.querySelectorAll('.sup-pg ' + arF), function (z) { return !z.disabled && z.getClientRects().length; })[0]; if (arB) arB.focus({ preventScroll: true }); }
       arG.forEach(function (x) { var i = f.querySelector('[' + x[0] + '="' + x[1] + '"]'); if (!i) return; if (i.value !== x[2]) { i.value = x[2]; i.dataset.mexeu = '1'; sujo = true; } });
       if (arG.length && sujo) [['.sup-st-af', '[data-af]'], ['.sup-st-cert', '[data-ce],[data-cv]']].forEach(function (x) { var e9 = f.querySelector(x[0]); if (e9 && [].some.call(f.querySelectorAll(x[1]), function (i) { return i.dataset.mexeu; })) e9.textContent = 'Mudanças não salvas'; });
@@ -10682,6 +10686,7 @@
       // v384 (N13): gravando, nada se digita (a resposta do banco marcava como salvo o que chegou depois do envio)
       if ((msGrav && pg === 'medsup') || (mesGrav && (mesR || ctNaTela()))) [].forEach.call(f.querySelectorAll('.sup-pg input, .sup-pg select, .sup-pg textarea'), function (x) { if (!x.disabled) { x.disabled = true; x.setAttribute('data-trav-grav', '1'); } });
       if (mesGrav && ctNaTela()) [].forEach.call(f.querySelectorAll('.sup-ct-ib'), function (x) { x.disabled = true; });
+      dtUso = false;   // v483: o foco devolvido pelo site não é a pessoa usando a data; o toque ou a tecla dela é
     }
     // v383 (N14): a pergunta de sair sem salvar, a mesma para o menu, o ×, o Esc e o Voltar (antes faltavam páginas, como o Previsto)
     function sujoMsg() {
@@ -10783,10 +10788,14 @@
       dedo = false; dedoFica = false; tecla = 0; compoe = false; dtUso = false; dtFica = false;
       f.addEventListener('compositionstart', function () { compoe = true; }); f.addEventListener('compositionend', function () { compoe = false; }); f.addEventListener('focusout', function () { compoe = false; });
       f.addEventListener('focusin', function (e) { dtUso = dtPg() && e.target.type === 'date'; });
-      f.addEventListener('focusout', function (e) { if (!dtUso || e.target.type !== 'date') return; dtUso = false; setTimeout(function () { if (dtFica && !dtUso && f && f.isConnected) { dtFica = false; desenha('manter'); } }, 250); });   // espera o toque que tirou o foco chegar ao botão
+      f.addEventListener('focusout', function (e) { if (e.target.type === 'date' && document.activeElement !== e.target) dtSolta(); });   // o calendário do sistema pode tirar o foco da janela, com o campo ainda em uso
       f.addEventListener('click', function (e) {
         tecla = 0; compoe = false;   // o toque num botão responde na hora
-        if (e.target.type !== 'date') dtUso = false; else if (dtPg()) dtUso = true;
+        if (e.target.type !== 'date') dtSolta(); else if (dtPg()) dtUso = true;
+        if (pg === 'art' && e.target.type === 'file' && !e.target.__v) {   // a página foi refeita com a janela de escolher arquivo aberta: o PDF escolhido segue pela página de agora
+          var tF = e.target; tF.__v = 1;
+          tF.addEventListener('change', function () { var pF = f && pg === 'art' && !tF.isConnected && f.querySelector('.sup-pg'); if (!pF) return; tF.hidden = true; pF.appendChild(tF); tF.dispatchEvent(new Event('change', { bubbles: true })); });
+        }
         if (rpPg() && window.SupDadosMes && e.target.hasAttribute && e.target.hasAttribute('data-pq-up')) window.SupDadosMes.pqEscolhe(e.target, dmCtx);
       }, true);
       f.addEventListener('pointerdown', function (e) { if ((rpPg() || pg === 'anx' || fcAb) && e.target.closest && e.target.closest('.sup-pq button, .sup-pq label.btn, .sup-rp button, .sup-rp label.btn, .sup-fq button, .sup-ra-res button, .sup-ra-t button, .sup-ra-t label.btn')) { clearTimeout(dedoT); dedo = true; } }, true);
@@ -10967,6 +10976,7 @@
         if (t.hasAttribute && t.hasAttribute('data-dc')) { dipCfg = dipCfg || cfgPadrao(); dipAuto = false; dipCfg[t.getAttribute('data-dc')] = t.value; if (dipVer) desenha('manter'); }
       });
       f.addEventListener('keydown', function (e) {
+        if (e.target.type === 'date' && e.key !== 'Tab') dtUso = dtPg();
         if (e.target.getAttribute && e.target.getAttribute('role') === 'tab' && e.target.getAttribute('data-s') === 'art-ab' && /^Arrow(Left|Right)$/.test(e.key)) { var tA = [].slice.call(f.querySelectorAll('[data-s="art-ab"]')), iA = (tA.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : tA.length - 1)) % tA.length; e.preventDefault(); artAbre(tA[iA].dataset.v); tA[iA].focus(); return; }
         // v410: o croqui em tela cheia: Esc sai dela (não fecha a Supervisão) e o Tab não vai para trás dela
         var cqC = f.querySelector('.sup-oa-cheia');
