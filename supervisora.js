@@ -458,7 +458,9 @@
       artAb = v; if (!f) return;
       [].forEach.call(f.querySelectorAll('[data-s="art-ab"]'), function (b) { var on = b.dataset.v === v; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
       [].forEach.call(f.querySelectorAll('[data-art-p]'), function (p) { p.hidden = p.getAttribute('data-art-p') !== v; });
+      artIx();
     }
+    function artIx() { var ix = f && f.querySelector('.sup-ix'), on = ix && ix.querySelector('[aria-selected="true"]'); if (!on) return; var a = ix.getBoundingClientRect(), b = on.getBoundingClientRect(); if (b.left < a.left) ix.scrollLeft -= a.left - b.left + 24; else if (b.right > a.right) ix.scrollLeft += Math.min(b.right - a.right + 24, b.left - a.left); }
     var artPE = '';
     function artPdfs(n) {   // os PDFs das certidões, pela mesma leitura do Pacote; null = ainda carregando
       if (!n) return null; if (!pacObj()) { if (!pacPgEsp && !artPE) { pacPgEsp = true; pacCarrega().then(function () { pacPgEsp = false; if (pg === 'art' || pg === 'pacote') desenha('manter'); }, function (e) { pacPgEsp = false; artPE = (e && e.message) || 'erro'; if (pg === 'art') desenha('manter'); }); } return null; }
@@ -476,22 +478,22 @@
       }).join('');
       var dEnt = ref && ref.n ? entData(ref.n) : '';   // v391 (N22): a medição escolhida já foi entregue: vale a validade na data do protocolo
       if (!s393 && artAb === 'sup') artAb = 'ct';
-      var pds = artPdfs(ref && ref.n), nVe = 0, nSe = 0, nPd = 0, nLe = 0, nEr = 0, nVl = 0;
+      var pds = artPdfs(ref && ref.n), nVe = 0, nSe = 0, nPd = 0, nLe = 0, nEr = 0, nVl = 0, nSa = 0;
       var s = s393, cert = CERTS.map(function (x) {
         var at = s ? hist(s, 'cert_' + x[0]).slice(-1)[0] : null, sit = certSit(x[0]), sitE = dEnt ? certSit(x[0], ref.n) : null;   // v391 (N22): hoje e na entrega
         var pd = pds && pds[x[0]], nm = esc(x[1] + ' ' + x[2]), entC = ref && a2Entregue(ref.n);
-        if (sit[1] === 'lar') { if (/^vencida/.test(sit[0])) nVe++; else nSe++; } if (pd) { if (pd.lendo) nLe++; else if (pd.erro) nEr++; else if (!pd.tem) nPd++; else if (!pd.ok) nVl++; }
+        if (sit[1] === 'lar') { if (/^vencida/.test(sit[0])) nVe++; else nSe++; } if (pd) { if (pd.sem) nSa++; else if (pd.lendo) nLe++; else if (pd.erro && !pd.meio) nEr++; else if (!pd.tem) nPd++; else if (!pd.ok) nVl++; }
         return '<tr><td data-r="">' + esc(x[1]) + '<small>' + esc(x[2]) + '</small></td>' +
           (ed ? '<td data-r="Emissão"><input type="date" data-ce="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '" aria-label="Emissão: ' + esc(x[1] + ' ' + x[2]) + '"></td><td data-r="Validade"><input type="date" data-cv="' + x[0] + '" value="' + esc(at ? isoDe(at.v) : '') + '" aria-label="Validade: ' + esc(x[1] + ' ' + x[2]) + '"></td>'
             : '<td data-r="Emissão">' + esc(at && at.desde ? dBr(at.desde) : '—') + '</td><td data-r="Validade">' + esc(at ? at.v : '—') + '</td>') +
           '<td data-r="' + (dEnt ? 'Hoje' : 'Situação') + '"><span class="sup-sel ' + selV(sit) + '">' + esc(sit[0]) + '</span></td>' + (dEnt ? '<td data-r="Na ' + ref.n + 'ª"><span class="sup-sel ' + selV(sitE) + '">' + esc(sitE[0]) + '</span></td>' : '') +
-          '<td data-r="PDF" class="sup-ce-pdf">' + (!pd ? '<small>' + (artPE ? 'não deu para ler' : ref ? 'carregando…' : '—') + '</small>' : '<small' + (pd.ok || pd.lendo ? '' : ' class="sup-falta' + (pd.erro ? ' sup-imp' : '') + '"') + '>' + esc(pd.txt) + '</small>' +
+          '<td data-r="PDF" class="sup-ce-pdf">' + (!pd ? '<small>' + (artPE ? 'não deu para ler' : ref ? 'carregando…' : '—') + '</small>' : '<small' + (pd.ok || pd.lendo || pd.sem ? '' : ' class="sup-falta' + (pd.erro ? ' sup-imp' : '') + '"') + '>' + esc(pd.txt) + '</small>' +
             (ed && pd.envia && !entC ? '<label class="btn small sup-anx-up' + (anxEnv || anxOcupa ? ' sup-anx-off' : '') + '">' + (pd.tem ? 'Trocar o PDF' : 'Enviar o PDF') + '<input type="file" accept="application/pdf,.pdf" data-pac-cert="' + x[0] + '" aria-label="' + (pd.tem ? 'Trocar' : 'Enviar') + ' o PDF: ' + nm + '"' + (anxEnv || anxOcupa ? ' disabled' : '') + '></label>' : '')) + '</td></tr>';
       }).join('');
       var artC = s ? artSupCheio(s) : 0, cel = cs.map(function (c) {
         var sit = artSit(c, ref); return cadCel('ficha:' + c.id, '<i style="background:' + (c.id === 'ct-393' ? 'var(--dnit)' : api.ctCor(c)) + '"></i>' + esc(api.ctNumero(c) || api.ctNome(c)), (val(c, 'art') ? 'ART ' + val(c, 'art') + ' · ' : '') + 'execução até ' + (dBr(prazo(c, 'exec')) || '—'), '<span class="sup-sel ' + selV(sit) + '">' + esc(sit[0]) + '</span>');
       }).join('');
-      var pend = [nVe ? nVe + (nVe === 1 ? ' vencida' : ' vencidas') : '', nSe ? nSe + ' sem validade' : ''].filter(Boolean).join(', ') || (artPE || nEr ? 'PDF não lido' : [nPd ? nPd + ' sem PDF' : '', nVl ? nVl + ' com PDF antigo' : ''].filter(Boolean).join(', ') || ( nLe || !pds ? '' : 'em dia'));
+      var pend = [nVe ? nVe + (nVe === 1 ? ' vencida' : ' vencidas') : '', nSe ? nSe + ' sem validade' : ''].filter(Boolean).join(', ') || (artPE || nEr ? 'PDF não lido' : [nPd ? nPd + ' sem PDF' : '', nVl ? nVl + ' com PDF antigo' : ''].filter(Boolean).join(', ') || (nLe || nSa || !pds ? '' : 'em dia'));
       var aba = function (v, t, d) { return '<button type="button" role="tab" id="artT-' + v + '" aria-controls="artP-' + v + '" data-s="art-ab" data-v="' + v + '" aria-selected="' + (artAb === v) + '" tabindex="' + (artAb === v ? 0 : -1) + '">' + t + (d ? '<small>' + d + '</small>' : '') + '</button>'; };
       var painel = function (v, h) { return '<div role="tabpanel" id="artP-' + v + '" aria-labelledby="artT-' + v + '" data-art-p="' + v + '"' + (artAb === v ? '' : ' hidden') + '>' + h + '</div>'; };
       return tit('ART e certidões', '', '', '', comoF('art', ['<b>ART dos contratos:</b> o término previsto na ART' + (ref ? ', comparado com a ' + ref.n + 'ª medição (' + esc(mesNome(ref.ref)) + ')' : '') + ' e com o fim da execução. Toque num contrato para mudar a ART na ficha (a anterior fica no histórico).',
@@ -499,7 +501,7 @@
         '<div class="sup-ix" role="tablist" aria-label="Partes de ART e certidões">' + aba('ct', 'ART dos contratos', vencidas ? vencidas + (vencidas === 1 ? ' pede' : ' pedem') + ' atenção' : 'em dia') + (s ? aba('sup', 'ART da supervisão', artC + ' de ' + ART_CAMPOS.length) : '') + aba('cert', 'Certidões', pend) + '</div>' +
         painel('ct', '<ul class="cad-l">' + cel + '</ul><div class="sup-tab sup-fix1 cad-pc"><table><thead><tr><th>Contrato</th><th>ART</th><th>Responsável</th><th>Término na ART</th><th>Fim da execução</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>') +
         (s ? painel('sup', artSupHtml(s, ed)) : '') +
-        painel('cert', '<section class="sup-sec"><h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4>' + (artPE ? '<p class="sup-nota sup-falta sup-imp">Não deu para ler os PDFs das certidões (' + esc(artPE) + '). <button type="button" class="btn small" data-s="art-tenta">Tentar de novo</button></p>' : '') + '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv || '') + '</p>' +
+        painel('cert', '<section class="sup-sec"><h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4>' + (artPE ? '<p class="sup-nota sup-falta sup-imp">Não deu para ler os PDFs das certidões (' + esc(artPE) + '). <button type="button" class="btn small" data-s="art-tenta">Tentar de novo</button></p>' : nEr ? '<p class="sup-nota sup-falta sup-imp">O Drive não respondeu para ' + (nEr === 1 ? 'uma certidão' : nEr + ' certidões') + '. <button type="button" class="btn small" data-s="art-tenta">Tentar de novo</button></p>' : '') + '<p class="sup-nota" id="supAnxEnv" role="status">' + esc(anxEnv || '') + '</p>' +
         (dEnt ? '<p class="sup-nota">A ' + ref.n + 'ª foi entregue em ' + esc(dBr(dEnt)) + ': para ela vale a validade nessa data (a mesma do Pacote); "Hoje" é para a próxima medição.</p>' : '') +
         '<div class="sup-tab sup-ce-c"><table class="sup-cert"><thead><tr><th>Certidão</th><th>Emissão</th><th>Validade</th><th>' + (dEnt ? 'Hoje' : 'Situação') + '</th>' + (dEnt ? '<th>Na ' + ref.n + 'ª</th>' : '') + '<th>PDF</th></tr></thead><tbody>' + cert + '</tbody></table></div>' +
         '<div class="sup-pe"><span class="sup-st sup-st-cert" role="status"></span>' + (api.medicoes() ? '<button type="button" class="btn" data-s="med">Arquivos do 393 ›</button>' : '') +
@@ -1960,7 +1962,7 @@
       if (!ids.length || (cid ? !api.ctFotos : !api.kmFotos || a == null)) return { n: 0, ids: [] };
       var k = anxSess() + '|' + (cid || a + '-' + b), z = fvM[k], sg = function (y) { return !y ? '' : y.sem ? 'sem' : y.erro || (y.l || []).map(function (w) { return w.id + (w.del ? 'x' : ''); }).join(); };
       if (!z || (!z.vai && Date.now() - z.em > 60000)) {
-        var v0 = z, y = fvM[k] = { em: Date.now(), vai: 1, l: z && z.l }, fo = fvT && !fvF[k]; fvF[k] = 1;
+        var v0 = z, y = fvM[k] = { em: Date.now(), vai: 1, l: z && z.l }, kf = cid ? k : 'km', fo = fvT && !fvF[kf]; fvF[kf] = 1;   // por km a lista é uma só, a da equipe inteira
         (cid ? api.ctFotos(cid, fo) : api.kmFotos(a, b, fo)).then(function (l) { if (l == null) y.sem = 1; else y.l = l; }, function (e) { y.erro = erroTxt(e); })
           .then(function () { y.vai = 0; y.em = Date.now(); if ((!v0 || sg(v0) !== sg(y)) && f && f.isConnected && (anxNaTela() || pnTela() || pg.indexOf('rel:') === 0)) desenha('manter'); });
         z = y;
@@ -5716,7 +5718,9 @@
         if (!at || sx === 'recusada') continue;
         if (at.desfeita) return null;   // v376 (Neon, 4ª): o Administrador desfez a entrega
         if (!at.v) continue;
-        return { processo: at.v, data: at.desde || '', por: at.por || '', em: at.em || '', n: i + 1, gravando: sx === 'pendente' };
+        var e1 = at.em || '';   // v483: corrigir o protocolo depois não muda a hora em que a medição foi entregue
+        for (var j = i - 1; j >= 0 && h[j] && !h[j].desfeita; j--) if (h[j].v && h[j].em && !(api.supEntrega && api.supEntrega('entrega_' + n, h[j].em) === 'recusada')) e1 = h[j].em;
+        return { processo: at.v, data: at.desde || '', por: at.por || '', em: at.em || '', em1: e1, n: i + 1, gravando: sx === 'pendente' };
       }
       return null;
     }
@@ -6183,7 +6187,7 @@
         var id = 'sf-' + x[0], nT = fiNt(c, x[0]);
         return '<div class="sup-f"' + (conta.indexOf(x) >= 0 && !fiCheio(c, x[0]) ? ' data-vz="1"' : '') + '><div class="sup-f-t"><label for="' + id + '">' + esc(x[1]) + '</label>' + fiNtBt(c, x, nT, ed) + '</div>' +
           (ed ? '<input id="' + id + '" data-sf="' + x[0] + '" type="text" value="' + esc(at ? at.v : '') + '" placeholder="' + esc(valSiac(c, x[0]) ? 'SIAC: ' + valSiac(c, x[0]) : (x[2] || '')) + '" autocomplete="off">' +
-            '<span class="sup-desde" hidden><label>vale desde <input type="date" data-sd="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '"></label></span>'
+            '<span class="sup-desde"' + (fiDt[x[0]] ? '' : ' hidden') + '><label>vale desde <input type="date" data-sd="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '"></label></span>'
             : '<b>' + (at && at.v ? esc(at.v) : valSiac(c, x[0]) ? esc(valSiac(c, x[0])) + ' <small class="sup-orig az">SIAC</small>' : nT ? '' : '<em class="sup-falta">a preencher</em>') + '</b>') + fiNtHtml(c, x, nT, ed) +
           (at ? '<small class="sup-orig">' + esc((at.fonte || 'cadastro') + (at.desde ? ' · desde ' + dBr(at.desde) : '') + (at.por ? ' · ' + at.por : '')) + (ed && at.v ? ' <button type="button" class="sup-lnk" data-s="fi-data" data-k="' + x[0] + '" aria-label="' + (at.desde ? 'Mudar' : 'Pôr') + ' a data de ' + esc(x[1]) + '">' + (at.desde ? 'mudar' : 'pôr') + ' a data</button>' : '') + '</small>' : '') +
           (function () {   // v370: o valor da ficha do SIAC; vale quando o campo está vazio
@@ -7788,7 +7792,7 @@
     // v376 (melhoria 12): a medição entregue (gravada no banco) e o histórico das gravações do mês
     function medEntregue(n) { var m = ((msD && msD.meds) || []).filter(function (x) { return x.n === n; })[0]; return m && m.entregue_em ? m : null; }
     // v483: a entrega, do banco ou (sem ela) do protocolo confirmado na ficha do 393, com a data e a hora do registro
-    function entDe(n) { var m = medEntregue(n), e; if (m) return m; e = pacEntregue(n); return e && !e.gravando ? { n: n, entregue_em: e.em, entregue_data: e.data, entregue_processo: e.processo, entregue_por: e.por, soFicha: 1 } : null; }
+    function entDe(n) { var m = medEntregue(n), e; if (m) return m; e = pacEntregue(n); return e && !e.gravando ? { n: n, entregue_em: e.em1, entregue_data: e.data, entregue_processo: e.processo, entregue_por: e.por, soFicha: 1 } : null; }
     function faixaEntregue() {
       var rf = relRef(), m = rf && entDe(rf.n); if (!m) return '';
       return '<div class="sup-entregue" role="status"><b>' + rf.n + 'ª entregue · só leitura</b><span>Processo SEI ' + esc(m.entregue_processo || '') + (m.entregue_data ? ', protocolada em ' + esc(dBr(m.entregue_data)) : '') + ' · ' + esc(m.entregue_por || '') + '. ' + (m.soFicha ? 'O protocolo está na ficha do 393: os dados deste mês não mudam mais.' : 'O banco não aceita mudar os dados deste mês; o Administrador desfaz a entrega no Pacote, com motivo.') + '</span></div>';
@@ -10593,6 +10597,8 @@
       for (var j = 0; j < c.length; j++) { try { var l = raiz.querySelectorAll(c[j]); if (l.length === 1 && l[0] === el) return c[j]; } catch (er) { /* seletor inválido */ } }
       return null;
     }
+    var dtUso = false, dtFica = false;   // v483: a data em uso (teclado ou calendário) em ART e certidões e na ficha
+    function dtPg() { return pg === 'art' || pg.indexOf('ficha:') === 0; }
     var tecla = 0, teclaT = 0, compoe = false;   // v449: a última letra digitada nas Perguntas do mês, e o acento em composição
     var desN = null, dedo = false, dedoFica = false, dedoT = 0;   // v449: nas Perguntas do mês, uma leitura por trás que chega com o dedo no botão espera ele sair (o toque se perdia)
     function dedoSai() { if (!dedo) return; dedo = false; if (dedoFica) { dedoFica = false; desenha('manter'); } }
@@ -10603,13 +10609,15 @@
       if (rpPg() && foco === 'manter' && (compoe || Date.now() - tecla < 700) && document.activeElement && (document.activeElement.hasAttribute('data-pq') || document.activeElement.hasAttribute('data-aj'))) {   // leitura por trás no meio da digitação: espera a pessoa parar (o acento pela metade se perderia)
         clearTimeout(teclaT); teclaT = setTimeout(function () { if (rpPg()) desenha('manter'); }, 750); return;
       }
-      if (pg === 'art' && foco === 'manter' && document.activeElement && document.activeElement.type === 'date' && Date.now() - tecla < 1500) { clearTimeout(teclaT); teclaT = setTimeout(function () { if (pg === 'art') desenha('manter'); }, 1600); return; }   // v483: a data pela metade se perderia
+      if (dtUso && dtPg() && foco === 'manter' && document.activeElement && document.activeElement.type === 'date' && f.contains(document.activeElement)) { dtFica = true; return; }   // v483: a data pela metade, ou o calendário aberto, se perderia
+      dtUso = false; dtFica = false;
       clearTimeout(teclaT); tecla = 0;
       dedoFica = false;
       anxSess();   // (Sol, 16ª rodada) trocou a pessoa: o que a anterior montou some antes de qualquer página ler
       var pgEl = f.querySelector('.sup-pg'), y = pgEl ? pgEl.scrollTop : 0;
       // v400 (C11): a rolagem de lado das tabelas e da fileira das páginas volta como estava (antes ia para o começo a cada leitura)
       // (Astra, v400) cada tabela é reconhecida pelo que é (classe, 1ª linha e largura): outra tabela no mesmo lugar abre como abriria
+      if (pg === 'art') var ixX = foco === 'manter' && (f.querySelector('.sup-ix') || {}).scrollLeft || 0;   // v483
       var LADO = '.sup-nav, .sup-abas, .sup-tab, .sup-mes-g, .sup-pv-curva, .sup-rb-tab, .sup-mp-pn, .sup-dipv-pg, .sup-oa-svgw, .sup-oa-tira', lados = {};   // v410: o croqui ampliado e a faixa das fotos também
       var sigL = function (g) { var r = g.querySelector('tr'); return g.className + '|' + (g.getAttribute('data-k') || '') + '|' + (r ? r.textContent.replace(/\s+/g, ' ').slice(0, 200) : '') + '|' + g.scrollWidth; };
       if (foco === 'manter') Array.prototype.forEach.call(f.querySelectorAll(LADO), function (g) { var k = sigL(g); (lados[k] = lados[k] || []).push(g.scrollLeft); });
@@ -10629,7 +10637,10 @@
       var rbY = foco === 'manter' ? (f.querySelector('.sup-rb-col') || {}).scrollTop || 0 : 0;   // v482
       var paV = foco === 'manter' && f.querySelector('.sup-pap'), paY = paV ? paV.scrollTop : 0, paK = paV && paV.getAttribute('data-k');
       var arG = pg === 'art' && foco === 'manter' ? artGuarda('[data-af],[data-ce],[data-cv]') : [];   // v483: a leitura do Drive que chega por trás não apaga o que foi digitado
+      var arF = pg === 'art' && foco === 'manter' && ae && f.contains(ae) && ae.hasAttribute && ae.hasAttribute('data-s') && ae.closest('.sup-pg') ? ae.tagName.toLowerCase() + '[data-s="' + ae.getAttribute('data-s') + '"]' + (ae.hasAttribute('data-v') ? '[data-v="' + ae.getAttribute('data-v') + '"]' : '') : '';
       f.innerHTML = html();
+      if (pg === 'art') { var ixE = f.querySelector('.sup-ix'); if (ixE && ixX) ixE.scrollLeft = ixX; artIx(); }
+      if (arF) { var arB = [].filter.call(f.querySelectorAll('.sup-pg ' + arF), function (z) { return !z.disabled && z.getClientRects().length; })[0]; if (arB) arB.focus({ preventScroll: true }); }
       arG.forEach(function (x) { var i = f.querySelector('[' + x[0] + '="' + x[1] + '"]'); if (!i) return; if (i.value !== x[2]) { i.value = x[2]; i.dataset.mexeu = '1'; sujo = true; } });
       if (arG.length && sujo) [['.sup-st-af', '[data-af]'], ['.sup-st-cert', '[data-ce],[data-cv]']].forEach(function (x) { var e9 = f.querySelector(x[0]); if (e9 && [].some.call(f.querySelectorAll(x[1]), function (i) { return i.dataset.mexeu; })) e9.textContent = 'Mudanças não salvas'; });
       var rbC = f.querySelector('.sup-rb-col.alta'), rbO = rbC && rbC.querySelector('.on'); if (rbC) { if (rbY) rbC.scrollTop = rbY; else if (rbO && rbO.offsetTop + rbO.offsetHeight > rbC.scrollTop + rbC.clientHeight) rbC.scrollTop = rbO.offsetTop - 60; }   // o item aberto aparece na lista
@@ -10716,6 +10727,7 @@
         var v = i.value.trim(), desde = d ? d.value : '', h = Array.isArray(fi[x[0]]) ? fi[x[0]] : [], at = h.length ? h[h.length - 1] : null;
         if (x[0] === 'kmRelIni' || x[0] === 'kmRelFim') { var n = kmN(v); if (v && !isFinite(n)) { err = x[1] + ': escreva só o número (ex.: 383,40).'; return; } }
         if (at && at.v === v && (at.desde || '') === desde) return;
+        if (at && !at.nt && at.v === v && !desde) { err = x[1] + ': escolha a data em "vale desde".'; return; }   // v483: sem data, valeria também nos meses antigos
         if (at && at.nt && !v) return;   // v477: o "Não tem" só muda pelos botões dele
         if (!at && !v) return;
         if (at && at.nt) h.push({ v: v, desde: desde && desde !== (at.desde || '') ? desde : hoje(), fonte: 'cadastro', por: por, em: em });   // a resposta fica no histórico
@@ -10756,7 +10768,7 @@
       api.copiar(t).then(function () { api.toast('Lista mestra copiada: cole no Word ou no Excel.', 4000); }, function () { api.toast('Não foi possível copiar neste aparelho.', 5000); });
     }
     function abrir(v) {
-      pg = v || 'geral'; vgOa = false; sujo = false; dmVolta = false; ctVolta = ''; ctIr('', false); ajR = {}; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
+      pg = v || 'geral'; vgOa = false; sujo = false; fiDt = {}; dmVolta = false; ctVolta = ''; ctIr('', false); ajR = {}; anxDocs = {}; eqR = null; eqSujo = false; dipVer = null; assin = null; assinErr = '';
       s3R = null; s3Msg = ''; s3Grav = false; s3Ses++; diLarga();
       fvLimpa(); relLarga(); if (p6) p6.sai(); if (mt9) mt9.sai();   // v458 (Opus): reabrir a janela não traz o rascunho de antes, nem a Galeria velha
       if (mesAuto) mesSel = null;   // v389 (Neon, 2ª): a janela reaberta recalcula o mês automático na leitura
@@ -10768,10 +10780,13 @@
       try { mqC = window.matchMedia(CORTE_CEL); if (mqC.addEventListener) mqC.addEventListener('change', mqF); else mqC.addListener(mqF); } catch (e) { mqC = null; }
       pgFolha = false; f = api.modal(html(), null, 'sup-box', function () { f = null; clearTimeout(dedoT); clearTimeout(teclaT); dedo = false; dedoFica = false; pgFolha = false; mqSolta(); if (window.SupOaes) window.SupOaes.zera(); if (window.SupDadosMes) window.SupDadosMes.zera(); });   // v376: fechou, o que estava no meio das OAEs para
       if (f.parentNode) f.parentNode.podeFechar = function () { if (window.SupOaes && window.SupOaes.janela && window.SupOaes.janela()) return false;   /* v411: a janela do croqui fecha sozinha */ if (raMais && f && f.querySelector('.sup-mais-l:not([hidden])')) { raMenu(''); return false; }   /* v481: o Esc com o foco fora da página (o Safari não foca o botão tocado) */ if (ftAb && f && f.querySelector('.sup-ft')) { ftFecha(); return false; } if (fcAb && f && f.querySelector('.sup-fq')) { fcFecha(); return false; }   /* v481 */ var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
-      dedo = false; dedoFica = false; tecla = 0; compoe = false;
+      dedo = false; dedoFica = false; tecla = 0; compoe = false; dtUso = false; dtFica = false;
       f.addEventListener('compositionstart', function () { compoe = true; }); f.addEventListener('compositionend', function () { compoe = false; }); f.addEventListener('focusout', function () { compoe = false; });
+      f.addEventListener('focusin', function (e) { dtUso = dtPg() && e.target.type === 'date'; });
+      f.addEventListener('focusout', function (e) { if (!dtUso || e.target.type !== 'date') return; dtUso = false; setTimeout(function () { if (dtFica && !dtUso && f && f.isConnected) { dtFica = false; desenha('manter'); } }, 250); });   // espera o toque que tirou o foco chegar ao botão
       f.addEventListener('click', function (e) {
         tecla = 0; compoe = false;   // o toque num botão responde na hora
+        if (e.target.type !== 'date') dtUso = false; else if (dtPg()) dtUso = true;
         if (rpPg() && window.SupDadosMes && e.target.hasAttribute && e.target.hasAttribute('data-pq-up')) window.SupDadosMes.pqEscolhe(e.target, dmCtx);
       }, true);
       f.addEventListener('pointerdown', function (e) { if ((rpPg() || pg === 'anx' || fcAb) && e.target.closest && e.target.closest('.sup-pq button, .sup-pq label.btn, .sup-rp button, .sup-rp label.btn, .sup-fq button, .sup-ra-res button, .sup-ra-t button, .sup-ra-t label.btn')) { clearTimeout(dedoT); dedo = true; } }, true);
@@ -10797,7 +10812,7 @@
         else if (a === 'fi-data') { var dF = f.querySelector('[data-sd="' + b.dataset.k + '"]'), wF = dF && dF.closest('.sup-desde'); if (wF) { fiDt[b.dataset.k] = 1; wF.hidden = false; dF.focus(); } }
         else if (a === 'fi-siac') { var mSi = camposMexidos(), qSi = [].map.call(f.querySelectorAll('.sup-pg [data-mexeu]'), function (i) { return focoChave(i, f); }).filter(Boolean); fiSi = !fiSi; desenha('manter'); camposDevolve(mSi); qSi.forEach(function (q) { var i = f.querySelector(q); if (i) i.dataset.mexeu = '1'; }); var bSi = f.querySelector('[data-s="fi-siac"]'); if (bSi) bSi.focus({ preventScroll: true }); }
         else if (a === 'art-ab') artAbre(b.dataset.v);
-        else if (a === 'art-tenta') { artPE = ''; desenha('manter'); }
+        else if (a === 'art-tenta') { if (artPE) { artPE = ''; desenha('manter'); } else anxTenta(); }
         else if (a === 'fi-dem-t') { var mF = camposMexidos(), qF = [].map.call(f.querySelectorAll('[data-sp],[data-spd]'), function (i) { return i.dataset.mexeu ? (i.hasAttribute('data-sp') ? '[data-sp="' + i.getAttribute('data-sp') : '[data-spd="' + i.getAttribute('data-spd')) + '"]' : ''; }).filter(Boolean); fiDemT = true; desenha('manter'); camposDevolve(mF); qF.forEach(function (q) { var i = f.querySelector(q); if (i) i.dataset.mexeu = '1'; }); }   // v464
         else if (a === 'fi-usar') { var cF = ctX(b.dataset.cid), gF = cF && window.SupDem.sugereFicha(cF, TEC_CTS[cF.id] || ''); if (cF && gF && api.pode()) { fiDemT = false; ir('ficha:' + cF.id); if (pg === 'ficha:' + cF.id) { fiSug = { cid: cF.id, mes: gF.mes, dem: gF.dem }; desenha(); sujo = true; var sF = f.querySelector('.sup-st'); if (sF) sF.textContent = 'Sugestão marcada: confira e salve'; var xF = f.querySelector('[data-spd], [data-sp]'); if (xF) xF.closest('.sup-fprods').scrollIntoView({ block: 'center' }); } } }
         else if (a === 'cert-salvar') certSalvar();
@@ -10952,7 +10967,6 @@
         if (t.hasAttribute && t.hasAttribute('data-dc')) { dipCfg = dipCfg || cfgPadrao(); dipAuto = false; dipCfg[t.getAttribute('data-dc')] = t.value; if (dipVer) desenha('manter'); }
       });
       f.addEventListener('keydown', function (e) {
-        if (pg === 'art' && e.target.type === 'date') tecla = Date.now();   // v483
         if (e.target.getAttribute && e.target.getAttribute('role') === 'tab' && e.target.getAttribute('data-s') === 'art-ab' && /^Arrow(Left|Right)$/.test(e.key)) { var tA = [].slice.call(f.querySelectorAll('[data-s="art-ab"]')), iA = (tA.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : tA.length - 1)) % tA.length; e.preventDefault(); artAbre(tA[iA].dataset.v); tA[iA].focus(); return; }
         // v410: o croqui em tela cheia: Esc sai dela (não fecha a Supervisão) e o Tab não vai para trás dela
         var cqC = f.querySelector('.sup-oa-cheia');

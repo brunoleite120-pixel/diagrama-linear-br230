@@ -7030,13 +7030,14 @@
       // v458: as fotos de um contrato inteiro (as do mês do P06) e as miniaturas delas na tela
       ctFotos: function (cid, forca) {
         if (!fotosEqPode()) return Promise.resolve(null);
-        return Promise.resolve(!forca && fotosEq.arr && !fotosEqVelha() ? fotosEq.arr : fotosPtLer(cid, '', forca)).then(function (l) { return (l || []).filter(function (f) { return f && f.contrato_id === cid; }).map(function (f) { return { id: f.id, em: f.tirada_em || f.enviada_em || '', km: f.km != null && isFinite(Number(f.km)) ? Number(f.km) : null, lat: f.lat, lng: f.lng, desc: f.descricao || '', ponto: f.ponto_nome || '', pid: f.ponto_id || '', del: f.situacao === 'deletada' || !!f.deletada_em }; }); });
+        var ob = fotosPt[cid + '|'];   // v483: a do contrato, se lida depois da geral, é a que vale
+        return Promise.resolve(!forca && fotosEqBoa() && !(ob && ob.em > fotosEq.em) ? fotosEq.arr : fotosPtLer(cid, '', forca)).then(function (l) { return (l || []).filter(function (f) { return f && f.contrato_id === cid; }).map(function (f) { return { id: f.id, em: f.tirada_em || f.enviada_em || '', km: f.km != null && isFinite(Number(f.km)) ? Number(f.km) : null, lat: f.lat, lng: f.lng, desc: f.descricao || '', ponto: f.ponto_nome || '', pid: f.ponto_id || '', del: f.situacao === 'deletada' || !!f.deletada_em }; }); });
       },
       // v467: as fotos tiradas perto de um km da rodovia (até 500 m), de qualquer contrato: as demandas que não são de contrato
       kmFotos: function (a, b, forca) {
         if (!fotosEqPode()) return Promise.resolve(null);
         if (a == null) return Promise.resolve([]);
-        return Promise.resolve(!forca && fotosEq.arr && !fotosEqVelha() ? fotosEq.arr : fotosEqLer()).then(function (l) { return (l || fotosEq.arr || []).filter(function (f) { var k = f && f.km != null ? Number(f.km) : NaN; return isFinite(k) && k >= a - 0.5 && k <= (b == null ? a : b) + 0.5; }).map(function (f) { return { id: f.id, em: f.tirada_em || f.enviada_em || '', km: Number(f.km), lat: f.lat, lng: f.lng, desc: f.descricao || '', ponto: f.ponto_nome || '', pid: '', perto: 1, del: f.situacao === 'deletada' || !!f.deletada_em }; }); });
+        return Promise.resolve(fotosEq.vai ? fotosEq.p : !forca && fotosEqBoa() ? fotosEq.arr : fotosEqLer()).then(function (l) { return (l || fotosEq.arr || []).filter(function (f) { var k = f && f.km != null ? Number(f.km) : NaN; return isFinite(k) && k >= a - 0.5 && k <= (b == null ? a : b) + 0.5; }).map(function (f) { return { id: f.id, em: f.tirada_em || f.enviada_em || '', km: Number(f.km), lat: f.lat, lng: f.lng, desc: f.descricao || '', ponto: f.ponto_nome || '', pid: '', perto: 1, del: f.situacao === 'deletada' || !!f.deletada_em }; }); });
       },
       minis: function () { if (!ncMiniT) ncMiniT = setTimeout(ncMinis, 0); },
       oaeFotos: function (cid, pid, forca) {   // v381: forca = lê a Galeria agora (a NC não aceita foto apagada há pouco); a falha rejeita
@@ -11638,10 +11639,11 @@
   var fotosEq = { em: 0, p: null, arr: null, erro: null, falhou: 0 }, adT = null;
   function fotosEqPode() { return galeriaOn() && nivel() >= 2 && !!(window.Galeria && window.Galeria.listarTodas); }
   function fotosEqVelha() { return !fotosEq.p || (fotosEq.erro ? Date.now() - fotosEq.falhou > 60000 : !!fotosEq.arr && Date.now() - fotosEq.em >= 300000); }
+  function fotosEqBoa() { return !!fotosEq.arr && !fotosEq.vai && !fotosEq.erro && !fotosEqVelha(); }   // v483: lida até o fim, sem erro e com menos de 5 minutos
   function fotosEqLer() {
-    var eu = fotosEq = { em: Date.now(), p: null, arr: fotosEq.arr, erro: null, falhou: 0 };
-    eu.p = window.Galeria.listarTodas(window.Banco, banco.login.codigo, 'todas').then(function (arr) { eu.arr = arr || []; eu.em = Date.now(); return eu.arr; },
-      function (e) { eu.erro = e || {}; eu.falhou = Date.now(); throw e; });
+    var eu = fotosEq = { em: Date.now(), p: null, arr: fotosEq.arr, erro: null, falhou: 0, vai: 1 };
+    eu.p = window.Galeria.listarTodas(window.Banco, banco.login.codigo, 'todas').then(function (arr) { eu.arr = arr || []; eu.em = Date.now(); eu.vai = 0; return eu.arr; },
+      function (e) { eu.vai = 0; eu.erro = e || {}; eu.falhou = Date.now(); throw e; });
     return eu.p;
   }
   // v425 (O19): as fotos de uma OAE, lidas só dela (cid|pid → { em, p, arr, erro, falhou }); vale 5 minutos, como a da equipe.

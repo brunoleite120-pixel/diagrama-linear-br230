@@ -914,7 +914,7 @@
     }
     function resumo(n) { sessao(); if (!X.meds()) return null; var m = med(n), E = estado(m); return { tudo: E.tudo, falta: faltaDe(m, E), lendo: !!(gdLe(n).lendo || (st.xlsx[n] && st.xlsx[n].audVai) || E.rel.rp.lendo || E.cert.lendo || E.ext.lendo || (E.dip.d && E.dip.d.lendo)) }; }   // (Neon, v391) a pessoa de agora; lendo = conferindo   // v391 (N17): o Painel usa a mesma conta
     // v483: os mesmos PDFs na página ART e certidões. certDe leva as datas digitadas lá até o envio; se não gravou, o que estava digitado aqui volta
-    function certPdfs(n) { sessao(); return certs(n).map(function (c) { var d = c.d; return { k: c.k, tem: !!d.arqs, ok: !!d.arqs && !c.velho, lendo: !!d.lendo, erro: !!d.erro, envia: !!d.envia, txt: c.velho || drvTxt(d, n) }; }); }
+    function certPdfs(n) { sessao(); return certs(n).map(function (c) { var d = c.d; return { k: c.k, tem: !!d.arqs, ok: !!d.arqs && !c.velho, lendo: !!d.lendo, erro: !!d.erro, sem: !!d.semAcesso, meio: !!d.meio, envia: !!d.envia, txt: c.velho || drvTxt(d, n) }; }); }
     function certDe(k, e, v, fn) { sessao(); var a = st.cd[k], s0 = st; st.cd[k] = { e: e, v: v }; fn(); if (st === s0 && st.cd[k]) { if (a) st.cd[k] = a; else delete st.cd[k]; } }
     return { pagina: pagina, acao: acao, muda: muda, certPdfs: certPdfs, certDe: certDe, entregue: entLer, resumo: resumo, ocupado: function () { return !!st.dipVai; }, digitado: function () { return stSe === X.anxSess() && Object.keys(st.cd).length > 0; }, _t: { oficioTxt: oficioTxt, cartaDoc: cartaDoc, checkBytes: checkBytes, cartaBytes: cartaBytes, dipPdf: dipPdf, med: med, estado: estado, extras: extras } };
   };
