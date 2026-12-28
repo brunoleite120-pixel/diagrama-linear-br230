@@ -667,7 +667,7 @@ window.SupMont = (function () {
       var h = p.fora ? '<p class="sup-falta">Este ponto não está mais no cadastro do ' + esc(q.k3) + '. Tire-o da demanda, em Nossa medição.</p>' : '';
       h += '<ul class="sup-mt-l">' + gavs(q, p).map(function (g) {
         var ca = 'pt|' + pid + '|fora|' + g.k, fx9 = y.fx[g.k], nao = ed && (g.st === 'fora' || (g.st === 'falta' && !g.sumiu)) ? ntBts(ca, g.st === 'fora', fx9) : '', cxN = liNt(ntCx(q, ca, minus(g.nome) + (q.pts.length > 1 ? ' · ' + p.nome : ''), g.k === 'ft' ? 'Não há registro fotográfico deste ' + (pid === 'L' ? 'local' : 'ponto') + '.' : g.k === 'fol' ? 'Não houve ensaio neste ponto.' : 'Não há ' + minus(g.nome) + ' deste ' + (pid === 'L' ? 'local' : 'ponto') + '.'));
-        if (g.k === 'ft') return gaveta(g.n > 0 && g.st !== 'fora' && !g.sumiu, g.nome, g.st === 'fora' ? ntDet(fx9) : g.n ? pl(g.n, 'foto escolhida da Galeria', 'fotos escolhidas da Galeria') + (g.sumiu ? ' · ' + pl(g.sumiu, 'saiu', 'saíram') + ' de lá: toque em Trocar' : g.st === 'erro' ? ' · não deu para ler a Galeria' : '') : g.st === 'opc' ? 'opcional' : 'falta', (ed && g.st !== 'fora' ? bt('gal', pid, gal === q.id + '|' + pid ? 'Fechar' : g.n ? 'Trocar' : 'Escolher') : '') + nao, g.st === 'fora' ? 'cz' : '') + cxN + (gal === q.id + '|' + pid && g.st !== 'fora' ? '<li class="sup-mt-gal">' + galeria(q, p, y) + '</li>' : '');
+        if (g.k === 'ft') return gaveta(g.st === 'ok', g.nome, g.st === 'fora' ? ntDet(fx9) : g.n ? pl(g.n, 'foto escolhida da Galeria', 'fotos escolhidas da Galeria') + (g.sumiu ? ' · ' + pl(g.sumiu, 'saiu', 'saíram') + ' de lá: toque em Trocar' : g.st === 'erro' ? ' · <span class="sup-falta sup-imp">não deu para ler a Galeria</span>' : g.st === 'lendo' ? ' · lendo a Galeria…' : '') : g.st === 'opc' ? 'opcional' : 'falta', (g.st === 'erro' && g.n ? bt('gtenta', pid, 'Tentar de novo') : '') + (ed && g.st !== 'fora' ? bt('gal', pid, gal === q.id + '|' + pid ? 'Fechar' : g.n ? 'Trocar' : 'Escolher') : '') + nao, g.st === 'fora' ? 'cz' : '') + cxN + (gal === q.id + '|' + pid && g.st !== 'fora' ? '<li class="sup-mt-gal">' + galeria(q, p, y) + '</li>' : '');
         return gaveta(g.st === 'ok', g.nome, g.st === 'opc' ? 'opcional' : g.st === 'fora' ? ntDet(fx9) : detPdf(g.st, g.sit), upl(g.it, g.sit, ed) + nao, g.st === 'fora' ? 'cz' : '') + cxN;
       }).join('') + '</ul>';
       if (q.D.nota) h += '<p class="sup-nota">' + esc(q.D.nota) + '</p>';
@@ -704,7 +704,7 @@ window.SupMont = (function () {
       var iso = X.iso(), v = b.getAttribute('data-v') || '', k = b.getAttribute('data-k') || '', q = iso && ctx(id, iso), u = {}; if (!q || grav) return;
       if (a === 'mont-gal') { gal = gal === id + '|' + v ? '' : id + '|' + v; galT = false; X.desenha(); X.foco('.sup-mt [data-s="mont-gal"]', true); if (gal) X.minis(); return; }
       if (a === 'mont-gtodas') { galT = !galT; X.desenha(); X.foco('.sup-mt [data-s="mont-gtodas"]', true); return X.minis(); }
-      if (a === 'mont-gtenta') { delete GAL[id + '|' + v]; return X.desenha(); }
+      if (a === 'mont-gtenta') { delete GAL[id + '|' + v]; if (X.fotTenta) X.fotTenta(); return X.desenha(); }
       if (a === 'mont-volta') { delete R9[ck(iso, id)]; X.mudou(mudei()); X.desenha(); return X.foco('.sup-mt button, .sup-mt input, .sup-mt textarea', true); }
       if (!pode(iso)) return;
       if (a === 'mont-foto' || a === 'mont-glimpa') {

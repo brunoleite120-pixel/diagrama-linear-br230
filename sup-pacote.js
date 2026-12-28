@@ -474,7 +474,7 @@
             (edC ? bt('Salvar a data', 'pac-cert-data', ' data-p="' + esc(c.k) + '"' + (st.cd[c.k] ? '' : ' hidden')) : '') +
             (c.d.envia && edC ? up(c.d.arqs ? 'Trocar o PDF' : 'Enviar o PDF', 'data-pac-cert="' + esc(c.k) + '"', 'application/pdf,.pdf', !envia) : '') + '</span></li>';
         }).join('') + '<li><span>ART do contrato 393 (anexo do P01 e do 14E)<small>' + esc(drvTxt(C.art, m.n)) + '</small></span><span class="sup-sel ' + (C.art.arqs ? 'ok' : 'lar') + '">' + (C.art.arqs ? 'tem' : 'falta') + '</span>' +
-          (C.art.envia && api.pode() ? up(C.art.arqs ? 'Trocar o PDF' : 'Enviar o PDF', 'data-pac-art="1"', 'application/pdf,.pdf', !!X.anxEnv() || !!ocupa) : '') + '</li></ul>';
+          (C.art.envia && api.pode() && !X.entregue(m.n) ? up(C.art.arqs ? 'Trocar o PDF' : 'Enviar o PDF', 'data-pac-art="1"', 'application/pdf,.pdf', !!X.anxEnv() || !!ocupa) : '') + '</li></ul>';
       }
       l += linha(C.ok ? 'ok' : C.lendo ? 'lendo' : 'falta', 'Certidões Magna e Enecon e ART', 'a validade e o PDF de cada uma', (C.cs.length - C.semPdf) + ' de ' + C.cs.length + ' com PDF.',
         [cTxt, C.ok ? 'ok' : C.lendo ? 'cin' : 'lar'], bt(st.verCert ? 'Fechar a lista' : 'Ver as ' + C.cs.length + ' e enviar os PDFs', 'pac-cert-ver') + bt('ART e certidões ›', 'pg', ' data-v="art:cert"'), sub);
