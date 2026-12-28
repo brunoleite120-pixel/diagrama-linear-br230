@@ -459,9 +459,10 @@
       [].forEach.call(f.querySelectorAll('[data-s="art-ab"]'), function (b) { var on = b.dataset.v === v; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; });
       [].forEach.call(f.querySelectorAll('[data-art-p]'), function (p) { p.hidden = p.getAttribute('data-art-p') !== v; });
     }
+    var artPE = '';
     function artPdfs(n) {   // os PDFs das certidões, pela mesma leitura do Pacote; null = ainda carregando
-      if (!n) return null; if (!pacObj()) { if (!pacPgEsp) { pacPgEsp = true; pacCarrega().then(function () { pacPgEsp = false; if (pg === 'art' || pg === 'pacote') desenha('manter'); }, function () { pacPgEsp = false; }); } return null; }
-      try { var o = {}; pacX.certPdfs(n).forEach(function (x) { o[x.k] = x; }); return o; } catch (e) { return null; }
+      if (!n) return null; if (!pacObj()) { if (!pacPgEsp && !artPE) { pacPgEsp = true; pacCarrega().then(function () { pacPgEsp = false; if (pg === 'art' || pg === 'pacote') desenha('manter'); }, function (e) { pacPgEsp = false; artPE = (e && e.message) || 'erro'; if (pg === 'art') desenha('manter'); }); } return null; }
+      try { var o = {}; pacX.certPdfs(n).forEach(function (x) { o[x.k] = x; }); artPE = ''; return o; } catch (e) { artPE = (e && e.message) || 'erro'; return null; }
     }
     function artPg() {
       msCarrega();
@@ -484,13 +485,13 @@
           (ed ? '<td data-r="Emissão"><input type="date" data-ce="' + x[0] + '" value="' + esc(at && at.desde ? at.desde : '') + '" aria-label="Emissão: ' + esc(x[1] + ' ' + x[2]) + '"></td><td data-r="Validade"><input type="date" data-cv="' + x[0] + '" value="' + esc(at ? isoDe(at.v) : '') + '" aria-label="Validade: ' + esc(x[1] + ' ' + x[2]) + '"></td>'
             : '<td data-r="Emissão">' + esc(at && at.desde ? dBr(at.desde) : '—') + '</td><td data-r="Validade">' + esc(at ? at.v : '—') + '</td>') +
           '<td data-r="' + (dEnt ? 'Hoje' : 'Situação') + '"><span class="sup-sel ' + selV(sit) + '">' + esc(sit[0]) + '</span></td>' + (dEnt ? '<td data-r="Na ' + ref.n + 'ª"><span class="sup-sel ' + selV(sitE) + '">' + esc(sitE[0]) + '</span></td>' : '') +
-          '<td data-r="PDF" class="sup-ce-pdf">' + (!pd ? '<small>' + (ref ? 'carregando…' : '—') + '</small>' : '<small' + (pd.ok || pd.lendo ? '' : ' class="sup-falta' + (pd.erro ? ' sup-imp' : '') + '"') + '>' + esc(pd.txt) + '</small>' +
+          '<td data-r="PDF" class="sup-ce-pdf">' + (!pd ? '<small>' + (artPE ? 'não deu para ler' : ref ? 'carregando…' : '—') + '</small>' : '<small' + (pd.ok || pd.lendo ? '' : ' class="sup-falta' + (pd.erro ? ' sup-imp' : '') + '"') + '>' + esc(pd.txt) + '</small>' +
             (ed && pd.envia && !entC ? '<label class="btn small sup-anx-up' + (anxEnv || anxOcupa ? ' sup-anx-off' : '') + '">' + (pd.tem ? 'Trocar o PDF' : 'Enviar o PDF') + '<input type="file" accept="application/pdf,.pdf" data-pac-cert="' + x[0] + '" aria-label="' + (pd.tem ? 'Trocar' : 'Enviar') + ' o PDF: ' + nm + '"' + (anxEnv || anxOcupa ? ' disabled' : '') + '></label>' : '')) + '</td></tr>';
       }).join('');
       var artC = s ? artSupCheio(s) : 0, cel = cs.map(function (c) {
         var sit = artSit(c, ref); return cadCel('ficha:' + c.id, '<i style="background:' + (c.id === 'ct-393' ? 'var(--dnit)' : api.ctCor(c)) + '"></i>' + esc(api.ctNumero(c) || api.ctNome(c)), (val(c, 'art') ? 'ART ' + val(c, 'art') + ' · ' : '') + 'execução até ' + (dBr(prazo(c, 'exec')) || '—'), '<span class="sup-sel ' + selV(sit) + '">' + esc(sit[0]) + '</span>');
       }).join('');
-      var pend = [nVe ? nVe + (nVe === 1 ? ' vencida' : ' vencidas') : '', nSe ? nSe + ' sem validade' : ''].filter(Boolean).join(', ') || (nPd ? nPd + ' sem PDF' : nLe || !pds ? '' : 'em dia');
+      var pend = [nVe ? nVe + (nVe === 1 ? ' vencida' : ' vencidas') : '', nSe ? nSe + ' sem validade' : ''].filter(Boolean).join(', ') || (nPd ? nPd + ' sem PDF' : artPE ? 'PDF não lido' : nLe || !pds ? '' : 'em dia');
       var aba = function (v, t, d) { return '<button type="button" role="tab" id="artT-' + v + '" aria-controls="artP-' + v + '" data-s="art-ab" data-v="' + v + '" aria-selected="' + (artAb === v) + '" tabindex="' + (artAb === v ? 0 : -1) + '">' + t + (d ? '<small>' + d + '</small>' : '') + '</button>'; };
       var painel = function (v, h) { return '<div role="tabpanel" id="artP-' + v + '" aria-labelledby="artT-' + v + '" data-art-p="' + v + '"' + (artAb === v ? '' : ' hidden') + '>' + h + '</div>'; };
       return tit('ART e certidões', '', '', '', comoF('art', ['<b>ART dos contratos:</b> o término previsto na ART' + (ref ? ', comparado com a ' + ref.n + 'ª medição (' + esc(mesNome(ref.ref)) + ')' : '') + ' e com o fim da execução. Toque num contrato para mudar a ART na ficha (a anterior fica no histórico).',
@@ -498,7 +499,7 @@
         '<div class="sup-ix" role="tablist" aria-label="Partes de ART e certidões">' + aba('ct', 'ART dos contratos', vencidas ? vencidas + (vencidas === 1 ? ' pede' : ' pedem') + ' atenção' : 'em dia') + (s ? aba('sup', 'ART da supervisão', artC + ' de ' + ART_CAMPOS.length) : '') + aba('cert', 'Certidões', pend) + '</div>' +
         painel('ct', '<ul class="cad-l">' + cel + '</ul><div class="sup-tab sup-fix1 cad-pc"><table><thead><tr><th>Contrato</th><th>ART</th><th>Responsável</th><th>Término na ART</th><th>Fim da execução</th><th>Situação</th></tr></thead><tbody>' + lin + '</tbody></table></div>') +
         (s ? painel('sup', artSupHtml(s, ed)) : '') +
-        painel('cert', '<section class="sup-sec"><h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4>' +
+        painel('cert', '<section class="sup-sec"><h4 class="sup-sub">Certidões do mês · Magna e Enecon</h4>' + (artPE ? '<p class="sup-nota sup-falta sup-imp">Não deu para ler os PDFs das certidões (' + esc(artPE) + '). <button type="button" class="btn small" data-s="art-tenta">Tentar de novo</button></p>' : '') +
         (dEnt ? '<p class="sup-nota">A ' + ref.n + 'ª foi entregue em ' + esc(dBr(dEnt)) + ': para ela vale a validade nessa data (a mesma do Pacote); "Hoje" é para a próxima medição.</p>' : '') +
         '<div class="sup-tab sup-ce-c"><table class="sup-cert"><thead><tr><th>Certidão</th><th>Emissão</th><th>Validade</th><th>' + (dEnt ? 'Hoje' : 'Situação') + '</th>' + (dEnt ? '<th>Na ' + ref.n + 'ª</th>' : '') + '<th>PDF</th></tr></thead><tbody>' + cert + '</tbody></table></div>' +
         '<div class="sup-pe"><span class="sup-st sup-st-cert" role="status"></span>' + (api.medicoes() ? '<button type="button" class="btn" data-s="med">Arquivos do 393 ›</button>' : '') +
@@ -2511,7 +2512,7 @@
       });
       relCts(prod, iso).map(ctX).filter(Boolean).forEach(function (c) {
         var bl = [], cd = { blocos: {} }, k3 = n3(c);
-        if (SUP_CTS.concat(SUP_EQ6).indexOf(c.id) >= 0) bl.push({ k: 'mapa', nome: 'Mapa de localização', st: 'auto', det: 'desenhado pelo site, no padrão dos mapas de situação (SNV 202607A)' });
+        if (c.id === 'ct-393' || SUP_CTS.concat(SUP_EQ6).indexOf(c.id) >= 0) bl.push({ k: 'mapa', nome: 'Mapa de localização', st: 'auto', det: 'desenhado pelo site, no padrão dos mapas de situação (SNV 202607A)' });
         else bl.push({ k: 'mapa', nome: 'Mapa de localização', st: 'mao', det: 'o mapa do site ainda não tem este contrato: cole o mapa no Word' });   // v483: como nos P14
         var ev15 = evtDe(c.id, iso); if (ev15.length) bl.push({ k: 'evt', nome: 'Eventos do mês', st: 'copia', det: ev15.map(function (x) { return x.tipo + ': ' + x.txt; }).join('; ') + ' (citar no texto)' });   // v376 (melhoria 15)
         if (prod === '02') {
@@ -10788,6 +10789,7 @@
         else if (a === 'fi-data') { var dF = f.querySelector('[data-sd="' + b.dataset.k + '"]'), wF = dF && dF.closest('.sup-desde'); if (wF) { wF.dataset.ab = '1'; wF.hidden = false; dF.focus(); } }
         else if (a === 'fi-siac') { var mSi = camposMexidos(), qSi = [].map.call(f.querySelectorAll('.sup-pg [data-mexeu]'), function (i) { return focoChave(i, f); }).filter(Boolean); fiSi = !fiSi; desenha('manter'); camposDevolve(mSi); qSi.forEach(function (q) { var i = f.querySelector(q); if (i) i.dataset.mexeu = '1'; }); var bSi = f.querySelector('[data-s="fi-siac"]'); if (bSi) bSi.focus({ preventScroll: true }); }
         else if (a === 'art-ab') artAbre(b.dataset.v);
+        else if (a === 'art-tenta') { artPE = ''; desenha('manter'); }
         else if (a === 'fi-dem-t') { var mF = camposMexidos(), qF = [].map.call(f.querySelectorAll('[data-sp],[data-spd]'), function (i) { return i.dataset.mexeu ? (i.hasAttribute('data-sp') ? '[data-sp="' + i.getAttribute('data-sp') : '[data-spd="' + i.getAttribute('data-spd')) + '"]' : ''; }).filter(Boolean); fiDemT = true; desenha('manter'); camposDevolve(mF); qF.forEach(function (q) { var i = f.querySelector(q); if (i) i.dataset.mexeu = '1'; }); }   // v464
         else if (a === 'fi-usar') { var cF = ctX(b.dataset.cid), gF = cF && window.SupDem.sugereFicha(cF, TEC_CTS[cF.id] || ''); if (cF && gF && api.pode()) { fiDemT = false; ir('ficha:' + cF.id); if (pg === 'ficha:' + cF.id) { fiSug = { cid: cF.id, mes: gF.mes, dem: gF.dem }; desenha(); sujo = true; var sF = f.querySelector('.sup-st'); if (sF) sF.textContent = 'Sugestão marcada: confira e salve'; var xF = f.querySelector('[data-spd], [data-sp]'); if (xF) xF.closest('.sup-fprods').scrollIntoView({ block: 'center' }); } } }
         else if (a === 'cert-salvar') certSalvar();
