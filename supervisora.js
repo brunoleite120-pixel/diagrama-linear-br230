@@ -10606,11 +10606,12 @@
     }
     var tecla = 0, teclaT = 0, compoe = false;   // v449: a última letra digitada nas Perguntas do mês, e o acento em composição
     var desN = null, dedo = false, dedoFica = false, dedoT = 0;   // v449: nas Perguntas do mês, uma leitura por trás que chega com o dedo no botão espera ele sair (o toque se perdia)
-    function dedoSai() { if (!dedo) return; dedo = false; if (dedoFica) { dedoFica = false; desenha('manter'); } }
+    function dedoSai() { if (!dedo) return; dedo = false; if (dedoFica) { dedoFica = false; desenha('manter', 2); } }
     function desenha(foco, solto) {
       if (!f || !f.isConnected) return;
       if (foco !== 'manter') dedo = false;
       if (dedo && (rpPg() || pg === 'anx' || fcAb || dtPg())) { dedoFica = true; return; }
+      if (solto === 2 && sujo && pg.indexOf('ficha:') === 0) return;   // v483: esperou o dedo e, nesse meio tempo, algo mudou na ficha: não refaz (a mesma regra das leituras por trás)
       if (rpPg() && foco === 'manter' && (compoe || Date.now() - tecla < 700) && document.activeElement && (document.activeElement.hasAttribute('data-pq') || document.activeElement.hasAttribute('data-aj'))) {   // leitura por trás no meio da digitação: espera a pessoa parar (o acento pela metade se perderia)
         clearTimeout(teclaT); teclaT = setTimeout(function () { if (rpPg()) desenha('manter'); }, 750); return;
       }
@@ -10799,8 +10800,8 @@
         }
         if (rpPg() && window.SupDadosMes && e.target.hasAttribute && e.target.hasAttribute('data-pq-up')) window.SupDadosMes.pqEscolhe(e.target, dmCtx);
       }, true);
-      f.addEventListener('pointerdown', function (e) { if ((rpPg() || pg === 'anx' || fcAb || dtPg()) && e.target.closest && e.target.closest('.sup-pq button, .sup-pq label.btn, .sup-rp button, .sup-rp label.btn, .sup-fq button, .sup-ra-res button, .sup-ra-t button, .sup-ra-t label.btn' + (dtPg() ? ', .sup-pg [data-s], .sup-pg label.btn' : ''))) { clearTimeout(dedoT); dedo = true; } }, true);
-      f.addEventListener('click', function () { if (dedo) { dedo = false; if (dedoFica) setTimeout(function () { if (dedoFica) { dedoFica = false; desenha('manter'); } }, 0); } }, true);   // o toque chegou: a ação redesenha; se não redesenhar, o que esperava entra agora
+      f.addEventListener('pointerdown', function (e) { if (!(e.button > 0) && (rpPg() || pg === 'anx' || fcAb || dtPg()) && e.target.closest && e.target.closest('.sup-pq button, .sup-pq label.btn, .sup-rp button, .sup-rp label.btn, .sup-fq button, .sup-ra-res button, .sup-ra-t button, .sup-ra-t label.btn' + (dtPg() ? ', .sup-pg [data-s], .sup-pg label.btn' : ''))) { clearTimeout(dedoT); dedo = true; } }, true);
+      f.addEventListener('click', function () { if (dedo) { dedo = false; if (dedoFica) setTimeout(function () { if (dedoFica) { dedoFica = false; desenha('manter', 2); } }, 0); } }, true);   // o toque chegou: a ação redesenha; se não redesenhar, o que esperava entra agora
       ['pointerup', 'pointercancel'].forEach(function (t) { f.addEventListener(t, function () { clearTimeout(dedoT); dedoT = setTimeout(dedoSai, 350); }, true); }); f.addEventListener('pointerleave', function (e) { if (!dedo) return; clearTimeout(dedoT); if (e.pointerType === 'mouse') dedoSai(); else dedoT = setTimeout(dedoSai, 350); });   // no toque, o pointerleave vem antes do clique
       f.addEventListener('click', function (e) {
         if (raMais && !e.target.closest('.sup-mais')) raMenu('');   // v481: tocar fora fecha o "…"
