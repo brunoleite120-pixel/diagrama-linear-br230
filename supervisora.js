@@ -10819,7 +10819,7 @@
         if (a === 'pg') { var cvA = ctVolta, pgA = pg; if (b.closest('.sup-nav, .sup-abas')) { dmVolta = false; ctVolta = ''; } else if (b.closest('.sup-ct1')) { ctVolta = cidAt(); vtPg = b.dataset.v; } else vtPg = ''; if (/^mes:/.test(b.dataset.v) && b.dataset.v !== pg) { ctVolta = ''; if (!ctNaTela()) ctIr(b.dataset.rola || '', !!b.dataset.rola); } if (b.dataset.mes && b.dataset.v !== pg) { if (!mesSai()) { ctVolta = cvA; return; } if (!relOcupado()) selMed(b.dataset.mes); } var ro = b.dataset.rola; ir(b.dataset.v); if (pg === pgA) ctVolta = cvA; if (ro && f) { var sc0 = f.querySelector('#supSec-' + ro), h40 = sc0 && sc0.querySelector('h4'); if (sc0) sc0.scrollIntoView({ block: 'start' }); if (h40) { h40.setAttribute('tabindex', '-1'); try { h40.focus({ preventScroll: true }); } catch (e) { /* navegador antigo */ } } } }   // v434: o aviso do Painel abre já nos Textos do mês
         else if (a === 'gravar') gravar(b.dataset.cid);
         else if (a === 'fi-vazio') fiVazio();   // v483
-        else if (a === 'fi-data') { var dF = f.querySelector('[data-sd="' + b.dataset.k + '"]'), wF = dF && dF.closest('.sup-desde'); if (wF) { fiDt[b.dataset.k] = 1; wF.hidden = false; dF.focus(); } }
+        else if (a === 'fi-data') { var dF = f.querySelector('[data-sd="' + b.dataset.k + '"]'), wF = dF && dF.closest('.sup-desde'); if (wF) { fiDt[b.dataset.k] = 1; wF.hidden = false; dF.focus(); dtUso = true; } }
         else if (a === 'fi-siac') { var mSi = camposMexidos(), qSi = [].map.call(f.querySelectorAll('.sup-pg [data-mexeu]'), function (i) { return focoChave(i, f); }).filter(Boolean); fiSi = !fiSi; desenha('manter'); camposDevolve(mSi); qSi.forEach(function (q) { var i = f.querySelector(q); if (i) i.dataset.mexeu = '1'; }); var bSi = f.querySelector('[data-s="fi-siac"]'); if (bSi) bSi.focus({ preventScroll: true }); }
         else if (a === 'art-ab') artAbre(b.dataset.v);
         else if (a === 'art-tenta') { if (artPE) { artPE = ''; desenha('manter'); } else anxTenta(); }
@@ -10977,7 +10977,7 @@
         if (t.hasAttribute && t.hasAttribute('data-dc')) { dipCfg = dipCfg || cfgPadrao(); dipAuto = false; dipCfg[t.getAttribute('data-dc')] = t.value; if (dipVer) desenha('manter'); }
       });
       f.addEventListener('keydown', function (e) {
-        if (e.target.type === 'date' && e.key !== 'Tab') dtUso = dtPg();
+        if (e.target.type === 'date') dtUso = dtPg();   // o Tab também: ele anda entre dia, mês e ano (se sair do campo, o focusout desliga)
         if (e.target.getAttribute && e.target.getAttribute('role') === 'tab' && e.target.getAttribute('data-s') === 'art-ab' && /^Arrow(Left|Right)$/.test(e.key)) { var tA = [].slice.call(f.querySelectorAll('[data-s="art-ab"]')), iA = (tA.indexOf(e.target) + (e.key === 'ArrowRight' ? 1 : tA.length - 1)) % tA.length; e.preventDefault(); artAbre(tA[iA].dataset.v); tA[iA].focus(); return; }
         // v410: o croqui em tela cheia: Esc sai dela (não fecha a Supervisão) e o Tab não vai para trás dela
         var cqC = f.querySelector('.sup-oa-cheia');
