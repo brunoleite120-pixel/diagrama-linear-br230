@@ -10615,7 +10615,7 @@
       if (rpPg() && foco === 'manter' && (compoe || Date.now() - tecla < 700) && document.activeElement && (document.activeElement.hasAttribute('data-pq') || document.activeElement.hasAttribute('data-aj'))) {   // leitura por trás no meio da digitação: espera a pessoa parar (o acento pela metade se perderia)
         clearTimeout(teclaT); teclaT = setTimeout(function () { if (rpPg()) desenha('manter'); }, 750); return;
       }
-      if (dtUso && !solto && dtPg() && foco === 'manter' && document.activeElement && document.activeElement.type === 'date' && f.contains(document.activeElement)) { dtFica = true; return; }   // v483: a data pela metade, ou o calendário aberto, se perderia
+      if (dtUso && solto !== 1 && dtPg() && foco === 'manter' && document.activeElement && document.activeElement.type === 'date' && f.contains(document.activeElement)) { dtFica = true; return; }   // v483: a data pela metade, ou o calendário aberto, se perderia
       dtUso = false; dtFica = false;
       clearTimeout(teclaT); tecla = 0;
       dedoFica = false;
