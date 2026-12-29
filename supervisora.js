@@ -10789,7 +10789,6 @@
       if (f.parentNode) f.parentNode.podeFechar = function () { if (window.SupOaes && window.SupOaes.janela && window.SupOaes.janela()) return false;   /* v411: a janela do croqui fecha sozinha */ if (raMais && f && f.querySelector('.sup-mais-l:not([hidden])')) { raMenu(''); return false; }   /* v481: o Esc com o foco fora da página (o Safari não foca o botão tocado) */ if (ftAb && f && f.querySelector('.sup-ft')) { ftFecha(); return false; } if (fcAb && f && f.querySelector('.sup-fq')) { fcFecha(); return false; }   /* v481 */ var fo9 = pgFolha && f && f.querySelector('.sup-folha'); if (fo9 && fo9.getClientRects().length) { fechaFolha(); return false; } return podeSair(); };   /* v401: com a folha "Escolher página" aberta, Esc e Voltar fecham só a folha */
       dedo = false; dedoFica = false; tecla = 0; compoe = false; dtUso = false; dtFica = false; artArq = null;
       f.addEventListener('compositionstart', function () { compoe = true; }); f.addEventListener('compositionend', function () { compoe = false; }); f.addEventListener('focusout', function () { compoe = false; });
-      f.addEventListener('focusin', function (e) { dtUso = dtPg() && e.target.type === 'date'; });
       f.addEventListener('focusout', function (e) { if (e.target.type === 'date' && document.activeElement !== e.target) dtSolta(); });   // o calendário do sistema pode tirar o foco da janela, com o campo ainda em uso
       f.addEventListener('click', function (e) {
         tecla = 0; compoe = false;   // o toque num botão responde na hora
